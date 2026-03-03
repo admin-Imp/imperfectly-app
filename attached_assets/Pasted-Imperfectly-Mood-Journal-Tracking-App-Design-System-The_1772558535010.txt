@@ -1,0 +1,318 @@
+Imperfectly – Mood & Journal Tracking App
+
+🎨 Design System
+
+Theme: White Background + Modern Orange
+Primary Color: #FF6B2C
+Secondary Accent: #FFA366
+Background: #FFFFFF
+Text Primary: #1A1A1A
+Text Secondary: #6B6B6B
+
+Style: Clean, minimal, global standard
+Corner Radius: 16–24px
+Cards: Soft shadow, floating
+Icons: Rounded line icons
+Typography: Modern clean sans-serif
+Micro-Interactions: Smooth, subtle animations
+All actions require confirmation (Save, Delete, Logout, Submit, etc.)
+
+⸻
+
+🔶 Bottom Navigation (Fixed – 5 Tabs)
+	1.	Home
+	2.	Calm Music
+	3.	Portal
+	4.	Mood
+	5.	Profile
+
+Active tab:
+	•	Orange icon + label
+	•	Soft glow highlight
+	•	Slight elevation animation
+
+⸻
+
+🏠 HOME PAGE
+
+🔹 Header Section
+	•	Logo Text: Imperfectly
+	•	Greeting:
+Hi, {User Name} 👋
+	•	Subtext:
+Let’s check in with yourself today.
+
+⸻
+
+🌤 Daily Quote Card
+	•	Rounded white card
+	•	Orange quote icon
+	•	Rotating daily motivational quote
+	•	Swipe to change
+	•	Example:
+“Small progress is still progress.”
+
+⸻
+
+😊 Mood Entry Section (Card Layout)
+
+Title: How are you feeling today?
+
+Horizontal scroll emoji selector:
+	•	😊 Happy
+	•	😌 Calm
+	•	😔 Sad
+	•	😡 Angry
+	•	😰 Anxious
+	•	😴 Tired
+	•	😍 Loved
+	•	😞 Low
+
+When user selects mood:
+	•	Selected mood enlarges slightly
+	•	Orange outline highlight
+	•	Optional Note Field appears:
+“Want to add a short note?”
+	•	Save Button (Orange CTA)
+
+On Save:
+	•	Confirmation popup:
+“Your mood has been saved successfully.”
+	•	Option: View in Journey Page
+
+⸻
+
+📓 Journal Entry Section
+
+Title: Write your thoughts
+	•	Large rounded text box
+	•	Placeholder: What’s on your mind today?
+	•	Add Tags option (#Work #Family #Stress etc.)
+	•	Voice-to-text icon
+	•	Save Journal Button (Orange)
+
+On Save:
+	•	Confirmation modal
+	•	Auto timestamp
+	•	Option to edit later
+
+⸻
+
+🎵 Calm Music Preview Section
+	•	3-column slider layout
+	•	10 preview cards
+	•	Small cover image
+	•	Title + duration
+	•	Play button
+	•	“View All” → Redirect to Calm Music Page
+
+Auto suggestion based on selected mood.
+
+⸻
+
+🧠 Self-Assessment Section
+
+Small informational card:
+
+Title: Understand Yourself Better
+Description:
+Take a quick self-assessment to gain insight into your emotional well-being.
+
+Button: Try It
+
+Redirect → Self Assessment Page
+
+⸻
+
+🧠 SELF ASSESSMENT PAGE
+
+Grid card layout.
+
+Each card includes:
+	•	Assessment Name
+	•	Short description
+	•	Verified By
+	•	Duration
+	•	Start Button
+
+Example Cards:
+
+• OCD Self Assessment
+Verified By: Sanjay Sharma – Clinical Psychologist
+Duration: 5 Minutes
+
+• Anxiety Self Test
+Verified By: Licensed Therapist
+
+• Depression Screening
+Verified By: Clinical Team
+
+• Stress Level Check
+
+• Burnout Assessment
+
+• Emotional Regulation Check
+
+On submit:
+	•	Result summary page
+	•	Score explanation
+	•	Suggestion (Book therapy / Try calm music / Track mood)
+
+All submissions require confirmation.
+
+⸻
+
+🎧 CALM MUSIC PAGE
+
+Title:
+
+Calm Music Library
+
+⸻
+
+🔍 Top Section
+	•	Search Bar
+	•	Dropdown Filter by Category:
+
+Meditation
+Sleep
+Stress Relief
+Focus
+Nature Sounds
+Instrumental
+Healing Frequencies
+Soft Piano
+Rain Sounds
+Positive Energy
+
+⸻
+
+🎶 Music List (30 Tracks)
+
+Each Card:
+	•	Cover image
+	•	Title
+	•	Duration
+	•	Category Tag
+	•	Play/Pause
+	•	Favorite icon
+
+Smooth audio mini-player fixed at bottom when playing.
+
+(Track list remains as provided in your structure.)
+
+⸻
+
+🌐 PORTAL PAGE
+
+Minimal layout:
+	•	Center illustration
+	•	Text:
+“Access Full Imperfectly Experience”
+	•	Button: Visit Website
+	•	Redirect to:
+https://portal.imperfectly.co
+
+Confirmation before leaving app:
+“Do you want to open in browser?”
+
+⸻
+
+📊 MOOD PAGE – Your Journey
+
+Top Filters:
+	•	Today
+	•	This Week
+	•	This Month
+	•	Custom Date
+
+⸻
+
+📈 Progress Charts
+	1.	Line Chart – Mood trend over time
+	2.	Pie Chart – Mood distribution
+	3.	Bar Chart – Weekly summary
+
+Smooth animated loading.
+
+⸻
+
+📜 Entry History
+
+Combined Mood + Journal list:
+
+Each entry card:
+	•	Emoji icon
+	•	Mood label
+	•	Short note preview
+	•	Expand to see full journal
+	•	Date & time
+	•	Edit / Delete option
+
+Delete → Confirmation popup
+Edit → Update confirmation
+
+⸻
+
+👤 PROFILE PAGE
+
+Profile Card
+	•	Profile Image
+	•	Name
+	•	Email ID
+	•	Phone Number
+	•	Age
+	•	City
+	•	Zip Code
+	•	Basic Bio
+
+Editable with Save confirmation.
+
+⸻
+
+⚙ Settings Section
+	•	Notification Toggle
+	•	Dark Mode (Coming Soon toggle disabled)
+	•	Privacy Policy
+	•	Terms & Conditions
+	•	Logout (Red Outline Button)
+
+Logout confirmation required.
+
+⸻
+
+✨ Extra Smart Features
+
+🔥 Mood Streak Tracker
+	•	Shows number of continuous check-in days
+	•	Encouragement badge system
+
+📊 Weekly / Monthly Emotional Summary
+
+Auto-generated insight:
+“Most common mood this week: Calm”
+“Anxiety reduced by 20% compared to last week.”
+
+🔔 Smart Push Reminders
+
+“Time for your daily check-in.”
+Customizable reminder time.
+
+🎵 Mood-Based Music Recommendation
+
+If user selects:
+	•	Anxious → Stress Relief playlist
+	•	Sad → Positive Energy playlist
+	•	Tired → Soft Piano
+
+⸻
+
+🔐 UX & Interaction Rules
+	•	Every action has confirmation
+	•	No clutter
+	•	High white spacing
+	•	Smooth transitions
+	•	Subtle shadows
+	•	Orange only for CTA & highlights
+	•	Accessible font sizing
+	•	Clean global standard layout
