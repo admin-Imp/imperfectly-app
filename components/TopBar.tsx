@@ -27,7 +27,7 @@ export default function TopBar({ title, showBack, onBack }: TopBarProps) {
               <Ionicons name="arrow-back" size={22} color={Colors.textPrimary} />
             </TouchableOpacity>
           ) : (
-            <Image source={logoImage} style={styles.logoImage} />
+            <Image source={logoImage} style={styles.logoImage} resizeMode="contain" />
           )}
           <Text style={styles.logoText}>{title || "Imperfectly"}</Text>
         </View>
@@ -51,7 +51,7 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingVertical: 12 },
   topBarLeft: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
-  logoImage: { width: 36, height: 36, borderRadius: 10, resizeMode: "contain" },
+  logoImage: { width: 40, height: 40, borderRadius: 8 },
   logoText: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   topBarRight: { flexDirection: "row", alignItems: "center", gap: 12 },
   notifBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
