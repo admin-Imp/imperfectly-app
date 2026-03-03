@@ -69,10 +69,9 @@ export default function ProfileScreen() {
 
   return (
     <View style={styles.outerContainer}>
-      <TopBar />
+      <TopBar title="Profile" />
       <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
-          <Text style={styles.title}>Profile</Text>
           <TouchableOpacity onPress={() => editing ? handleSave() : setEditing(true)}>
             <Text style={styles.editBtn}>{editing ? "Save" : "Edit"}</Text>
           </TouchableOpacity>
@@ -156,8 +155,7 @@ const styles = StyleSheet.create({
   outerContainer: { flex: 1, backgroundColor: "#FBF7F4" },
   container: { flex: 1 },
   content: { padding: 20, paddingBottom: 40 },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 24 },
-  title: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  header: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", marginBottom: 16 },
   editBtn: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   avatarSection: { alignItems: "center", marginBottom: 24 },
   avatar: { width: 80, height: 80, borderRadius: 40, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center", marginBottom: 12 },

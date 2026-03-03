@@ -67,10 +67,9 @@ export default function MusicScreen() {
 
   return (
     <View style={styles.container}>
-      <TopBar />
+      <TopBar title="Calm Music" />
 
       <View style={styles.header}>
-        <Text style={styles.title}>Calm Music</Text>
         <Text style={styles.subtitle}>{tracks.length} tracks available</Text>
       </View>
 
@@ -147,9 +146,8 @@ export default function MusicScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
-  header: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
-  title: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  subtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 4 },
+  header: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8 },
+  subtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   categoryContainer: { marginTop: 12 },
   categoryList: { paddingHorizontal: 16, gap: 8 },
   categoryChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: "#fff", borderWidth: 1, borderColor: Colors.border },

@@ -82,10 +82,9 @@ export default function MoodScreen() {
 
   return (
     <View style={styles.container}>
-      <TopBar />
+      <TopBar title="Mood & Journal" />
 
       <View style={styles.header}>
-        <Text style={styles.title}>Mood & Journal</Text>
         <Text style={styles.subtitle}>{todayCount} entries today</Text>
       </View>
 
@@ -232,9 +231,8 @@ export default function MoodScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
-  header: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 4 },
-  title: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  subtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 4 },
+  header: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 },
+  subtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   tabs: { flexDirection: "row", marginHorizontal: 20, marginTop: 16, marginBottom: 8, backgroundColor: "#fff", borderRadius: 12, padding: 4 },
   tab: { flex: 1, paddingVertical: 10, alignItems: "center", borderRadius: 10 },
   tabActive: { backgroundColor: Colors.primary },

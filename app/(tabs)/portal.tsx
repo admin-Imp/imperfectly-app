@@ -21,10 +21,9 @@ export default function PortalScreen() {
 
   return (
     <View style={styles.container}>
-      <TopBar />
+      <TopBar title="Patient Portal" />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <Text style={styles.pageTitle}>Patient Portal</Text>
         <Text style={styles.pageSubtitle}>Manage your health journey</Text>
 
         <LinearGradient
@@ -69,8 +68,7 @@ export default function PortalScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
   scrollContent: { padding: 20, paddingBottom: 40 },
-  pageTitle: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginTop: 8 },
-  pageSubtitle: { fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 4, marginBottom: 20 },
+  pageSubtitle: { fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 20 },
   heroCard: { borderRadius: 20, padding: 28, marginBottom: 28, alignItems: "center", overflow: "hidden" },
   heroIconWrap: { width: 80, height: 80, borderRadius: 40, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center", marginBottom: 20 },
   heroTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff", marginBottom: 8 },

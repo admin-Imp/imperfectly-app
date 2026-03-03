@@ -36,7 +36,7 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
-      <TopBar />
+      <TopBar title="Home" />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.greetingSection}>

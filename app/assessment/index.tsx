@@ -115,7 +115,7 @@ export default function AssessmentScreen() {
     const assessment = ASSESSMENTS[selectedType];
     return (
       <View style={styles.container}>
-        <TopBar showBack onBack={resetAssessment} />
+        <TopBar title="Results" showBack onBack={resetAssessment} />
         <View style={styles.resultContent}>
           <View style={[styles.resultCircle, { borderColor: result.color }]}>
             <Text style={[styles.resultScore, { color: result.color }]}>{result.score}</Text>
@@ -141,7 +141,7 @@ export default function AssessmentScreen() {
     const progress = (currentQ + 1) / assessment.questions.length;
     return (
       <View style={styles.container}>
-        <TopBar showBack onBack={resetAssessment} />
+        <TopBar title="Assessment" showBack onBack={resetAssessment} />
         <View style={styles.questionTopBar}>
           <Text style={styles.progressText}>{currentQ + 1} of {assessment.questions.length}</Text>
         </View>
@@ -172,9 +172,8 @@ export default function AssessmentScreen() {
 
   return (
     <View style={styles.container}>
-      <TopBar showBack />
+      <TopBar title="Self Assessment" showBack />
       <ScrollView contentContainerStyle={styles.selectContent}>
-        <Text style={styles.screenTitle}>Self Assessment</Text>
         <Text style={styles.selectSubtitle}>Choose an assessment to evaluate your mental well-being</Text>
         {(Object.keys(ASSESSMENTS) as AssessmentType[]).map(key => {
           const a = ASSESSMENTS[key];
