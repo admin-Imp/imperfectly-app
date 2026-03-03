@@ -29,7 +29,7 @@ export default function TopBar({ title, showBack, onBack }: TopBarProps) {
               <Ionicons name="leaf" size={20} color="#fff" />
             </View>
           )}
-          <Text style={styles.logoText}>Imperfectly</Text>
+          <Text style={styles.logoText}>{title || "Imperfectly"}</Text>
         </View>
         <View style={styles.topBarRight}>
           <TouchableOpacity style={styles.notifBtn}>
@@ -41,11 +41,6 @@ export default function TopBar({ title, showBack, onBack }: TopBarProps) {
           </TouchableOpacity>
         </View>
       </View>
-      {title ? (
-        <View style={styles.titleRow}>
-          <Text style={styles.pageTitle}>{title}</Text>
-        </View>
-      ) : null}
       <View style={styles.divider} />
     </View>
   );
@@ -62,7 +57,5 @@ const styles = StyleSheet.create({
   notifBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
   notifDot: { position: "absolute", top: 8, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: "#E53935" },
   avatarBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center" },
-  titleRow: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 10 },
-  pageTitle: { fontSize: 24, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   divider: { height: 1, backgroundColor: Colors.border, marginHorizontal: 20 },
 });
