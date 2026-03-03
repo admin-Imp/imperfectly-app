@@ -1,38 +1,272 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
+import { db } from "./db";
+import { 
+  users, moodEntries, journalEntries, musicTracks, favorites, 
+  assessmentSubmissions, adminUsers,
+  type User, type InsertUser, type MoodEntry, type JournalEntry,
+  type MusicTrack, type AssessmentSubmission
+} from "@shared/schema";
+import { eq, desc, and, gte, lte, sql, count, ilike } from "drizzle-orm";
+import { createHash } from "crypto";
 
-// modify the interface with any CRUD methods
-// you might need
-
-export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+function hashPassword(password: string): string {
+  return createHash("sha256").update(password + process.env.SESSION_SECRET).digest("hex");
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
-  }
-
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
-  }
-
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
-  }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+export const storage = {
+  async createUser(data: any): Promise<User> {
+    const hashed = hashPassword(data.password);
+    const [user] = await db.insert(users).values({ ...data, password: hashed }).returning();
     return user;
-  }
-}
+  },
 
-export const storage = new MemStorage();
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user;
+  },
+
+  async getUserById(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
+  },
+
+  async validateUser(email: string, password: string): Promise<User | null> {
+    const user = await this.getUserByEmail(email);
+    if (!user) return null;
+    const hashed = hashPassword(password);
+    if (user.password !== hashed) return null;
+    return user;
+  },
+
+  async updateUser(id: string, data: Partial<User>): Promise<User> {
+    const updateData: any = { ...data };
+    delete updateData.id;
+    delete updateData.createdAt;
+    if (updateData.password) {
+      updateData.password = hashPassword(updateData.password);
+    }
+    const [user] = await db.update(users).set(updateData).where(eq(users.id, id)).returning();
+    return user;
+  },
+
+  async getAllUsers(): Promise<User[]> {
+    return db.select().from(users).orderBy(desc(users.createdAt));
+  },
+
+  async deleteUser(id: string): Promise<void> {
+    await db.delete(moodEntries).where(eq(moodEntries.userId, id));
+    await db.delete(journalEntries).where(eq(journalEntries.userId, id));
+    await db.delete(favorites).where(eq(favorites.userId, id));
+    await db.delete(assessmentSubmissions).where(eq(assessmentSubmissions.userId, id));
+    await db.delete(users).where(eq(users.id, id));
+  },
+
+  async createMoodEntry(data: { userId: string; mood: string; note?: string }): Promise<MoodEntry> {
+    const [entry] = await db.insert(moodEntries).values(data).returning();
+    return entry;
+  },
+
+  async getMoodEntries(userId: string, startDate?: Date, endDate?: Date): Promise<MoodEntry[]> {
+    let conditions = [eq(moodEntries.userId, userId)];
+    if (startDate) conditions.push(gte(moodEntries.createdAt, startDate));
+    if (endDate) conditions.push(lte(moodEntries.createdAt, endDate));
+    return db.select().from(moodEntries).where(and(...conditions)).orderBy(desc(moodEntries.createdAt));
+  },
+
+  async getAllMoodEntries(): Promise<(MoodEntry & { userName?: string })[]> {
+    const entries = await db.select({
+      id: moodEntries.id,
+      userId: moodEntries.userId,
+      mood: moodEntries.mood,
+      note: moodEntries.note,
+      createdAt: moodEntries.createdAt,
+      userName: users.fullName,
+    }).from(moodEntries).leftJoin(users, eq(moodEntries.userId, users.id)).orderBy(desc(moodEntries.createdAt));
+    return entries as any;
+  },
+
+  async deleteMoodEntry(id: number): Promise<void> {
+    await db.delete(moodEntries).where(eq(moodEntries.id, id));
+  },
+
+  async createJournalEntry(data: { userId: string; content: string; tags?: string }): Promise<JournalEntry> {
+    const [entry] = await db.insert(journalEntries).values(data).returning();
+    return entry;
+  },
+
+  async getJournalEntries(userId: string): Promise<JournalEntry[]> {
+    return db.select().from(journalEntries).where(eq(journalEntries.userId, userId)).orderBy(desc(journalEntries.createdAt));
+  },
+
+  async getAllJournalEntries(): Promise<(JournalEntry & { userName?: string })[]> {
+    const entries = await db.select({
+      id: journalEntries.id,
+      userId: journalEntries.userId,
+      content: journalEntries.content,
+      tags: journalEntries.tags,
+      createdAt: journalEntries.createdAt,
+      updatedAt: journalEntries.updatedAt,
+      userName: users.fullName,
+    }).from(journalEntries).leftJoin(users, eq(journalEntries.userId, users.id)).orderBy(desc(journalEntries.createdAt));
+    return entries as any;
+  },
+
+  async updateJournalEntry(id: number, data: { content: string; tags?: string }): Promise<JournalEntry> {
+    const [entry] = await db.update(journalEntries).set({ ...data, updatedAt: new Date() }).where(eq(journalEntries.id, id)).returning();
+    return entry;
+  },
+
+  async deleteJournalEntry(id: number): Promise<void> {
+    await db.delete(journalEntries).where(eq(journalEntries.id, id));
+  },
+
+  async getMusicTracks(category?: string): Promise<MusicTrack[]> {
+    if (category && category !== "All") {
+      return db.select().from(musicTracks).where(eq(musicTracks.category, category));
+    }
+    return db.select().from(musicTracks);
+  },
+
+  async incrementPlayCount(id: number): Promise<void> {
+    await db.update(musicTracks).set({ playCount: sql`${musicTracks.playCount} + 1` }).where(eq(musicTracks.id, id));
+  },
+
+  async createMusicTrack(data: any): Promise<MusicTrack> {
+    const [track] = await db.insert(musicTracks).values(data).returning();
+    return track;
+  },
+
+  async updateMusicTrack(id: number, data: any): Promise<MusicTrack> {
+    const [track] = await db.update(musicTracks).set(data).where(eq(musicTracks.id, id)).returning();
+    return track;
+  },
+
+  async deleteMusicTrack(id: number): Promise<void> {
+    await db.delete(favorites).where(eq(favorites.trackId, id));
+    await db.delete(musicTracks).where(eq(musicTracks.id, id));
+  },
+
+  async toggleFavorite(userId: string, trackId: number): Promise<boolean> {
+    const [existing] = await db.select().from(favorites).where(and(eq(favorites.userId, userId), eq(favorites.trackId, trackId)));
+    if (existing) {
+      await db.delete(favorites).where(eq(favorites.id, existing.id));
+      return false;
+    }
+    await db.insert(favorites).values({ userId, trackId });
+    return true;
+  },
+
+  async getFavorites(userId: string): Promise<number[]> {
+    const favs = await db.select({ trackId: favorites.trackId }).from(favorites).where(eq(favorites.userId, userId));
+    return favs.map(f => f.trackId);
+  },
+
+  async createAssessment(data: { userId: string; assessmentType: string; answers: string; score: number; result?: string }): Promise<AssessmentSubmission> {
+    const [sub] = await db.insert(assessmentSubmissions).values(data).returning();
+    return sub;
+  },
+
+  async getAssessments(userId: string): Promise<AssessmentSubmission[]> {
+    return db.select().from(assessmentSubmissions).where(eq(assessmentSubmissions.userId, userId)).orderBy(desc(assessmentSubmissions.createdAt));
+  },
+
+  async getAllAssessments(): Promise<(AssessmentSubmission & { userName?: string })[]> {
+    const subs = await db.select({
+      id: assessmentSubmissions.id,
+      userId: assessmentSubmissions.userId,
+      assessmentType: assessmentSubmissions.assessmentType,
+      answers: assessmentSubmissions.answers,
+      score: assessmentSubmissions.score,
+      result: assessmentSubmissions.result,
+      createdAt: assessmentSubmissions.createdAt,
+      userName: users.fullName,
+    }).from(assessmentSubmissions).leftJoin(users, eq(assessmentSubmissions.userId, users.id)).orderBy(desc(assessmentSubmissions.createdAt));
+    return subs as any;
+  },
+
+  async getAdminUser(username: string): Promise<any | undefined> {
+    const [admin] = await db.select().from(adminUsers).where(eq(adminUsers.username, username));
+    return admin;
+  },
+
+  async validateAdmin(username: string, password: string): Promise<boolean> {
+    const admin = await this.getAdminUser(username);
+    if (!admin) return false;
+    const hashed = hashPassword(password);
+    return admin.password === hashed;
+  },
+
+  async ensureDefaultAdmin(): Promise<void> {
+    const existing = await this.getAdminUser("admin");
+    if (!existing) {
+      const hashed = hashPassword("admin123");
+      await db.insert(adminUsers).values({ username: "admin", password: hashed });
+    }
+  },
+
+  async getDashboardStats(): Promise<any> {
+    const [userCount] = await db.select({ count: count() }).from(users);
+    const [moodCount] = await db.select({ count: count() }).from(moodEntries);
+    const [journalCount] = await db.select({ count: count() }).from(journalEntries);
+    const [assessmentCount] = await db.select({ count: count() }).from(assessmentSubmissions);
+    const [trackCount] = await db.select({ count: count() }).from(musicTracks);
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const [todayMoods] = await db.select({ count: count() }).from(moodEntries).where(gte(moodEntries.createdAt, today));
+
+    const moodDistribution = await db.select({
+      mood: moodEntries.mood,
+      count: count(),
+    }).from(moodEntries).groupBy(moodEntries.mood);
+
+    return {
+      totalUsers: userCount.count,
+      totalMoodEntries: moodCount.count,
+      totalJournalEntries: journalCount.count,
+      totalAssessments: assessmentCount.count,
+      totalTracks: trackCount.count,
+      todayMoodEntries: todayMoods.count,
+      moodDistribution,
+    };
+  },
+
+  async seedMusicTracks(): Promise<void> {
+    const [existing] = await db.select({ count: count() }).from(musicTracks);
+    if (Number(existing.count) > 0) return;
+
+    const tracks = [
+      { title: "Morning Meditation", artist: "Zen Masters", duration: "10:00", category: "Meditation", playCount: 0 },
+      { title: "Deep Breath Flow", artist: "Mindful Audio", duration: "8:30", category: "Meditation", playCount: 0 },
+      { title: "Inner Peace Guide", artist: "Calm Collective", duration: "12:00", category: "Meditation", playCount: 0 },
+      { title: "Dreamscape Lullaby", artist: "Sleep Sounds", duration: "15:00", category: "Sleep", playCount: 0 },
+      { title: "Moonlight Drift", artist: "Night Waves", duration: "20:00", category: "Sleep", playCount: 0 },
+      { title: "Starlight Serenade", artist: "Dream Weaver", duration: "18:00", category: "Sleep", playCount: 0 },
+      { title: "Calm Waters", artist: "Relief Audio", duration: "7:00", category: "Stress Relief", playCount: 0 },
+      { title: "Tension Release", artist: "Relax Zone", duration: "9:30", category: "Stress Relief", playCount: 0 },
+      { title: "Peaceful Mind", artist: "Serenity Sounds", duration: "11:00", category: "Stress Relief", playCount: 0 },
+      { title: "Deep Focus Alpha", artist: "Brain Waves", duration: "25:00", category: "Focus", playCount: 0 },
+      { title: "Study Session", artist: "Concentration FM", duration: "30:00", category: "Focus", playCount: 0 },
+      { title: "Productivity Flow", artist: "Work Music", duration: "22:00", category: "Focus", playCount: 0 },
+      { title: "Forest Morning", artist: "Nature Audio", duration: "14:00", category: "Nature Sounds", playCount: 0 },
+      { title: "Ocean Breeze", artist: "Sea Sounds", duration: "16:00", category: "Nature Sounds", playCount: 0 },
+      { title: "Mountain Stream", artist: "Wilderness", duration: "13:00", category: "Nature Sounds", playCount: 0 },
+      { title: "Gentle Strings", artist: "Classical Calm", duration: "6:00", category: "Instrumental", playCount: 0 },
+      { title: "Acoustic Journey", artist: "Guitar Dreams", duration: "8:00", category: "Instrumental", playCount: 0 },
+      { title: "Flute Whispers", artist: "Wind Ensemble", duration: "7:30", category: "Instrumental", playCount: 0 },
+      { title: "432Hz Harmony", artist: "Frequency Lab", duration: "20:00", category: "Healing Frequencies", playCount: 0 },
+      { title: "528Hz Love Signal", artist: "Tone Therapy", duration: "15:00", category: "Healing Frequencies", playCount: 0 },
+      { title: "Chakra Balance", artist: "Energy Healers", duration: "18:00", category: "Healing Frequencies", playCount: 0 },
+      { title: "Moonlit Keys", artist: "Piano Dreams", duration: "5:00", category: "Soft Piano", playCount: 0 },
+      { title: "Gentle Nocturne", artist: "Keys of Calm", duration: "6:30", category: "Soft Piano", playCount: 0 },
+      { title: "Silent Reflection", artist: "Piano Whispers", duration: "4:45", category: "Soft Piano", playCount: 0 },
+      { title: "Gentle Rain Fall", artist: "Rain Studio", duration: "30:00", category: "Rain Sounds", playCount: 0 },
+      { title: "Thunderstorm Calm", artist: "Storm Audio", duration: "25:00", category: "Rain Sounds", playCount: 0 },
+      { title: "Window Rain", artist: "Cozy Sounds", duration: "20:00", category: "Rain Sounds", playCount: 0 },
+      { title: "Sunrise Energy", artist: "Positive Vibes", duration: "8:00", category: "Positive Energy", playCount: 0 },
+      { title: "Joy Frequency", artist: "Happy Tones", duration: "10:00", category: "Positive Energy", playCount: 0 },
+      { title: "Uplift Anthem", artist: "Good Energy Co", duration: "7:00", category: "Positive Energy", playCount: 0 },
+    ];
+
+    await db.insert(musicTracks).values(tracks);
+  },
+};

@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Imperfectly Admin Panel</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f5f5f5;color:#1a1a1a}
+.login-page{display:flex;align-items:center;justify-content:center;min-height:100vh;background:linear-gradient(135deg,#FF6B2C 0%,#FFA366 100%)}
+.login-card{background:#fff;border-radius:20px;padding:48px;width:100%;max-width:400px;box-shadow:0 20px 60px rgba(0,0,0,0.15)}
+.login-card h1{font-size:28px;margin-bottom:8px;color:#1a1a1a}
+.login-card p{color:#6b6b6b;margin-bottom:32px;font-size:14px}
+.form-group{margin-bottom:20px}
+.form-group label{display:block;font-size:13px;font-weight:600;color:#6b6b6b;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.5px}
+.form-group input{width:100%;padding:14px 16px;border:2px solid #eee;border-radius:12px;font-size:15px;transition:border-color 0.2s}
+.form-group input:focus{outline:none;border-color:#FF6B2C}
+.btn{padding:14px 28px;border:none;border-radius:12px;font-size:15px;font-weight:600;cursor:pointer;transition:all 0.2s}
+.btn-primary{background:#FF6B2C;color:#fff;width:100%}
+.btn-primary:hover{background:#e55a1b}
+.btn-outline{background:transparent;border:2px solid #eee;color:#6b6b6b}
+.btn-outline:hover{border-color:#FF6B2C;color:#FF6B2C}
+.btn-danger{background:#E53935;color:#fff}
+.btn-danger:hover{background:#c62828}
+.btn-sm{padding:8px 16px;font-size:13px;border-radius:8px}
+.error-msg{color:#E53935;font-size:13px;margin-top:8px;display:none}
+.dashboard{display:none}
+.sidebar{position:fixed;left:0;top:0;bottom:0;width:240px;background:#fff;border-right:1px solid #eee;padding:24px 0;z-index:10}
+.sidebar .logo{padding:0 24px;font-size:22px;font-weight:700;color:#FF6B2C;margin-bottom:32px}
+.sidebar .logo span{color:#1a1a1a}
+.sidebar nav a{display:flex;align-items:center;padding:12px 24px;color:#6b6b6b;text-decoration:none;font-size:14px;font-weight:500;transition:all 0.2s;gap:10px}
+.sidebar nav a:hover,.sidebar nav a.active{background:#FFF5F0;color:#FF6B2C}
+.sidebar nav a svg{width:18px;height:18px}
+.main{margin-left:240px;padding:32px;min-height:100vh}
+.header{display:flex;justify-content:space-between;align-items:center;margin-bottom:32px}
+.header h2{font-size:24px;font-weight:700}
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:20px;margin-bottom:32px}
+.stat-card{background:#fff;border-radius:16px;padding:24px;box-shadow:0 2px 8px rgba(0,0,0,0.06)}
+.stat-card .label{font-size:13px;color:#6b6b6b;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px}
+.stat-card .value{font-size:32px;font-weight:700;color:#1a1a1a}
+.stat-card .accent{color:#FF6B2C}
+.card{background:#fff;border-radius:16px;padding:24px;box-shadow:0 2px 8px rgba(0,0,0,0.06);margin-bottom:24px}
+.card h3{font-size:18px;font-weight:600;margin-bottom:16px}
+table{width:100%;border-collapse:collapse}
+table th{text-align:left;padding:12px 16px;border-bottom:2px solid #eee;font-size:13px;color:#6b6b6b;text-transform:uppercase;letter-spacing:0.5px;font-weight:600}
+table td{padding:12px 16px;border-bottom:1px solid #f5f5f5;font-size:14px}
+table tr:hover{background:#fafafa}
+.badge{display:inline-block;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:600}
+.badge-happy{background:#E8F5E9;color:#2E7D32}
+.badge-calm{background:#E3F2FD;color:#1565C0}
+.badge-sad{background:#FFF3E0;color:#E65100}
+.badge-angry{background:#FFEBEE;color:#C62828}
+.badge-anxious{background:#F3E5F5;color:#6A1B9A}
+.search-bar{display:flex;gap:12px;margin-bottom:20px}
+.search-bar input{flex:1;padding:10px 16px;border:2px solid #eee;border-radius:10px;font-size:14px}
+.search-bar input:focus{outline:none;border-color:#FF6B2C}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:100;justify-content:center;align-items:center}
+.modal-overlay.show{display:flex}
+.modal{background:#fff;border-radius:20px;padding:32px;width:100%;max-width:500px;max-height:80vh;overflow-y:auto}
+.modal h3{font-size:20px;margin-bottom:24px}
+.actions{display:flex;gap:8px}
+.empty-state{text-align:center;padding:48px;color:#6b6b6b}
+.mood-dist{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+.mood-item{display:flex;align-items:center;gap:6px;padding:8px 14px;background:#f8f8f8;border-radius:10px;font-size:13px;font-weight:500}
+@media(max-width:768px){.sidebar{width:60px}.sidebar .logo span,.sidebar nav a span{display:none}.main{margin-left:60px}}
+</style>
+</head>
+<body>
+<div id="login-page" class="login-page">
+<div class="login-card">
+<h1>Admin Panel</h1>
+<p>Imperfectly Management Dashboard</p>
+<div class="form-group">
+<label>Username</label>
+<input type="text" id="admin-user" placeholder="Enter username" value="admin">
+</div>
+<div class="form-group">
+<label>Password</label>
+<input type="password" id="admin-pass" placeholder="Enter password">
+</div>
+<div id="login-error" class="error-msg">Invalid credentials</div>
+<button class="btn btn-primary" onclick="adminLogin()">Sign In</button>
+</div>
+</div>
+
+<div id="dashboard" class="dashboard">
+<div class="sidebar">
+<div class="logo">Im<span>perfectly</span></div>
+<nav>
+<a href="#" class="active" onclick="showSection('overview')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Dashboard</span></a>
+<a href="#" onclick="showSection('users')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Users</span></a>
+<a href="#" onclick="showSection('moods')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg><span>Moods</span></a>
+<a href="#" onclick="showSection('journals')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><span>Journals</span></a>
+<a href="#" onclick="showSection('music')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Music</span></a>
+<a href="#" onclick="showSection('assessments')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg><span>Assessments</span></a>
+</nav>
+<nav style="position:absolute;bottom:24px;left:0;right:0">
+<a href="#" onclick="adminLogout()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Logout</span></a>
+</nav>
+</div>
+<div class="main">
+<div id="section-overview"></div>
+<div id="section-users" style="display:none"></div>
+<div id="section-moods" style="display:none"></div>
+<div id="section-journals" style="display:none"></div>
+<div id="section-music" style="display:none"></div>
+<div id="section-assessments" style="display:none"></div>
+</div>
+</div>
+
+<div id="modal" class="modal-overlay">
+<div class="modal" id="modal-content"></div>
+</div>
+
+<script>
+let token = localStorage.getItem('admin_token');
+const API = '/api/admin';
+
+if (token) { showDashboard(); }
+
+async function apiFetch(url, opts = {}) {
+  const res = await fetch(url, { ...opts, headers: { ...opts.headers, 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' } });
+  if (res.status === 401) { adminLogout(); return null; }
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+async function adminLogin() {
+  const u = document.getElementById('admin-user').value;
+  const p = document.getElementById('admin-pass').value;
+  try {
+    const res = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: p }) });
+    if (!res.ok) { document.getElementById('login-error').style.display = 'block'; return; }
+    const data = await res.json();
+    token = data.token;
+    localStorage.setItem('admin_token', token);
+    showDashboard();
+  } catch(e) { document.getElementById('login-error').style.display = 'block'; }
+}
+
+function adminLogout() {
+  token = null;
+  localStorage.removeItem('admin_token');
+  document.getElementById('login-page').style.display = 'flex';
+  document.getElementById('dashboard').style.display = 'none';
+}
+
+async function showDashboard() {
+  document.getElementById('login-page').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+  showSection('overview');
+}
+
+async function showSection(name) {
+  ['overview','users','moods','journals','music','assessments'].forEach(s => {
+    document.getElementById('section-'+s).style.display = s === name ? 'block' : 'none';
+  });
+  document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
+  event?.target?.closest('a')?.classList.add('active');
+  
+  if (name === 'overview') await loadOverview();
+  if (name === 'users') await loadUsers();
+  if (name === 'moods') await loadMoods();
+  if (name === 'journals') await loadJournals();
+  if (name === 'music') await loadMusic();
+  if (name === 'assessments') await loadAssessments();
+}
+
+async function loadOverview() {
+  const data = await apiFetch(API+'/dashboard');
+  if (!data) return;
+  document.getElementById('section-overview').innerHTML = `
+    <div class="header"><h2>Dashboard Overview</h2></div>
+    <div class="stats-grid">
+      <div class="stat-card"><div class="label">Total Users</div><div class="value accent">${data.totalUsers}</div></div>
+      <div class="stat-card"><div class="label">Mood Entries</div><div class="value">${data.totalMoodEntries}</div></div>
+      <div class="stat-card"><div class="label">Journal Entries</div><div class="value">${data.totalJournalEntries}</div></div>
+      <div class="stat-card"><div class="label">Today's Moods</div><div class="value accent">${data.todayMoodEntries}</div></div>
+      <div class="stat-card"><div class="label">Assessments</div><div class="value">${data.totalAssessments}</div></div>
+      <div class="stat-card"><div class="label">Music Tracks</div><div class="value">${data.totalTracks}</div></div>
+    </div>
+    <div class="card"><h3>Mood Distribution</h3><div class="mood-dist">${data.moodDistribution.map(m=>`<div class="mood-item"><span class="badge badge-${m.mood}">${m.mood}</span> ${m.count}</div>`).join('')}</div></div>`;
+}
+
+async function loadUsers() {
+  const data = await apiFetch(API+'/users');
+  if (!data) return;
+  document.getElementById('section-users').innerHTML = `
+    <div class="header"><h2>Users (${data.length})</h2></div>
+    <div class="card"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>City</th><th>Joined</th><th>Actions</th></tr></thead>
+    <tbody>${data.length ? data.map(u=>`<tr><td><strong>${u.fullName}</strong></td><td>${u.email}</td><td>${u.phone||'-'}</td><td>${u.city||'-'}</td><td>${new Date(u.createdAt).toLocaleDateString()}</td><td><button class="btn btn-danger btn-sm" onclick="deleteUser('${u.id}')">Delete</button></td></tr>`).join('') : '<tr><td colspan="6" class="empty-state">No users yet</td></tr>'}</tbody></table></div>`;
+}
+
+async function deleteUser(id) {
+  if (!confirm('Are you sure you want to delete this user and all their data?')) return;
+  await apiFetch(API+'/users/'+id, { method: 'DELETE' });
+  loadUsers();
+}
+
+async function loadMoods() {
+  const data = await apiFetch(API+'/moods');
+  if (!data) return;
+  document.getElementById('section-moods').innerHTML = `
+    <div class="header"><h2>Mood Entries (${data.length})</h2></div>
+    <div class="card"><table><thead><tr><th>User</th><th>Mood</th><th>Note</th><th>Date</th></tr></thead>
+    <tbody>${data.length ? data.map(m=>`<tr><td>${m.userName||'Unknown'}</td><td><span class="badge badge-${m.mood}">${m.mood}</span></td><td>${m.note||'-'}</td><td>${new Date(m.createdAt).toLocaleString()}</td></tr>`).join('') : '<tr><td colspan="4" class="empty-state">No mood entries</td></tr>'}</tbody></table></div>`;
+}
+
+async function loadJournals() {
+  const data = await apiFetch(API+'/journals');
+  if (!data) return;
+  document.getElementById('section-journals').innerHTML = `
+    <div class="header"><h2>Journal Entries (${data.length})</h2></div>
+    <div class="card"><table><thead><tr><th>User</th><th>Content</th><th>Tags</th><th>Date</th></tr></thead>
+    <tbody>${data.length ? data.map(j=>`<tr><td>${j.userName||'Unknown'}</td><td>${(j.content||'').substring(0,80)}${j.content?.length>80?'...':''}</td><td>${j.tags||'-'}</td><td>${new Date(j.createdAt).toLocaleString()}</td></tr>`).join('') : '<tr><td colspan="4" class="empty-state">No journal entries</td></tr>'}</tbody></table></div>`;
+}
+
+async function loadMusic() {
+  const data = await apiFetch(API+'/music');
+  if (!data) return;
+  document.getElementById('section-music').innerHTML = `
+    <div class="header"><h2>Music Library (${data.length})</h2><button class="btn btn-primary btn-sm" onclick="showAddTrack()">Add Track</button></div>
+    <div class="card"><table><thead><tr><th>Title</th><th>Artist</th><th>Category</th><th>Duration</th><th>Plays</th><th>Actions</th></tr></thead>
+    <tbody>${data.map(t=>`<tr><td><strong>${t.title}</strong></td><td>${t.artist||'-'}</td><td>${t.category}</td><td>${t.duration}</td><td>${t.playCount||0}</td><td class="actions"><button class="btn btn-outline btn-sm" onclick="editTrack(${t.id})">Edit</button> <button class="btn btn-danger btn-sm" onclick="deleteTrack(${t.id})">Delete</button></td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function showAddTrack() {
+  document.getElementById('modal-content').innerHTML = `
+    <h3>Add Music Track</h3>
+    <div class="form-group"><label>Title</label><input id="t-title"></div>
+    <div class="form-group"><label>Artist</label><input id="t-artist"></div>
+    <div class="form-group"><label>Duration</label><input id="t-duration" placeholder="5:00"></div>
+    <div class="form-group"><label>Category</label><select id="t-category" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px"><option>Meditation</option><option>Sleep</option><option>Stress Relief</option><option>Focus</option><option>Nature Sounds</option><option>Instrumental</option><option>Healing Frequencies</option><option>Soft Piano</option><option>Rain Sounds</option><option>Positive Energy</option></select></div>
+    <div class="form-group"><label>Audio URL</label><input id="t-url" placeholder="https://..."></div>
+    <div style="display:flex;gap:12px;margin-top:24px"><button class="btn btn-primary" onclick="addTrack()">Add Track</button><button class="btn btn-outline" onclick="closeModal()">Cancel</button></div>`;
+  document.getElementById('modal').classList.add('show');
+}
+
+async function addTrack() {
+  const data = { title: document.getElementById('t-title').value, artist: document.getElementById('t-artist').value, duration: document.getElementById('t-duration').value, category: document.getElementById('t-category').value, audioUrl: document.getElementById('t-url').value || null, playCount: 0 };
+  await apiFetch(API+'/music', { method: 'POST', body: JSON.stringify(data) });
+  closeModal(); loadMusic();
+}
+
+async function deleteTrack(id) {
+  if (!confirm('Delete this track?')) return;
+  await apiFetch(API+'/music/'+id, { method: 'DELETE' });
+  loadMusic();
+}
+
+async function editTrack(id) {
+  const data = await apiFetch(API+'/music');
+  const track = data.find(t => t.id === id);
+  if (!track) return;
+  document.getElementById('modal-content').innerHTML = `
+    <h3>Edit Track</h3>
+    <div class="form-group"><label>Title</label><input id="t-title" value="${track.title}"></div>
+    <div class="form-group"><label>Artist</label><input id="t-artist" value="${track.artist||''}"></div>
+    <div class="form-group"><label>Duration</label><input id="t-duration" value="${track.duration}"></div>
+    <div class="form-group"><label>Category</label><select id="t-category" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px">${['Meditation','Sleep','Stress Relief','Focus','Nature Sounds','Instrumental','Healing Frequencies','Soft Piano','Rain Sounds','Positive Energy'].map(c=>`<option${c===track.category?' selected':''}>${c}</option>`).join('')}</select></div>
+    <div class="form-group"><label>Audio URL</label><input id="t-url" value="${track.audioUrl||''}"></div>
+    <div style="display:flex;gap:12px;margin-top:24px"><button class="btn btn-primary" onclick="saveTrack(${id})">Save</button><button class="btn btn-outline" onclick="closeModal()">Cancel</button></div>`;
+  document.getElementById('modal').classList.add('show');
+}
+
+async function saveTrack(id) {
+  const data = { title: document.getElementById('t-title').value, artist: document.getElementById('t-artist').value, duration: document.getElementById('t-duration').value, category: document.getElementById('t-category').value, audioUrl: document.getElementById('t-url').value || null };
+  await apiFetch(API+'/music/'+id, { method: 'PUT', body: JSON.stringify(data) });
+  closeModal(); loadMusic();
+}
+
+async function loadAssessments() {
+  const data = await apiFetch(API+'/assessments');
+  if (!data) return;
+  document.getElementById('section-assessments').innerHTML = `
+    <div class="header"><h2>Assessments (${data.length})</h2></div>
+    <div class="card"><table><thead><tr><th>User</th><th>Type</th><th>Score</th><th>Result</th><th>Date</th></tr></thead>
+    <tbody>${data.length ? data.map(a=>`<tr><td>${a.userName||'Unknown'}</td><td>${a.assessmentType}</td><td><strong>${a.score}</strong></td><td>${a.result||'-'}</td><td>${new Date(a.createdAt).toLocaleString()}</td></tr>`).join('') : '<tr><td colspan="5" class="empty-state">No assessments</td></tr>'}</tbody></table></div>`;
+}
+
+function closeModal() { document.getElementById('modal').classList.remove('show'); }
+document.getElementById('modal').addEventListener('click', e => { if (e.target === document.getElementById('modal')) closeModal(); });
+document.getElementById('admin-pass').addEventListener('keydown', e => { if (e.key === 'Enter') adminLogin(); });
+</script>
+</body>
+</html>

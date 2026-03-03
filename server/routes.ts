@@ -1,11 +1,319 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "node:http";
+import { storage } from "./storage";
+import { createHash, randomBytes } from "crypto";
+import * as fs from "fs";
+import * as path from "path";
+
+function generateToken(data: string): string {
+  const secret = process.env.SESSION_SECRET || "default-secret";
+  return createHash("sha256").update(data + secret + Date.now()).digest("hex");
+}
+
+const adminTokens = new Set<string>();
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  await storage.ensureDefaultAdmin();
+  await storage.seedMusicTracks();
+
+  app.post("/api/auth/register", async (req: Request, res: Response) => {
+    try {
+      const { fullName, email, phone, age, city, zipCode, bio, password } = req.body;
+      if (!fullName || !email || !phone || !password) {
+        return res.status(400).json({ error: "Full name, email, phone, and password are required" });
+      }
+      const existing = await storage.getUserByEmail(email);
+      if (existing) {
+        return res.status(409).json({ error: "Email already registered" });
+      }
+      const user = await storage.createUser({ fullName, email, phone, age, city, zipCode, bio, password });
+      const { password: _, ...safeUser } = user;
+      res.status(201).json(safeUser);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "Registration failed" });
+    }
+  });
+
+  app.post("/api/auth/login", async (req: Request, res: Response) => {
+    try {
+      const { email, password } = req.body;
+      const user = await storage.validateUser(email, password);
+      if (!user) {
+        return res.status(401).json({ error: "Invalid email or password" });
+      }
+      const { password: _, ...safeUser } = user;
+      res.json(safeUser);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "Login failed" });
+    }
+  });
+
+  app.get("/api/users/:id", async (req: Request, res: Response) => {
+    try {
+      const user = await storage.getUserById(req.params.id);
+      if (!user) return res.status(404).json({ error: "User not found" });
+      const { password: _, ...safeUser } = user;
+      res.json(safeUser);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/users/:id", async (req: Request, res: Response) => {
+    try {
+      const user = await storage.updateUser(req.params.id, req.body);
+      const { password: _, ...safeUser } = user;
+      res.json(safeUser);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/mood", async (req: Request, res: Response) => {
+    try {
+      const entry = await storage.createMoodEntry(req.body);
+      res.status(201).json(entry);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/mood/:userId", async (req: Request, res: Response) => {
+    try {
+      const { startDate, endDate } = req.query;
+      const entries = await storage.getMoodEntries(
+        req.params.userId,
+        startDate ? new Date(startDate as string) : undefined,
+        endDate ? new Date(endDate as string) : undefined
+      );
+      res.json(entries);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/mood/:id", async (req: Request, res: Response) => {
+    try {
+      await storage.deleteMoodEntry(parseInt(req.params.id));
+      res.status(204).send();
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/journal", async (req: Request, res: Response) => {
+    try {
+      const entry = await storage.createJournalEntry(req.body);
+      res.status(201).json(entry);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/journal/:userId", async (req: Request, res: Response) => {
+    try {
+      const entries = await storage.getJournalEntries(req.params.userId);
+      res.json(entries);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/journal/:id", async (req: Request, res: Response) => {
+    try {
+      const entry = await storage.updateJournalEntry(parseInt(req.params.id), req.body);
+      res.json(entry);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/journal/:id", async (req: Request, res: Response) => {
+    try {
+      await storage.deleteJournalEntry(parseInt(req.params.id));
+      res.status(204).send();
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/music", async (req: Request, res: Response) => {
+    try {
+      const { category } = req.query;
+      const tracks = await storage.getMusicTracks(category as string);
+      res.json(tracks);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/music/:id/play", async (req: Request, res: Response) => {
+    try {
+      await storage.incrementPlayCount(parseInt(req.params.id));
+      res.status(200).json({ success: true });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/favorites/toggle", async (req: Request, res: Response) => {
+    try {
+      const { userId, trackId } = req.body;
+      const isFav = await storage.toggleFavorite(userId, trackId);
+      res.json({ isFavorite: isFav });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/favorites/:userId", async (req: Request, res: Response) => {
+    try {
+      const favIds = await storage.getFavorites(req.params.userId);
+      res.json(favIds);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/assessment", async (req: Request, res: Response) => {
+    try {
+      const sub = await storage.createAssessment(req.body);
+      res.status(201).json(sub);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/assessment/:userId", async (req: Request, res: Response) => {
+    try {
+      const subs = await storage.getAssessments(req.params.userId);
+      res.json(subs);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/admin/login", async (req: Request, res: Response) => {
+    try {
+      const { username, password } = req.body;
+      const valid = await storage.validateAdmin(username, password);
+      if (!valid) return res.status(401).json({ error: "Invalid credentials" });
+      const token = generateToken(username);
+      adminTokens.add(token);
+      res.json({ token });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  const adminAuth = (req: Request, res: Response, next: NextFunction) => {
+    const token = req.headers.authorization?.replace("Bearer ", "");
+    if (!token || !adminTokens.has(token)) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    next();
+  };
+
+  app.get("/api/admin/dashboard", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const stats = await storage.getDashboardStats();
+      res.json(stats);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/users", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const allUsers = await storage.getAllUsers();
+      const safeUsers = allUsers.map(({ password, ...u }) => u);
+      res.json(safeUsers);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/admin/users/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      await storage.deleteUser(req.params.id);
+      res.status(204).send();
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/moods", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const entries = await storage.getAllMoodEntries();
+      res.json(entries);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/journals", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const entries = await storage.getAllJournalEntries();
+      res.json(entries);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/music", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const tracks = await storage.getMusicTracks();
+      res.json(tracks);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/admin/music", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const track = await storage.createMusicTrack(req.body);
+      res.status(201).json(track);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/admin/music/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const track = await storage.updateMusicTrack(parseInt(req.params.id), req.body);
+      res.json(track);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/admin/music/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      await storage.deleteMusicTrack(parseInt(req.params.id));
+      res.status(204).send();
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/assessments", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const subs = await storage.getAllAssessments();
+      res.json(subs);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  const adminTemplatePath = path.resolve(process.cwd(), "server", "templates", "admin.html");
+  if (fs.existsSync(adminTemplatePath)) {
+    const adminHtml = fs.readFileSync(adminTemplatePath, "utf-8");
+    app.get("/admin", (_req: Request, res: Response) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.send(adminHtml);
+    });
+  }
 
   const httpServer = createServer(app);
-
   return httpServer;
 }
