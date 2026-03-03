@@ -1,9 +1,11 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Platform } from "react-native";
+import { View, Text, Image, StyleSheet, TouchableOpacity, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import Colors from "@/constants/colors";
+
+const logoImage = require("@/assets/logo.jpg");
 
 interface TopBarProps {
   title?: string;
@@ -25,9 +27,7 @@ export default function TopBar({ title, showBack, onBack }: TopBarProps) {
               <Ionicons name="arrow-back" size={22} color={Colors.textPrimary} />
             </TouchableOpacity>
           ) : (
-            <View style={styles.logoIcon}>
-              <Ionicons name="leaf" size={20} color="#fff" />
-            </View>
+            <Image source={logoImage} style={styles.logoImage} />
           )}
           <Text style={styles.logoText}>{title || "Imperfectly"}</Text>
         </View>
@@ -51,7 +51,7 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingVertical: 12 },
   topBarLeft: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
-  logoIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center" },
+  logoImage: { width: 36, height: 36, borderRadius: 10, resizeMode: "contain" },
   logoText: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   topBarRight: { flexDirection: "row", alignItems: "center", gap: 12 },
   notifBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
