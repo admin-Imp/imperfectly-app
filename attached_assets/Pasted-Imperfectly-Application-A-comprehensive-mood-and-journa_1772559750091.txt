@@ -1,0 +1,34 @@
+Imperfectly Application
+
+A comprehensive mood and journal tracking mobile app with multi-step registration, admin panel, music library, self-assessments, and emotional analytics
+I'll include the following features:
+* Multi-step onboarding flow with slide-by-slide data collection: Full Name → Email → Phone Number → Age → City → Zip Code → Bio, with progress indicator and validation
+* Smooth slide transitions between registration steps with next/back navigation
+* Registration completion with success message and automatic redirect to Home page
+* User profile management with all personal details stored in PostgreSQL database
+* Bottom navigation with 5 tabs: Home, Calm Music, Portal, Mood, Profile
+* Home page with personalized greeting using registered name, daily motivational quotes (swipeable), and mood entry section
+* Mood tracking with 5 emoji options (Happy, Calm, Sad, Angry, Anxious) with optional notes
+* Journal entry system with text input, tagging functionality, timestamps, and edit/delete capabilities
+* Mood analytics page with date filters (Today, Week, Month, Custom) and visual charts (line, pie, bar)
+* Entry history view combining mood and journal entries with expand/collapse functionality
+* Calm Music library with 30 tracks organized by 10 categories (Meditation, Sleep, Stress Relief, Focus, Nature Sounds, Instrumental, Healing Frequencies, Soft Piano, Rain Sounds, Positive Energy)
+* Music player with search, category filters, play/pause controls, favorites, and fixed bottom mini-player
+* Mood-based music recommendations (auto-suggest tracks based on selected mood)
+* Self-assessment module with multiple test types (OCD, Anxiety, Depression, Stress, Burnout, Emotional Regulation)
+* Assessment cards showing test details, verified by information, duration, and results with recommendations
+* Portal page with web redirect to https://portal.imperfectly.co with confirmation dialog
+* Mood streak tracker showing continuous check-in days with encouragement badges
+* Weekly/monthly emotional summary with auto-generated insights and trend comparisons
+* Admin Panel (web-based) with secure login for administrative access
+* Admin dashboard showing total users, active users, total mood entries, and total journal entries
+* Admin user management: view all registered users with their details, search/filter users, view individual user profiles
+* Admin content management: view all mood entries and journal entries across users, with date filters and export options
+* Admin analytics: user engagement metrics, most common moods, assessment completion rates, music listening statistics
+* Admin music library management: add/edit/delete tracks, manage categories, view play counts
+* Admin self-assessment management: view assessment submissions, results distribution, user feedback
+* White background design with orange (#FF6B2C) primary color, rounded cards (16-24px radius), soft shadows
+* Confirmation dialogs for all critical actions (Save, Delete, Logout, Submit)
+* Settings with notification toggle, privacy policy, terms & conditions, and logout
+* PostgreSQL database for persistent user data, mood entries, journals, and admin data
+* Smooth animations and micro-interactions throughout the app
