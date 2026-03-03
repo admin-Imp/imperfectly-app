@@ -1,0 +1,111 @@
+# Imperfectly – Mood & Journal Tracking App
+
+## Overview
+
+Imperfectly is a mobile-first mental wellness application built with React Native (Expo) and a Node.js/Express backend. It helps users track their moods, write journal entries, listen to calming music, and complete mental health self-assessments. The app also includes a web-based admin panel for managing users, content, and analytics.
+
+Key features:
+- Multi-step onboarding/registration flow
+- Mood tracking with 5 emotional states and optional notes
+- Journal entries with tags and edit/delete capabilities
+- Calm music library with categories, favorites, and a mini-player
+- Mental health self-assessments (PHQ-9, GAD-7, and others)
+- Patient portal redirect to an external web URL
+- Admin panel (served as HTML from Express) with user management, content review, and analytics
+- Mood analytics with date filters and trend views
+- Mood streaks and weekly/monthly summaries
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## System Architecture
+
+### Frontend (Mobile App)
+
+- **Framework:** React Native with Expo (~54) using the new architecture (`newArchEnabled: true`)
+- **Routing:** Expo Router (file-based routing), organized into:
+  - `app/(auth)/` – Login and multi-step registration screens
+  - `app/(tabs)/` – Main app tabs: Home, Music, Portal, Mood, Profile
+  - `app/assessment/` – Self-assessment modal screen
+- **State Management:** TanStack React Query (v5) for server state; React Context (`AuthContext`) for auth state
+- **Local Storage:** AsyncStorage for persisting the logged-in user session between app launches
+- **Fonts:** Inter font family via `@expo-google-fonts/inter`
+- **UI Libraries:** Expo Linear Gradient, Expo Haptics, Expo Image, Expo AV (audio), React Native Gesture Handler, React Native Reanimated, React Native SVG
+- **Design System:** White background, orange primary (`#FF6B2C`), rounded cards (16–24px), soft shadows; defined in `constants/colors.ts`
+
+### Backend (Express API Server)
+
+- **Framework:** Express 5 (Node.js), written in TypeScript, run with `tsx` in development
+- **Entry Point:** `server/index.ts` → registers routes from `server/routes.ts`
+- **Data Layer:** `server/storage.ts` – abstraction layer over Drizzle ORM for all DB operations (users, moods, journals, music, favorites, assessments, admin)
+- **Auth:** Simple email/password auth with SHA-256 password hashing (salted with `SESSION_SECRET`). No JWT or session cookies — the user object is stored client-side in AsyncStorage.
+- **Admin Auth:** Admin tokens stored in an in-memory `Set` (not persisted). Admin panel is a server-rendered HTML page at `/admin`.
+- **CORS:** Dynamic CORS based on `REPLIT_DEV_DOMAIN` and `REPLIT_DOMAINS` environment variables, plus localhost origins for local Expo development.
+- **Static Serving:** In production, serves the Expo web build as static files.
+
+### Database
+
+- **Database:** PostgreSQL (via `DATABASE_URL` environment variable)
+- **ORM:** Drizzle ORM with `drizzle-zod` for schema validation
+- **Schema Location:** `shared/schema.ts` – shared between server and client (path alias `@shared/*`)
+- **Tables:**
+  - `users` – UUID primary key, profile fields, hashed password
+  - `mood_entries` – linked to users, stores mood type and optional note
+  - `journal_entries` – linked to users, stores content and comma-separated tags
+  - `music_tracks` – title, artist, duration, category, cover/audio URLs, play count
+  - `favorites` – user-track many-to-many
+  - `assessment_submissions` – stores self-assessment type, score, and result
+  - `admin_users` – separate admin credentials table
+  - `conversations` / `messages` – chat tables from Replit AI integrations (partially integrated)
+- **Migrations:** Drizzle Kit, config in `drizzle.config.ts`, output in `./migrations/`
+
+### API Design
+
+RESTful JSON API served from the Express backend:
+- `/api/auth/register` and `/api/auth/login` – user authentication
+- `/api/users/:id` – get/update user profile
+- `/api/mood` – CRUD for mood entries
+- `/api/journal` – CRUD for journal entries
+- `/api/music` – list music tracks
+- `/api/favorites/toggle` – toggle favorite status
+- `/api/assessment` – submit and retrieve assessments
+- `/api/admin/*` – admin-only endpoints (token-gated)
+- `/admin` – serves the admin HTML panel
+
+### Client–Server Communication
+
+- The mobile app communicates with the Express server via `fetch` (using Expo's fetch polyfill)
+- The base URL is set via `EXPO_PUBLIC_DOMAIN` environment variable, resolved in `lib/query-client.ts`
+- TanStack Query handles caching, refetching, and mutations; query keys follow the pattern `["/api/route", userId]`
+
+### AI/Voice Integrations (Partially Present)
+
+Replit AI integration stubs exist under `server/replit_integrations/`:
+- `chat/` – OpenAI chat completions with conversation/message storage
+- `audio/` – Speech-to-text, TTS, and voice chat via OpenAI
+- `image/` – Image generation via `gpt-image-1`
+- `batch/` – Rate-limited batch processing utility
+
+These are scaffolded but not fully wired into the main app routes.
+
+## External Dependencies
+
+| Dependency | Purpose |
+|---|---|
+| **PostgreSQL** | Primary database via `DATABASE_URL` env var |
+| **Drizzle ORM** | Database query builder and schema management |
+| **TanStack React Query** | Server state management and caching |
+| **AsyncStorage** | Local persistence for auth session on device |
+| **Expo AV** | Audio playback for the calm music player |
+| **Expo Image Picker** | Profile image selection |
+| **Expo Location** | Location access (referenced in dependencies) |
+| **Expo Linear Gradient** | Gradient UI elements |
+| **React Native Gesture Handler / Reanimated** | Smooth animations and swipe interactions |
+| **React Native Keyboard Controller** | Keyboard-aware scroll views |
+| **OpenAI API** (via `AI_INTEGRATIONS_OPENAI_API_KEY`) | AI chat, voice, and image generation (scaffolded) |
+| **portal.imperfectly.co** | External patient portal, opened via deep link/browser |
+| **`@expo-google-fonts/inter`** | Inter typeface for consistent typography |
+| **`date-fns`** | Date formatting and arithmetic in mood/journal views |
+| **`http-proxy-middleware`** | Dev proxy for routing requests |
+| **`patch-package`** | Applies local patches to node_modules after install |

@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useMutation } from "@tanstack/react-query";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient } from "@/lib/query-client";
+import TopBar from "@/components/TopBar";
 
 const ASSESSMENTS = {
   phq9: {
@@ -69,12 +69,10 @@ type AssessmentType = keyof typeof ASSESSMENTS;
 export default function AssessmentScreen() {
   const { user } = useAuth();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const [selectedType, setSelectedType] = useState<AssessmentType | null>(null);
   const [currentQ, setCurrentQ] = useState(0);
   const [answers, setAnswers] = useState<number[]>([]);
   const [result, setResult] = useState<{ score: number; level: string; color: string } | null>(null);
-  const topInset = Platform.OS === "web" ? 67 : insets.top;
 
   const submitAssessment = useMutation({
     mutationFn: async (data: { score: number; result: string }) => {
@@ -116,7 +114,8 @@ export default function AssessmentScreen() {
   if (result && selectedType) {
     const assessment = ASSESSMENTS[selectedType];
     return (
-      <View style={[styles.container, { paddingTop: topInset }]}>
+      <View style={styles.container}>
+        <TopBar showBack onBack={resetAssessment} />
         <View style={styles.resultContent}>
           <View style={[styles.resultCircle, { borderColor: result.color }]}>
             <Text style={[styles.resultScore, { color: result.color }]}>{result.score}</Text>
@@ -141,13 +140,10 @@ export default function AssessmentScreen() {
     const assessment = ASSESSMENTS[selectedType];
     const progress = (currentQ + 1) / assessment.questions.length;
     return (
-      <View style={[styles.container, { paddingTop: topInset }]}>
-        <View style={styles.topBar}>
-          <TouchableOpacity onPress={resetAssessment}>
-            <Ionicons name="close" size={24} color={Colors.textPrimary} />
-          </TouchableOpacity>
+      <View style={styles.container}>
+        <TopBar showBack onBack={resetAssessment} />
+        <View style={styles.questionTopBar}>
           <Text style={styles.progressText}>{currentQ + 1} of {assessment.questions.length}</Text>
-          <View style={{ width: 24 }} />
         </View>
         <View style={styles.progressBarBg}>
           <View style={[styles.progressBarFill, { width: `${progress * 100}%` }]} />
@@ -175,15 +171,10 @@ export default function AssessmentScreen() {
   }
 
   return (
-    <View style={[styles.container, { paddingTop: topInset }]}>
-      <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={styles.screenTitle}>Self Assessment</Text>
-        <View style={{ width: 24 }} />
-      </View>
+    <View style={styles.container}>
+      <TopBar showBack />
       <ScrollView contentContainerStyle={styles.selectContent}>
+        <Text style={styles.screenTitle}>Self Assessment</Text>
         <Text style={styles.selectSubtitle}>Choose an assessment to evaluate your mental well-being</Text>
         {(Object.keys(ASSESSMENTS) as AssessmentType[]).map(key => {
           const a = ASSESSMENTS[key];
@@ -209,15 +200,15 @@ export default function AssessmentScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 20 },
-  screenTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  container: { flex: 1, backgroundColor: "#FBF7F4" },
+  questionTopBar: { alignItems: "center", paddingVertical: 8 },
+  screenTitle: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 4 },
   progressText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   progressBarBg: { height: 4, backgroundColor: Colors.border, marginHorizontal: 20 },
   progressBarFill: { height: 4, backgroundColor: Colors.primary, borderRadius: 2 },
   selectContent: { padding: 20, paddingBottom: 40 },
   selectSubtitle: { fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 24, lineHeight: 22 },
-  assessmentCard: { flexDirection: "row", alignItems: "center", backgroundColor: Colors.card, borderRadius: 16, padding: 20, marginBottom: 12, ...Colors.cardShadow },
+  assessmentCard: { flexDirection: "row", alignItems: "center", backgroundColor: "#fff", borderRadius: 16, padding: 20, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   assessmentTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   assessmentDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 4, lineHeight: 18 },
   assessmentMeta: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 8 },

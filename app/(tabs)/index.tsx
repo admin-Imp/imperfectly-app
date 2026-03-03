@@ -1,20 +1,18 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Alert, Linking, FlatList } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
+import TopBar from "@/components/TopBar";
 
 const MUSIC_COLORS = ["#7B61FF", "#3B82F6", "#06B6D4", "#8B5CF6", "#EC4899", "#F59E0B"];
 
 export default function HomeScreen() {
   const { user } = useAuth();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const topInset = Platform.OS === "web" ? 67 : insets.top;
   const firstName = user?.fullName?.split(" ")[0] || "there";
 
   const { data: tracks = [] } = useQuery<any[]>({
@@ -37,26 +35,8 @@ export default function HomeScreen() {
   const previewTracks = tracks.slice(0, 6);
 
   return (
-    <View style={[styles.container, { paddingTop: topInset }]}>
-      <View style={styles.topBar}>
-        <View style={styles.topBarLeft}>
-          <View style={styles.logoIcon}>
-            <Ionicons name="leaf" size={20} color="#fff" />
-          </View>
-          <Text style={styles.logoText}>Imperfectly</Text>
-        </View>
-        <View style={styles.topBarRight}>
-          <TouchableOpacity style={styles.notifBtn}>
-            <Ionicons name="notifications-outline" size={22} color={Colors.primary} />
-            <View style={styles.notifDot} />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.avatarBtn} onPress={() => router.push("/(tabs)/profile")}>
-            <Ionicons name="person" size={18} color="#fff" />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <View style={styles.divider} />
+    <View style={styles.container}>
+      <TopBar />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.greetingSection}>
@@ -168,15 +148,6 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
-  topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingVertical: 12 },
-  topBarLeft: { flexDirection: "row", alignItems: "center", gap: 10 },
-  logoIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center" },
-  logoText: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  topBarRight: { flexDirection: "row", alignItems: "center", gap: 12 },
-  notifBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
-  notifDot: { position: "absolute", top: 8, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: "#E53935" },
-  avatarBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center" },
-  divider: { height: 1, backgroundColor: Colors.border, marginHorizontal: 20 },
   scrollContent: { padding: 20, paddingBottom: 40 },
   greetingSection: { marginBottom: 20, marginTop: 8 },
   greetingText: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 6 },

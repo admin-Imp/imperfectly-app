@@ -1,11 +1,11 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, Platform } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { View, Text, StyleSheet, TouchableOpacity, FlatList } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient } from "@/lib/query-client";
+import TopBar from "@/components/TopBar";
 
 const CATEGORIES = ["All", "Meditation", "Sleep", "Stress Relief", "Focus", "Nature Sounds", "Instrumental", "Healing Frequencies", "Soft Piano", "Rain Sounds", "Positive Energy"];
 
@@ -25,10 +25,8 @@ const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
 
 export default function MusicScreen() {
   const { user } = useAuth();
-  const insets = useSafeAreaInsets();
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [playingId, setPlayingId] = useState<number | null>(null);
-  const topInset = Platform.OS === "web" ? 67 : insets.top;
 
   const { data: tracks = [] } = useQuery<any[]>({
     queryKey: ["/api/music"],
@@ -68,7 +66,9 @@ export default function MusicScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: topInset }]}>
+    <View style={styles.container}>
+      <TopBar />
+
       <View style={styles.header}>
         <Text style={styles.title}>Calm Music</Text>
         <Text style={styles.subtitle}>{tracks.length} tracks available</Text>
@@ -146,18 +146,18 @@ export default function MusicScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+  container: { flex: 1, backgroundColor: "#FBF7F4" },
   header: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
   title: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   subtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 4 },
   categoryContainer: { marginTop: 12 },
   categoryList: { paddingHorizontal: 16, gap: 8 },
-  categoryChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
+  categoryChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: "#fff", borderWidth: 1, borderColor: Colors.border },
   categoryChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   categoryText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   categoryTextActive: { color: "#fff" },
   listContent: { padding: 20, paddingTop: 16 },
-  trackCard: { flexDirection: "row", alignItems: "center", backgroundColor: Colors.card, borderRadius: 16, padding: 16, marginBottom: 10, ...Colors.cardShadow },
+  trackCard: { flexDirection: "row", alignItems: "center", backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   trackCardPlaying: { borderWidth: 2, borderColor: Colors.primary },
   trackIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center" },
   trackIconPlaying: { backgroundColor: Colors.primary },
