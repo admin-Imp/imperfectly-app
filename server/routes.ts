@@ -19,8 +19,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/auth/register", async (req: Request, res: Response) => {
     try {
       const { fullName, email, phone, age, city, zipCode, bio, password } = req.body;
-      if (!fullName || !email || !phone || !password) {
-        return res.status(400).json({ error: "Full name, email, phone, and password are required" });
+      if (!fullName || !email || !phone || !age || !city || !zipCode || !password) {
+        return res.status(400).json({ error: "All fields except bio are required" });
       }
       const existing = await storage.getUserByEmail(email);
       if (existing) {

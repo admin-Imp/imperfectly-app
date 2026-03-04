@@ -38,10 +38,10 @@ export default function RegisterScreen() {
   };
 
   const canProceed = () => {
-    if (step === 0 && !value.trim()) return false;
+    if (step === 6) return true;
     if (step === 1 && (!value.trim() || !value.includes("@"))) return false;
-    if (step === 2 && !value.trim()) return false;
     if (step === 7 && value.length < 6) return false;
+    if (!value.trim()) return false;
     return true;
   };
 
@@ -65,9 +65,9 @@ export default function RegisterScreen() {
           fullName: form.fullName?.trim(),
           email: form.email?.trim().toLowerCase(),
           phone: form.phone?.trim(),
-          age: form.age?.trim() || undefined,
-          city: form.city?.trim() || undefined,
-          zipCode: form.zipCode?.trim() || undefined,
+          age: form.age?.trim(),
+          city: form.city?.trim(),
+          zipCode: form.zipCode?.trim(),
           bio: form.bio?.trim() || undefined,
           password: form.password,
         });
@@ -95,7 +95,7 @@ export default function RegisterScreen() {
     }
   };
 
-  const isRequired = step <= 2 || step === 7;
+  const isRequired = step !== 6;
   const isLast = step === STEPS.length - 1;
   const topInset = Platform.OS === "web" ? 67 : insets.top;
 
