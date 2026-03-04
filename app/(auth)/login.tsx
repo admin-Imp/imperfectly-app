@@ -1,9 +1,11 @@
 import React, { useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Platform, ScrollView } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Platform, ScrollView, Image } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
+
+const logoImage = require("@/assets/logo.png");
 
 export default function LoginScreen() {
   const { login } = useAuth();
@@ -45,6 +47,7 @@ export default function LoginScreen() {
         contentContainerStyle={styles.content}
       >
         <View style={styles.header}>
+          <Image source={logoImage} style={styles.logo} resizeMode="contain" />
           <Text style={styles.brand}>Imperfectly</Text>
           <Text style={styles.subtitle}>Welcome back</Text>
         </View>
@@ -111,6 +114,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   content: { flexGrow: 1, justifyContent: "center", padding: 24 },
   header: { marginBottom: 48, alignItems: "center" },
+  logo: { width: 100, height: 100, marginBottom: 16 },
   brand: { fontSize: 36, fontFamily: "Inter_700Bold", color: Colors.primary, marginBottom: 8 },
   subtitle: { fontSize: 16, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   form: { gap: 20 },
