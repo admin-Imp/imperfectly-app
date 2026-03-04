@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import Colors from "@/constants/colors";
 
-const logoImage = require("@/assets/logo.jpg");
+const logoImage = require("@/assets/logo.png");
 
 interface TopBarProps {
   title?: string;
