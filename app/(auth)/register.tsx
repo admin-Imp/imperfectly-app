@@ -28,6 +28,7 @@ export default function RegisterScreen() {
   const [form, setForm] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const current = STEPS[step];
   const value = form[current.key] || "";
@@ -76,8 +77,11 @@ export default function RegisterScreen() {
         const msg = e.message || "";
         if (msg.includes("409")) {
           setError("This email is already registered");
+        } else if (msg.includes("400")) {
+          setError("Please fill in all required fields");
         } else {
-          setError("Registration failed. Please try again.");
+          const serverMsg = msg.replace(/^\d+:\s*/, "").replace(/[{}"]/g, "");
+          setError(serverMsg || "Registration failed. Please try again.");
         }
       } finally {
         setLoading(false);
@@ -126,23 +130,42 @@ export default function RegisterScreen() {
             <View style={styles.slideContent}>
               <Text style={styles.stepLabel}>Step {i + 1} of {STEPS.length}</Text>
               <Text style={styles.question}>{s.label}</Text>
-              {!isRequired && step === i && (
+              {step === 6 && step === i && (
                 <Text style={styles.optional}>Optional</Text>
               )}
-              <TextInput
-                style={[styles.input, s.multiline && styles.inputMultiline]}
-                placeholder={s.placeholder}
-                placeholderTextColor={Colors.textLight}
-                value={form[s.key] || ""}
-                onChangeText={updateField}
-                keyboardType={s.keyboard}
-                secureTextEntry={!!s.secure}
-                multiline={!!s.multiline}
-                numberOfLines={s.multiline ? 4 : 1}
-                autoCapitalize={s.key === "email" ? "none" : "sentences"}
-                autoFocus={i === 0}
-                testID={`register-${s.key}`}
-              />
+              <View style={s.secure ? styles.passwordContainer : undefined}>
+                <TextInput
+                  style={[
+                    styles.input,
+                    s.multiline && styles.inputMultiline,
+                    s.secure && styles.passwordInput,
+                  ]}
+                  placeholder={s.placeholder}
+                  placeholderTextColor={Colors.textLight}
+                  value={form[s.key] || ""}
+                  onChangeText={updateField}
+                  keyboardType={s.keyboard}
+                  secureTextEntry={s.secure ? !showPassword : false}
+                  multiline={!!s.multiline}
+                  numberOfLines={s.multiline ? 4 : 1}
+                  autoCapitalize={s.key === "email" ? "none" : "sentences"}
+                  autoFocus={i === 0}
+                  testID={`register-${s.key}`}
+                />
+                {s.secure && (
+                  <TouchableOpacity
+                    style={styles.eyeButton}
+                    onPress={() => setShowPassword(!showPassword)}
+                    testID="toggle-password"
+                  >
+                    <Ionicons
+                      name={showPassword ? "eye-off-outline" : "eye-outline"}
+                      size={22}
+                      color={Colors.textLight}
+                    />
+                  </TouchableOpacity>
+                )}
+              </View>
               {error && step === i ? <Text style={styles.error}>{error}</Text> : null}
             </View>
           </View>
@@ -150,7 +173,7 @@ export default function RegisterScreen() {
       </ScrollView>
 
       <View style={[styles.bottomBar, { paddingBottom: Platform.OS === "web" ? 34 : Math.max(insets.bottom, 16) }]}>
-        {!isRequired && (
+        {step === 6 && (
           <TouchableOpacity onPress={nextStep} style={styles.skipBtn}>
             <Text style={styles.skipText}>Skip</Text>
           </TouchableOpacity>
@@ -190,6 +213,9 @@ const styles = StyleSheet.create({
   optional: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textLight, marginBottom: 16 },
   input: { backgroundColor: Colors.surface, borderWidth: 2, borderColor: Colors.border, borderRadius: 14, padding: 18, fontSize: 18, fontFamily: "Inter_400Regular", color: Colors.textPrimary, marginTop: 24 },
   inputMultiline: { height: 120, textAlignVertical: "top" },
+  passwordContainer: { flexDirection: "row", alignItems: "center", marginTop: 24 },
+  passwordInput: { flex: 1, marginTop: 0 },
+  eyeButton: { position: "absolute", right: 16, top: 0, bottom: 0, justifyContent: "center", alignItems: "center", width: 40 },
   error: { fontSize: 14, color: Colors.error, fontFamily: "Inter_500Medium", marginTop: 12 },
   bottomBar: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", paddingHorizontal: 24, gap: 16, paddingTop: 16 },
   skipBtn: { padding: 14 },
