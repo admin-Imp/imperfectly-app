@@ -172,18 +172,27 @@ function configureExpoAndLanding(app: express.Application) {
 
   log("Serving static Expo files with dynamic manifest routing");
 
+  const webBuildPath = path.resolve(process.cwd(), "dist");
+  const hasWebBuild = fs.existsSync(webBuildPath) && fs.existsSync(path.join(webBuildPath, "index.html"));
+
+  if (hasWebBuild) {
+    log("Serving Expo web build from dist/");
+  }
+
   app.use((req: Request, res: Response, next: NextFunction) => {
-    if (req.path.startsWith("/api")) {
+    if (req.path.startsWith("/api") || req.path.startsWith("/admin")) {
       return next();
     }
 
-    if (req.path !== "/" && req.path !== "/manifest") {
-      return next();
+    if (req.path === "/" || req.path === "/manifest") {
+      const platform = req.header("expo-platform");
+      if (platform && (platform === "ios" || platform === "android")) {
+        return serveExpoManifest(platform, res);
+      }
     }
 
-    const platform = req.header("expo-platform");
-    if (platform && (platform === "ios" || platform === "android")) {
-      return serveExpoManifest(platform, res);
+    if (hasWebBuild) {
+      return next();
     }
 
     if (req.path === "/") {
@@ -200,6 +209,16 @@ function configureExpoAndLanding(app: express.Application) {
 
   app.use("/assets", express.static(path.resolve(process.cwd(), "assets")));
   app.use(express.static(path.resolve(process.cwd(), "static-build")));
+
+  if (hasWebBuild) {
+    app.use(express.static(webBuildPath));
+    app.get("*", (req: Request, res: Response, next: NextFunction) => {
+      if (req.path.startsWith("/api") || req.path.startsWith("/admin")) {
+        return next();
+      }
+      res.sendFile(path.join(webBuildPath, "index.html"));
+    });
+  }
 
   log("Expo routing: Checking expo-platform header on / and /manifest");
 }
