@@ -197,9 +197,11 @@ export const storage = {
 
   async ensureDefaultAdmin(): Promise<void> {
     const existing = await this.getAdminUser("admin");
+    const hashed = hashPassword("admin123");
     if (!existing) {
-      const hashed = hashPassword("admin123");
       await db.insert(adminUsers).values({ username: "admin", password: hashed });
+    } else if (existing.password !== hashed) {
+      await db.update(adminUsers).set({ password: hashed }).where(eq(adminUsers.username, "admin"));
     }
   },
 
