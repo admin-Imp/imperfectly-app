@@ -212,8 +212,8 @@ function configureExpoAndLanding(app: express.Application) {
 
   if (hasWebBuild) {
     app.use(express.static(webBuildPath));
-    app.get("*", (req: Request, res: Response, next: NextFunction) => {
-      if (req.path.startsWith("/api") || req.path.startsWith("/admin")) {
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (req.method !== "GET" || req.path.startsWith("/api") || req.path.startsWith("/admin")) {
         return next();
       }
       res.sendFile(path.join(webBuildPath, "index.html"));
