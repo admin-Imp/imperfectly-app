@@ -232,12 +232,13 @@ function showAddTrack() {
     <div class="form-group"><label>Duration</label><input id="t-duration" placeholder="5:00"></div>
     <div class="form-group"><label>Category</label><select id="t-category" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px"><option>Meditation</option><option>Sleep</option><option>Stress Relief</option><option>Focus</option><option>Nature Sounds</option><option>Instrumental</option><option>Healing Frequencies</option><option>Soft Piano</option><option>Rain Sounds</option><option>Positive Energy</option></select></div>
     <div class="form-group"><label>Audio URL</label><input id="t-url" placeholder="https://..."></div>
+    <div class="form-group"><label>Thumbnail URL</label><input id="t-cover" placeholder="https://... (image)"></div>
     <div style="display:flex;gap:12px;margin-top:24px"><button class="btn btn-primary" onclick="addTrack()">Add Track</button><button class="btn btn-outline" onclick="closeModal()">Cancel</button></div>`;
   document.getElementById('modal').classList.add('show');
 }
 
 async function addTrack() {
-  const data = { title: document.getElementById('t-title').value, artist: document.getElementById('t-artist').value, duration: document.getElementById('t-duration').value, category: document.getElementById('t-category').value, audioUrl: document.getElementById('t-url').value || null, playCount: 0 };
+  const data = { title: document.getElementById('t-title').value, artist: document.getElementById('t-artist').value, duration: document.getElementById('t-duration').value, category: document.getElementById('t-category').value, audioUrl: document.getElementById('t-url').value || null, coverUrl: document.getElementById('t-cover').value || null, playCount: 0 };
   await apiFetch(API+'/music', { method: 'POST', body: JSON.stringify(data) });
   closeModal(); loadMusic();
 }
@@ -259,12 +260,13 @@ async function editTrack(id) {
     <div class="form-group"><label>Duration</label><input id="t-duration" value="${track.duration}"></div>
     <div class="form-group"><label>Category</label><select id="t-category" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px">${['Meditation','Sleep','Stress Relief','Focus','Nature Sounds','Instrumental','Healing Frequencies','Soft Piano','Rain Sounds','Positive Energy'].map(c=>`<option${c===track.category?' selected':''}>${c}</option>`).join('')}</select></div>
     <div class="form-group"><label>Audio URL</label><input id="t-url" value="${track.audioUrl||''}"></div>
+    <div class="form-group"><label>Thumbnail URL</label><input id="t-cover" value="${track.coverUrl||''}"></div>
     <div style="display:flex;gap:12px;margin-top:24px"><button class="btn btn-primary" onclick="saveTrack(${id})">Save</button><button class="btn btn-outline" onclick="closeModal()">Cancel</button></div>`;
   document.getElementById('modal').classList.add('show');
 }
 
 async function saveTrack(id) {
-  const data = { title: document.getElementById('t-title').value, artist: document.getElementById('t-artist').value, duration: document.getElementById('t-duration').value, category: document.getElementById('t-category').value, audioUrl: document.getElementById('t-url').value || null };
+  const data = { title: document.getElementById('t-title').value, artist: document.getElementById('t-artist').value, duration: document.getElementById('t-duration').value, category: document.getElementById('t-category').value, audioUrl: document.getElementById('t-url').value || null, coverUrl: document.getElementById('t-cover').value || null };
   await apiFetch(API+'/music/'+id, { method: 'PUT', body: JSON.stringify(data) });
   closeModal(); loadMusic();
 }

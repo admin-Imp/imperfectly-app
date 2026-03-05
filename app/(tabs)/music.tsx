@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, Platform } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, FlatList, Platform, Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Audio } from "expo-av";
 import Colors from "@/constants/colors";
@@ -191,13 +192,22 @@ export default function MusicScreen() {
               onPress={() => handlePlay(item)}
               activeOpacity={0.7}
             >
-              <View style={[styles.trackIcon, isPlaying && styles.trackIconPlaying, !hasAudio && styles.trackIconDisabled]}>
-                <Ionicons
-                  name={isPlaying ? "pause" : "play"}
-                  size={20}
-                  color={isPlaying ? "#fff" : hasAudio ? Colors.primary : Colors.textLight}
-                />
-              </View>
+              {item.coverUrl ? (
+                <View style={styles.trackThumbWrap}>
+                  <Image source={{ uri: item.coverUrl }} style={styles.trackThumb} />
+                  <View style={styles.trackThumbOverlay}>
+                    <Ionicons name={isPlaying ? "pause" : "play"} size={16} color="#fff" />
+                  </View>
+                </View>
+              ) : (
+                <View style={[styles.trackIcon, isPlaying && styles.trackIconPlaying, !hasAudio && styles.trackIconDisabled]}>
+                  <Ionicons
+                    name={isPlaying ? "pause" : "play"}
+                    size={20}
+                    color={isPlaying ? "#fff" : hasAudio ? Colors.primary : Colors.textLight}
+                  />
+                </View>
+              )}
               <View style={styles.trackInfo}>
                 <Text style={styles.trackTitle}>{item.title}</Text>
                 <Text style={styles.trackArtist}>
@@ -239,7 +249,10 @@ const styles = StyleSheet.create({
   listContent: { padding: 20, paddingTop: 16 },
   trackCard: { flexDirection: "row", alignItems: "center", backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   trackCardPlaying: { borderWidth: 2, borderColor: Colors.primary },
-  trackIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center" },
+  trackThumbWrap: { width: 48, height: 48, borderRadius: 12, overflow: "hidden", position: "relative" as const },
+  trackThumb: { width: 48, height: 48, borderRadius: 12 },
+  trackThumbOverlay: { position: "absolute" as const, top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.25)", alignItems: "center", justifyContent: "center", borderRadius: 12 },
+  trackIcon: { width: 48, height: 48, borderRadius: 12, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center" },
   trackIconPlaying: { backgroundColor: Colors.primary },
   trackIconDisabled: { backgroundColor: "#F0EDEA" },
   trackInfo: { flex: 1, marginLeft: 14 },

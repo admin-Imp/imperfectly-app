@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Alert, Linking, FlatList } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Alert, Linking, FlatList, Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -107,14 +107,18 @@ export default function HomeScreen() {
               onPress={() => router.push("/(tabs)/music")}
               activeOpacity={0.8}
             >
-              <LinearGradient
-                colors={[MUSIC_COLORS[index % MUSIC_COLORS.length], MUSIC_COLORS[(index + 2) % MUSIC_COLORS.length]]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.musicCover}
-              >
-                <Ionicons name="musical-notes" size={28} color="rgba(255,255,255,0.6)" />
-              </LinearGradient>
+              {item.coverUrl ? (
+                <Image source={{ uri: item.coverUrl }} style={styles.musicCover} />
+              ) : (
+                <LinearGradient
+                  colors={[MUSIC_COLORS[index % MUSIC_COLORS.length], MUSIC_COLORS[(index + 2) % MUSIC_COLORS.length]]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.musicCover}
+                >
+                  <Ionicons name="musical-notes" size={28} color="rgba(255,255,255,0.6)" />
+                </LinearGradient>
+              )}
               <Text style={styles.musicTitle} numberOfLines={1}>{item.title}</Text>
               <Text style={styles.musicArtist} numberOfLines={1}>{item.artist}</Text>
             </TouchableOpacity>
