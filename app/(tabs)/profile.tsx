@@ -130,21 +130,26 @@ export default function ProfileScreen() {
                   <Text style={styles.emptyDetailText}>No mood entries yet</Text>
                 </View>
               ) : (
-                moods.slice(0, 50).map((item: any) => {
-                  const info = MOOD_INFO[item.mood];
-                  return (
-                    <View key={item.id} style={styles.detailItem}>
-                      <View style={[styles.detailIcon, { backgroundColor: (info?.color || Colors.textLight) + "15" }]}>
-                        <Text style={{ fontSize: 20 }}>{info?.emoji || "\u{1F610}"}</Text>
+                <View>
+                  {moods.slice(0, 5).map((item: any) => {
+                    const info = MOOD_INFO[item.mood];
+                    return (
+                      <View key={item.id} style={styles.detailItem}>
+                        <View style={[styles.detailIcon, { backgroundColor: (info?.color || Colors.textLight) + "15" }]}>
+                          <Text style={{ fontSize: 20 }}>{info?.emoji || "\u{1F610}"}</Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.detailItemTitle}>{info?.label || item.mood}</Text>
+                          {item.note ? <Text style={styles.detailItemSub} numberOfLines={1}>{item.note}</Text> : null}
+                        </View>
+                        <Text style={styles.detailItemDate}>{format(new Date(item.createdAt), "MMM d")}</Text>
                       </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.detailItemTitle}>{info?.label || item.mood}</Text>
-                        {item.note ? <Text style={styles.detailItemSub} numberOfLines={2}>{item.note}</Text> : null}
-                      </View>
-                      <Text style={styles.detailItemDate}>{format(new Date(item.createdAt), "MMM d")}</Text>
-                    </View>
-                  );
-                })
+                    );
+                  })}
+                  {moods.length > 5 && (
+                    <Text style={styles.detailMore}>+{moods.length - 5} more entries</Text>
+                  )}
+                </View>
               )
             )}
 
@@ -155,18 +160,23 @@ export default function ProfileScreen() {
                   <Text style={styles.emptyDetailText}>No journal entries yet</Text>
                 </View>
               ) : (
-                journals.slice(0, 50).map((item: any) => (
-                  <View key={item.id} style={styles.detailItem}>
-                    <View style={[styles.detailIcon, { backgroundColor: Colors.primary + "15" }]}>
-                      <Ionicons name="document-text" size={20} color={Colors.primary} />
+                <View>
+                  {journals.slice(0, 5).map((item: any) => (
+                    <View key={item.id} style={styles.detailItem}>
+                      <View style={[styles.detailIcon, { backgroundColor: Colors.primary + "15" }]}>
+                        <Ionicons name="document-text" size={20} color={Colors.primary} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.detailItemTitle} numberOfLines={1}>{item.content}</Text>
+                        {item.tags ? <Text style={styles.detailItemSub}>{item.tags}</Text> : null}
+                      </View>
+                      <Text style={styles.detailItemDate}>{format(new Date(item.createdAt), "MMM d")}</Text>
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.detailItemTitle} numberOfLines={1}>{item.content}</Text>
-                      {item.tags ? <Text style={styles.detailItemSub}>{item.tags}</Text> : null}
-                    </View>
-                    <Text style={styles.detailItemDate}>{format(new Date(item.createdAt), "MMM d")}</Text>
-                  </View>
-                ))
+                  ))}
+                  {journals.length > 5 && (
+                    <Text style={styles.detailMore}>+{journals.length - 5} more entries</Text>
+                  )}
+                </View>
               )
             )}
 
@@ -177,18 +187,23 @@ export default function ProfileScreen() {
                   <Text style={styles.emptyDetailText}>No assessments yet</Text>
                 </View>
               ) : (
-                assessments.slice(0, 50).map((item: any) => (
-                  <View key={item.id} style={styles.detailItem}>
-                    <View style={[styles.detailIcon, { backgroundColor: Colors.primary + "15" }]}>
-                      <Ionicons name="clipboard" size={20} color={Colors.primary} />
+                <View>
+                  {assessments.slice(0, 5).map((item: any) => (
+                    <View key={item.id} style={styles.detailItem}>
+                      <View style={[styles.detailIcon, { backgroundColor: Colors.primary + "15" }]}>
+                        <Ionicons name="clipboard" size={20} color={Colors.primary} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.detailItemTitle}>{item.type || "Assessment"}</Text>
+                        <Text style={styles.detailItemSub}>Score: {item.score ?? "N/A"}</Text>
+                      </View>
+                      <Text style={styles.detailItemDate}>{format(new Date(item.createdAt), "MMM d")}</Text>
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.detailItemTitle}>{item.type || "Assessment"}</Text>
-                      <Text style={styles.detailItemSub}>Score: {item.score ?? "N/A"}</Text>
-                    </View>
-                    <Text style={styles.detailItemDate}>{format(new Date(item.createdAt), "MMM d")}</Text>
-                  </View>
-                ))
+                  ))}
+                  {assessments.length > 5 && (
+                    <Text style={styles.detailMore}>+{assessments.length - 5} more entries</Text>
+                  )}
+                </View>
               )
             )}
           </View>
@@ -275,6 +290,7 @@ const styles = StyleSheet.create({
   detailItemDate: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textLight, marginLeft: 8 },
   emptyDetail: { alignItems: "center", paddingVertical: 24 },
   emptyDetailText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 8 },
+  detailMore: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary, textAlign: "center", paddingTop: 12, paddingBottom: 4 },
   section: { backgroundColor: "#fff", borderRadius: 20, padding: 20, marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   sectionTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 16 },
   formSection: { gap: 14 },
