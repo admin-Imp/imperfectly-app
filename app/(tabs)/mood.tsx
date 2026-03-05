@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, FlatList, ScrollView, Platform } from "react-native";
+import React, { useState, useMemo, useCallback } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, FlatList, ScrollView, Platform, LayoutChangeEvent } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, isToday, subDays, subMonths, isAfter } from "date-fns";
@@ -36,9 +36,9 @@ const CHART_PERIODS: { key: ChartPeriod; label: string }[] = [
   { key: "3months", label: "Last 3 Months" },
 ];
 
-const CHART_HEIGHT = 160;
-const CHART_PADDING_TOP = 10;
-const CHART_PADDING_BOTTOM = 10;
+const CHART_HEIGHT = 180;
+const CHART_PADDING_TOP = 16;
+const CHART_PADDING_BOTTOM = 16;
 const CHART_INNER = CHART_HEIGHT - CHART_PADDING_TOP - CHART_PADDING_BOTTOM;
 
 function getLineColor(value: number): string {
@@ -60,7 +60,7 @@ function yPos(value: number): number {
   return CHART_PADDING_TOP + CHART_INNER - ((value - 1) / 4) * CHART_INNER;
 }
 
-function MoodLineChart({ data, period }: { data: any[]; period: ChartPeriod }) {
+function MoodLineChart({ data, period, containerWidth }: { data: any[]; period: ChartPeriod; containerWidth: number }) {
   const hasData = data.some(b => b.count > 0);
   if (!hasData) {
     return (
@@ -70,8 +70,10 @@ function MoodLineChart({ data, period }: { data: any[]; period: ChartPeriod }) {
     );
   }
 
+  const w = containerWidth > 0 ? containerWidth : 300;
+
   const allPoints = data.map((b, i) => ({
-    x: ((i + 0.5) / data.length) * 100,
+    x: ((i + 0.5) / data.length) * w,
     y: b.count > 0 ? yPos(b.avg) : null,
     avg: b.avg,
     mood: b.mood,
@@ -94,7 +96,7 @@ function MoodLineChart({ data, period }: { data: any[]; period: ChartPeriod }) {
             key={pt.idx}
             style={{
               position: "absolute",
-              left: `${pt.x - 1.5}%`,
+              left: `${(pt.x / w) * 100 - 1.5}%`,
               top: pt.y - 6,
               width: 12,
               height: 12,
@@ -118,9 +120,8 @@ function MoodLineChart({ data, period }: { data: any[]; period: ChartPeriod }) {
       const p2 = validPoints[i + 1];
       const segAvg = (p1.avg + p2.avg) / 2;
       const isPositive = segAvg >= 3;
-      const clippedBottom = CHART_HEIGHT;
 
-      const segPath = `M${p1.x},${p1.y} L${p2.x},${p2.y} L${p2.x},${clippedBottom} L${p1.x},${clippedBottom} Z`;
+      const segPath = `M${p1.x},${p1.y} L${p2.x},${p2.y} L${p2.x},${CHART_HEIGHT} L${p1.x},${CHART_HEIGHT} Z`;
       if (isPositive) {
         greenAreaParts.push(segPath);
       } else {
@@ -132,11 +133,10 @@ function MoodLineChart({ data, period }: { data: any[]; period: ChartPeriod }) {
   return (
     <View style={{ height: CHART_HEIGHT, position: "relative" }}>
       <svg
-        width="100%"
+        width={w}
         height={CHART_HEIGHT}
-        viewBox={`0 0 100 ${CHART_HEIGHT}`}
-        preserveAspectRatio="none"
-        style={{ position: "absolute" as any, top: 0, left: 0, width: "100%", height: CHART_HEIGHT }}
+        viewBox={`0 0 ${w} ${CHART_HEIGHT}`}
+        style={{ position: "absolute" as any, top: 0, left: 0, width: w, height: CHART_HEIGHT }}
       >
         <defs>
           <linearGradient id="greenGrad" x1="0" y1="0" x2="0" y2="1">
@@ -150,7 +150,7 @@ function MoodLineChart({ data, period }: { data: any[]; period: ChartPeriod }) {
         </defs>
 
         {gridYs.map((gy, i) => (
-          <line key={i} x1="0" y1={gy} x2="100" y2={gy} stroke="#E8E3DF" strokeWidth="0.3" />
+          <line key={i} x1="0" y1={gy} x2={w} y2={gy} stroke="#E8E3DF" strokeWidth="1" />
         ))}
 
         {greenAreaParts.map((d, i) => (
@@ -170,23 +170,17 @@ function MoodLineChart({ data, period }: { data: any[]; period: ChartPeriod }) {
               key={`line-${pt.idx}`}
               x1={pt.x} y1={pt.y}
               x2={p2.x} y2={p2.y}
-              stroke={color} strokeWidth="0.8" strokeLinecap="round"
+              stroke={color} strokeWidth="2.5" strokeLinecap="round"
             />
           );
         })}
-      </svg>
 
-      <svg
-        width="100%"
-        height={CHART_HEIGHT}
-        style={{ position: "absolute" as any, top: 0, left: 0, width: "100%", height: CHART_HEIGHT }}
-      >
         {validPoints.map((pt) => {
           const color = getDotColor(pt.avg);
           return (
             <circle
               key={`dot-${pt.idx}`}
-              cx={`${pt.x}%`}
+              cx={pt.x}
               cy={pt.y}
               r="5"
               fill={color}
@@ -208,6 +202,11 @@ export default function MoodScreen() {
   const [journalContent, setJournalContent] = useState("");
   const [journalTags, setJournalTags] = useState("");
   const [chartPeriod, setChartPeriod] = useState<ChartPeriod>("week");
+  const [chartWidth, setChartWidth] = useState(0);
+
+  const onChartLayout = useCallback((e: LayoutChangeEvent) => {
+    setChartWidth(e.nativeEvent.layout.width);
+  }, []);
 
   const { data: moods = [] } = useQuery<any[]>({
     queryKey: ["/api/mood", user?.id],
@@ -352,12 +351,15 @@ export default function MoodScreen() {
             </View>
             <View style={styles.chartBox}>
               <View style={styles.chartYAxis}>
-                {Y_AXIS_MOODS.map(m => (
-                  <Text key={m.key} style={styles.chartYLabel}>{m.emoji}</Text>
-                ))}
+                {Y_AXIS_MOODS.map((m, i) => {
+                  const top = yPos(5 - i) - 11;
+                  return (
+                    <Text key={m.key} style={[styles.chartYLabel, { position: "absolute", top }]}>{m.emoji}</Text>
+                  );
+                })}
               </View>
-              <View style={styles.chartAreaContainer}>
-                <MoodLineChart data={chartData} period={chartPeriod} />
+              <View style={styles.chartAreaContainer} onLayout={onChartLayout}>
+                <MoodLineChart data={chartData} period={chartPeriod} containerWidth={chartWidth} />
                 <View style={styles.chartXAxis}>
                   {chartData.map((bucket, i) => (
                     <Text key={i} style={styles.chartXLabel}>
@@ -480,7 +482,7 @@ const styles = StyleSheet.create({
   periodText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   periodTextActive: { color: "#fff" },
   chartBox: { flexDirection: "row", backgroundColor: "#fff", borderRadius: 18, padding: 14, paddingBottom: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  chartYAxis: { width: 30, height: CHART_HEIGHT, justifyContent: "space-between", paddingVertical: CHART_PADDING_TOP - 4, marginRight: 4 },
+  chartYAxis: { width: 30, height: CHART_HEIGHT, position: "relative" as const, marginRight: 4 },
   chartYLabel: { fontSize: 18, textAlign: "center" as const },
   chartAreaContainer: { flex: 1 },
   chartEmptyContainer: { height: CHART_HEIGHT, alignItems: "center", justifyContent: "center" },
