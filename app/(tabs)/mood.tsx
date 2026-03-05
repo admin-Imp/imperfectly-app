@@ -19,7 +19,15 @@ const MOODS = [
 type TabView = "log" | "history" | "journal";
 type ChartPeriod = "week" | "month" | "3months";
 
-const MOOD_VALUE: Record<string, number> = { happy: 5, calm: 4, sad: 2, stressed: 3, angry: 1, anxious: 3 };
+const MOOD_VALUE: Record<string, number> = { happy: 5, calm: 4, stressed: 3, sad: 2, angry: 1 };
+const MOOD_COLOR: Record<string, string> = { happy: "#43A047", calm: "#1565C0", stressed: "#6A1B9A", sad: "#FB8C00", angry: "#E53935" };
+const Y_AXIS_MOODS = [
+  { key: "happy", emoji: "\u{1F60A}" },
+  { key: "calm", emoji: "\u{1F60C}" },
+  { key: "stressed", emoji: "\u{1F92F}" },
+  { key: "sad", emoji: "\u{1F614}" },
+  { key: "angry", emoji: "\u{1F621}" },
+];
 
 const CHART_PERIODS: { key: ChartPeriod; label: string }[] = [
   { key: "week", label: "This Week" },
@@ -101,7 +109,10 @@ export default function MoodScreen() {
       const avg = bucketMoods.length > 0
         ? bucketMoods.reduce((sum: number, m: any) => sum + (MOOD_VALUE[m.mood] || 3), 0) / bucketMoods.length
         : 0;
-      return { date: bucketEnd, avg, count: bucketMoods.length };
+      const dominantMood = bucketMoods.length > 0
+        ? bucketMoods.sort((a: any, b: any) => (MOOD_VALUE[b.mood] || 3) - (MOOD_VALUE[a.mood] || 3))[Math.floor(bucketMoods.length / 2)]?.mood || "calm"
+        : "calm";
+      return { date: bucketEnd, avg, count: bucketMoods.length, mood: dominantMood };
     });
     return buckets;
   }, [moods, chartPeriod]);
@@ -176,7 +187,7 @@ export default function MoodScreen() {
             </View>
             <View style={styles.chart}>
               <View style={styles.chartYAxis}>
-                {MOODS.slice().reverse().map(m => (
+                {Y_AXIS_MOODS.map(m => (
                   <Text key={m.key} style={styles.chartYLabel}>{m.emoji}</Text>
                 ))}
               </View>
@@ -186,7 +197,7 @@ export default function MoodScreen() {
                     <View style={styles.chartBarContainer}>
                       {bucket.count > 0 && (
                         <View style={[styles.chartDot, { bottom: `${((bucket.avg - 1) / 4) * 100}%` }]}>
-                          <View style={styles.chartDotInner} />
+                          <View style={[styles.chartDotInner, { backgroundColor: MOOD_COLOR[bucket.mood] || Colors.primary }]} />
                         </View>
                       )}
                     </View>
