@@ -1,5 +1,5 @@
-import React, { useState, useRef, useCallback } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Alert, Linking, FlatList, Dimensions, NativeSyntheticEvent, NativeScrollEvent } from "react-native";
+import React from "react";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Alert, Linking, FlatList } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -9,32 +9,15 @@ import { useAuth } from "@/contexts/AuthContext";
 import TopBar from "@/components/TopBar";
 
 const MUSIC_COLORS = ["#7B61FF", "#3B82F6", "#06B6D4", "#8B5CF6", "#EC4899", "#F59E0B"];
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
-const QUOTE_CARD_WIDTH = SCREEN_WIDTH - 40;
-
-const DAILY_QUOTES = [
-  { quote: "Progress is not linear, and that's okay.", sub: "Stay kind to yourself today." },
-  { quote: "You are allowed to take things one step at a time.", sub: "Small steps still count." },
-  { quote: "Healing isn't about being perfect, it's about being real.", sub: "Show up as you are." },
-  { quote: "Your feelings are valid, even the messy ones.", sub: "Give yourself grace today." },
-  { quote: "Every day is a fresh start to try again.", sub: "You've got this." },
-];
 
 export default function HomeScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const firstName = user?.fullName?.split(" ")[0] || "there";
-  const [activeQuote, setActiveQuote] = useState(0);
-  const quoteScrollRef = useRef<ScrollView>(null);
 
   const { data: tracks = [] } = useQuery<any[]>({
     queryKey: ["/api/music"],
   });
-
-  const onQuoteScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const idx = Math.round(e.nativeEvent.contentOffset.x / QUOTE_CARD_WIDTH);
-    setActiveQuote(idx);
-  }, []);
 
   const openPortal = () => {
     const url = "https://portal.imperfectly.co";
@@ -60,37 +43,10 @@ export default function HomeScreen() {
           <Text style={styles.greetingText}>Hello, {firstName}</Text>
         </View>
 
-        <View style={styles.quoteCarousel}>
-          <ScrollView
-            ref={quoteScrollRef}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            onScroll={onQuoteScroll}
-            scrollEventThrottle={16}
-            decelerationRate="fast"
-            snapToInterval={QUOTE_CARD_WIDTH}
-            contentContainerStyle={{ gap: 0 }}
-          >
-            {DAILY_QUOTES.map((q, idx) => (
-              <LinearGradient
-                key={idx}
-                colors={["#FF8A50", "#FF6B2C", "#F5833A"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={[styles.quoteCard, { width: QUOTE_CARD_WIDTH }]}
-              >
-                <Ionicons name="chatbubble-ellipses-outline" size={32} color="rgba(255,255,255,0.35)" style={styles.quoteIcon} />
-                <Text style={styles.quoteText}>"{q.quote}"</Text>
-                <Text style={styles.quoteSub}>{q.sub}</Text>
-              </LinearGradient>
-            ))}
-          </ScrollView>
-          <View style={styles.quoteDots}>
-            {DAILY_QUOTES.map((_, idx) => (
-              <View key={idx} style={[styles.quoteDot, activeQuote === idx && styles.quoteDotActive]} />
-            ))}
-          </View>
+        <View style={styles.quoteCard}>
+          <Ionicons name="chatbubble-ellipses-outline" size={28} color={Colors.primary} style={styles.quoteIcon} />
+          <Text style={styles.quoteText}>"Progress is not linear, and that's okay."</Text>
+          <Text style={styles.quoteSub}>Stay kind to yourself today.</Text>
         </View>
 
         <LinearGradient
@@ -200,14 +156,10 @@ const styles = StyleSheet.create({
   scrollContent: { padding: 20, paddingBottom: 40 },
   greetingSection: { marginBottom: 16, marginTop: 8 },
   greetingText: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  quoteCarousel: { marginBottom: 16 },
-  quoteCard: { borderRadius: 22, padding: 28, paddingTop: 24, minHeight: 180, justifyContent: "center" },
-  quoteIcon: { marginBottom: 12 },
-  quoteText: { fontSize: 24, fontFamily: "Inter_700Bold", color: "#fff", lineHeight: 32, marginBottom: 10 },
-  quoteSub: { fontSize: 15, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.8)" },
-  quoteDots: { flexDirection: "row", justifyContent: "flex-start", alignItems: "center", gap: 6, marginTop: 12, paddingLeft: 4 },
-  quoteDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.border },
-  quoteDotActive: { width: 24, backgroundColor: Colors.primary },
+  quoteCard: { backgroundColor: "#fff", borderRadius: 20, padding: 24, marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  quoteIcon: { marginBottom: 10 },
+  quoteText: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary, lineHeight: 28, marginBottom: 8 },
+  quoteSub: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   feelingCard: { borderRadius: 20, padding: 24, marginBottom: 16, overflow: "hidden" },
   feelingCardOverlay: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   feelingCircle1: { position: "absolute", top: -30, right: -20, width: 120, height: 120, borderRadius: 60, backgroundColor: "rgba(255,255,255,0.12)" },
