@@ -9,10 +9,10 @@ import { apiRequest, queryClient } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
 
 const MOODS = [
-  { key: "happy", emoji: "\u{1F60A}", label: "Happy", color: "#43A047" },
-  { key: "calm", emoji: "\u{1F60C}", label: "Calm", color: "#1565C0" },
+  { key: "happy", emoji: "\u{1F604}", label: "Happy", color: "#43A047" },
+  { key: "calm", emoji: "\u{1F642}", label: "Calm", color: "#66BB6A" },
   { key: "sad", emoji: "\u{1F614}", label: "Sad", color: "#FB8C00" },
-  { key: "stressed", emoji: "\u{1F92F}", label: "Stressed", color: "#6A1B9A" },
+  { key: "stressed", emoji: "\u{1F61F}", label: "Stressed", color: "#EF6C00" },
   { key: "angry", emoji: "\u{1F621}", label: "Angry", color: "#E53935" },
 ];
 
@@ -20,13 +20,14 @@ type TabView = "log" | "history" | "journal";
 type ChartPeriod = "week" | "month" | "3months";
 
 const MOOD_VALUE: Record<string, number> = { happy: 5, calm: 4, stressed: 3, sad: 2, angry: 1 };
-const MOOD_COLOR: Record<string, string> = { happy: "#43A047", calm: "#1565C0", stressed: "#6A1B9A", sad: "#FB8C00", angry: "#E53935" };
+const MOOD_DOT_COLOR: Record<string, string> = { happy: "#43A047", calm: "#66BB6A", stressed: "#EF6C00", sad: "#FB8C00", angry: "#E53935" };
+
 const Y_AXIS_MOODS = [
-  { key: "happy", emoji: "\u{1F60A}" },
-  { key: "calm", emoji: "\u{1F60C}" },
-  { key: "stressed", emoji: "\u{1F92F}" },
-  { key: "sad", emoji: "\u{1F614}" },
-  { key: "angry", emoji: "\u{1F621}" },
+  { key: "happy", emoji: "\u{1F604}", color: "#43A047" },
+  { key: "calm", emoji: "\u{1F642}", color: "#66BB6A" },
+  { key: "neutral", emoji: "\u{1F610}", color: "#42A5F5" },
+  { key: "sad", emoji: "\u{1F61F}", color: "#FB8C00" },
+  { key: "angry", emoji: "\u{1F621}", color: "#E53935" },
 ];
 
 const CHART_PERIODS: { key: ChartPeriod; label: string }[] = [
@@ -34,6 +35,170 @@ const CHART_PERIODS: { key: ChartPeriod; label: string }[] = [
   { key: "month", label: "This Month" },
   { key: "3months", label: "Last 3 Months" },
 ];
+
+const CHART_HEIGHT = 160;
+const CHART_PADDING_TOP = 10;
+const CHART_PADDING_BOTTOM = 10;
+const CHART_INNER = CHART_HEIGHT - CHART_PADDING_TOP - CHART_PADDING_BOTTOM;
+
+function getLineColor(value: number): string {
+  if (value >= 3.5) return "#43A047";
+  if (value >= 2.5) return "#66BB6A";
+  if (value >= 1.5) return "#FB8C00";
+  return "#E53935";
+}
+
+function getDotColor(value: number): string {
+  if (value >= 4.5) return "#43A047";
+  if (value >= 3.5) return "#66BB6A";
+  if (value >= 2.5) return "#42A5F5";
+  if (value >= 1.5) return "#FB8C00";
+  return "#E53935";
+}
+
+function yPos(value: number): number {
+  return CHART_PADDING_TOP + CHART_INNER - ((value - 1) / 4) * CHART_INNER;
+}
+
+function MoodLineChart({ data, period }: { data: any[]; period: ChartPeriod }) {
+  const hasData = data.some(b => b.count > 0);
+  if (!hasData) {
+    return (
+      <View style={styles.chartEmptyContainer}>
+        <Text style={styles.chartEmptyText}>Log moods to see your chart</Text>
+      </View>
+    );
+  }
+
+  const allPoints = data.map((b, i) => ({
+    x: ((i + 0.5) / data.length) * 100,
+    y: b.count > 0 ? yPos(b.avg) : null,
+    avg: b.avg,
+    mood: b.mood,
+    count: b.count,
+    date: b.date,
+    idx: i,
+  }));
+
+  const validPoints = allPoints.filter(p => p.y !== null) as { x: number; y: number; avg: number; mood: string; count: number; date: Date; idx: number }[];
+  const gridYs = [1, 2, 3, 4, 5].map(v => yPos(v));
+
+  if (Platform.OS !== "web") {
+    return (
+      <View style={{ height: CHART_HEIGHT, position: "relative" }}>
+        {gridYs.map((gy, i) => (
+          <View key={i} style={{ position: "absolute", top: gy, left: 0, right: 0, height: 1, backgroundColor: "#E8E3DF", opacity: 0.6 }} />
+        ))}
+        {validPoints.map((pt) => (
+          <View
+            key={pt.idx}
+            style={{
+              position: "absolute",
+              left: `${pt.x - 1.5}%`,
+              top: pt.y - 6,
+              width: 12,
+              height: 12,
+              borderRadius: 6,
+              backgroundColor: getDotColor(pt.avg),
+              borderWidth: 2,
+              borderColor: "#fff",
+            }}
+          />
+        ))}
+      </View>
+    );
+  }
+
+  const greenAreaParts: string[] = [];
+  const orangeAreaParts: string[] = [];
+
+  if (validPoints.length >= 2) {
+    for (let i = 0; i < validPoints.length - 1; i++) {
+      const p1 = validPoints[i];
+      const p2 = validPoints[i + 1];
+      const segAvg = (p1.avg + p2.avg) / 2;
+      const isPositive = segAvg >= 3;
+      const clippedBottom = CHART_HEIGHT;
+
+      const segPath = `M${p1.x},${p1.y} L${p2.x},${p2.y} L${p2.x},${clippedBottom} L${p1.x},${clippedBottom} Z`;
+      if (isPositive) {
+        greenAreaParts.push(segPath);
+      } else {
+        orangeAreaParts.push(segPath);
+      }
+    }
+  }
+
+  return (
+    <View style={{ height: CHART_HEIGHT, position: "relative" }}>
+      <svg
+        width="100%"
+        height={CHART_HEIGHT}
+        viewBox={`0 0 100 ${CHART_HEIGHT}`}
+        preserveAspectRatio="none"
+        style={{ position: "absolute" as any, top: 0, left: 0, width: "100%", height: CHART_HEIGHT }}
+      >
+        <defs>
+          <linearGradient id="greenGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#43A047" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#43A047" stopOpacity="0.02" />
+          </linearGradient>
+          <linearGradient id="orangeGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#FB8C00" stopOpacity="0.18" />
+            <stop offset="100%" stopColor="#FB8C00" stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+
+        {gridYs.map((gy, i) => (
+          <line key={i} x1="0" y1={gy} x2="100" y2={gy} stroke="#E8E3DF" strokeWidth="0.3" />
+        ))}
+
+        {greenAreaParts.map((d, i) => (
+          <path key={`ga-${i}`} d={d} fill="url(#greenGrad)" />
+        ))}
+        {orangeAreaParts.map((d, i) => (
+          <path key={`oa-${i}`} d={d} fill="url(#orangeGrad)" />
+        ))}
+
+        {validPoints.map((pt, i) => {
+          if (i >= validPoints.length - 1) return null;
+          const p2 = validPoints[i + 1];
+          const segAvg = (pt.avg + p2.avg) / 2;
+          const color = segAvg >= 3 ? "#43A047" : "#FB8C00";
+          return (
+            <line
+              key={`line-${pt.idx}`}
+              x1={pt.x} y1={pt.y}
+              x2={p2.x} y2={p2.y}
+              stroke={color} strokeWidth="0.8" strokeLinecap="round"
+            />
+          );
+        })}
+      </svg>
+
+      <svg
+        width="100%"
+        height={CHART_HEIGHT}
+        style={{ position: "absolute" as any, top: 0, left: 0, width: "100%", height: CHART_HEIGHT }}
+      >
+        {validPoints.map((pt) => {
+          const color = getDotColor(pt.avg);
+          return (
+            <circle
+              key={`dot-${pt.idx}`}
+              cx={`${pt.x}%`}
+              cy={pt.y}
+              r="5"
+              fill={color}
+              stroke="#fff"
+              strokeWidth="2"
+            />
+          );
+        })}
+      </svg>
+    </View>
+  );
+}
 
 export default function MoodScreen() {
   const { user } = useAuth();
@@ -97,7 +262,7 @@ export default function MoodScreen() {
 
     const filtered = moods.filter((m: any) => isAfter(new Date(m.createdAt), startDate));
 
-    const bucketCount = Math.min(days, 10);
+    const bucketCount = chartPeriod === "week" ? 7 : chartPeriod === "month" ? 8 : 10;
     const bucketSize = Math.ceil(days / bucketCount);
     const buckets = Array.from({ length: bucketCount }, (_, i) => {
       const bucketStart = subDays(now, days - i * bucketSize);
@@ -173,7 +338,7 @@ export default function MoodScreen() {
 
           <View style={styles.chartSection}>
             <Text style={styles.chartTitle}>Mood Chart</Text>
-            <Text style={styles.chartHint}>Tap a period to filter</Text>
+            <Text style={styles.chartHint}>Tap on the chart to see more</Text>
             <View style={styles.periodRow}>
               {CHART_PERIODS.map(p => (
                 <TouchableOpacity
@@ -185,54 +350,21 @@ export default function MoodScreen() {
                 </TouchableOpacity>
               ))}
             </View>
-            <View style={styles.chart}>
+            <View style={styles.chartBox}>
               <View style={styles.chartYAxis}>
                 {Y_AXIS_MOODS.map(m => (
                   <Text key={m.key} style={styles.chartYLabel}>{m.emoji}</Text>
                 ))}
               </View>
-              <View style={styles.chartArea}>
-                {Platform.OS === "web" && chartData.some(b => b.count > 0) && (
-                  <View style={StyleSheet.absoluteFill} pointerEvents="none">
-                    <svg width="100%" height="140" style={{ position: "absolute" as any, top: 0, left: 0 }}>
-                      {(() => {
-                        const points = chartData
-                          .map((b, i) => b.count > 0 ? { x: ((i + 0.5) / chartData.length) * 100, y: 140 - ((b.avg - 1) / 4) * 140, mood: b.mood, idx: i } : null)
-                          .filter(Boolean) as { x: number; y: number; mood: string; idx: number }[];
-                        return points.map((pt, i) => {
-                          const next = points[i + 1];
-                          const color = MOOD_COLOR[pt.mood] || Colors.primary;
-                          return (
-                            <React.Fragment key={pt.idx}>
-                              {next && (
-                                <line
-                                  x1={`${pt.x}%`} y1={pt.y}
-                                  x2={`${next.x}%`} y2={next.y}
-                                  stroke={color} strokeWidth="2.5" strokeLinecap="round"
-                                />
-                              )}
-                              <circle cx={`${pt.x}%`} cy={pt.y} r="6" fill={color} />
-                            </React.Fragment>
-                          );
-                        });
-                      })()}
-                    </svg>
-                  </View>
-                )}
-                {chartData.map((bucket, i) => (
-                  <View key={i} style={styles.chartCol}>
-                    <View style={styles.chartBarContainer}>
-                      {Platform.OS !== "web" && bucket.count > 0 && (
-                        <View style={[styles.chartDot, { bottom: `${((bucket.avg - 1) / 4) * 100}%` }]}>
-                          <View style={[styles.chartDotInner, { backgroundColor: MOOD_COLOR[bucket.mood] || Colors.primary }]} />
-                        </View>
-                      )}
-                    </View>
-                    <Text style={styles.chartDay}>
+              <View style={styles.chartAreaContainer}>
+                <MoodLineChart data={chartData} period={chartPeriod} />
+                <View style={styles.chartXAxis}>
+                  {chartData.map((bucket, i) => (
+                    <Text key={i} style={styles.chartXLabel}>
                       {chartPeriod === "week" ? format(bucket.date, "EEE").charAt(0) : format(bucket.date, "d")}
                     </Text>
-                  </View>
-                ))}
+                  ))}
+                </View>
               </View>
             </View>
           </View>
@@ -347,15 +479,14 @@ const styles = StyleSheet.create({
   periodBtnActive: { backgroundColor: Colors.primary },
   periodText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   periodTextActive: { color: "#fff" },
-  chart: { flexDirection: "row", backgroundColor: "#fff", borderRadius: 16, padding: 12, paddingBottom: 8, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  chartYAxis: { marginRight: 8, height: 140 },
-  chartYLabel: { fontSize: 16, height: 28, lineHeight: 28, textAlign: "center" as const },
-  chartArea: { flex: 1, flexDirection: "row" },
-  chartCol: { flex: 1, alignItems: "center" },
-  chartBarContainer: { height: 140, width: "100%", position: "relative" as const },
-  chartDot: { position: "absolute" as const, left: 0, right: 0, alignItems: "center", marginBottom: -5 },
-  chartDotInner: { width: 12, height: 12, borderRadius: 6, backgroundColor: Colors.primary },
-  chartDay: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textLight, marginTop: 6 },
+  chartBox: { flexDirection: "row", backgroundColor: "#fff", borderRadius: 18, padding: 14, paddingBottom: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  chartYAxis: { width: 30, height: CHART_HEIGHT, justifyContent: "space-between", paddingVertical: CHART_PADDING_TOP - 4, marginRight: 4 },
+  chartYLabel: { fontSize: 18, textAlign: "center" as const },
+  chartAreaContainer: { flex: 1 },
+  chartEmptyContainer: { height: CHART_HEIGHT, alignItems: "center", justifyContent: "center" },
+  chartEmptyText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textLight },
+  chartXAxis: { flexDirection: "row", marginTop: 6 },
+  chartXLabel: { flex: 1, textAlign: "center" as const, fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textLight },
   historyList: { padding: 20, paddingBottom: 40 },
   historyItem: { flexDirection: "row", alignItems: "center", paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
   historyIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", marginRight: 14 },
