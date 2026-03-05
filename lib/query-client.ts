@@ -6,19 +6,17 @@ const expoFetch = Platform.OS !== "web"
   : globalThis.fetch.bind(globalThis);
 
 export function getApiUrl(): string {
-  if (Platform.OS === "web" && typeof window !== "undefined") {
+  const domain = process.env.EXPO_PUBLIC_DOMAIN;
+
+  if (Platform.OS === "web" && typeof window !== "undefined" && !domain) {
     return window.location.origin + "/";
   }
 
-  let host = process.env.EXPO_PUBLIC_DOMAIN;
-
-  if (!host) {
+  if (!domain) {
     throw new Error("EXPO_PUBLIC_DOMAIN is not set");
   }
 
-  let url = new URL(`https://${host}`);
-
-  return url.href;
+  return `https://${domain.replace(/^https?:\/\//, "")}/`;
 }
 
 async function throwIfResNotOk(res: Response) {
