@@ -1,17 +1,6 @@
 import { Platform } from "react-native";
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 
-function getFetch() {
-  if (Platform.OS === "web") {
-    return globalThis.fetch.bind(globalThis);
-  }
-  try {
-    return require("expo/fetch").fetch;
-  } catch {
-    return globalThis.fetch.bind(globalThis);
-  }
-}
-
 export function getApiUrl(): string {
   const domain = process.env.EXPO_PUBLIC_DOMAIN;
 
@@ -41,7 +30,7 @@ export async function apiRequest(
   const baseUrl = getApiUrl();
   const url = new URL(route, baseUrl);
 
-  const res = await getFetch()(url.toString(), {
+  const res = await fetch(url.toString(), {
     method,
     headers: data ? { "Content-Type": "application/json" } : {},
     body: data ? JSON.stringify(data) : undefined,
@@ -61,7 +50,7 @@ export const getQueryFn: <T>(options: {
     const baseUrl = getApiUrl();
     const url = new URL(queryKey.join("/") as string, baseUrl);
 
-    const res = await getFetch()(url.toString(), {
+    const res = await fetch(url.toString(), {
       credentials: "include",
     });
 
