@@ -1,8 +1,8 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, FlatList, ScrollView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { format, isToday, subDays } from "date-fns";
+import { format, isToday, subDays, subMonths, isAfter } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient } from "@/lib/query-client";
@@ -17,6 +17,15 @@ const MOODS = [
 ];
 
 type TabView = "log" | "history" | "journal";
+type ChartPeriod = "week" | "month" | "3months";
+
+const MOOD_VALUE: Record<string, number> = { happy: 5, calm: 4, sad: 2, stressed: 3, angry: 1, anxious: 3 };
+
+const CHART_PERIODS: { key: ChartPeriod; label: string }[] = [
+  { key: "week", label: "This Week" },
+  { key: "month", label: "This Month" },
+  { key: "3months", label: "Last 3 Months" },
+];
 
 export default function MoodScreen() {
   const { user } = useAuth();
@@ -25,6 +34,7 @@ export default function MoodScreen() {
   const [note, setNote] = useState("");
   const [journalContent, setJournalContent] = useState("");
   const [journalTags, setJournalTags] = useState("");
+  const [chartPeriod, setChartPeriod] = useState<ChartPeriod>("week");
 
   const { data: moods = [] } = useQuery<any[]>({
     queryKey: ["/api/mood", user?.id],
@@ -69,16 +79,32 @@ export default function MoodScreen() {
 
   const todayCount = moods.filter((m: any) => isToday(new Date(m.createdAt))).length;
 
-  const last7Days = Array.from({ length: 7 }, (_, i) => {
-    const date = subDays(new Date(), 6 - i);
-    const dayMoods = moods.filter((m: any) => {
-      const d = new Date(m.createdAt);
-      return d.toDateString() === date.toDateString();
-    });
-    return { date, count: dayMoods.length, moods: dayMoods };
-  });
+  const chartData = useMemo(() => {
+    const now = new Date();
+    let startDate: Date;
+    let days: number;
+    if (chartPeriod === "week") { startDate = subDays(now, 6); days = 7; }
+    else if (chartPeriod === "month") { startDate = subDays(now, 29); days = 30; }
+    else { startDate = subMonths(now, 3); days = 90; }
 
-  const maxCount = Math.max(...last7Days.map(d => d.count), 1);
+    const filtered = moods.filter((m: any) => isAfter(new Date(m.createdAt), startDate));
+
+    const bucketCount = Math.min(days, 10);
+    const bucketSize = Math.ceil(days / bucketCount);
+    const buckets = Array.from({ length: bucketCount }, (_, i) => {
+      const bucketStart = subDays(now, days - i * bucketSize);
+      const bucketEnd = subDays(now, Math.max(days - (i + 1) * bucketSize, 0));
+      const bucketMoods = filtered.filter((m: any) => {
+        const d = new Date(m.createdAt);
+        return d >= bucketStart && d <= bucketEnd;
+      });
+      const avg = bucketMoods.length > 0
+        ? bucketMoods.reduce((sum: number, m: any) => sum + (MOOD_VALUE[m.mood] || 3), 0) / bucketMoods.length
+        : 0;
+      return { date: bucketEnd, avg, count: bucketMoods.length };
+    });
+    return buckets;
+  }, [moods, chartPeriod]);
 
   return (
     <View style={styles.container}>
@@ -135,14 +161,41 @@ export default function MoodScreen() {
           </TouchableOpacity>
 
           <View style={styles.chartSection}>
-            <Text style={styles.chartTitle}>Last 7 Days</Text>
-            <View style={styles.chart}>
-              {last7Days.map((day, i) => (
-                <View key={i} style={styles.chartBar}>
-                  <View style={[styles.bar, { height: Math.max((day.count / maxCount) * 80, 4), backgroundColor: day.count > 0 ? Colors.primary : Colors.border }]} />
-                  <Text style={styles.chartDay}>{format(day.date, "EEE").charAt(0)}</Text>
-                </View>
+            <Text style={styles.chartTitle}>Mood Chart</Text>
+            <Text style={styles.chartHint}>Tap a period to filter</Text>
+            <View style={styles.periodRow}>
+              {CHART_PERIODS.map(p => (
+                <TouchableOpacity
+                  key={p.key}
+                  style={[styles.periodBtn, chartPeriod === p.key && styles.periodBtnActive]}
+                  onPress={() => setChartPeriod(p.key)}
+                >
+                  <Text style={[styles.periodText, chartPeriod === p.key && styles.periodTextActive]}>{p.label}</Text>
+                </TouchableOpacity>
               ))}
+            </View>
+            <View style={styles.chart}>
+              <View style={styles.chartYAxis}>
+                {MOODS.slice().reverse().map(m => (
+                  <Text key={m.key} style={styles.chartYLabel}>{m.emoji}</Text>
+                ))}
+              </View>
+              <View style={styles.chartArea}>
+                {chartData.map((bucket, i) => (
+                  <View key={i} style={styles.chartCol}>
+                    <View style={styles.chartBarContainer}>
+                      {bucket.count > 0 && (
+                        <View style={[styles.chartDot, { bottom: `${((bucket.avg - 1) / 4) * 100}%` }]}>
+                          <View style={styles.chartDotInner} />
+                        </View>
+                      )}
+                    </View>
+                    <Text style={styles.chartDay}>
+                      {chartPeriod === "week" ? format(bucket.date, "EEE").charAt(0) : format(bucket.date, "d")}
+                    </Text>
+                  </View>
+                ))}
+              </View>
             </View>
           </View>
         </ScrollView>
@@ -249,11 +302,22 @@ const styles = StyleSheet.create({
   submitBtnDisabled: { opacity: 0.4 },
   submitText: { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
   chartSection: { marginTop: 24 },
-  chartTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 12 },
-  chart: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", height: 100, backgroundColor: "#fff", borderRadius: 16, padding: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  chartBar: { alignItems: "center", flex: 1 },
-  bar: { width: 20, borderRadius: 10, marginBottom: 8 },
-  chartDay: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textLight },
+  chartTitle: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  chartHint: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2, marginBottom: 12 },
+  periodRow: { flexDirection: "row", gap: 8, marginBottom: 16 },
+  periodBtn: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 20, backgroundColor: "#F5F0ED" },
+  periodBtnActive: { backgroundColor: Colors.primary },
+  periodText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  periodTextActive: { color: "#fff" },
+  chart: { flexDirection: "row", backgroundColor: "#fff", borderRadius: 16, padding: 12, paddingBottom: 8, minHeight: 140, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  chartYAxis: { justifyContent: "space-between", paddingVertical: 4, marginRight: 8 },
+  chartYLabel: { fontSize: 14 },
+  chartArea: { flex: 1, flexDirection: "row" },
+  chartCol: { flex: 1, alignItems: "center" },
+  chartBarContainer: { flex: 1, width: "100%", position: "relative" as const },
+  chartDot: { position: "absolute" as const, left: 0, right: 0, alignItems: "center" },
+  chartDotInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: Colors.primary },
+  chartDay: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textLight, marginTop: 6 },
   historyList: { padding: 20, paddingBottom: 40 },
   historyItem: { flexDirection: "row", alignItems: "center", paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
   historyIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", marginRight: 14 },
