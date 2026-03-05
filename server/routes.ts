@@ -4,6 +4,25 @@ import { storage } from "./storage";
 import { createHash, randomBytes } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
+import multer from "multer";
+
+const uploadDir = path.resolve(process.cwd(), "uploads");
+if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, uploadDir),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname) || ".png";
+      cb(null, `thumb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    cb(null, allowed.includes(file.mimetype));
+  },
+});
 
 function generateToken(data: string): string {
   const secret = process.env.SESSION_SECRET || "default-secret";
@@ -15,6 +34,8 @@ const adminTokens = new Set<string>();
 export async function registerRoutes(app: Express): Promise<Server> {
   await storage.ensureDefaultAdmin();
   await storage.seedMusicTracks();
+
+  app.use("/uploads", (await import("express")).default.static(uploadDir));
 
   app.post("/api/auth/register", async (req: Request, res: Response) => {
     try {
@@ -213,6 +234,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
     next();
   };
+
+  app.post("/api/admin/upload", adminAuth, upload.single("file"), (req: Request, res: Response) => {
+    if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+    const url = `/uploads/${req.file.filename}`;
+    res.json({ url });
+  });
 
   app.get("/api/admin/dashboard", adminAuth, async (_req: Request, res: Response) => {
     try {

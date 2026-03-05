@@ -71,6 +71,8 @@ RESTful JSON API served from the Express backend:
 - `/api/favorites/toggle` – toggle favorite status
 - `/api/assessment` – submit and retrieve assessments
 - `/api/admin/*` – admin-only endpoints (token-gated)
+- `/api/admin/upload` – file upload for thumbnails (multer, returns `/uploads/filename`)
+- `/uploads/*` – static file serving for uploaded thumbnails
 - `/admin` – serves the admin HTML panel
 
 ### Client–Server Communication
@@ -98,6 +100,7 @@ These are scaffolded but not fully wired into the main app routes.
 | **TanStack React Query** | Server state management and caching |
 | **AsyncStorage** | Local persistence for auth session on device |
 | **Expo AV** | Audio playback for the calm music player |
+| **Multer** | File upload handling for admin thumbnail uploads |
 | **Expo Image Picker** | Profile image selection |
 | **Expo Location** | Location access (referenced in dependencies) |
 | **Expo Linear Gradient** | Gradient UI elements |
