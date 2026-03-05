@@ -1,7 +1,8 @@
-import React, { useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, FlatList } from "react-native";
+import React, { useState, useRef, useEffect, useCallback } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, FlatList, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { Audio } from "expo-av";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient } from "@/lib/query-client";
@@ -27,6 +28,22 @@ export default function MusicScreen() {
   const { user } = useAuth();
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [playingId, setPlayingId] = useState<number | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const soundRef = useRef<Audio.Sound | null>(null);
+  const webAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (soundRef.current) {
+        soundRef.current.unloadAsync();
+        soundRef.current = null;
+      }
+      if (Platform.OS === "web" && webAudioRef.current) {
+        webAudioRef.current.pause();
+        webAudioRef.current = null;
+      }
+    };
+  }, []);
 
   const { data: tracks = [] } = useQuery<any[]>({
     queryKey: ["/api/music"],
@@ -56,14 +73,75 @@ export default function MusicScreen() {
     ? tracks
     : tracks.filter((t: any) => t.category === selectedCategory);
 
-  const handlePlay = (trackId: number) => {
-    if (playingId === trackId) {
-      setPlayingId(null);
+  const stopAudio = useCallback(async () => {
+    if (Platform.OS === "web") {
+      if (webAudioRef.current) {
+        webAudioRef.current.pause();
+        webAudioRef.current.currentTime = 0;
+        webAudioRef.current = null;
+      }
     } else {
-      setPlayingId(trackId);
-      playTrack.mutate(trackId);
+      if (soundRef.current) {
+        await soundRef.current.stopAsync();
+        await soundRef.current.unloadAsync();
+        soundRef.current = null;
+      }
     }
-  };
+  }, []);
+
+  const playAudio = useCallback(async (audioUrl: string) => {
+    if (Platform.OS === "web") {
+      const audio = new window.Audio(audioUrl);
+      webAudioRef.current = audio;
+      audio.onended = () => {
+        setPlayingId(null);
+        webAudioRef.current = null;
+      };
+      audio.onerror = () => {
+        setPlayingId(null);
+        webAudioRef.current = null;
+      };
+      await audio.play();
+    } else {
+      await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
+      const { sound } = await Audio.Sound.createAsync(
+        { uri: audioUrl },
+        { shouldPlay: true }
+      );
+      soundRef.current = sound;
+      sound.setOnPlaybackStatusUpdate((status) => {
+        if (status.isLoaded && status.didJustFinish) {
+          setPlayingId(null);
+          sound.unloadAsync();
+          soundRef.current = null;
+        }
+      });
+    }
+  }, []);
+
+  const handlePlay = useCallback(async (track: any) => {
+    if (playingId === track.id) {
+      await stopAudio();
+      setPlayingId(null);
+      return;
+    }
+
+    if (!track.audioUrl) {
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      await stopAudio();
+      setPlayingId(track.id);
+      await playAudio(track.audioUrl);
+      playTrack.mutate(track.id);
+    } catch (e) {
+      setPlayingId(null);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [playingId, stopAudio, playAudio, playTrack]);
 
   return (
     <View style={styles.container}>
@@ -106,22 +184,26 @@ export default function MusicScreen() {
         renderItem={({ item }: { item: any }) => {
           const isPlaying = playingId === item.id;
           const isFav = favoriteIds.includes(item.id);
+          const hasAudio = !!item.audioUrl;
           return (
             <TouchableOpacity
               style={[styles.trackCard, isPlaying && styles.trackCardPlaying]}
-              onPress={() => handlePlay(item.id)}
+              onPress={() => handlePlay(item)}
               activeOpacity={0.7}
             >
-              <View style={[styles.trackIcon, isPlaying && styles.trackIconPlaying]}>
+              <View style={[styles.trackIcon, isPlaying && styles.trackIconPlaying, !hasAudio && styles.trackIconDisabled]}>
                 <Ionicons
                   name={isPlaying ? "pause" : "play"}
                   size={20}
-                  color={isPlaying ? "#fff" : Colors.primary}
+                  color={isPlaying ? "#fff" : hasAudio ? Colors.primary : Colors.textLight}
                 />
               </View>
               <View style={styles.trackInfo}>
                 <Text style={styles.trackTitle}>{item.title}</Text>
-                <Text style={styles.trackArtist}>{item.artist} · {item.duration}</Text>
+                <Text style={styles.trackArtist}>
+                  {item.artist} · {item.duration}
+                  {!hasAudio ? " · No audio" : ""}
+                </Text>
               </View>
               <TouchableOpacity onPress={() => toggleFav.mutate(item.id)} style={styles.favBtn}>
                 <Ionicons
@@ -159,6 +241,7 @@ const styles = StyleSheet.create({
   trackCardPlaying: { borderWidth: 2, borderColor: Colors.primary },
   trackIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center" },
   trackIconPlaying: { backgroundColor: Colors.primary },
+  trackIconDisabled: { backgroundColor: "#F0EDEA" },
   trackInfo: { flex: 1, marginLeft: 14 },
   trackTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   trackArtist: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
