@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, FlatList, ScrollView } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, FlatList, ScrollView, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, isToday, subDays, subMonths, isAfter } from "date-fns";
@@ -192,10 +192,37 @@ export default function MoodScreen() {
                 ))}
               </View>
               <View style={styles.chartArea}>
+                {Platform.OS === "web" && chartData.some(b => b.count > 0) && (
+                  <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                    <svg width="100%" height="140" style={{ position: "absolute" as any, top: 0, left: 0 }}>
+                      {(() => {
+                        const points = chartData
+                          .map((b, i) => b.count > 0 ? { x: ((i + 0.5) / chartData.length) * 100, y: 140 - ((b.avg - 1) / 4) * 140, mood: b.mood, idx: i } : null)
+                          .filter(Boolean) as { x: number; y: number; mood: string; idx: number }[];
+                        return points.map((pt, i) => {
+                          const next = points[i + 1];
+                          const color = MOOD_COLOR[pt.mood] || Colors.primary;
+                          return (
+                            <React.Fragment key={pt.idx}>
+                              {next && (
+                                <line
+                                  x1={`${pt.x}%`} y1={pt.y}
+                                  x2={`${next.x}%`} y2={next.y}
+                                  stroke={color} strokeWidth="2.5" strokeLinecap="round"
+                                />
+                              )}
+                              <circle cx={`${pt.x}%`} cy={pt.y} r="6" fill={color} />
+                            </React.Fragment>
+                          );
+                        });
+                      })()}
+                    </svg>
+                  </View>
+                )}
                 {chartData.map((bucket, i) => (
                   <View key={i} style={styles.chartCol}>
                     <View style={styles.chartBarContainer}>
-                      {bucket.count > 0 && (
+                      {Platform.OS !== "web" && bucket.count > 0 && (
                         <View style={[styles.chartDot, { bottom: `${((bucket.avg - 1) / 4) * 100}%` }]}>
                           <View style={[styles.chartDotInner, { backgroundColor: MOOD_COLOR[bucket.mood] || Colors.primary }]} />
                         </View>
