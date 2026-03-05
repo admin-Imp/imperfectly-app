@@ -1,16 +1,28 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView, Alert, Platform } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView, Alert, Platform, FlatList, Modal } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { format } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import TopBar from "@/components/TopBar";
+
+const MOOD_INFO: Record<string, { emoji: string; label: string; color: string }> = {
+  happy: { emoji: "\u{1F604}", label: "Happy", color: "#43A047" },
+  calm: { emoji: "\u{1F642}", label: "Calm", color: "#66BB6A" },
+  sad: { emoji: "\u{1F614}", label: "Sad", color: "#FB8C00" },
+  stressed: { emoji: "\u{1F61F}", label: "Stressed", color: "#EF6C00" },
+  angry: { emoji: "\u{1F621}", label: "Angry", color: "#E53935" },
+};
+
+type DetailView = "moods" | "journals" | "assessments" | null;
 
 export default function ProfileScreen() {
   const { user, logout, updateProfile } = useAuth();
   const insets = useSafeAreaInsets();
   const [editing, setEditing] = useState(false);
+  const [detailView, setDetailView] = useState<DetailView>(null);
   const [form, setForm] = useState({
     fullName: user?.fullName || "",
     phone: user?.phone || "",
@@ -61,11 +73,13 @@ export default function ProfileScreen() {
     }
   };
 
-  const stats = [
-    { label: "Mood Entries", value: moods.length, icon: "heart-outline" as const },
-    { label: "Journal Entries", value: journals.length, icon: "document-text-outline" as const },
-    { label: "Assessments", value: assessments.length, icon: "clipboard-outline" as const },
+  const stats: { label: string; value: number; icon: keyof typeof Ionicons.glyphMap; viewKey: DetailView }[] = [
+    { label: "Mood\nEntries", value: moods.length, icon: "heart-outline", viewKey: "moods" },
+    { label: "Journal\nEntries", value: journals.length, icon: "document-text-outline", viewKey: "journals" },
+    { label: "Assessments", value: assessments.length, icon: "clipboard-outline", viewKey: "assessments" },
   ];
+
+  const detailTitle = detailView === "moods" ? "Mood Entries" : detailView === "journals" ? "Journal Entries" : "Assessments";
 
   return (
     <View style={styles.outerContainer}>
@@ -87,13 +101,98 @@ export default function ProfileScreen() {
 
         <View style={styles.statsRow}>
           {stats.map((s, i) => (
-            <View key={i} style={styles.statCard}>
+            <TouchableOpacity
+              key={i}
+              style={[styles.statCard, detailView === s.viewKey && styles.statCardActive]}
+              onPress={() => setDetailView(detailView === s.viewKey ? null : s.viewKey)}
+              activeOpacity={0.7}
+            >
               <Ionicons name={s.icon} size={20} color={Colors.primary} />
               <Text style={styles.statValue}>{s.value}</Text>
               <Text style={styles.statLabel}>{s.label}</Text>
-            </View>
+            </TouchableOpacity>
           ))}
         </View>
+
+        {detailView && (
+          <View style={styles.detailSection}>
+            <View style={styles.detailHeader}>
+              <Text style={styles.detailTitle}>{detailTitle}</Text>
+              <TouchableOpacity onPress={() => setDetailView(null)}>
+                <Ionicons name="close-circle-outline" size={24} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            {detailView === "moods" && (
+              moods.length === 0 ? (
+                <View style={styles.emptyDetail}>
+                  <Ionicons name="heart-outline" size={32} color={Colors.textLight} />
+                  <Text style={styles.emptyDetailText}>No mood entries yet</Text>
+                </View>
+              ) : (
+                moods.slice(0, 50).map((item: any) => {
+                  const info = MOOD_INFO[item.mood];
+                  return (
+                    <View key={item.id} style={styles.detailItem}>
+                      <View style={[styles.detailIcon, { backgroundColor: (info?.color || Colors.textLight) + "15" }]}>
+                        <Text style={{ fontSize: 20 }}>{info?.emoji || "\u{1F610}"}</Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.detailItemTitle}>{info?.label || item.mood}</Text>
+                        {item.note ? <Text style={styles.detailItemSub} numberOfLines={2}>{item.note}</Text> : null}
+                      </View>
+                      <Text style={styles.detailItemDate}>{format(new Date(item.createdAt), "MMM d")}</Text>
+                    </View>
+                  );
+                })
+              )
+            )}
+
+            {detailView === "journals" && (
+              journals.length === 0 ? (
+                <View style={styles.emptyDetail}>
+                  <Ionicons name="document-text-outline" size={32} color={Colors.textLight} />
+                  <Text style={styles.emptyDetailText}>No journal entries yet</Text>
+                </View>
+              ) : (
+                journals.slice(0, 50).map((item: any) => (
+                  <View key={item.id} style={styles.detailItem}>
+                    <View style={[styles.detailIcon, { backgroundColor: Colors.primary + "15" }]}>
+                      <Ionicons name="document-text" size={20} color={Colors.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.detailItemTitle} numberOfLines={1}>{item.content}</Text>
+                      {item.tags ? <Text style={styles.detailItemSub}>{item.tags}</Text> : null}
+                    </View>
+                    <Text style={styles.detailItemDate}>{format(new Date(item.createdAt), "MMM d")}</Text>
+                  </View>
+                ))
+              )
+            )}
+
+            {detailView === "assessments" && (
+              assessments.length === 0 ? (
+                <View style={styles.emptyDetail}>
+                  <Ionicons name="clipboard-outline" size={32} color={Colors.textLight} />
+                  <Text style={styles.emptyDetailText}>No assessments yet</Text>
+                </View>
+              ) : (
+                assessments.slice(0, 50).map((item: any) => (
+                  <View key={item.id} style={styles.detailItem}>
+                    <View style={[styles.detailIcon, { backgroundColor: Colors.primary + "15" }]}>
+                      <Ionicons name="clipboard" size={20} color={Colors.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.detailItemTitle}>{item.type || "Assessment"}</Text>
+                      <Text style={styles.detailItemSub}>Score: {item.score ?? "N/A"}</Text>
+                    </View>
+                    <Text style={styles.detailItemDate}>{format(new Date(item.createdAt), "MMM d")}</Text>
+                  </View>
+                ))
+              )
+            )}
+          </View>
+        )}
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Personal Information</Text>
@@ -162,9 +261,20 @@ const styles = StyleSheet.create({
   name: { fontSize: 22, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   email: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 4 },
   statsRow: { flexDirection: "row", gap: 10, marginBottom: 24 },
-  statCard: { flex: 1, backgroundColor: "#fff", borderRadius: 16, padding: 16, alignItems: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  statCard: { flex: 1, backgroundColor: "#fff", borderRadius: 16, padding: 16, alignItems: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2, borderWidth: 2, borderColor: "transparent" },
+  statCardActive: { borderColor: Colors.primary, backgroundColor: Colors.primary + "08" },
   statValue: { fontSize: 24, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginTop: 8 },
   statLabel: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 4, textAlign: "center" },
+  detailSection: { backgroundColor: "#fff", borderRadius: 20, padding: 16, marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  detailHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
+  detailTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  detailItem: { flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#F5F0ED" },
+  detailIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", marginRight: 12 },
+  detailItemTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  detailItemSub: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  detailItemDate: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textLight, marginLeft: 8 },
+  emptyDetail: { alignItems: "center", paddingVertical: 24 },
+  emptyDetailText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 8 },
   section: { backgroundColor: "#fff", borderRadius: 20, padding: 20, marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   sectionTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 16 },
   formSection: { gap: 14 },
