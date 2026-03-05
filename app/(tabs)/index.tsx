@@ -1,5 +1,5 @@
-import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Alert, Linking, FlatList } from "react-native";
+import React, { useState, useRef, useCallback } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Alert, Linking, FlatList, Dimensions, NativeSyntheticEvent, NativeScrollEvent } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -9,15 +9,32 @@ import { useAuth } from "@/contexts/AuthContext";
 import TopBar from "@/components/TopBar";
 
 const MUSIC_COLORS = ["#7B61FF", "#3B82F6", "#06B6D4", "#8B5CF6", "#EC4899", "#F59E0B"];
+const { width: SCREEN_WIDTH } = Dimensions.get("window");
+const QUOTE_CARD_WIDTH = SCREEN_WIDTH - 40;
+
+const DAILY_QUOTES = [
+  { quote: "Progress is not linear, and that's okay.", sub: "Stay kind to yourself today." },
+  { quote: "You are allowed to take things one step at a time.", sub: "Small steps still count." },
+  { quote: "Healing isn't about being perfect, it's about being real.", sub: "Show up as you are." },
+  { quote: "Your feelings are valid, even the messy ones.", sub: "Give yourself grace today." },
+  { quote: "Every day is a fresh start to try again.", sub: "You've got this." },
+];
 
 export default function HomeScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const firstName = user?.fullName?.split(" ")[0] || "there";
+  const [activeQuote, setActiveQuote] = useState(0);
+  const quoteScrollRef = useRef<ScrollView>(null);
 
   const { data: tracks = [] } = useQuery<any[]>({
     queryKey: ["/api/music"],
   });
+
+  const onQuoteScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const idx = Math.round(e.nativeEvent.contentOffset.x / QUOTE_CARD_WIDTH);
+    setActiveQuote(idx);
+  }, []);
 
   const openPortal = () => {
     const url = "https://portal.imperfectly.co";
@@ -43,31 +60,37 @@ export default function HomeScreen() {
           <Text style={styles.greetingText}>Hello, {firstName}</Text>
         </View>
 
-        <View style={styles.questSection}>
-          <View style={styles.questHeader}>
-            <View style={[styles.questIconCircle]}>
-              <Ionicons name="flag-outline" size={20} color={Colors.primary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.questTitle}>Daily Quests</Text>
-              <Text style={styles.questSubtitle}>Complete tasks to build healthy habits</Text>
-            </View>
+        <View style={styles.quoteCarousel}>
+          <ScrollView
+            ref={quoteScrollRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onScroll={onQuoteScroll}
+            scrollEventThrottle={16}
+            decelerationRate="fast"
+            snapToInterval={QUOTE_CARD_WIDTH}
+            contentContainerStyle={{ gap: 0 }}
+          >
+            {DAILY_QUOTES.map((q, idx) => (
+              <LinearGradient
+                key={idx}
+                colors={["#FF8A50", "#FF6B2C", "#F5833A"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={[styles.quoteCard, { width: QUOTE_CARD_WIDTH }]}
+              >
+                <Ionicons name="chatbubble-ellipses-outline" size={32} color="rgba(255,255,255,0.35)" style={styles.quoteIcon} />
+                <Text style={styles.quoteText}>"{q.quote}"</Text>
+                <Text style={styles.quoteSub}>{q.sub}</Text>
+              </LinearGradient>
+            ))}
+          </ScrollView>
+          <View style={styles.quoteDots}>
+            {DAILY_QUOTES.map((_, idx) => (
+              <View key={idx} style={[styles.quoteDot, activeQuote === idx && styles.quoteDotActive]} />
+            ))}
           </View>
-          {[
-            { icon: "journal-outline" as const, label: "Write a journal entry", route: "/(tabs)/mood" },
-            { icon: "happy-outline" as const, label: "Log your mood", route: "/(tabs)/mood" },
-            { icon: "musical-notes-outline" as const, label: "Listen to a calming track", route: "/(tabs)/music" },
-            { icon: "clipboard-outline" as const, label: "Complete a self-assessment", route: "/assessment" },
-          ].map((quest, idx) => (
-            <TouchableOpacity key={idx} style={styles.questItem} onPress={() => router.push(quest.route as any)} activeOpacity={0.7}>
-              <View style={styles.questCheckCircle}>
-                <Ionicons name="ellipse-outline" size={22} color={Colors.border} />
-              </View>
-              <Ionicons name={quest.icon} size={18} color={Colors.textSecondary} />
-              <Text style={styles.questLabel}>{quest.label}</Text>
-              <Ionicons name="chevron-forward" size={16} color={Colors.textLight} style={{ marginLeft: "auto" }} />
-            </TouchableOpacity>
-          ))}
         </View>
 
         <LinearGradient
@@ -177,14 +200,14 @@ const styles = StyleSheet.create({
   scrollContent: { padding: 20, paddingBottom: 40 },
   greetingSection: { marginBottom: 16, marginTop: 8 },
   greetingText: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  questSection: { backgroundColor: "#fff", borderRadius: 18, padding: 16, marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  questHeader: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 14 },
-  questIconCircle: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
-  questTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  questSubtitle: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
-  questItem: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12, borderTopWidth: 1, borderTopColor: Colors.border },
-  questCheckCircle: { width: 24, alignItems: "center" },
-  questLabel: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+  quoteCarousel: { marginBottom: 16 },
+  quoteCard: { borderRadius: 22, padding: 28, paddingTop: 24, minHeight: 180, justifyContent: "center" },
+  quoteIcon: { marginBottom: 12 },
+  quoteText: { fontSize: 24, fontFamily: "Inter_700Bold", color: "#fff", lineHeight: 32, marginBottom: 10 },
+  quoteSub: { fontSize: 15, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.8)" },
+  quoteDots: { flexDirection: "row", justifyContent: "flex-start", alignItems: "center", gap: 6, marginTop: 12, paddingLeft: 4 },
+  quoteDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.border },
+  quoteDotActive: { width: 24, backgroundColor: Colors.primary },
   feelingCard: { borderRadius: 20, padding: 24, marginBottom: 16, overflow: "hidden" },
   feelingCardOverlay: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   feelingCircle1: { position: "absolute", top: -30, right: -20, width: 120, height: 120, borderRadius: 60, backgroundColor: "rgba(255,255,255,0.12)" },
