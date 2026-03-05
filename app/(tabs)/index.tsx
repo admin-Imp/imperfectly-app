@@ -41,7 +41,33 @@ export default function HomeScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.greetingSection}>
           <Text style={styles.greetingText}>Hello, {firstName}</Text>
-          <Text style={styles.motivationText}>You don't need to have it all together to start healing.</Text>
+        </View>
+
+        <View style={styles.questSection}>
+          <View style={styles.questHeader}>
+            <View style={[styles.questIconCircle]}>
+              <Ionicons name="flag-outline" size={20} color={Colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.questTitle}>Daily Quests</Text>
+              <Text style={styles.questSubtitle}>Complete tasks to build healthy habits</Text>
+            </View>
+          </View>
+          {[
+            { icon: "journal-outline" as const, label: "Write a journal entry", route: "/(tabs)/mood" },
+            { icon: "happy-outline" as const, label: "Log your mood", route: "/(tabs)/mood" },
+            { icon: "musical-notes-outline" as const, label: "Listen to a calming track", route: "/(tabs)/music" },
+            { icon: "clipboard-outline" as const, label: "Complete a self-assessment", route: "/assessment" },
+          ].map((quest, idx) => (
+            <TouchableOpacity key={idx} style={styles.questItem} onPress={() => router.push(quest.route as any)} activeOpacity={0.7}>
+              <View style={styles.questCheckCircle}>
+                <Ionicons name="ellipse-outline" size={22} color={Colors.border} />
+              </View>
+              <Ionicons name={quest.icon} size={18} color={Colors.textSecondary} />
+              <Text style={styles.questLabel}>{quest.label}</Text>
+              <Ionicons name="chevron-forward" size={16} color={Colors.textLight} style={{ marginLeft: "auto" }} />
+            </TouchableOpacity>
+          ))}
         </View>
 
         <LinearGradient
@@ -149,9 +175,16 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
   scrollContent: { padding: 20, paddingBottom: 40 },
-  greetingSection: { marginBottom: 20, marginTop: 8 },
-  greetingText: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 6 },
-  motivationText: { fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 22 },
+  greetingSection: { marginBottom: 16, marginTop: 8 },
+  greetingText: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  questSection: { backgroundColor: "#fff", borderRadius: 18, padding: 16, marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  questHeader: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 14 },
+  questIconCircle: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
+  questTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  questSubtitle: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  questItem: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12, borderTopWidth: 1, borderTopColor: Colors.border },
+  questCheckCircle: { width: 24, alignItems: "center" },
+  questLabel: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
   feelingCard: { borderRadius: 20, padding: 24, marginBottom: 16, overflow: "hidden" },
   feelingCardOverlay: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   feelingCircle1: { position: "absolute", top: -30, right: -20, width: 120, height: 120, borderRadius: 60, backgroundColor: "rgba(255,255,255,0.12)" },
