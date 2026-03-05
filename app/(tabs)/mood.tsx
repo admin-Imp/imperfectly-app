@@ -9,11 +9,11 @@ import { apiRequest, queryClient } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
 
 const MOODS = [
-  { key: "happy", icon: "sunny-outline" as const, label: "Happy", color: "#43A047" },
-  { key: "calm", icon: "leaf-outline" as const, label: "Calm", color: "#1565C0" },
-  { key: "sad", icon: "rainy-outline" as const, label: "Sad", color: "#FB8C00" },
-  { key: "anxious", icon: "flash-outline" as const, label: "Anxious", color: "#6A1B9A" },
-  { key: "angry", icon: "flame-outline" as const, label: "Angry", color: "#E53935" },
+  { key: "happy", emoji: "\u{1F60A}", label: "Happy", color: "#43A047" },
+  { key: "calm", emoji: "\u{1F60C}", label: "Calm", color: "#1565C0" },
+  { key: "sad", emoji: "\u{1F614}", label: "Sad", color: "#FB8C00" },
+  { key: "stressed", emoji: "\u{1F92F}", label: "Stressed", color: "#6A1B9A" },
+  { key: "angry", emoji: "\u{1F621}", label: "Angry", color: "#E53935" },
 ];
 
 type TabView = "log" | "history" | "journal";
@@ -105,15 +105,15 @@ export default function MoodScreen() {
       {tab === "log" && (
         <ScrollView contentContainerStyle={styles.logContent} showsVerticalScrollIndicator={false}>
           <Text style={styles.sectionLabel}>How are you feeling right now?</Text>
-          <View style={styles.moodGrid}>
+          <View style={styles.moodRow}>
             {MOODS.map(m => (
               <TouchableOpacity
                 key={m.key}
-                style={[styles.moodCard, selectedMood === m.key && { borderColor: m.color, backgroundColor: m.color + "10" }]}
+                style={[styles.moodCard, selectedMood === m.key && { borderColor: Colors.primary, backgroundColor: Colors.primary + "08" }]}
                 onPress={() => setSelectedMood(m.key)}
               >
-                <Ionicons name={m.icon} size={32} color={selectedMood === m.key ? m.color : Colors.textSecondary} />
-                <Text style={[styles.moodName, selectedMood === m.key && { color: m.color }]}>{m.label}</Text>
+                <Text style={styles.moodEmoji}>{m.emoji}</Text>
+                <Text style={[styles.moodName, selectedMood === m.key && { color: Colors.primary }]}>{m.label}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -159,7 +159,7 @@ export default function MoodScreen() {
             return (
               <View style={styles.historyItem}>
                 <View style={[styles.historyIcon, { backgroundColor: (moodInfo?.color || Colors.textLight) + "15" }]}>
-                  <Ionicons name={moodInfo?.icon || "ellipse"} size={22} color={moodInfo?.color || Colors.textLight} />
+                  <Text style={{ fontSize: 22 }}>{moodInfo?.emoji || "\u{1F610}"}</Text>
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.historyMood}>{moodInfo?.label || item.mood}</Text>
@@ -240,9 +240,10 @@ const styles = StyleSheet.create({
   tabTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
   logContent: { padding: 20 },
   sectionLabel: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 16 },
-  moodGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 16 },
-  moodCard: { width: "30%", flexGrow: 1, alignItems: "center", padding: 16, backgroundColor: "#fff", borderRadius: 16, borderWidth: 2, borderColor: Colors.border, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  moodName: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 8 },
+  moodRow: { flexDirection: "row", gap: 8, marginBottom: 16 },
+  moodCard: { flex: 1, alignItems: "center", paddingVertical: 14, paddingHorizontal: 4, backgroundColor: "#F5F0ED", borderRadius: 16, borderWidth: 2, borderColor: "transparent" },
+  moodEmoji: { fontSize: 28 },
+  moodName: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 6 },
   noteInput: { backgroundColor: "#fff", borderWidth: 1, borderColor: Colors.border, borderRadius: 14, padding: 16, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, minHeight: 80, textAlignVertical: "top", marginBottom: 16 },
   submitBtn: { backgroundColor: Colors.primary, borderRadius: 14, padding: 16, alignItems: "center" },
   submitBtnDisabled: { opacity: 0.4 },
