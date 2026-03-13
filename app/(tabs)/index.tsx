@@ -32,6 +32,19 @@ export default function HomeScreen() {
     }
   };
 
+  const openServices = () => {
+    const url = "https://services.imperfectly.co/";
+    if (Platform.OS === "web") {
+      const confirmed = window.confirm("You are about to leave the app and visit Imperfectly Services. Continue?");
+      if (confirmed) window.open(url, "_blank");
+    } else {
+      Alert.alert("Our Services", "You are about to leave the app and visit Imperfectly Services.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Continue", onPress: () => Linking.openURL(url) },
+      ]);
+    }
+  };
+
   const previewTracks = tracks.slice(0, 6);
 
   return (
@@ -83,6 +96,20 @@ export default function HomeScreen() {
           <Text style={styles.portalSubtitle}>Access your health records, messages, and appointment history.</Text>
           <TouchableOpacity style={styles.portalBtn} onPress={openPortal}>
             <Text style={styles.portalBtnText}>Login</Text>
+            <Ionicons name="arrow-forward" size={16} color={Colors.textPrimary} />
+          </TouchableOpacity>
+        </LinearGradient>
+
+        <LinearGradient
+          colors={["#2AA876", "#1D9467", "#0F7A52"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.portalCard}
+        >
+          <Text style={styles.portalTitle}>Our Services</Text>
+          <Text style={styles.portalSubtitle}>Explore our full range of wellness and mental health services.</Text>
+          <TouchableOpacity style={styles.portalBtn} onPress={openServices}>
+            <Text style={styles.portalBtnText}>Explore</Text>
             <Ionicons name="arrow-forward" size={16} color={Colors.textPrimary} />
           </TouchableOpacity>
         </LinearGradient>
