@@ -32,6 +32,7 @@ export default function MusicScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [audioError, setAudioError] = useState<string | null>(null);
   const soundRef = useRef<Audio.Sound | null>(null);
   const webAudioRef = useRef<HTMLAudioElement | null>(null);
   const progressTimer = useRef<any>(null);
@@ -111,9 +112,9 @@ export default function MusicScreen() {
   }, []);
 
   const playAudio = useCallback(async (audioUrl: string) => {
+    setAudioError(null);
     if (Platform.OS === "web") {
       const audio = new window.Audio(audioUrl);
-      audio.crossOrigin = "anonymous";
       webAudioRef.current = audio;
       audio.onended = () => {
         setPlayingId(null);
@@ -127,6 +128,8 @@ export default function MusicScreen() {
         setProgress(0);
         webAudioRef.current = null;
         if (progressTimer.current) clearInterval(progressTimer.current);
+        setAudioError("Could not load audio");
+        setTimeout(() => setAudioError(null), 3000);
       };
       audio.onloadedmetadata = () => {
         setDuration(audio.duration || 0);
@@ -175,6 +178,8 @@ export default function MusicScreen() {
       playTrackApi.mutate(track.id);
     } catch (e) {
       setPlayingId(null);
+      setAudioError("Could not load audio");
+      setTimeout(() => setAudioError(null), 3000);
     } finally {
       setIsLoading(false);
     }
@@ -271,6 +276,13 @@ export default function MusicScreen() {
   return (
     <View style={styles.container}>
       <TopBar title="Calm Music" />
+
+      {audioError && (
+        <View style={styles.errorBanner}>
+          <Ionicons name="alert-circle" size={16} color="#fff" />
+          <Text style={styles.errorText}>{audioError}</Text>
+        </View>
+      )}
 
       <View style={styles.header}>
         <Text style={styles.subtitle}>{tracks.length} tracks available</Text>
@@ -501,5 +513,21 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
     alignItems: "center" as const,
     justifyContent: "center" as const,
+  },
+  errorBanner: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 8,
+    backgroundColor: "#E53935",
+    marginHorizontal: 20,
+    marginTop: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+  },
+  errorText: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    color: "#fff",
   },
 });
