@@ -71,7 +71,7 @@ export const assessmentSubmissions = pgTable("assessment_submissions", {
   id: serial("id").primaryKey(),
   userId: varchar("user_id").notNull().references(() => users.id),
   assessmentType: text("assessment_type").notNull(),
-  assessmentId: integer("assessment_id").references(() => assessments.id),
+  assessmentId: integer("assessment_id").references(() => assessments.id, { onDelete: "set null" }),
   answers: text("answers").notNull(),
   score: integer("score").notNull(),
   result: text("result"),
