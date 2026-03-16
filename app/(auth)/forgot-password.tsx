@@ -15,7 +15,6 @@ export default function ForgotPasswordScreen() {
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
-  const [resetCode, setResetCode] = useState("");
   const [displayCode, setDisplayCode] = useState("");
   const [enteredCode, setEnteredCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -72,9 +71,9 @@ export default function ForgotPasswordScreen() {
         code: enteredCode.trim(),
         newPassword,
       });
-      setSuccess("Password reset successfully!");
+      setSuccess("Password reset successfully! Redirecting...");
       setTimeout(() => {
-        router.replace("/(auth)/login");
+        router.replace({ pathname: "/(auth)/login", params: { resetSuccess: "1" } });
       }, 1500);
     } catch (e: any) {
       const msg = e.message || "";

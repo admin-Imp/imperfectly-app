@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Platform, ScrollView, Image } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -11,10 +12,12 @@ export default function LoginScreen() {
   const { login } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ resetSuccess?: string }>();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [successMsg, setSuccessMsg] = useState(params.resetSuccess === "1" ? "Password reset successfully! Please sign in." : "");
 
   const handleLogin = async () => {
     if (!email || !password) {
@@ -23,6 +26,7 @@ export default function LoginScreen() {
     }
     setLoading(true);
     setError("");
+    setSuccessMsg("");
     try {
       await login(email.trim().toLowerCase(), password);
       router.replace("/(tabs)");
@@ -81,6 +85,13 @@ export default function LoginScreen() {
             />
           </View>
 
+          {successMsg ? (
+            <View style={styles.successBanner}>
+              <Ionicons name="checkmark-circle" size={18} color="#43A047" />
+              <Text style={styles.successText}>{successMsg}</Text>
+            </View>
+          ) : null}
+
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <TouchableOpacity
@@ -129,6 +140,18 @@ const styles = StyleSheet.create({
   inputGroup: { gap: 6 },
   label: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5 },
   input: { backgroundColor: Colors.surface, borderWidth: 2, borderColor: Colors.border, borderRadius: 14, padding: 16, fontSize: 16, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
+  successBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#43A04710",
+    borderWidth: 1,
+    borderColor: "#43A04730",
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
+  successText: { fontSize: 14, fontFamily: "Inter_500Medium", color: "#43A047", flex: 1 },
   error: { fontSize: 14, color: Colors.error, fontFamily: "Inter_500Medium", textAlign: "center" },
   button: { backgroundColor: Colors.primary, borderRadius: 14, padding: 18, alignItems: "center", marginTop: 8 },
   buttonDisabled: { opacity: 0.6 },
