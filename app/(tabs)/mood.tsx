@@ -10,10 +10,10 @@ import TopBar from "@/components/TopBar";
 
 const MOODS = [
   { key: "happy", emoji: "\u{1F604}", label: "Very Happy", color: "#43A047" },
-  { key: "calm", emoji: "\u{1F60A}", label: "Happy", color: "#66BB6A" },
+  { key: "calm", emoji: "\u{1F642}", label: "Happy", color: "#66BB6A" },
   { key: "stressed", emoji: "\u{1F610}", label: "Neutral", color: "#42A5F5" },
   { key: "sad", emoji: "\u{1F61F}", label: "Sad", color: "#FB8C00" },
-  { key: "angry", emoji: "\u{1F621}", label: "Very Angry", color: "#E53935" },
+  { key: "angry", emoji: "\u{1F621}", label: "Very Sad", color: "#E53935" },
 ];
 
 type TabView = "log" | "history" | "journal";
@@ -23,7 +23,7 @@ const MOOD_VALUE: Record<string, number> = { happy: 5, calm: 4, stressed: 3, sad
 
 const Y_AXIS_MOODS = [
   { key: "happy", emoji: "\u{1F604}", color: "#43A047" },
-  { key: "calm", emoji: "\u{1F60A}", color: "#66BB6A" },
+  { key: "calm", emoji: "\u{1F642}", color: "#66BB6A" },
   { key: "neutral", emoji: "\u{1F610}", color: "#42A5F5" },
   { key: "sad", emoji: "\u{1F61F}", color: "#FB8C00" },
   { key: "angry", emoji: "\u{1F621}", color: "#E53935" },
@@ -416,7 +416,7 @@ export default function MoodScreen() {
                 <View style={styles.chartXAxis}>
                   {chartData.map((bucket, i) => (
                     <Text key={i} style={styles.chartXLabel}>
-                      {chartPeriod === "week" ? format(bucket.date, "EEE").charAt(0) : format(bucket.date, "d")}
+                      {chartPeriod === "week" ? format(bucket.date, "EEE") : format(bucket.date, "M/d")}
                     </Text>
                   ))}
                 </View>
@@ -541,7 +541,7 @@ const styles = StyleSheet.create({
   chartEmptyContainer: { height: CHART_HEIGHT, alignItems: "center", justifyContent: "center" },
   chartEmptyText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textLight },
   chartXAxis: { flexDirection: "row", marginTop: 6 },
-  chartXLabel: { flex: 1, textAlign: "center" as const, fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textLight },
+  chartXLabel: { flex: 1, textAlign: "center" as const, fontSize: 10, fontFamily: "Inter_500Medium", color: Colors.textLight },
   historyList: { padding: 20, paddingBottom: 40 },
   historyItem: { flexDirection: "row", alignItems: "center", paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
   historyIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", marginRight: 14 },
