@@ -24,6 +24,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .btn-danger:hover{background:#c62828}
 .btn-sm{padding:8px 16px;font-size:13px;border-radius:8px}
 .error-msg{color:#E53935;font-size:13px;margin-top:8px;display:none}
+.chip-tag{display:inline-flex;align-items:center;background:#FF6B2C14;color:#FF6B2C;border:1.5px solid #FF6B2C40;border-radius:20px;padding:3px 10px;font-size:12px;font-weight:500;line-height:1.4}
 .dashboard{display:none}
 .sidebar{position:fixed;left:0;top:0;bottom:0;width:240px;background:#fff;border-right:1px solid #eee;padding:24px 0;z-index:10}
 .sidebar .logo{padding:0 24px;font-size:22px;font-weight:700;color:#FF6B2C;margin-bottom:32px}
@@ -533,14 +534,43 @@ function doctorFormHtml(doc) {
       <div class="form-group"><label>Photo</label><div style="display:flex;gap:8px"><input id="d-photo" value="${(n.photoUrl||'').replace(/"/g,'&quot;')}" style="flex:1"><button class="btn btn-outline btn-sm" onclick="uploadDoctorPhoto()" type="button">Upload</button></div></div>
     </div>
     <div class="form-group"><label>Consultation Modes</label><div id="d-modes" style="display:flex;flex-wrap:wrap;gap:8px">${CONSULTATION_MODES_LIST.map(m=>`<label style="display:flex;align-items:center;gap:4px;padding:6px 12px;border:2px solid #eee;border-radius:8px;cursor:pointer;font-size:13px"><input type="checkbox" value="${m}" ${modes.includes(m)?'checked':''}>${m}</label>`).join('')}</div></div>
-    <div class="form-group"><label>Skills (comma-separated)</label><input id="d-skills" value="${skills.join(', ')}"></div>
-    <div class="form-group"><label>Specialties (comma-separated)</label><input id="d-specs" value="${specs.join(', ')}"></div>
-    <div class="form-group"><label>Languages (comma-separated)</label><input id="d-langs" value="${langs.join(', ')}"></div>
+    <div class="form-group"><label>Skills</label>${chipEditorHtml('d-skills', skills)}</div>
+    <div class="form-group"><label>Specialties</label>${chipEditorHtml('d-specs', specs)}</div>
+    <div class="form-group"><label>Languages</label>${chipEditorHtml('d-langs', langs)}</div>
     <div class="form-group"><label>Availability</label><div id="d-avail-editor" style="border:2px solid #eee;border-radius:12px;padding:12px">${availHtml}</div></div>
     <div style="display:flex;gap:12px;margin-top:24px">
       <button class="btn btn-primary" onclick="${isEdit?'saveDoctor('+doc.id+')':'createDoctor()'}">Save</button>
       <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
     </div>`;
+}
+
+function chipEditorHtml(id, values) {
+  const chips = values.map(v => `<span class="chip-tag" data-val="${v.replace(/"/g,'&quot;')}">${v}<button onclick="removeChip(this)" style="background:none;border:none;color:#888;cursor:pointer;margin-left:4px;font-size:13px;line-height:1;padding:0">&times;</button></span>`).join('');
+  return `<div id="${id}-wrap" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1.5px solid #ddd;border-radius:8px;padding:8px 10px;min-height:42px">${chips}<div style="display:flex;gap:6px;align-items:center"><input id="${id}-inp" placeholder="Type &amp; press Enter" style="border:none;outline:none;font-size:13px;min-width:80px;flex:1" onkeydown="chipKeydown(event,'${id}')"></div></div>`;
+}
+
+function removeChip(btn) {
+  btn.parentElement.remove();
+}
+
+function chipKeydown(e, id) {
+  if (e.key === 'Enter' || e.key === ',') {
+    e.preventDefault();
+    const inp = document.getElementById(id+'-inp');
+    const val = inp.value.trim().replace(/,$/, '');
+    if (!val) return;
+    const wrap = document.getElementById(id+'-wrap');
+    const chip = document.createElement('span');
+    chip.className = 'chip-tag';
+    chip.dataset.val = val;
+    chip.innerHTML = `${val}<button onclick="removeChip(this)" style="background:none;border:none;color:#888;cursor:pointer;margin-left:4px;font-size:13px;line-height:1;padding:0">&times;</button>`;
+    wrap.insertBefore(chip, inp.parentElement);
+    inp.value = '';
+  }
+}
+
+function getChips(id) {
+  return Array.from(document.querySelectorAll(`#${id}-wrap .chip-tag`)).map(el => el.dataset.val).filter(Boolean);
 }
 
 function addSlot(day) {
@@ -572,12 +602,9 @@ function collectDoctorData() {
   if (!doctorId) { alert('Doctor ID is required'); return null; }
   const modeChecks = document.querySelectorAll('#d-modes input[type=checkbox]:checked');
   const consultationModes = Array.from(modeChecks).map(c => c.value);
-  const skillsRaw = document.getElementById('d-skills').value.trim();
-  const skills = skillsRaw ? skillsRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
-  const specsRaw = document.getElementById('d-specs').value.trim();
-  const specialties = specsRaw ? specsRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
-  const langsRaw = document.getElementById('d-langs').value.trim();
-  const languages = langsRaw ? langsRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+  const skills = getChips('d-skills');
+  const specialties = getChips('d-specs');
+  const languages = getChips('d-langs');
   const availability = {};
   WEEKDAYS.forEach(day => {
     const container = document.getElementById('avail-'+day);
