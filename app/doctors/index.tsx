@@ -150,7 +150,7 @@ export default function DoctorsListScreen() {
                 </View>
               )}
               <View style={styles.doctorInfo}>
-                <Text style={styles.doctorName}>{item.name}</Text>
+                <Text style={styles.doctorName}>{item.doctorId}</Text>
                 <Text style={styles.doctorType}>{item.expertType}</Text>
                 {item.city && (
                   <View style={styles.locationRow}>

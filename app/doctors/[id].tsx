@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Platform, Alert } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -41,11 +41,7 @@ export default function DoctorDetailScreen() {
   const rating = parseFloat(doctor.rating) || 0;
 
   const handleBookAppointment = () => {
-    if (Platform.OS === "web") {
-      window.alert("Appointment booking coming soon! This feature is under development.");
-    } else {
-      Alert.alert("Coming Soon", "Appointment booking is under development.");
-    }
+    router.push({ pathname: "/appointments/book", params: { doctorId: doctor.id.toString() } });
   };
 
   return (

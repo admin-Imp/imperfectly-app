@@ -147,7 +147,7 @@ export default function HomeScreen() {
                       <Ionicons name="person" size={24} color={Colors.textLight} />
                     </View>
                   )}
-                  <Text style={styles.docName} numberOfLines={1}>{item.name}</Text>
+                  <Text style={styles.docName} numberOfLines={1}>{item.doctorId}</Text>
                   <Text style={styles.docType} numberOfLines={1}>{item.expertType}</Text>
                   <View style={styles.docRatingRow}>
                     <Ionicons name="star" size={12} color="#F59E0B" />
