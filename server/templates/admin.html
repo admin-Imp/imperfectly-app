@@ -154,7 +154,7 @@ async function showDashboard() {
 }
 
 async function showSection(name) {
-  ['overview','users','moods','journals','music','assessments'].forEach(s => {
+  ['overview','users','moods','journals','music','assessments','doctors'].forEach(s => {
     document.getElementById('section-'+s).style.display = s === name ? 'block' : 'none';
   });
   document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
@@ -166,6 +166,7 @@ async function showSection(name) {
   if (name === 'journals') await loadJournals();
   if (name === 'music') await loadMusic();
   if (name === 'assessments') await loadAssessments();
+  if (name === 'doctors') await loadDoctors();
 }
 
 async function loadOverview() {
@@ -476,6 +477,144 @@ async function deleteAssessmentTemplate(id) {
   if (!confirm('Delete this assessment template? User submissions referencing it will remain.')) return;
   await apiFetch(API+'/assessment-templates/'+id, { method: 'DELETE' });
   loadAssessments();
+}
+
+async function loadDoctors() {
+  const data = await apiFetch(API+'/doctors');
+  if (!data) return;
+  document.getElementById('section-doctors').innerHTML = `
+    <div class="header"><h2>Doctors (${data.length})</h2><button class="btn btn-primary btn-sm" onclick="showAddDoctor()">Add Doctor</button></div>
+    <div class="card"><table><thead><tr><th>Photo</th><th>Name</th><th>ID</th><th>Expert Type</th><th>City</th><th>Experience</th><th>Fee</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>${data.length ? data.map(d => {
+      const photo = d.photoUrl ? `<img src="${d.photoUrl}" style="width:36px;height:36px;border-radius:50%;object-fit:cover">` : '<div style="width:36px;height:36px;border-radius:50%;background:#E8E3DF;display:flex;align-items:center;justify-content:center;font-size:16px">👤</div>';
+      const skills = d.skills ? (typeof d.skills === 'string' ? JSON.parse(d.skills) : d.skills) : [];
+      const modes = d.consultationModes ? (typeof d.consultationModes === 'string' ? JSON.parse(d.consultationModes) : d.consultationModes) : [];
+      return `<tr><td>${photo}</td><td><strong>${d.name}</strong></td><td>${d.doctorId}</td><td>${d.expertType}</td><td>${d.city||'-'}</td><td>${d.experienceYears||0} yrs</td><td>₹${d.consultationFee||0}</td><td><span style="color:${d.status==='active'?'#43A047':'#E53935'}">${d.status}</span></td><td class="actions"><button class="btn btn-outline btn-sm" onclick="editDoctor(${d.id})">Edit</button> <button class="btn btn-danger btn-sm" onclick="deleteDoctor(${d.id})">Delete</button></td></tr>`;
+    }).join('') : '<tr><td colspan="9" class="empty-state">No doctors added yet</td></tr>'}</tbody></table></div>`;
+}
+
+let doctorsList = [];
+const EXPERT_TYPES = ['Psychiatrist','Psychologist','Therapist','Counselor','Life Coach','Neurologist'];
+const CONSULTATION_MODES_LIST = ['In-Person','Video Call','Audio Call','Chat'];
+
+function doctorFormHtml(doc) {
+  const isEdit = !!doc;
+  const n = doc || {};
+  const skills = n.skills ? (typeof n.skills === 'string' ? JSON.parse(n.skills) : n.skills) : [];
+  const modes = n.consultationModes ? (typeof n.consultationModes === 'string' ? JSON.parse(n.consultationModes) : n.consultationModes) : [];
+  const specs = n.specialties ? (typeof n.specialties === 'string' ? JSON.parse(n.specialties) : n.specialties) : [];
+  const langs = n.languages ? (typeof n.languages === 'string' ? JSON.parse(n.languages) : n.languages) : [];
+  const avail = n.availability ? (typeof n.availability === 'string' ? JSON.parse(n.availability) : n.availability) : {};
+
+  return `<h3>${isEdit?'Edit':'Add'} Doctor</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div class="form-group"><label>Full Name *</label><input id="d-name" value="${(n.name||'').replace(/"/g,'&quot;')}"></div>
+      <div class="form-group"><label>Doctor ID *</label><input id="d-docid" value="${(n.doctorId||'').replace(/"/g,'&quot;')}" ${isEdit?'disabled':''}></div>
+      <div class="form-group"><label>Expert Type *</label><select id="d-expert" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px">${EXPERT_TYPES.map(t=>`<option${t===n.expertType?' selected':''}>${t}</option>`).join('')}</select></div>
+      <div class="form-group"><label>Experience (years)</label><input id="d-exp" type="number" value="${n.experienceYears||0}"></div>
+      <div class="form-group"><label>Consultation Fee (₹)</label><input id="d-fee" type="number" value="${n.consultationFee||0}"></div>
+      <div class="form-group"><label>Status</label><select id="d-status" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px"><option${n.status==='active'?' selected':''}>active</option><option${n.status==='inactive'?' selected':''}>inactive</option></select></div>
+      <div class="form-group"><label>Area</label><input id="d-area" value="${(n.area||'').replace(/"/g,'&quot;')}"></div>
+      <div class="form-group"><label>City</label><input id="d-city" value="${(n.city||'').replace(/"/g,'&quot;')}"></div>
+      <div class="form-group"><label>Pincode</label><input id="d-pin" value="${(n.pincode||'').replace(/"/g,'&quot;')}"></div>
+      <div class="form-group"><label>Photo</label><div style="display:flex;gap:8px"><input id="d-photo" value="${(n.photoUrl||'').replace(/"/g,'&quot;')}" style="flex:1"><button class="btn btn-outline btn-sm" onclick="uploadDoctorPhoto()" type="button">Upload</button></div></div>
+    </div>
+    <div class="form-group"><label>Consultation Modes</label><div id="d-modes" style="display:flex;flex-wrap:wrap;gap:8px">${CONSULTATION_MODES_LIST.map(m=>`<label style="display:flex;align-items:center;gap:4px;padding:6px 12px;border:2px solid #eee;border-radius:8px;cursor:pointer;font-size:13px"><input type="checkbox" value="${m}" ${modes.includes(m)?'checked':''}>${m}</label>`).join('')}</div></div>
+    <div class="form-group"><label>Skills (comma-separated)</label><input id="d-skills" value="${skills.join(', ')}"></div>
+    <div class="form-group"><label>Specialties (comma-separated)</label><input id="d-specs" value="${specs.join(', ')}"></div>
+    <div class="form-group"><label>Languages (comma-separated)</label><input id="d-langs" value="${langs.join(', ')}"></div>
+    <div class="form-group"><label>Availability (JSON or leave empty)</label><textarea id="d-avail" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:13px;resize:vertical;min-height:60px;font-family:monospace">${Object.keys(avail).length ? JSON.stringify(avail, null, 2) : ''}</textarea></div>
+    <div style="display:flex;gap:12px;margin-top:24px">
+      <button class="btn btn-primary" onclick="${isEdit?'saveDoctor('+doc.id+')':'createDoctor()'}">Save</button>
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+    </div>`;
+}
+
+function showAddDoctor() {
+  document.getElementById('modal-content').innerHTML = doctorFormHtml(null);
+  document.getElementById('modal').classList.add('show');
+}
+
+async function editDoctor(id) {
+  const data = await apiFetch(API+'/doctors');
+  const doc = data.find(d => d.id === id);
+  if (!doc) return;
+  document.getElementById('modal-content').innerHTML = doctorFormHtml(doc);
+  document.getElementById('modal').classList.add('show');
+}
+
+function collectDoctorData() {
+  const name = document.getElementById('d-name').value.trim();
+  const doctorId = document.getElementById('d-docid').value.trim();
+  const expertType = document.getElementById('d-expert').value;
+  if (!name) { alert('Name is required'); return null; }
+  if (!doctorId) { alert('Doctor ID is required'); return null; }
+  const modeChecks = document.querySelectorAll('#d-modes input[type=checkbox]:checked');
+  const consultationModes = Array.from(modeChecks).map(c => c.value);
+  const skillsRaw = document.getElementById('d-skills').value.trim();
+  const skills = skillsRaw ? skillsRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+  const specsRaw = document.getElementById('d-specs').value.trim();
+  const specialties = specsRaw ? specsRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+  const langsRaw = document.getElementById('d-langs').value.trim();
+  const languages = langsRaw ? langsRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+  let availability = {};
+  const availRaw = document.getElementById('d-avail').value.trim();
+  if (availRaw) { try { availability = JSON.parse(availRaw); } catch(e) { alert('Invalid availability JSON'); return null; } }
+  return {
+    name, doctorId, expertType,
+    experienceYears: parseInt(document.getElementById('d-exp').value) || 0,
+    consultationFee: parseInt(document.getElementById('d-fee').value) || 0,
+    status: document.getElementById('d-status').value,
+    area: document.getElementById('d-area').value.trim() || null,
+    city: document.getElementById('d-city').value.trim() || null,
+    pincode: document.getElementById('d-pin').value.trim() || null,
+    photoUrl: document.getElementById('d-photo').value.trim() || null,
+    consultationModes: JSON.stringify(consultationModes),
+    skills: JSON.stringify(skills),
+    specialties: JSON.stringify(specialties),
+    languages: JSON.stringify(languages),
+    availability: JSON.stringify(availability),
+  };
+}
+
+async function createDoctor() {
+  const data = collectDoctorData();
+  if (!data) return;
+  const res = await apiFetch(API+'/doctors', { method: 'POST', body: JSON.stringify(data) });
+  if (res?.error) { alert(res.error); return; }
+  closeModal(); loadDoctors();
+}
+
+async function saveDoctor(id) {
+  const data = collectDoctorData();
+  if (!data) return;
+  delete data.doctorId;
+  await apiFetch(API+'/doctors/'+id, { method: 'PUT', body: JSON.stringify(data) });
+  closeModal(); loadDoctors();
+}
+
+async function deleteDoctor(id) {
+  if (!confirm('Delete this doctor profile?')) return;
+  await apiFetch(API+'/doctors/'+id, { method: 'DELETE' });
+  loadDoctors();
+}
+
+async function uploadDoctorPhoto() {
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/*';
+  fileInput.onchange = async () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const resp = await fetch('/api/admin/upload', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: fd });
+      const result = await resp.json();
+      if (result.url) document.getElementById('d-photo').value = result.url;
+    } catch(e) { alert('Upload failed: ' + e.message); }
+  };
+  fileInput.click();
 }
 
 function closeModal() { document.getElementById('modal').classList.remove('show'); }

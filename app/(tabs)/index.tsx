@@ -9,6 +9,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import TopBar from "@/components/TopBar";
 
 const MUSIC_COLORS = ["#7B61FF", "#3B82F6", "#06B6D4", "#8B5CF6", "#EC4899", "#F59E0B"];
+const DOC_COLORS = ["#E3F2FD", "#FFF0E6", "#F0EBFF", "#E8F5E9", "#FCE4EC", "#FFF3E0"];
 
 export default function HomeScreen() {
   const { user } = useAuth();
@@ -17,6 +18,10 @@ export default function HomeScreen() {
 
   const { data: tracks = [] } = useQuery<any[]>({
     queryKey: ["/api/music"],
+  });
+
+  const { data: doctors = [] } = useQuery<any[]>({
+    queryKey: ["/api/doctors"],
   });
 
   const openPortal = () => {
@@ -113,6 +118,43 @@ export default function HomeScreen() {
             <Ionicons name="arrow-forward" size={16} color={Colors.textPrimary} />
           </TouchableOpacity>
         </LinearGradient>
+
+        {doctors.length > 0 && (
+          <>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Find a Doctor</Text>
+              <TouchableOpacity onPress={() => router.push("/doctors")}>
+                <Text style={styles.seeAll}>See All  <Ionicons name="chevron-forward" size={13} color={Colors.primary} /></Text>
+              </TouchableOpacity>
+            </View>
+            <FlatList
+              data={doctors.slice(0, 6)}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={(item: any) => item.id.toString()}
+              contentContainerStyle={styles.doctorList}
+              scrollEnabled={true}
+              renderItem={({ item, index }: { item: any; index: number }) => (
+                <TouchableOpacity
+                  style={styles.docCard}
+                  onPress={() => router.push(`/doctors/${item.id}`)}
+                  activeOpacity={0.8}
+                >
+                  {item.photoUrl ? (
+                    <Image source={{ uri: item.photoUrl }} style={styles.docPhoto} />
+                  ) : (
+                    <View style={[styles.docPhoto, { backgroundColor: DOC_COLORS[index % DOC_COLORS.length], alignItems: "center" as const, justifyContent: "center" as const }]}>
+                      <Ionicons name="person" size={24} color={Colors.textLight} />
+                    </View>
+                  )}
+                  <Text style={styles.docName} numberOfLines={1}>{item.name}</Text>
+                  <Text style={styles.docType} numberOfLines={1}>{item.expertType}</Text>
+                  <Text style={styles.docFee}>₹{item.consultationFee || 0}</Text>
+                </TouchableOpacity>
+              )}
+            />
+          </>
+        )}
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Calm Music</Text>
@@ -217,4 +259,10 @@ const styles = StyleSheet.create({
   quickCard: { flex: 1, backgroundColor: "#fff", borderRadius: 16, padding: 16, alignItems: "center", gap: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   quickIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   quickText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, textAlign: "center" },
+  doctorList: { gap: 12, paddingRight: 4, marginBottom: 24 },
+  docCard: { width: 130, backgroundColor: "#fff", borderRadius: 16, padding: 12, alignItems: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  docPhoto: { width: 60, height: 60, borderRadius: 30, marginBottom: 8 },
+  docName: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, textAlign: "center" },
+  docType: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.primary, marginTop: 2, textAlign: "center" },
+  docFee: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#43A047", marginTop: 4 },
 });

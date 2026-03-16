@@ -1,0 +1,199 @@
+import React from "react";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Platform, Alert } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useQuery } from "@tanstack/react-query";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Colors from "@/constants/colors";
+
+export default function DoctorDetailScreen() {
+  const { id } = useLocalSearchParams();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+
+  const { data: doctor, isLoading } = useQuery<any>({
+    queryKey: ["/api/doctors", id],
+  });
+
+  const webTopInset = Platform.OS === "web" ? 67 : 0;
+
+  if (isLoading || !doctor) {
+    return (
+      <View style={styles.container}>
+        <View style={[styles.topBar, { paddingTop: (Platform.OS === "web" ? webTopInset : insets.top) + 12 }]}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+            <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+          </TouchableOpacity>
+        </View>
+        <View style={styles.loadingContainer}>
+          <Text style={styles.loadingText}>{isLoading ? "Loading..." : "Doctor not found"}</Text>
+        </View>
+      </View>
+    );
+  }
+
+  const modes = doctor.consultationModes || [];
+  const specialties = doctor.specialties || [];
+  const skills = doctor.skills || [];
+  const languages = doctor.languages || [];
+
+  const handleBookAppointment = () => {
+    if (Platform.OS === "web") {
+      window.alert("Appointment booking coming soon! This feature is under development.");
+    } else {
+      Alert.alert("Coming Soon", "Appointment booking is under development.");
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+      <View style={[styles.topBar, { paddingTop: (Platform.OS === "web" ? webTopInset : insets.top) + 12 }]}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+        </TouchableOpacity>
+        <Text style={styles.topBarTitle}>Doctor Profile</Text>
+        <View style={{ width: 40 }} />
+      </View>
+
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <View style={styles.profileHeader}>
+          {doctor.photoUrl ? (
+            <Image source={{ uri: doctor.photoUrl }} style={styles.photo} />
+          ) : (
+            <View style={[styles.photo, styles.photoPlaceholder]}>
+              <Ionicons name="person" size={48} color={Colors.textLight} />
+            </View>
+          )}
+          <Text style={styles.name}>{doctor.name}</Text>
+          <Text style={styles.expertType}>{doctor.expertType}</Text>
+          {doctor.city && (
+            <View style={styles.locationRow}>
+              <Ionicons name="location-outline" size={14} color={Colors.textSecondary} />
+              <Text style={styles.locationText}>{doctor.area ? `${doctor.area}, ` : ""}{doctor.city}{doctor.pincode ? ` - ${doctor.pincode}` : ""}</Text>
+            </View>
+          )}
+        </View>
+
+        <View style={styles.statsRow}>
+          <View style={styles.statBox}>
+            <Text style={styles.statValue}>{doctor.experienceYears || 0}</Text>
+            <Text style={styles.statLabel}>Years Exp.</Text>
+          </View>
+          <View style={styles.statDivider} />
+          <View style={styles.statBox}>
+            <Text style={styles.statValue}>₹{doctor.consultationFee || 0}</Text>
+            <Text style={styles.statLabel}>Consult Fee</Text>
+          </View>
+          <View style={styles.statDivider} />
+          <View style={styles.statBox}>
+            <Text style={styles.statValue}>{modes.length}</Text>
+            <Text style={styles.statLabel}>Modes</Text>
+          </View>
+        </View>
+
+        {modes.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Consultation Modes</Text>
+            <View style={styles.chipsRow}>
+              {modes.map((m: string, i: number) => (
+                <View key={i} style={styles.modeChip}>
+                  <Ionicons
+                    name={m === "Video Call" ? "videocam" : m === "Audio Call" ? "call" : m === "Chat" ? "chatbubble" : "location"}
+                    size={14}
+                    color={Colors.primary}
+                  />
+                  <Text style={styles.modeText}>{m}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {specialties.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Specialties</Text>
+            <View style={styles.chipsRow}>
+              {specialties.map((s: string, i: number) => (
+                <View key={i} style={styles.specChip}>
+                  <Text style={styles.specText}>{s}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {skills.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Skills</Text>
+            <View style={styles.chipsRow}>
+              {skills.map((s: string, i: number) => (
+                <View key={i} style={styles.skillChip}>
+                  <Text style={styles.skillText}>{s}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {languages.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Languages</Text>
+            <View style={styles.chipsRow}>
+              {languages.map((l: string, i: number) => (
+                <View key={i} style={styles.langChip}>
+                  <Ionicons name="globe-outline" size={13} color="#1565C0" />
+                  <Text style={styles.langText}>{l}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        <View style={{ height: 100 }} />
+      </ScrollView>
+
+      <View style={[styles.bottomBar, { paddingBottom: (Platform.OS === "web" ? 34 : insets.bottom) + 12 }]}>
+        <TouchableOpacity style={styles.bookBtn} onPress={handleBookAppointment} activeOpacity={0.8}>
+          <Ionicons name="calendar-outline" size={20} color="#fff" />
+          <Text style={styles.bookBtnText}>Book Appointment</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#FBF7F4" },
+  topBar: { backgroundColor: "#fff", paddingHorizontal: 20, paddingBottom: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
+  backBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  topBarTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  loadingContainer: { flex: 1, alignItems: "center", justifyContent: "center" },
+  loadingText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textLight },
+  scrollContent: { padding: 20 },
+  profileHeader: { alignItems: "center", marginBottom: 20 },
+  photo: { width: 100, height: 100, borderRadius: 50, marginBottom: 14 },
+  photoPlaceholder: { backgroundColor: "#F5F0ED", alignItems: "center", justifyContent: "center" },
+  name: { fontSize: 22, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  expertType: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 4 },
+  locationRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8 },
+  locationText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  statsRow: { flexDirection: "row", backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 20, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  statBox: { flex: 1, alignItems: "center" },
+  statValue: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  statLabel: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 4 },
+  statDivider: { width: 1, backgroundColor: Colors.borderLight },
+  section: { marginBottom: 20 },
+  sectionTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 10 },
+  chipsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  modeChip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#FFF0E6", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 },
+  modeText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary },
+  specChip: { backgroundColor: "#F0EBFF", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 },
+  specText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#6A1B9A" },
+  skillChip: { backgroundColor: "#E8F5E9", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 },
+  skillText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#2E7D32" },
+  langChip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#E3F2FD", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 },
+  langText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#1565C0" },
+  bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: "#fff", paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: Colors.borderLight },
+  bookBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: Colors.primary, borderRadius: 14, padding: 16 },
+  bookBtnText: { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
+});
