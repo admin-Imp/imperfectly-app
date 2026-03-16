@@ -436,6 +436,7 @@ function collectAssessmentFormData() {
   const name = document.getElementById('at-name').value.trim();
   const description = document.getElementById('at-desc').value.trim();
   if (!name) { alert('Assessment name is required'); return null; }
+  if (!description) { alert('Short description is required'); return null; }
   const qInputs = document.querySelectorAll('#at-questions .at-q');
   const questions = Array.from(qInputs).map(i => i.value.trim()).filter(q => q);
   if (questions.length === 0) { alert('At least one question is required'); return null; }

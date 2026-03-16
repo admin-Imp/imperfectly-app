@@ -160,7 +160,7 @@ export const storage = {
     return favs.map(f => f.trackId);
   },
 
-  async createAssessment(data: { userId: string; assessmentType: string; answers: string; score: number; result?: string }): Promise<AssessmentSubmission> {
+  async createAssessment(data: { userId: string; assessmentType: string; answers: string; score: number; result?: string; assessmentId?: number | null }): Promise<AssessmentSubmission> {
     const [sub] = await db.insert(assessmentSubmissions).values(data).returning();
     return sub;
   },

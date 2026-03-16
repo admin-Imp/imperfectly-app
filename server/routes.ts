@@ -403,8 +403,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/admin/assessment-templates", adminAuth, async (req: Request, res: Response) => {
     try {
       const { name, description, questions, scoringRules } = req.body;
-      if (!name || !questions || !scoringRules) {
-        return res.status(400).json({ error: "Name, questions, and scoring rules are required" });
+      if (!name || !description || !questions || !scoringRules) {
+        return res.status(400).json({ error: "Name, description, questions, and scoring rules are required" });
       }
       const template = await storage.createAssessmentTemplate({
         name,
