@@ -550,7 +550,6 @@ function addSlot(day) {
   div.innerHTML = '<input type="time" value="09:00" class="slot-start" style="border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:12px"><span style="font-size:11px">to</span><input type="time" value="17:00" class="slot-end" style="border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:12px"><button onclick="this.parentElement.remove()" style="background:none;border:none;color:#E53935;cursor:pointer;font-size:14px;padding:2px">&times;</button>';
   container.appendChild(div);
 }
-}
 
 function showAddDoctor() {
   document.getElementById('modal-content').innerHTML = doctorFormHtml(null);
@@ -621,7 +620,6 @@ async function createDoctor() {
 async function saveDoctor(id) {
   const data = collectDoctorData();
   if (!data) return;
-  delete data.doctorId;
   await apiFetch(API+'/doctors/'+id, { method: 'PUT', body: JSON.stringify(data) });
   closeModal(); loadDoctors();
 }
