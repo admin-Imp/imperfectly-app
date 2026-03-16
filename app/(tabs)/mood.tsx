@@ -20,7 +20,6 @@ type TabView = "log" | "history" | "journal";
 type ChartPeriod = "week" | "month" | "3months";
 
 const MOOD_VALUE: Record<string, number> = { happy: 5, calm: 4, stressed: 3, sad: 2, angry: 1 };
-const MOOD_DOT_COLOR: Record<string, string> = { happy: "#43A047", calm: "#66BB6A", stressed: "#EF6C00", sad: "#FB8C00", angry: "#E53935" };
 
 const Y_AXIS_MOODS = [
   { key: "happy", emoji: "\u{1F604}", color: "#43A047" },
@@ -40,13 +39,6 @@ const CHART_HEIGHT = 180;
 const CHART_PADDING_TOP = 16;
 const CHART_PADDING_BOTTOM = 16;
 const CHART_INNER = CHART_HEIGHT - CHART_PADDING_TOP - CHART_PADDING_BOTTOM;
-
-function getLineColor(value: number): string {
-  if (value >= 3.5) return "#43A047";
-  if (value >= 2.5) return "#66BB6A";
-  if (value >= 1.5) return "#FB8C00";
-  return "#E53935";
-}
 
 function getDotColor(value: number): string {
   if (value >= 4.5) return "#43A047";
