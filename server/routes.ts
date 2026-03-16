@@ -483,7 +483,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const id = parseInt(req.params.id);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid doctor ID" });
       const doc = await storage.getDoctorById(id);
-      if (!doc) return res.status(404).json({ error: "Doctor not found" });
+      if (!doc || doc.status !== "active") return res.status(404).json({ error: "Doctor not found" });
       res.json(doc);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -538,6 +538,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doc = await storage.updateDoctor(id, data);
       res.json(doc);
     } catch (error: any) {
+      if (error.message?.includes("unique")) {
+        return res.status(409).json({ error: "Doctor ID already exists" });
+      }
       res.status(500).json({ error: error.message });
     }
   });

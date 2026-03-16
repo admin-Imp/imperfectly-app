@@ -119,6 +119,44 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </LinearGradient>
 
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Calm Music</Text>
+          <TouchableOpacity onPress={() => router.push("/(tabs)/music")}>
+            <Text style={styles.seeAll}>See All  <Ionicons name="chevron-forward" size={13} color={Colors.primary} /></Text>
+          </TouchableOpacity>
+        </View>
+
+        <FlatList
+          data={previewTracks}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyExtractor={(item: any) => item.id.toString()}
+          contentContainerStyle={styles.musicList}
+          scrollEnabled={true}
+          renderItem={({ item, index }: { item: any; index: number }) => (
+            <TouchableOpacity
+              style={styles.musicCard}
+              onPress={() => router.push("/(tabs)/music")}
+              activeOpacity={0.8}
+            >
+              {item.coverUrl ? (
+                <Image source={{ uri: item.coverUrl }} style={styles.musicCover} />
+              ) : (
+                <LinearGradient
+                  colors={[MUSIC_COLORS[index % MUSIC_COLORS.length], MUSIC_COLORS[(index + 2) % MUSIC_COLORS.length]]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.musicCover}
+                >
+                  <Ionicons name="musical-notes" size={28} color="rgba(255,255,255,0.6)" />
+                </LinearGradient>
+              )}
+              <Text style={styles.musicTitle} numberOfLines={1}>{item.title}</Text>
+              <Text style={styles.musicArtist} numberOfLines={1}>{item.artist}</Text>
+            </TouchableOpacity>
+          )}
+        />
+
         {doctors.length > 0 && (
           <>
             <View style={styles.sectionHeader}>
@@ -159,44 +197,6 @@ export default function HomeScreen() {
             />
           </>
         )}
-
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Calm Music</Text>
-          <TouchableOpacity onPress={() => router.push("/(tabs)/music")}>
-            <Text style={styles.seeAll}>See All  <Ionicons name="chevron-forward" size={13} color={Colors.primary} /></Text>
-          </TouchableOpacity>
-        </View>
-
-        <FlatList
-          data={previewTracks}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyExtractor={(item: any) => item.id.toString()}
-          contentContainerStyle={styles.musicList}
-          scrollEnabled={true}
-          renderItem={({ item, index }: { item: any; index: number }) => (
-            <TouchableOpacity
-              style={styles.musicCard}
-              onPress={() => router.push("/(tabs)/music")}
-              activeOpacity={0.8}
-            >
-              {item.coverUrl ? (
-                <Image source={{ uri: item.coverUrl }} style={styles.musicCover} />
-              ) : (
-                <LinearGradient
-                  colors={[MUSIC_COLORS[index % MUSIC_COLORS.length], MUSIC_COLORS[(index + 2) % MUSIC_COLORS.length]]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.musicCover}
-                >
-                  <Ionicons name="musical-notes" size={28} color="rgba(255,255,255,0.6)" />
-                </LinearGradient>
-              )}
-              <Text style={styles.musicTitle} numberOfLines={1}>{item.title}</Text>
-              <Text style={styles.musicArtist} numberOfLines={1}>{item.artist}</Text>
-            </TouchableOpacity>
-          )}
-        />
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Quick Actions</Text>
