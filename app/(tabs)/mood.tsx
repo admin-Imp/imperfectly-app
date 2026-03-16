@@ -9,11 +9,11 @@ import { apiRequest, queryClient } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
 
 const MOODS = [
-  { key: "happy", emoji: "\u{1F604}", label: "Happy", color: "#43A047" },
-  { key: "calm", emoji: "\u{1F642}", label: "Calm", color: "#66BB6A" },
-  { key: "sad", emoji: "\u{1F614}", label: "Sad", color: "#FB8C00" },
-  { key: "stressed", emoji: "\u{1F61F}", label: "Stressed", color: "#EF6C00" },
-  { key: "angry", emoji: "\u{1F621}", label: "Angry", color: "#E53935" },
+  { key: "happy", emoji: "\u{1F604}", label: "Very Happy", color: "#43A047" },
+  { key: "calm", emoji: "\u{1F60A}", label: "Happy", color: "#66BB6A" },
+  { key: "stressed", emoji: "\u{1F610}", label: "Neutral", color: "#42A5F5" },
+  { key: "sad", emoji: "\u{1F61F}", label: "Sad", color: "#FB8C00" },
+  { key: "angry", emoji: "\u{1F621}", label: "Very Angry", color: "#E53935" },
 ];
 
 type TabView = "log" | "history" | "journal";
@@ -24,7 +24,7 @@ const MOOD_DOT_COLOR: Record<string, string> = { happy: "#43A047", calm: "#66BB6
 
 const Y_AXIS_MOODS = [
   { key: "happy", emoji: "\u{1F604}", color: "#43A047" },
-  { key: "calm", emoji: "\u{1F642}", color: "#66BB6A" },
+  { key: "calm", emoji: "\u{1F60A}", color: "#66BB6A" },
   { key: "neutral", emoji: "\u{1F610}", color: "#42A5F5" },
   { key: "sad", emoji: "\u{1F61F}", color: "#FB8C00" },
   { key: "angry", emoji: "\u{1F621}", color: "#E53935" },
@@ -58,6 +58,41 @@ function getDotColor(value: number): string {
 
 function yPos(value: number): number {
   return CHART_PADDING_TOP + CHART_INNER - ((value - 1) / 4) * CHART_INNER;
+}
+
+function computeControlPoints(pts: { x: number; y: number }[], tension: number = 0.3) {
+  const cps: { cp1x: number; cp1y: number; cp2x: number; cp2y: number }[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(i - 1, 0)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(i + 2, pts.length - 1)];
+    const cp1x = p1.x + (p2.x - p0.x) * tension;
+    const cp1y = p1.y + (p2.y - p0.y) * tension;
+    const cp2x = p2.x - (p3.x - p1.x) * tension;
+    const cp2y = p2.y - (p3.y - p1.y) * tension;
+    cps.push({ cp1x, cp1y, cp2x, cp2y });
+  }
+  return cps;
+}
+
+function buildCurvePath(pts: { x: number; y: number }[], cps: ReturnType<typeof computeControlPoints>): string {
+  if (pts.length < 2) return "";
+  let d = `M${pts[0].x},${pts[0].y}`;
+  for (let i = 0; i < cps.length; i++) {
+    const { cp1x, cp1y, cp2x, cp2y } = cps[i];
+    const p2 = pts[i + 1];
+    d += ` C${cp1x},${cp1y} ${cp2x},${cp2y} ${p2.x},${p2.y}`;
+  }
+  return d;
+}
+
+function buildAreaPath(pts: { x: number; y: number }[], cps: ReturnType<typeof computeControlPoints>, bottom: number): string {
+  if (pts.length < 2) return "";
+  const curvePart = buildCurvePath(pts, cps);
+  const lastPt = pts[pts.length - 1];
+  const firstPt = pts[0];
+  return `${curvePart} L${lastPt.x},${bottom} L${firstPt.x},${bottom} Z`;
 }
 
 function MoodLineChart({ data, period, containerWidth }: { data: any[]; period: ChartPeriod; containerWidth: number }) {
@@ -111,21 +146,55 @@ function MoodLineChart({ data, period, containerWidth }: { data: any[]; period: 
     );
   }
 
-  const greenAreaParts: string[] = [];
-  const orangeAreaParts: string[] = [];
+  const cps = validPoints.length >= 2 ? computeControlPoints(validPoints) : [];
+
+  const greenSegLines: string[] = [];
+  const orangeSegLines: string[] = [];
+  const greenAreaPaths: string[] = [];
+  const orangeAreaPaths: string[] = [];
 
   if (validPoints.length >= 2) {
+    let runStart = 0;
+    let runPositive = (validPoints[0].avg + validPoints[1].avg) / 2 >= 3;
+
     for (let i = 0; i < validPoints.length - 1; i++) {
-      const p1 = validPoints[i];
-      const p2 = validPoints[i + 1];
-      const segAvg = (p1.avg + p2.avg) / 2;
+      const segAvg = (validPoints[i].avg + validPoints[i + 1].avg) / 2;
       const isPositive = segAvg >= 3;
 
-      const segPath = `M${p1.x},${p1.y} L${p2.x},${p2.y} L${p2.x},${CHART_HEIGHT} L${p1.x},${CHART_HEIGHT} Z`;
-      if (isPositive) {
-        greenAreaParts.push(segPath);
-      } else {
-        orangeAreaParts.push(segPath);
+      if (isPositive !== runPositive || i === validPoints.length - 2) {
+        const endIdx = (isPositive !== runPositive) ? i : i + 1;
+        const runPts = validPoints.slice(runStart, endIdx + 1);
+        const runCps = cps.slice(runStart, endIdx);
+
+        if (runPts.length >= 2) {
+          const linePath = buildCurvePath(runPts, runCps);
+          const areaPath = buildAreaPath(runPts, runCps, CHART_HEIGHT);
+          if (runPositive) {
+            greenSegLines.push(linePath);
+            greenAreaPaths.push(areaPath);
+          } else {
+            orangeSegLines.push(linePath);
+            orangeAreaPaths.push(areaPath);
+          }
+        }
+
+        if (isPositive !== runPositive) {
+          runStart = i;
+          runPositive = isPositive;
+          if (i === validPoints.length - 2) {
+            const lastPts = validPoints.slice(i, i + 2);
+            const lastCps = cps.slice(i, i + 1);
+            const lastLine = buildCurvePath(lastPts, lastCps);
+            const lastArea = buildAreaPath(lastPts, lastCps, CHART_HEIGHT);
+            if (isPositive) {
+              greenSegLines.push(lastLine);
+              greenAreaPaths.push(lastArea);
+            } else {
+              orangeSegLines.push(lastLine);
+              orangeAreaPaths.push(lastArea);
+            }
+          }
+        }
       }
     }
   }
@@ -153,27 +222,19 @@ function MoodLineChart({ data, period, containerWidth }: { data: any[]; period: 
           <line key={i} x1="0" y1={gy} x2={w} y2={gy} stroke="#E8E3DF" strokeWidth="1" />
         ))}
 
-        {greenAreaParts.map((d, i) => (
+        {greenAreaPaths.map((d, i) => (
           <path key={`ga-${i}`} d={d} fill="url(#greenGrad)" />
         ))}
-        {orangeAreaParts.map((d, i) => (
+        {orangeAreaPaths.map((d, i) => (
           <path key={`oa-${i}`} d={d} fill="url(#orangeGrad)" />
         ))}
 
-        {validPoints.map((pt, i) => {
-          if (i >= validPoints.length - 1) return null;
-          const p2 = validPoints[i + 1];
-          const segAvg = (pt.avg + p2.avg) / 2;
-          const color = segAvg >= 3 ? "#43A047" : "#FB8C00";
-          return (
-            <line
-              key={`line-${pt.idx}`}
-              x1={pt.x} y1={pt.y}
-              x2={p2.x} y2={p2.y}
-              stroke={color} strokeWidth="2.5" strokeLinecap="round"
-            />
-          );
-        })}
+        {greenSegLines.map((d, i) => (
+          <path key={`gl-${i}`} d={d} fill="none" stroke="#43A047" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        ))}
+        {orangeSegLines.map((d, i) => (
+          <path key={`ol-${i}`} d={d} fill="none" stroke="#FB8C00" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        ))}
 
         {validPoints.map((pt) => {
           const color = getDotColor(pt.avg);
