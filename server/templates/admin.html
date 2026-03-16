@@ -289,13 +289,190 @@ async function saveTrack(id) {
   closeModal(); loadMusic();
 }
 
+let assessmentSubTab = 'submissions';
 async function loadAssessments() {
+  const el = document.getElementById('section-assessments');
+  el.innerHTML = `
+    <div class="header"><h2>Assessments</h2></div>
+    <div style="display:flex;gap:8px;margin-bottom:20px">
+      <button class="btn btn-sm ${assessmentSubTab==='submissions'?'btn-primary':'btn-outline'}" onclick="assessmentSubTab='submissions';loadAssessments()">Submissions</button>
+      <button class="btn btn-sm ${assessmentSubTab==='templates'?'btn-primary':'btn-outline'}" onclick="assessmentSubTab='templates';loadAssessments()">My Assessments</button>
+    </div>
+    <div id="assessment-subtab"></div>`;
+  if (assessmentSubTab === 'submissions') await loadAssessmentSubmissions();
+  else await loadAssessmentTemplates();
+}
+
+async function loadAssessmentSubmissions() {
   const data = await apiFetch(API+'/assessments');
   if (!data) return;
-  document.getElementById('section-assessments').innerHTML = `
-    <div class="header"><h2>Assessments (${data.length})</h2></div>
+  document.getElementById('assessment-subtab').innerHTML = `
     <div class="card"><table><thead><tr><th>User</th><th>Type</th><th>Score</th><th>Result</th><th>Date</th></tr></thead>
-    <tbody>${data.length ? data.map(a=>`<tr><td>${a.userName||'Unknown'}</td><td>${a.assessmentType}</td><td><strong>${a.score}</strong></td><td>${a.result||'-'}</td><td>${new Date(a.createdAt).toLocaleString()}</td></tr>`).join('') : '<tr><td colspan="5" class="empty-state">No assessments</td></tr>'}</tbody></table></div>`;
+    <tbody>${data.length ? data.map(a=>`<tr><td>${a.userName||'Unknown'}</td><td>${a.assessmentType}</td><td><strong>${a.score}</strong></td><td>${a.result||'-'}</td><td>${new Date(a.createdAt).toLocaleString()}</td></tr>`).join('') : '<tr><td colspan="5" class="empty-state">No submissions yet</td></tr>'}</tbody></table></div>`;
+}
+
+async function loadAssessmentTemplates() {
+  const data = await apiFetch(API+'/assessment-templates');
+  if (!data) return;
+  document.getElementById('assessment-subtab').innerHTML = `
+    <div style="margin-bottom:16px"><button class="btn btn-primary btn-sm" onclick="showCreateAssessment()">Create Assessment</button></div>
+    <div class="card"><table><thead><tr><th>Name</th><th>Description</th><th>Questions</th><th>Active</th><th>Created</th><th>Actions</th></tr></thead>
+    <tbody>${data.length ? data.map(a => {
+      const qCount = JSON.parse(a.questions || '[]').length;
+      return `<tr><td><strong>${a.name}</strong></td><td>${(a.description||'').substring(0,60)}${(a.description||'').length>60?'...':''}</td><td>${qCount}</td><td>${a.isActive?'<span style="color:#43A047">Yes</span>':'<span style="color:#E53935">No</span>'}</td><td>${new Date(a.createdAt).toLocaleString()}</td><td class="actions"><button class="btn btn-outline btn-sm" onclick="editAssessmentTemplate(${a.id})">Edit</button> <button class="btn btn-danger btn-sm" onclick="deleteAssessmentTemplate(${a.id})">Delete</button></td></tr>`;
+    }).join('') : '<tr><td colspan="6" class="empty-state">No assessments created yet</td></tr>'}</tbody></table></div>`;
+}
+
+function renderAssessmentForm(existing) {
+  const isEdit = !!existing;
+  const name = existing ? existing.name : '';
+  const desc = existing ? (existing.description || '') : '';
+  const questions = existing ? JSON.parse(existing.questions || '[]') : [''];
+  const bands = existing ? JSON.parse(existing.scoringRules || '[]') : [{ maxScore: 4, result: 'Minimal', color: '#43A047' }, { maxScore: 9, result: 'Mild', color: '#FB8C00' }, { maxScore: 14, result: 'Moderate', color: '#E65100' }, { maxScore: 100, result: 'Severe', color: '#C62828' }];
+
+  let html = `<h3>${isEdit ? 'Edit' : 'Create'} Assessment</h3>
+    <div class="form-group"><label>Assessment Name</label><input id="at-name" value="${name.replace(/"/g,'&quot;')}"></div>
+    <div class="form-group"><label>Short Description</label><textarea id="at-desc" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px;resize:vertical;min-height:60px">${desc.replace(/</g,'&lt;')}</textarea></div>
+    <div class="form-group"><label>Questions</label><div id="at-questions">`;
+  questions.forEach((q, i) => {
+    html += `<div style="display:flex;gap:8px;margin-bottom:8px;align-items:center" data-qi="${i}">
+      <span style="color:#6b6b6b;font-size:13px;min-width:20px">${i+1}.</span>
+      <input class="at-q" value="${q.replace(/"/g,'&quot;')}" style="flex:1;padding:10px;border:2px solid #eee;border-radius:10px;font-size:14px">
+      <button class="btn btn-outline btn-sm" onclick="moveQ(this,-1)" title="Move up" style="padding:6px 8px">&#9650;</button>
+      <button class="btn btn-outline btn-sm" onclick="moveQ(this,1)" title="Move down" style="padding:6px 8px">&#9660;</button>
+      <button class="btn btn-danger btn-sm" onclick="removeQ(this)" style="padding:6px 10px">&times;</button>
+    </div>`;
+  });
+  html += `</div><button class="btn btn-outline btn-sm" onclick="addQuestion()" style="margin-top:4px">+ Add Question</button></div>`;
+
+  html += `<div class="form-group"><label>Scoring Bands</label><div id="at-bands">`;
+  bands.forEach((b, i) => {
+    html += `<div style="display:flex;gap:8px;margin-bottom:8px;align-items:center" data-bi="${i}">
+      <label style="font-size:12px;min-width:70px">Max Score</label><input class="at-bmax" type="number" value="${b.maxScore}" style="width:70px;padding:8px;border:2px solid #eee;border-radius:8px;font-size:14px">
+      <label style="font-size:12px;min-width:40px">Label</label><input class="at-blabel" value="${b.result.replace(/"/g,'&quot;')}" style="flex:1;padding:8px;border:2px solid #eee;border-radius:8px;font-size:14px">
+      <label style="font-size:12px;min-width:40px">Color</label><input class="at-bcolor" type="color" value="${b.color}" style="width:40px;height:36px;border:none;padding:0;cursor:pointer">
+      <button class="btn btn-danger btn-sm" onclick="removeBand(this)" style="padding:6px 10px">&times;</button>
+    </div>`;
+  });
+  html += `</div><button class="btn btn-outline btn-sm" onclick="addBand()" style="margin-top:4px">+ Add Band</button></div>`;
+
+  html += `<div style="display:flex;gap:12px;margin-top:24px">
+    <button class="btn btn-primary" onclick="${isEdit ? 'saveAssessmentTemplate('+existing.id+')' : 'createAssessmentTemplate()'}">Save</button>
+    <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+  </div>`;
+  return html;
+}
+
+function showCreateAssessment() {
+  document.getElementById('modal-content').innerHTML = renderAssessmentForm(null);
+  document.getElementById('modal').classList.add('show');
+}
+
+async function editAssessmentTemplate(id) {
+  const data = await apiFetch(API+'/assessment-templates');
+  const tpl = data.find(t => t.id === id);
+  if (!tpl) return;
+  document.getElementById('modal-content').innerHTML = renderAssessmentForm(tpl);
+  document.getElementById('modal').classList.add('show');
+}
+
+function addQuestion() {
+  const container = document.getElementById('at-questions');
+  const idx = container.children.length;
+  const div = document.createElement('div');
+  div.style.cssText = 'display:flex;gap:8px;margin-bottom:8px;align-items:center';
+  div.setAttribute('data-qi', idx);
+  div.innerHTML = `<span style="color:#6b6b6b;font-size:13px;min-width:20px">${idx+1}.</span>
+    <input class="at-q" value="" style="flex:1;padding:10px;border:2px solid #eee;border-radius:10px;font-size:14px">
+    <button class="btn btn-outline btn-sm" onclick="moveQ(this,-1)" title="Move up" style="padding:6px 8px">&#9650;</button>
+    <button class="btn btn-outline btn-sm" onclick="moveQ(this,1)" title="Move down" style="padding:6px 8px">&#9660;</button>
+    <button class="btn btn-danger btn-sm" onclick="removeQ(this)" style="padding:6px 10px">&times;</button>`;
+  container.appendChild(div);
+}
+
+function removeQ(btn) {
+  const container = document.getElementById('at-questions');
+  if (container.children.length <= 1) { alert('At least one question is required'); return; }
+  btn.closest('div').remove();
+  renumberQuestions();
+}
+
+function moveQ(btn, dir) {
+  const row = btn.closest('div');
+  const container = document.getElementById('at-questions');
+  const rows = Array.from(container.children);
+  const idx = rows.indexOf(row);
+  if (idx + dir < 0 || idx + dir >= rows.length) return;
+  if (dir === -1) container.insertBefore(row, rows[idx - 1]);
+  else container.insertBefore(rows[idx + 1], row);
+  renumberQuestions();
+}
+
+function renumberQuestions() {
+  const rows = document.getElementById('at-questions').children;
+  for (let i = 0; i < rows.length; i++) {
+    rows[i].querySelector('span').textContent = (i + 1) + '.';
+  }
+}
+
+function addBand() {
+  const container = document.getElementById('at-bands');
+  const div = document.createElement('div');
+  div.style.cssText = 'display:flex;gap:8px;margin-bottom:8px;align-items:center';
+  div.innerHTML = `<label style="font-size:12px;min-width:70px">Max Score</label><input class="at-bmax" type="number" value="10" style="width:70px;padding:8px;border:2px solid #eee;border-radius:8px;font-size:14px">
+    <label style="font-size:12px;min-width:40px">Label</label><input class="at-blabel" value="" style="flex:1;padding:8px;border:2px solid #eee;border-radius:8px;font-size:14px">
+    <label style="font-size:12px;min-width:40px">Color</label><input class="at-bcolor" type="color" value="#43A047" style="width:40px;height:36px;border:none;padding:0;cursor:pointer">
+    <button class="btn btn-danger btn-sm" onclick="removeBand(this)" style="padding:6px 10px">&times;</button>`;
+  container.appendChild(div);
+}
+
+function removeBand(btn) {
+  const container = document.getElementById('at-bands');
+  if (container.children.length <= 1) { alert('At least one scoring band is required'); return; }
+  btn.closest('div').remove();
+}
+
+function collectAssessmentFormData() {
+  const name = document.getElementById('at-name').value.trim();
+  const description = document.getElementById('at-desc').value.trim();
+  if (!name) { alert('Assessment name is required'); return null; }
+  const qInputs = document.querySelectorAll('#at-questions .at-q');
+  const questions = Array.from(qInputs).map(i => i.value.trim()).filter(q => q);
+  if (questions.length === 0) { alert('At least one question is required'); return null; }
+  const maxInputs = document.querySelectorAll('#at-bands .at-bmax');
+  const labelInputs = document.querySelectorAll('#at-bands .at-blabel');
+  const colorInputs = document.querySelectorAll('#at-bands .at-bcolor');
+  const scoringRules = [];
+  for (let i = 0; i < maxInputs.length; i++) {
+    const maxScore = parseInt(maxInputs[i].value);
+    const result = labelInputs[i].value.trim();
+    const color = colorInputs[i].value;
+    if (!result || isNaN(maxScore)) { alert('All scoring bands must have a max score and label'); return null; }
+    scoringRules.push({ maxScore, result, color });
+  }
+  scoringRules.sort((a, b) => a.maxScore - b.maxScore);
+  if (scoringRules.length === 0) { alert('At least one scoring band is required'); return null; }
+  return { name, description, questions, scoringRules };
+}
+
+async function createAssessmentTemplate() {
+  const data = collectAssessmentFormData();
+  if (!data) return;
+  await apiFetch(API+'/assessment-templates', { method: 'POST', body: JSON.stringify(data) });
+  closeModal(); loadAssessments();
+}
+
+async function saveAssessmentTemplate(id) {
+  const data = collectAssessmentFormData();
+  if (!data) return;
+  await apiFetch(API+'/assessment-templates/'+id, { method: 'PUT', body: JSON.stringify(data) });
+  closeModal(); loadAssessments();
+}
+
+async function deleteAssessmentTemplate(id) {
+  if (!confirm('Delete this assessment template? User submissions referencing it will remain.')) return;
+  await apiFetch(API+'/assessment-templates/'+id, { method: 'DELETE' });
+  loadAssessments();
 }
 
 function closeModal() { document.getElementById('modal').classList.remove('show'); }

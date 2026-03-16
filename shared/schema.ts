@@ -57,10 +57,21 @@ export const favorites = pgTable("favorites", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+export const assessments = pgTable("assessments", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  questions: text("questions").notNull(),
+  scoringRules: text("scoring_rules").notNull(),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export const assessmentSubmissions = pgTable("assessment_submissions", {
   id: serial("id").primaryKey(),
   userId: varchar("user_id").notNull().references(() => users.id),
   assessmentType: text("assessment_type").notNull(),
+  assessmentId: integer("assessment_id"),
   answers: text("answers").notNull(),
   score: integer("score").notNull(),
   result: text("result"),
@@ -93,6 +104,7 @@ export const insertMoodSchema = createInsertSchema(moodEntries).omit({ id: true,
 export const insertJournalSchema = createInsertSchema(journalEntries).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertMusicTrackSchema = createInsertSchema(musicTracks).omit({ id: true });
 export const insertFavoriteSchema = createInsertSchema(favorites).omit({ id: true, createdAt: true });
+export const insertAssessmentTemplateSchema = createInsertSchema(assessments).omit({ id: true, createdAt: true });
 export const insertAssessmentSchema = createInsertSchema(assessmentSubmissions).omit({ id: true, createdAt: true });
 
 export type User = typeof users.$inferSelect;
@@ -101,5 +113,6 @@ export type MoodEntry = typeof moodEntries.$inferSelect;
 export type JournalEntry = typeof journalEntries.$inferSelect;
 export type MusicTrack = typeof musicTracks.$inferSelect;
 export type Favorite = typeof favorites.$inferSelect;
+export type Assessment = typeof assessments.$inferSelect;
 export type AssessmentSubmission = typeof assessmentSubmissions.$inferSelect;
 export type AdminUser = typeof adminUsers.$inferSelect;

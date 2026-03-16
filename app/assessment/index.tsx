@@ -1,15 +1,39 @@
-import React, { useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform } from "react-native";
+import React, { useState, useMemo } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
 
-const ASSESSMENTS = {
-  phq9: {
+interface ScoringBand {
+  maxScore: number;
+  result: string;
+  color: string;
+}
+
+interface AssessmentDef {
+  id: number | string;
+  title: string;
+  description: string;
+  questions: string[];
+  options: { label: string; value: number }[];
+  scoringRules: ScoringBand[];
+  isCustom: boolean;
+}
+
+const DEFAULT_OPTIONS = [
+  { label: "Not at all", value: 0 },
+  { label: "Several days", value: 1 },
+  { label: "More than half", value: 2 },
+  { label: "Nearly every day", value: 3 },
+];
+
+const BUILTIN_ASSESSMENTS: AssessmentDef[] = [
+  {
+    id: "phq9",
     title: "Depression Screening (PHQ-9)",
     description: "A brief questionnaire to assess the severity of depression symptoms",
     questions: [
@@ -23,21 +47,18 @@ const ASSESSMENTS = {
       "Moving or speaking slowly, or being fidgety/restless",
       "Thoughts that you would be better off dead or hurting yourself",
     ],
-    options: [
-      { label: "Not at all", value: 0 },
-      { label: "Several days", value: 1 },
-      { label: "More than half", value: 2 },
-      { label: "Nearly every day", value: 3 },
+    options: DEFAULT_OPTIONS,
+    scoringRules: [
+      { maxScore: 4, result: "Minimal", color: "#43A047" },
+      { maxScore: 9, result: "Mild", color: "#FB8C00" },
+      { maxScore: 14, result: "Moderate", color: "#E65100" },
+      { maxScore: 19, result: "Moderately Severe", color: "#C62828" },
+      { maxScore: 100, result: "Severe", color: "#B71C1C" },
     ],
-    getResult: (score: number) => {
-      if (score <= 4) return { level: "Minimal", color: "#43A047" };
-      if (score <= 9) return { level: "Mild", color: "#FB8C00" };
-      if (score <= 14) return { level: "Moderate", color: "#E65100" };
-      if (score <= 19) return { level: "Moderately Severe", color: "#C62828" };
-      return { level: "Severe", color: "#B71C1C" };
-    },
+    isCustom: false,
   },
-  gad7: {
+  {
+    id: "gad7",
     title: "Anxiety Screening (GAD-7)",
     description: "A brief questionnaire to assess generalized anxiety disorder",
     questions: [
@@ -49,40 +70,63 @@ const ASSESSMENTS = {
       "Becoming easily annoyed or irritable",
       "Feeling afraid as if something awful might happen",
     ],
-    options: [
-      { label: "Not at all", value: 0 },
-      { label: "Several days", value: 1 },
-      { label: "More than half", value: 2 },
-      { label: "Nearly every day", value: 3 },
+    options: DEFAULT_OPTIONS,
+    scoringRules: [
+      { maxScore: 4, result: "Minimal", color: "#43A047" },
+      { maxScore: 9, result: "Mild", color: "#FB8C00" },
+      { maxScore: 14, result: "Moderate", color: "#E65100" },
+      { maxScore: 100, result: "Severe", color: "#C62828" },
     ],
-    getResult: (score: number) => {
-      if (score <= 4) return { level: "Minimal", color: "#43A047" };
-      if (score <= 9) return { level: "Mild", color: "#FB8C00" };
-      if (score <= 14) return { level: "Moderate", color: "#E65100" };
-      return { level: "Severe", color: "#C62828" };
-    },
+    isCustom: false,
   },
-};
+];
 
-type AssessmentType = keyof typeof ASSESSMENTS;
+function getResult(score: number, scoringRules: ScoringBand[]): { level: string; color: string } {
+  const sorted = [...scoringRules].sort((a, b) => a.maxScore - b.maxScore);
+  for (const band of sorted) {
+    if (score <= band.maxScore) return { level: band.result, color: band.color };
+  }
+  return { level: sorted[sorted.length - 1].result, color: sorted[sorted.length - 1].color };
+}
 
 export default function AssessmentScreen() {
   const { user } = useAuth();
   const router = useRouter();
-  const [selectedType, setSelectedType] = useState<AssessmentType | null>(null);
+  const [selectedAssessment, setSelectedAssessment] = useState<AssessmentDef | null>(null);
   const [currentQ, setCurrentQ] = useState(0);
   const [answers, setAnswers] = useState<number[]>([]);
   const [result, setResult] = useState<{ score: number; level: string; color: string } | null>(null);
 
+  const { data: customAssessments, isLoading } = useQuery<any[]>({
+    queryKey: ["/api/assessments"],
+  });
+
+  const allAssessments = useMemo<AssessmentDef[]>(() => {
+    const customs: AssessmentDef[] = (customAssessments || []).map((a: any) => ({
+      id: a.id,
+      title: a.name,
+      description: a.description,
+      questions: a.questions,
+      options: DEFAULT_OPTIONS,
+      scoringRules: a.scoringRules,
+      isCustom: true,
+    }));
+    return [...BUILTIN_ASSESSMENTS, ...customs];
+  }, [customAssessments]);
+
   const submitAssessment = useMutation({
     mutationFn: async (data: { score: number; result: string }) => {
-      await apiRequest("POST", "/api/assessment", {
+      const body: any = {
         userId: user?.id,
-        assessmentType: selectedType,
+        assessmentType: selectedAssessment?.isCustom ? selectedAssessment.title : String(selectedAssessment?.id),
         answers: JSON.stringify(answers),
         score: data.score,
         result: data.result,
-      });
+      };
+      if (selectedAssessment?.isCustom) {
+        body.assessmentId = selectedAssessment.id;
+      }
+      await apiRequest("POST", "/api/assessment", body);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/assessment", user?.id] });
@@ -93,33 +137,32 @@ export default function AssessmentScreen() {
     const newAnswers = [...answers, value];
     setAnswers(newAnswers);
 
-    const assessment = ASSESSMENTS[selectedType!];
-    if (currentQ < assessment.questions.length - 1) {
+    if (!selectedAssessment) return;
+    if (currentQ < selectedAssessment.questions.length - 1) {
       setCurrentQ(currentQ + 1);
     } else {
       const score = newAnswers.reduce((a, b) => a + b, 0);
-      const res = assessment.getResult(score);
+      const res = getResult(score, selectedAssessment.scoringRules);
       setResult({ score, ...res });
       submitAssessment.mutate({ score, result: res.level });
     }
   };
 
   const resetAssessment = () => {
-    setSelectedType(null);
+    setSelectedAssessment(null);
     setCurrentQ(0);
     setAnswers([]);
     setResult(null);
   };
 
-  if (result && selectedType) {
-    const assessment = ASSESSMENTS[selectedType];
+  if (result && selectedAssessment) {
     return (
       <View style={styles.container}>
         <TopBar title="Results" showBack onBack={resetAssessment} />
         <View style={styles.resultContent}>
           <View style={[styles.resultCircle, { borderColor: result.color }]}>
             <Text style={[styles.resultScore, { color: result.color }]}>{result.score}</Text>
-            <Text style={styles.resultMax}>/ {assessment.questions.length * 3}</Text>
+            <Text style={styles.resultMax}>/ {selectedAssessment.questions.length * 3}</Text>
           </View>
           <Text style={[styles.resultLevel, { color: result.color }]}>{result.level}</Text>
           <Text style={styles.resultNote}>
@@ -136,27 +179,27 @@ export default function AssessmentScreen() {
     );
   }
 
-  if (selectedType) {
-    const assessment = ASSESSMENTS[selectedType];
-    const progress = (currentQ + 1) / assessment.questions.length;
+  if (selectedAssessment) {
+    const progress = (currentQ + 1) / selectedAssessment.questions.length;
     return (
       <View style={styles.container}>
         <TopBar title="Assessment" showBack onBack={resetAssessment} />
         <View style={styles.questionTopBar}>
-          <Text style={styles.progressText}>{currentQ + 1} of {assessment.questions.length}</Text>
+          <Text style={styles.progressText}>{currentQ + 1} of {selectedAssessment.questions.length}</Text>
         </View>
         <View style={styles.progressBarBg}>
           <View style={[styles.progressBarFill, { width: `${progress * 100}%` }]} />
         </View>
         <View style={styles.questionContent}>
           <Text style={styles.questionLabel}>Over the last 2 weeks, how often have you been bothered by:</Text>
-          <Text style={styles.questionText}>{assessment.questions[currentQ]}</Text>
+          <Text style={styles.questionText}>{selectedAssessment.questions[currentQ]}</Text>
           <View style={styles.optionsList}>
-            {assessment.options.map((opt, i) => (
+            {selectedAssessment.options.map((opt, i) => (
               <TouchableOpacity
                 key={i}
                 style={styles.optionBtn}
                 onPress={() => handleAnswer(opt.value)}
+                testID={`option-${i}`}
               >
                 <View style={styles.optionCircle}>
                   <Text style={styles.optionValue}>{opt.value}</Text>
@@ -175,24 +218,25 @@ export default function AssessmentScreen() {
       <TopBar title="Self Assessment" showBack />
       <ScrollView contentContainerStyle={styles.selectContent}>
         <Text style={styles.selectSubtitle}>Choose an assessment to evaluate your mental well-being</Text>
-        {(Object.keys(ASSESSMENTS) as AssessmentType[]).map(key => {
-          const a = ASSESSMENTS[key];
-          return (
-            <TouchableOpacity
-              key={key}
-              style={styles.assessmentCard}
-              onPress={() => setSelectedType(key)}
-            >
-              <Ionicons name="clipboard-outline" size={28} color={Colors.primary} />
-              <View style={{ flex: 1, marginLeft: 16 }}>
-                <Text style={styles.assessmentTitle}>{a.title}</Text>
-                <Text style={styles.assessmentDesc}>{a.description}</Text>
-                <Text style={styles.assessmentMeta}>{a.questions.length} questions · ~3 min</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
-            </TouchableOpacity>
-          );
-        })}
+        {isLoading && (
+          <ActivityIndicator size="small" color={Colors.primary} style={{ marginBottom: 16 }} />
+        )}
+        {allAssessments.map((a) => (
+          <TouchableOpacity
+            key={`${a.isCustom ? 'custom' : 'builtin'}-${a.id}`}
+            style={styles.assessmentCard}
+            onPress={() => setSelectedAssessment(a)}
+            testID={`assessment-${a.id}`}
+          >
+            <Ionicons name="clipboard-outline" size={28} color={Colors.primary} />
+            <View style={{ flex: 1, marginLeft: 16 }}>
+              <Text style={styles.assessmentTitle}>{a.title}</Text>
+              <Text style={styles.assessmentDesc}>{a.description}</Text>
+              <Text style={styles.assessmentMeta}>{a.questions.length} questions · ~{Math.max(2, Math.ceil(a.questions.length * 0.3))} min</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
+          </TouchableOpacity>
+        ))}
       </ScrollView>
     </View>
   );
@@ -201,7 +245,6 @@ export default function AssessmentScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
   questionTopBar: { alignItems: "center", paddingVertical: 8 },
-  screenTitle: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 4 },
   progressText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   progressBarBg: { height: 4, backgroundColor: Colors.border, marginHorizontal: 20 },
   progressBarFill: { height: 4, backgroundColor: Colors.primary, borderRadius: 2 },

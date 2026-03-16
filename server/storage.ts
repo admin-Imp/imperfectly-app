@@ -1,9 +1,9 @@
 import { db } from "./db";
 import { 
   users, moodEntries, journalEntries, musicTracks, favorites, 
-  assessmentSubmissions, adminUsers,
+  assessments, assessmentSubmissions, adminUsers,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
-  type MusicTrack, type AssessmentSubmission
+  type MusicTrack, type Assessment, type AssessmentSubmission
 } from "@shared/schema";
 import { eq, desc, and, gte, lte, sql, count, ilike } from "drizzle-orm";
 import { createHash } from "crypto";
@@ -181,6 +181,33 @@ export const storage = {
       userName: users.fullName,
     }).from(assessmentSubmissions).leftJoin(users, eq(assessmentSubmissions.userId, users.id)).orderBy(desc(assessmentSubmissions.createdAt));
     return subs as any;
+  },
+
+  async getActiveAssessmentTemplates(): Promise<Assessment[]> {
+    return db.select().from(assessments).where(eq(assessments.isActive, true)).orderBy(desc(assessments.createdAt));
+  },
+
+  async getAllAssessmentTemplates(): Promise<Assessment[]> {
+    return db.select().from(assessments).orderBy(desc(assessments.createdAt));
+  },
+
+  async getAssessmentTemplate(id: number): Promise<Assessment | undefined> {
+    const [a] = await db.select().from(assessments).where(eq(assessments.id, id));
+    return a;
+  },
+
+  async createAssessmentTemplate(data: { name: string; description: string; questions: string; scoringRules: string }): Promise<Assessment> {
+    const [a] = await db.insert(assessments).values(data).returning();
+    return a;
+  },
+
+  async updateAssessmentTemplate(id: number, data: Partial<{ name: string; description: string; questions: string; scoringRules: string; isActive: boolean }>): Promise<Assessment> {
+    const [a] = await db.update(assessments).set(data).where(eq(assessments.id, id)).returning();
+    return a;
+  },
+
+  async deleteAssessmentTemplate(id: number): Promise<void> {
+    await db.delete(assessments).where(eq(assessments.id, id));
   },
 
   async getAdminUser(username: string): Promise<any | undefined> {

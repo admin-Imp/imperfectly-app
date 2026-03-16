@@ -239,6 +239,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/assessments", async (_req: Request, res: Response) => {
+    try {
+      const templates = await storage.getActiveAssessmentTemplates();
+      const parsed = templates.map(t => ({
+        id: t.id,
+        name: t.name,
+        description: t.description,
+        questions: JSON.parse(t.questions),
+        scoringRules: JSON.parse(t.scoringRules),
+      }));
+      res.json(parsed);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.post("/api/assessment", async (req: Request, res: Response) => {
     try {
       const sub = await storage.createAssessment(req.body);
@@ -370,6 +386,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const subs = await storage.getAllAssessments();
       res.json(subs);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/assessment-templates", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const templates = await storage.getAllAssessmentTemplates();
+      res.json(templates);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/admin/assessment-templates", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { name, description, questions, scoringRules } = req.body;
+      if (!name || !questions || !scoringRules) {
+        return res.status(400).json({ error: "Name, questions, and scoring rules are required" });
+      }
+      const template = await storage.createAssessmentTemplate({
+        name,
+        description: description || "",
+        questions: typeof questions === "string" ? questions : JSON.stringify(questions),
+        scoringRules: typeof scoringRules === "string" ? scoringRules : JSON.stringify(scoringRules),
+      });
+      res.status(201).json(template);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/admin/assessment-templates/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const { name, description, questions, scoringRules, isActive } = req.body;
+      const updateData: any = {};
+      if (name !== undefined) updateData.name = name;
+      if (description !== undefined) updateData.description = description;
+      if (questions !== undefined) updateData.questions = typeof questions === "string" ? questions : JSON.stringify(questions);
+      if (scoringRules !== undefined) updateData.scoringRules = typeof scoringRules === "string" ? scoringRules : JSON.stringify(scoringRules);
+      if (isActive !== undefined) updateData.isActive = isActive;
+      const template = await storage.updateAssessmentTemplate(id, updateData);
+      res.json(template);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/admin/assessment-templates/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      await storage.deleteAssessmentTemplate(parseInt(req.params.id));
+      res.status(204).send();
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
