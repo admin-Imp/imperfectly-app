@@ -444,6 +444,129 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  function safeJsonParse(val: string | null, fallback: any = []) {
+    if (!val) return fallback;
+    try { return JSON.parse(val); } catch { return fallback; }
+  }
+
+  function parseDoctorJson(d: any) {
+    return {
+      ...d,
+      availability: safeJsonParse(d.availability, {}),
+      skills: safeJsonParse(d.skills),
+      consultationModes: safeJsonParse(d.consultationModes),
+      specialties: safeJsonParse(d.specialties),
+      languages: safeJsonParse(d.languages),
+    };
+  }
+
+  app.get("/api/doctors", async (req: Request, res: Response) => {
+    try {
+      let allDoctors = await storage.getActiveDoctors();
+      const { expertType, city, consultationMode, skill, specialty } = req.query;
+      if (expertType) {
+        allDoctors = allDoctors.filter(d => d.expertType === String(expertType));
+      }
+      if (city) {
+        allDoctors = allDoctors.filter(d => d.city && d.city.toLowerCase().includes(String(city).toLowerCase()));
+      }
+      if (consultationMode) {
+        allDoctors = allDoctors.filter(d => {
+          const modes = safeJsonParse(d.consultationModes);
+          return modes.includes(String(consultationMode));
+        });
+      }
+      if (skill) {
+        allDoctors = allDoctors.filter(d => {
+          const s = safeJsonParse(d.skills);
+          return s.some((sk: string) => sk.toLowerCase().includes(String(skill).toLowerCase()));
+        });
+      }
+      if (specialty) {
+        allDoctors = allDoctors.filter(d => {
+          const sp = safeJsonParse(d.specialties);
+          return sp.some((s: string) => s.toLowerCase().includes(String(specialty).toLowerCase()));
+        });
+      }
+      res.json(allDoctors.map(parseDoctorJson));
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/doctors/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid doctor ID" });
+      const doc = await storage.getDoctorById(id);
+      if (!doc) return res.status(404).json({ error: "Doctor not found" });
+      res.json(parseDoctorJson(doc));
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/doctors", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const docs = await storage.getAllDoctors();
+      res.json(docs);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/admin/doctors", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { name, doctorId, expertType } = req.body;
+      if (!name || !doctorId || !expertType) {
+        return res.status(400).json({ error: "Name, Doctor ID, and Expert Type are required" });
+      }
+      const data: any = { ...req.body };
+      if (data.availability && typeof data.availability !== "string") data.availability = JSON.stringify(data.availability);
+      if (data.skills && typeof data.skills !== "string") data.skills = JSON.stringify(data.skills);
+      if (data.consultationModes && typeof data.consultationModes !== "string") data.consultationModes = JSON.stringify(data.consultationModes);
+      if (data.specialties && typeof data.specialties !== "string") data.specialties = JSON.stringify(data.specialties);
+      if (data.languages && typeof data.languages !== "string") data.languages = JSON.stringify(data.languages);
+      const doc = await storage.createDoctor(data);
+      res.status(201).json(doc);
+    } catch (error: any) {
+      if (error.message?.includes("unique")) {
+        return res.status(409).json({ error: "Doctor ID already exists" });
+      }
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/admin/doctors/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid doctor ID" });
+      const existing = await storage.getDoctorById(id);
+      if (!existing) return res.status(404).json({ error: "Doctor not found" });
+      const data: any = { ...req.body };
+      delete data.id;
+      delete data.createdAt;
+      if (data.availability && typeof data.availability !== "string") data.availability = JSON.stringify(data.availability);
+      if (data.skills && typeof data.skills !== "string") data.skills = JSON.stringify(data.skills);
+      if (data.consultationModes && typeof data.consultationModes !== "string") data.consultationModes = JSON.stringify(data.consultationModes);
+      if (data.specialties && typeof data.specialties !== "string") data.specialties = JSON.stringify(data.specialties);
+      if (data.languages && typeof data.languages !== "string") data.languages = JSON.stringify(data.languages);
+      const doc = await storage.updateDoctor(id, data);
+      res.json(doc);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/admin/doctors/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      await storage.deleteDoctor(parseInt(req.params.id));
+      res.status(204).send();
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   const adminTemplatePath = path.resolve(process.cwd(), "server", "templates", "admin.html");
   if (fs.existsSync(adminTemplatePath)) {
     const adminHtml = fs.readFileSync(adminTemplatePath, "utf-8");

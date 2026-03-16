@@ -57,6 +57,7 @@ Preferred communication style: Simple, everyday language.
   - `favorites` – user-track many-to-many
   - `assessments` – admin-created assessment templates (name, description, questions JSON, scoring rules JSON, active flag)
   - `assessment_submissions` – stores self-assessment type, score, result, and optional `assessmentId` linking to custom assessments
+  - `doctors` – doctor profiles with name, photo, doctorId, expertType, location (area/city/pincode), experience, JSON fields for availability/skills/consultationModes/specialties/languages, consultationFee, status
   - `admin_users` – separate admin credentials table
   - `conversations` / `messages` – chat tables from Replit AI integrations (partially integrated)
 - **Migrations:** Drizzle Kit, config in `drizzle.config.ts`, output in `./migrations/`
@@ -74,6 +75,9 @@ RESTful JSON API served from the Express backend:
 - `/api/assessment` – submit and retrieve assessment submissions
 - `/api/admin/*` – admin-only endpoints (token-gated)
 - `/api/admin/assessment-templates` – CRUD for custom assessment templates (admin-only)
+- `/api/doctors` – public listing of active doctors with filters (expertType, city, consultationMode, skill, specialty)
+- `/api/doctors/:id` – get single doctor profile
+- `/api/admin/doctors` – admin CRUD for doctor profiles
 - `/api/admin/upload` – file upload for thumbnails (multer, returns `/uploads/filename`)
 - `/uploads/*` – static file serving for uploaded thumbnails
 - `/admin` – serves the admin HTML panel

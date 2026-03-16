@@ -1,9 +1,9 @@
 import { db } from "./db";
 import { 
   users, moodEntries, journalEntries, musicTracks, favorites, 
-  assessments, assessmentSubmissions, adminUsers,
+  assessments, assessmentSubmissions, adminUsers, doctors,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
-  type MusicTrack, type Assessment, type AssessmentSubmission
+  type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor
 } from "@shared/schema";
 import { eq, desc, and, gte, lte, sql, count, ilike } from "drizzle-orm";
 import { createHash } from "crypto";
@@ -323,5 +323,32 @@ export const storage = {
     ];
 
     await db.insert(musicTracks).values(tracks);
+  },
+
+  async getActiveDoctors(): Promise<Doctor[]> {
+    return db.select().from(doctors).where(eq(doctors.status, "active")).orderBy(desc(doctors.createdAt));
+  },
+
+  async getAllDoctors(): Promise<Doctor[]> {
+    return db.select().from(doctors).orderBy(desc(doctors.createdAt));
+  },
+
+  async getDoctorById(id: number): Promise<Doctor | undefined> {
+    const [doc] = await db.select().from(doctors).where(eq(doctors.id, id));
+    return doc;
+  },
+
+  async createDoctor(data: any): Promise<Doctor> {
+    const [doc] = await db.insert(doctors).values(data).returning();
+    return doc;
+  },
+
+  async updateDoctor(id: number, data: any): Promise<Doctor> {
+    const [doc] = await db.update(doctors).set(data).where(eq(doctors.id, id)).returning();
+    return doc;
+  },
+
+  async deleteDoctor(id: number): Promise<void> {
+    await db.delete(doctors).where(eq(doctors.id, id));
   },
 };

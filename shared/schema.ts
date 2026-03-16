@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, serial, integer, timestamp, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, serial, integer, timestamp, boolean, numeric } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -85,6 +85,26 @@ export const adminUsers = pgTable("admin_users", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+export const doctors = pgTable("doctors", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  photoUrl: text("photo_url"),
+  doctorId: text("doctor_id").notNull().unique(),
+  expertType: text("expert_type").notNull(),
+  area: text("area"),
+  city: text("city"),
+  pincode: text("pincode"),
+  experienceYears: integer("experience_years").default(0),
+  availability: text("availability"),
+  skills: text("skills"),
+  consultationModes: text("consultation_modes"),
+  specialties: text("specialties"),
+  languages: text("languages"),
+  consultationFee: integer("consultation_fee").default(0),
+  status: text("status").default("active").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export const conversations = pgTable("conversations", {
   id: serial("id").primaryKey(),
   title: text("title").notNull(),
@@ -106,6 +126,7 @@ export const insertMusicTrackSchema = createInsertSchema(musicTracks).omit({ id:
 export const insertFavoriteSchema = createInsertSchema(favorites).omit({ id: true, createdAt: true });
 export const insertAssessmentTemplateSchema = createInsertSchema(assessments).omit({ id: true, createdAt: true });
 export const insertAssessmentSchema = createInsertSchema(assessmentSubmissions).omit({ id: true, createdAt: true });
+export const insertDoctorSchema = createInsertSchema(doctors).omit({ id: true, createdAt: true });
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
@@ -116,3 +137,4 @@ export type Favorite = typeof favorites.$inferSelect;
 export type Assessment = typeof assessments.$inferSelect;
 export type AssessmentSubmission = typeof assessmentSubmissions.$inferSelect;
 export type AdminUser = typeof adminUsers.$inferSelect;
+export type Doctor = typeof doctors.$inferSelect;
