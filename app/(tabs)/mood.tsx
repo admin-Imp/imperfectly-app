@@ -87,6 +87,40 @@ function buildAreaPath(pts: { x: number; y: number }[], cps: ReturnType<typeof c
   return `${curvePart} L${lastPt.x},${bottom} L${firstPt.x},${bottom} Z`;
 }
 
+function segmentByColor(pts: { x: number; y: number; avg: number }[], cps: ReturnType<typeof computeControlPoints>) {
+  type Seg = { positive: boolean; pts: { x: number; y: number; avg: number }[]; cps: ReturnType<typeof computeControlPoints> };
+  const segments: Seg[] = [];
+  if (pts.length < 2) return segments;
+
+  const segColors: boolean[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    segColors.push((pts[i].avg + pts[i + 1].avg) / 2 >= 3);
+  }
+
+  let runStart = 0;
+  let runColor = segColors[0];
+
+  for (let s = 1; s < segColors.length; s++) {
+    if (segColors[s] !== runColor) {
+      segments.push({
+        positive: runColor,
+        pts: pts.slice(runStart, s + 1),
+        cps: cps.slice(runStart, s),
+      });
+      runStart = s;
+      runColor = segColors[s];
+    }
+  }
+
+  segments.push({
+    positive: runColor,
+    pts: pts.slice(runStart, pts.length),
+    cps: cps.slice(runStart, pts.length - 1),
+  });
+
+  return segments;
+}
+
 function MoodLineChart({ data, period, containerWidth }: { data: any[]; period: ChartPeriod; containerWidth: number }) {
   const hasData = data.some(b => b.count > 0);
   if (!hasData) {
@@ -139,57 +173,7 @@ function MoodLineChart({ data, period, containerWidth }: { data: any[]; period: 
   }
 
   const cps = validPoints.length >= 2 ? computeControlPoints(validPoints) : [];
-
-  const greenSegLines: string[] = [];
-  const orangeSegLines: string[] = [];
-  const greenAreaPaths: string[] = [];
-  const orangeAreaPaths: string[] = [];
-
-  if (validPoints.length >= 2) {
-    let runStart = 0;
-    let runPositive = (validPoints[0].avg + validPoints[1].avg) / 2 >= 3;
-
-    for (let i = 0; i < validPoints.length - 1; i++) {
-      const segAvg = (validPoints[i].avg + validPoints[i + 1].avg) / 2;
-      const isPositive = segAvg >= 3;
-
-      if (isPositive !== runPositive || i === validPoints.length - 2) {
-        const endIdx = (isPositive !== runPositive) ? i : i + 1;
-        const runPts = validPoints.slice(runStart, endIdx + 1);
-        const runCps = cps.slice(runStart, endIdx);
-
-        if (runPts.length >= 2) {
-          const linePath = buildCurvePath(runPts, runCps);
-          const areaPath = buildAreaPath(runPts, runCps, CHART_HEIGHT);
-          if (runPositive) {
-            greenSegLines.push(linePath);
-            greenAreaPaths.push(areaPath);
-          } else {
-            orangeSegLines.push(linePath);
-            orangeAreaPaths.push(areaPath);
-          }
-        }
-
-        if (isPositive !== runPositive) {
-          runStart = i;
-          runPositive = isPositive;
-          if (i === validPoints.length - 2) {
-            const lastPts = validPoints.slice(i, i + 2);
-            const lastCps = cps.slice(i, i + 1);
-            const lastLine = buildCurvePath(lastPts, lastCps);
-            const lastArea = buildAreaPath(lastPts, lastCps, CHART_HEIGHT);
-            if (isPositive) {
-              greenSegLines.push(lastLine);
-              greenAreaPaths.push(lastArea);
-            } else {
-              orangeSegLines.push(lastLine);
-              orangeAreaPaths.push(lastArea);
-            }
-          }
-        }
-      }
-    }
-  }
+  const segments = segmentByColor(validPoints, cps);
 
   return (
     <View style={{ height: CHART_HEIGHT, position: "relative" }}>
@@ -211,22 +195,28 @@ function MoodLineChart({ data, period, containerWidth }: { data: any[]; period: 
         </defs>
 
         {gridYs.map((gy, i) => (
-          <line key={i} x1="0" y1={gy} x2={w} y2={gy} stroke="#E8E3DF" strokeWidth="1" />
+          <line key={i} x1="0" y1={gy} x2={w} y2={gy} stroke="#E8E3DF" strokeWidth="1" strokeDasharray="4 3" />
         ))}
 
-        {greenAreaPaths.map((d, i) => (
-          <path key={`ga-${i}`} d={d} fill="url(#greenGrad)" />
-        ))}
-        {orangeAreaPaths.map((d, i) => (
-          <path key={`oa-${i}`} d={d} fill="url(#orangeGrad)" />
-        ))}
+        {segments.map((seg, i) => {
+          const areaPath = buildAreaPath(seg.pts, seg.cps, CHART_HEIGHT);
+          return <path key={`area-${i}`} d={areaPath} fill={seg.positive ? "url(#greenGrad)" : "url(#orangeGrad)"} />;
+        })}
 
-        {greenSegLines.map((d, i) => (
-          <path key={`gl-${i}`} d={d} fill="none" stroke="#43A047" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-        ))}
-        {orangeSegLines.map((d, i) => (
-          <path key={`ol-${i}`} d={d} fill="none" stroke="#FB8C00" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-        ))}
+        {segments.map((seg, i) => {
+          const linePath = buildCurvePath(seg.pts, seg.cps);
+          return (
+            <path
+              key={`line-${i}`}
+              d={linePath}
+              fill="none"
+              stroke={seg.positive ? "#43A047" : "#FB8C00"}
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          );
+        })}
 
         {validPoints.map((pt) => {
           const color = getDotColor(pt.avg);
@@ -238,7 +228,7 @@ function MoodLineChart({ data, period, containerWidth }: { data: any[]; period: 
               r="5"
               fill={color}
               stroke="#fff"
-              strokeWidth="2"
+              strokeWidth="2.5"
             />
           );
         })}

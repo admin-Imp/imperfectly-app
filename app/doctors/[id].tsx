@@ -32,10 +32,13 @@ export default function DoctorDetailScreen() {
     );
   }
 
-  const modes = doctor.consultationModes || [];
-  const specialties = doctor.specialties || [];
-  const skills = doctor.skills || [];
-  const languages = doctor.languages || [];
+  const modes = Array.isArray(doctor.consultationModes) ? doctor.consultationModes : [];
+  const specialties = Array.isArray(doctor.specialties) ? doctor.specialties : [];
+  const skills = Array.isArray(doctor.skills) ? doctor.skills : [];
+  const languages = Array.isArray(doctor.languages) ? doctor.languages : [];
+  const availability = (doctor.availability && typeof doctor.availability === "object" && !Array.isArray(doctor.availability)) ? doctor.availability : {};
+  const availDays = Object.keys(availability).filter(day => availability[day]?.length > 0);
+  const rating = parseFloat(doctor.rating) || 0;
 
   const handleBookAppointment = () => {
     if (Platform.OS === "web") {
@@ -66,6 +69,12 @@ export default function DoctorDetailScreen() {
           )}
           <Text style={styles.name}>{doctor.name}</Text>
           <Text style={styles.expertType}>{doctor.expertType}</Text>
+          {rating > 0 && (
+            <View style={styles.ratingRow}>
+              <Ionicons name="star" size={16} color="#F59E0B" />
+              <Text style={styles.ratingText}>{rating.toFixed(1)}</Text>
+            </View>
+          )}
           {doctor.city && (
             <View style={styles.locationRow}>
               <Ionicons name="location-outline" size={14} color={Colors.textSecondary} />
@@ -149,6 +158,27 @@ export default function DoctorDetailScreen() {
           </View>
         )}
 
+        {availDays.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Availability</Text>
+            <View style={styles.availCard}>
+              {availDays.map((day: string) => (
+                <View key={day} style={styles.availRow}>
+                  <Text style={styles.availDay}>{day}</Text>
+                  <View style={styles.availSlots}>
+                    {availability[day].map((slot: { start: string; end: string }, i: number) => (
+                      <View key={i} style={styles.slotChip}>
+                        <Ionicons name="time-outline" size={12} color="#43A047" />
+                        <Text style={styles.slotText}>{slot.start} - {slot.end}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
         <View style={{ height: 100 }} />
       </ScrollView>
 
@@ -193,6 +223,14 @@ const styles = StyleSheet.create({
   skillText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#2E7D32" },
   langChip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#E3F2FD", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 },
   langText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#1565C0" },
+  ratingRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 },
+  ratingText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#F59E0B" },
+  availCard: { backgroundColor: "#fff", borderRadius: 14, padding: 14, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 4, elevation: 1 },
+  availRow: { flexDirection: "row", alignItems: "flex-start", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#F5F0ED" },
+  availDay: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, width: 90 },
+  availSlots: { flex: 1, flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  slotChip: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#E8F5E9", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
+  slotText: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#2E7D32" },
   bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: "#fff", paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: Colors.borderLight },
   bookBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: Colors.primary, borderRadius: 14, padding: 16 },
   bookBtnText: { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },

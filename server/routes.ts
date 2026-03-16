@@ -444,22 +444,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  function safeJsonParse(val: string | null, fallback: any = []) {
-    if (!val) return fallback;
-    try { return JSON.parse(val); } catch { return fallback; }
-  }
-
-  function parseDoctorJson(d: any) {
-    return {
-      ...d,
-      availability: safeJsonParse(d.availability, {}),
-      skills: safeJsonParse(d.skills),
-      consultationModes: safeJsonParse(d.consultationModes),
-      specialties: safeJsonParse(d.specialties),
-      languages: safeJsonParse(d.languages),
-    };
-  }
-
   app.get("/api/doctors", async (req: Request, res: Response) => {
     try {
       let allDoctors = await storage.getActiveDoctors();
@@ -472,23 +456,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       if (consultationMode) {
         allDoctors = allDoctors.filter(d => {
-          const modes = safeJsonParse(d.consultationModes);
+          const modes = Array.isArray(d.consultationModes) ? d.consultationModes : [];
           return modes.includes(String(consultationMode));
         });
       }
       if (skill) {
         allDoctors = allDoctors.filter(d => {
-          const s = safeJsonParse(d.skills);
+          const s = Array.isArray(d.skills) ? d.skills : [];
           return s.some((sk: string) => sk.toLowerCase().includes(String(skill).toLowerCase()));
         });
       }
       if (specialty) {
         allDoctors = allDoctors.filter(d => {
-          const sp = safeJsonParse(d.specialties);
+          const sp = Array.isArray(d.specialties) ? d.specialties : [];
           return sp.some((s: string) => s.toLowerCase().includes(String(specialty).toLowerCase()));
         });
       }
-      res.json(allDoctors.map(parseDoctorJson));
+      res.json(allDoctors);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -500,7 +484,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (isNaN(id)) return res.status(400).json({ error: "Invalid doctor ID" });
       const doc = await storage.getDoctorById(id);
       if (!doc) return res.status(404).json({ error: "Doctor not found" });
-      res.json(parseDoctorJson(doc));
+      res.json(doc);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -522,11 +506,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Name, Doctor ID, and Expert Type are required" });
       }
       const data: any = { ...req.body };
-      if (data.availability && typeof data.availability !== "string") data.availability = JSON.stringify(data.availability);
-      if (data.skills && typeof data.skills !== "string") data.skills = JSON.stringify(data.skills);
-      if (data.consultationModes && typeof data.consultationModes !== "string") data.consultationModes = JSON.stringify(data.consultationModes);
-      if (data.specialties && typeof data.specialties !== "string") data.specialties = JSON.stringify(data.specialties);
-      if (data.languages && typeof data.languages !== "string") data.languages = JSON.stringify(data.languages);
+      if (typeof data.availability === "string") try { data.availability = JSON.parse(data.availability); } catch { data.availability = {}; }
+      if (typeof data.skills === "string") try { data.skills = JSON.parse(data.skills); } catch { data.skills = []; }
+      if (typeof data.consultationModes === "string") try { data.consultationModes = JSON.parse(data.consultationModes); } catch { data.consultationModes = []; }
+      if (typeof data.specialties === "string") try { data.specialties = JSON.parse(data.specialties); } catch { data.specialties = []; }
+      if (typeof data.languages === "string") try { data.languages = JSON.parse(data.languages); } catch { data.languages = []; }
       const doc = await storage.createDoctor(data);
       res.status(201).json(doc);
     } catch (error: any) {
@@ -546,11 +530,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const data: any = { ...req.body };
       delete data.id;
       delete data.createdAt;
-      if (data.availability && typeof data.availability !== "string") data.availability = JSON.stringify(data.availability);
-      if (data.skills && typeof data.skills !== "string") data.skills = JSON.stringify(data.skills);
-      if (data.consultationModes && typeof data.consultationModes !== "string") data.consultationModes = JSON.stringify(data.consultationModes);
-      if (data.specialties && typeof data.specialties !== "string") data.specialties = JSON.stringify(data.specialties);
-      if (data.languages && typeof data.languages !== "string") data.languages = JSON.stringify(data.languages);
+      if (typeof data.availability === "string") try { data.availability = JSON.parse(data.availability); } catch { data.availability = {}; }
+      if (typeof data.skills === "string") try { data.skills = JSON.parse(data.skills); } catch { data.skills = []; }
+      if (typeof data.consultationModes === "string") try { data.consultationModes = JSON.parse(data.consultationModes); } catch { data.consultationModes = []; }
+      if (typeof data.specialties === "string") try { data.specialties = JSON.parse(data.specialties); } catch { data.specialties = []; }
+      if (typeof data.languages === "string") try { data.languages = JSON.parse(data.languages); } catch { data.languages = []; }
       const doc = await storage.updateDoctor(id, data);
       res.json(doc);
     } catch (error: any) {

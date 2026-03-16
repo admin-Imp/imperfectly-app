@@ -495,24 +495,37 @@ async function loadDoctors() {
 
 let doctorsList = [];
 const EXPERT_TYPES = ['Psychiatrist','Psychologist','Therapist','Counselor','Life Coach','Neurologist'];
-const CONSULTATION_MODES_LIST = ['In-Person','Video Call','Audio Call','Chat'];
+const CONSULTATION_MODES_LIST = ['In Clinic','At Home','Video Call','Audio Call','Chat'];
+const WEEKDAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+
+function generateDoctorId() {
+  return 'DOC-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).substring(2, 5).toUpperCase();
+}
 
 function doctorFormHtml(doc) {
   const isEdit = !!doc;
   const n = doc || {};
-  const skills = n.skills ? (typeof n.skills === 'string' ? JSON.parse(n.skills) : n.skills) : [];
-  const modes = n.consultationModes ? (typeof n.consultationModes === 'string' ? JSON.parse(n.consultationModes) : n.consultationModes) : [];
-  const specs = n.specialties ? (typeof n.specialties === 'string' ? JSON.parse(n.specialties) : n.specialties) : [];
-  const langs = n.languages ? (typeof n.languages === 'string' ? JSON.parse(n.languages) : n.languages) : [];
-  const avail = n.availability ? (typeof n.availability === 'string' ? JSON.parse(n.availability) : n.availability) : {};
+  const skills = Array.isArray(n.skills) ? n.skills : [];
+  const modes = Array.isArray(n.consultationModes) ? n.consultationModes : [];
+  const specs = Array.isArray(n.specialties) ? n.specialties : [];
+  const langs = Array.isArray(n.languages) ? n.languages : [];
+  const avail = (n.availability && typeof n.availability === 'object' && !Array.isArray(n.availability)) ? n.availability : {};
+  const autoId = isEdit ? n.doctorId : generateDoctorId();
+
+  let availHtml = '';
+  WEEKDAYS.forEach(day => {
+    const slots = avail[day] || [];
+    availHtml += `<div style="margin-bottom:8px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><strong style="font-size:13px;min-width:80px">${day}</strong><button class="btn btn-outline btn-sm" onclick="addSlot('${day}')" style="padding:4px 10px;font-size:11px">+ Add Slot</button></div><div id="avail-${day}" style="display:flex;flex-wrap:wrap;gap:6px">${slots.map((s,i)=>`<div style="display:flex;align-items:center;gap:4px;background:#f5f0ed;padding:4px 8px;border-radius:8px"><input type="time" value="${s.start||'09:00'}" class="slot-start" style="border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:12px"><span style="font-size:11px">to</span><input type="time" value="${s.end||'17:00'}" class="slot-end" style="border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:12px"><button onclick="this.parentElement.remove()" style="background:none;border:none;color:#E53935;cursor:pointer;font-size:14px;padding:2px">&times;</button></div>`).join('')}</div></div>`;
+  });
 
   return `<h3>${isEdit?'Edit':'Add'} Doctor</h3>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
       <div class="form-group"><label>Full Name *</label><input id="d-name" value="${(n.name||'').replace(/"/g,'&quot;')}"></div>
-      <div class="form-group"><label>Doctor ID *</label><input id="d-docid" value="${(n.doctorId||'').replace(/"/g,'&quot;')}" ${isEdit?'disabled':''}></div>
+      <div class="form-group"><label>Doctor ID * (auto-generated, editable)</label><input id="d-docid" value="${autoId.replace(/"/g,'&quot;')}"></div>
       <div class="form-group"><label>Expert Type *</label><select id="d-expert" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px">${EXPERT_TYPES.map(t=>`<option${t===n.expertType?' selected':''}>${t}</option>`).join('')}</select></div>
       <div class="form-group"><label>Experience (years)</label><input id="d-exp" type="number" value="${n.experienceYears||0}"></div>
       <div class="form-group"><label>Consultation Fee (₹)</label><input id="d-fee" type="number" value="${n.consultationFee||0}"></div>
+      <div class="form-group"><label>Rating (0-5)</label><input id="d-rating" type="number" step="0.1" min="0" max="5" value="${n.rating||0}"></div>
       <div class="form-group"><label>Status</label><select id="d-status" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px"><option${n.status==='active'?' selected':''}>active</option><option${n.status==='inactive'?' selected':''}>inactive</option></select></div>
       <div class="form-group"><label>Area</label><input id="d-area" value="${(n.area||'').replace(/"/g,'&quot;')}"></div>
       <div class="form-group"><label>City</label><input id="d-city" value="${(n.city||'').replace(/"/g,'&quot;')}"></div>
@@ -523,11 +536,20 @@ function doctorFormHtml(doc) {
     <div class="form-group"><label>Skills (comma-separated)</label><input id="d-skills" value="${skills.join(', ')}"></div>
     <div class="form-group"><label>Specialties (comma-separated)</label><input id="d-specs" value="${specs.join(', ')}"></div>
     <div class="form-group"><label>Languages (comma-separated)</label><input id="d-langs" value="${langs.join(', ')}"></div>
-    <div class="form-group"><label>Availability (JSON or leave empty)</label><textarea id="d-avail" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:13px;resize:vertical;min-height:60px;font-family:monospace">${Object.keys(avail).length ? JSON.stringify(avail, null, 2) : ''}</textarea></div>
+    <div class="form-group"><label>Availability</label><div id="d-avail-editor" style="border:2px solid #eee;border-radius:12px;padding:12px">${availHtml}</div></div>
     <div style="display:flex;gap:12px;margin-top:24px">
       <button class="btn btn-primary" onclick="${isEdit?'saveDoctor('+doc.id+')':'createDoctor()'}">Save</button>
       <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
     </div>`;
+}
+
+function addSlot(day) {
+  const container = document.getElementById('avail-'+day);
+  const div = document.createElement('div');
+  div.style.cssText = 'display:flex;align-items:center;gap:4px;background:#f5f0ed;padding:4px 8px;border-radius:8px';
+  div.innerHTML = '<input type="time" value="09:00" class="slot-start" style="border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:12px"><span style="font-size:11px">to</span><input type="time" value="17:00" class="slot-end" style="border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:12px"><button onclick="this.parentElement.remove()" style="background:none;border:none;color:#E53935;cursor:pointer;font-size:14px;padding:2px">&times;</button>';
+  container.appendChild(div);
+}
 }
 
 function showAddDoctor() {
@@ -557,23 +579,34 @@ function collectDoctorData() {
   const specialties = specsRaw ? specsRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
   const langsRaw = document.getElementById('d-langs').value.trim();
   const languages = langsRaw ? langsRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
-  let availability = {};
-  const availRaw = document.getElementById('d-avail').value.trim();
-  if (availRaw) { try { availability = JSON.parse(availRaw); } catch(e) { alert('Invalid availability JSON'); return null; } }
+  const availability = {};
+  WEEKDAYS.forEach(day => {
+    const container = document.getElementById('avail-'+day);
+    if (!container) return;
+    const slotDivs = container.children;
+    const slots = [];
+    for (let i = 0; i < slotDivs.length; i++) {
+      const start = slotDivs[i].querySelector('.slot-start')?.value;
+      const end = slotDivs[i].querySelector('.slot-end')?.value;
+      if (start && end) slots.push({ start, end });
+    }
+    if (slots.length > 0) availability[day] = slots;
+  });
   return {
     name, doctorId, expertType,
     experienceYears: parseInt(document.getElementById('d-exp').value) || 0,
     consultationFee: parseInt(document.getElementById('d-fee').value) || 0,
+    rating: document.getElementById('d-rating').value || '0',
     status: document.getElementById('d-status').value,
     area: document.getElementById('d-area').value.trim() || null,
     city: document.getElementById('d-city').value.trim() || null,
     pincode: document.getElementById('d-pin').value.trim() || null,
     photoUrl: document.getElementById('d-photo').value.trim() || null,
-    consultationModes: JSON.stringify(consultationModes),
-    skills: JSON.stringify(skills),
-    specialties: JSON.stringify(specialties),
-    languages: JSON.stringify(languages),
-    availability: JSON.stringify(availability),
+    consultationModes,
+    skills,
+    specialties,
+    languages,
+    availability,
   };
 }
 

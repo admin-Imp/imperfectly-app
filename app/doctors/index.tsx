@@ -7,32 +7,49 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 
 const EXPERT_TYPES = ["All", "Psychiatrist", "Psychologist", "Therapist", "Counselor", "Life Coach", "Neurologist"];
+const MODE_FILTERS = ["All Modes", "In Clinic", "At Home", "Video Call", "Audio Call", "Chat"];
 
 export default function DoctorsListScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState("");
   const [selectedType, setSelectedType] = useState("All");
+  const [selectedMode, setSelectedMode] = useState("All Modes");
+  const [selectedSpecialty, setSelectedSpecialty] = useState("All Specialties");
 
   const { data: doctors = [], isLoading } = useQuery<any[]>({
     queryKey: ["/api/doctors"],
   });
+
+  const allSpecialties = useMemo(() => {
+    const set = new Set<string>();
+    doctors.forEach(d => {
+      if (Array.isArray(d.specialties)) d.specialties.forEach((s: string) => set.add(s));
+    });
+    return ["All Specialties", ...Array.from(set)];
+  }, [doctors]);
 
   const filtered = useMemo(() => {
     let list = doctors;
     if (selectedType !== "All") {
       list = list.filter(d => d.expertType === selectedType);
     }
+    if (selectedMode !== "All Modes") {
+      list = list.filter(d => Array.isArray(d.consultationModes) && d.consultationModes.includes(selectedMode));
+    }
+    if (selectedSpecialty !== "All Specialties") {
+      list = list.filter(d => Array.isArray(d.specialties) && d.specialties.includes(selectedSpecialty));
+    }
     if (search.trim()) {
       const q = search.toLowerCase();
       list = list.filter(d =>
         d.name.toLowerCase().includes(q) ||
         (d.city && d.city.toLowerCase().includes(q)) ||
-        (d.specialties && d.specialties.some((s: string) => s.toLowerCase().includes(q)))
+        (Array.isArray(d.specialties) && d.specialties.some((s: string) => s.toLowerCase().includes(q)))
       );
     }
     return list;
-  }, [doctors, selectedType, search]);
+  }, [doctors, selectedType, selectedMode, selectedSpecialty, search]);
 
   const webTopInset = Platform.OS === "web" ? 67 : 0;
 
@@ -63,21 +80,55 @@ export default function DoctorsListScreen() {
         </View>
       </View>
 
-      <FlatList
-        data={EXPERT_TYPES}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        keyExtractor={item => item}
-        contentContainerStyle={styles.filterRow}
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            style={[styles.filterChip, selectedType === item && styles.filterChipActive]}
-            onPress={() => setSelectedType(item)}
-          >
-            <Text style={[styles.filterText, selectedType === item && styles.filterTextActive]}>{item}</Text>
-          </TouchableOpacity>
+      <View>
+        <FlatList
+          data={EXPERT_TYPES}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyExtractor={item => item}
+          contentContainerStyle={styles.filterRow}
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              style={[styles.filterChip, selectedType === item && styles.filterChipActive]}
+              onPress={() => setSelectedType(item)}
+            >
+              <Text style={[styles.filterText, selectedType === item && styles.filterTextActive]}>{item}</Text>
+            </TouchableOpacity>
+          )}
+        />
+        <FlatList
+          data={MODE_FILTERS}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyExtractor={item => item}
+          contentContainerStyle={styles.filterRowSub}
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              style={[styles.filterChipSm, selectedMode === item && styles.filterChipSmActive]}
+              onPress={() => setSelectedMode(item)}
+            >
+              <Text style={[styles.filterTextSm, selectedMode === item && styles.filterTextSmActive]}>{item}</Text>
+            </TouchableOpacity>
+          )}
+        />
+        {allSpecialties.length > 1 && (
+          <FlatList
+            data={allSpecialties}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyExtractor={item => item}
+            contentContainerStyle={styles.filterRowSub}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                style={[styles.filterChipSm, selectedSpecialty === item && styles.filterChipSpec]}
+                onPress={() => setSelectedSpecialty(item)}
+              >
+                <Text style={[styles.filterTextSm, selectedSpecialty === item && styles.filterTextSmActive]}>{item}</Text>
+              </TouchableOpacity>
+            )}
+          />
         )}
-      />
+      </View>
 
       <FlatList
         data={filtered}
@@ -149,11 +200,17 @@ const styles = StyleSheet.create({
   searchContainer: { flexDirection: "row", alignItems: "center", backgroundColor: "#F5F0ED", borderRadius: 12, paddingHorizontal: 14, height: 44 },
   searchIcon: { marginRight: 8 },
   searchInput: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, height: 44 },
-  filterRow: { paddingHorizontal: 20, paddingVertical: 12, gap: 8 },
+  filterRow: { paddingHorizontal: 20, paddingVertical: 10, gap: 8 },
   filterChip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: "#F5F0ED" },
   filterChipActive: { backgroundColor: Colors.primary },
   filterText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   filterTextActive: { color: "#fff" },
+  filterRowSub: { paddingHorizontal: 20, paddingBottom: 8, gap: 6 },
+  filterChipSm: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: "#F5F0ED" },
+  filterChipSmActive: { backgroundColor: "#E3F2FD" },
+  filterChipSpec: { backgroundColor: "#F0EBFF" },
+  filterTextSm: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  filterTextSmActive: { color: Colors.primary },
   listContent: { padding: 20, paddingBottom: 40 },
   doctorCard: { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   doctorRow: { flexDirection: "row", alignItems: "center" },

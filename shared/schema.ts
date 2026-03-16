@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, serial, integer, timestamp, boolean, numeric } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, serial, integer, timestamp, boolean, numeric, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -95,11 +95,12 @@ export const doctors = pgTable("doctors", {
   city: text("city"),
   pincode: text("pincode"),
   experienceYears: integer("experience_years").default(0),
-  availability: text("availability"),
-  skills: text("skills"),
-  consultationModes: text("consultation_modes"),
-  specialties: text("specialties"),
-  languages: text("languages"),
+  availability: jsonb("availability").default({}),
+  skills: jsonb("skills").default([]),
+  consultationModes: jsonb("consultation_modes").default([]),
+  specialties: jsonb("specialties").default([]),
+  languages: jsonb("languages").default([]),
+  rating: numeric("rating", { precision: 2, scale: 1 }).default("0"),
   consultationFee: integer("consultation_fee").default(0),
   status: text("status").default("active").notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),

@@ -149,6 +149,10 @@ export default function HomeScreen() {
                   )}
                   <Text style={styles.docName} numberOfLines={1}>{item.name}</Text>
                   <Text style={styles.docType} numberOfLines={1}>{item.expertType}</Text>
+                  <View style={styles.docRatingRow}>
+                    <Ionicons name="star" size={12} color="#F59E0B" />
+                    <Text style={styles.docRating}>{parseFloat(item.rating) > 0 ? parseFloat(item.rating).toFixed(1) : "New"}</Text>
+                  </View>
                   <Text style={styles.docFee}>₹{item.consultationFee || 0}</Text>
                 </TouchableOpacity>
               )}
@@ -264,5 +268,7 @@ const styles = StyleSheet.create({
   docPhoto: { width: 60, height: 60, borderRadius: 30, marginBottom: 8 },
   docName: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, textAlign: "center" },
   docType: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.primary, marginTop: 2, textAlign: "center" },
-  docFee: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#43A047", marginTop: 4 },
+  docRatingRow: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: 4 },
+  docRating: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#F59E0B" },
+  docFee: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#43A047", marginTop: 2 },
 });
