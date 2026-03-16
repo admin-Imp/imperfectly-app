@@ -205,7 +205,7 @@ function MoodLineChart({ data, period, containerWidth }: { data: any[]; period: 
         width={w}
         height={CHART_HEIGHT}
         viewBox={`0 0 ${w} ${CHART_HEIGHT}`}
-        style={{ position: "absolute" as any, top: 0, left: 0, width: w, height: CHART_HEIGHT }}
+        style={{ position: "absolute", top: 0, left: 0, width: w, height: CHART_HEIGHT } as React.CSSProperties}
       >
         <defs>
           <linearGradient id="greenGrad" x1="0" y1="0" x2="0" y2="1">
