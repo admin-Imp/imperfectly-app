@@ -69,6 +69,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/auth/forgot-password", async (req: Request, res: Response) => {
+    try {
+      const { email } = req.body;
+      if (!email) return res.status(400).json({ error: "Email is required" });
+
+      const user = await storage.getUserByEmail(email.trim().toLowerCase());
+      if (!user) return res.status(404).json({ error: "No account found with that email" });
+
+      const code = Math.floor(100000 + Math.random() * 900000).toString();
+      const hashedCode = createHash("sha256").update(code).digest("hex");
+      const expiry = new Date(Date.now() + 15 * 60 * 1000);
+
+      await storage.storePasswordResetToken(user.email, hashedCode, expiry);
+
+      res.json({ code, message: "Reset code generated. In production this would be sent to your email." });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "Failed to generate reset code" });
+    }
+  });
+
+  app.post("/api/auth/reset-password", async (req: Request, res: Response) => {
+    try {
+      const { email, code, newPassword } = req.body;
+      if (!email || !code || !newPassword) {
+        return res.status(400).json({ error: "Email, code, and new password are required" });
+      }
+      if (newPassword.length < 6) {
+        return res.status(400).json({ error: "Password must be at least 6 characters" });
+      }
+
+      const hashedCode = createHash("sha256").update(code).digest("hex");
+      const valid = await storage.validatePasswordResetToken(email.trim().toLowerCase(), hashedCode);
+      if (!valid) {
+        return res.status(400).json({ error: "Invalid or expired reset code" });
+      }
+
+      await storage.resetPassword(email.trim().toLowerCase(), newPassword);
+      res.json({ message: "Password reset successfully" });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "Failed to reset password" });
+    }
+  });
+
   app.get("/api/users/:id", async (req: Request, res: Response) => {
     try {
       const user = await storage.getUserById(req.params.id);

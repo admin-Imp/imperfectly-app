@@ -17,6 +17,8 @@ export const users = pgTable("users", {
   password: text("password").notNull(),
   profileImage: text("profile_image"),
   notificationsEnabled: boolean("notifications_enabled").default(true),
+  passwordResetToken: text("password_reset_token"),
+  passwordResetExpiry: timestamp("password_reset_expiry"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

@@ -232,6 +232,31 @@ export const storage = {
     };
   },
 
+  async storePasswordResetToken(email: string, hashedToken: string, expiry: Date): Promise<void> {
+    await db.update(users).set({
+      passwordResetToken: hashedToken,
+      passwordResetExpiry: expiry,
+    }).where(eq(users.email, email));
+  },
+
+  async validatePasswordResetToken(email: string, hashedToken: string): Promise<boolean> {
+    const user = await this.getUserByEmail(email);
+    if (!user) return false;
+    if (!user.passwordResetToken || !user.passwordResetExpiry) return false;
+    if (user.passwordResetToken !== hashedToken) return false;
+    if (new Date() > user.passwordResetExpiry) return false;
+    return true;
+  },
+
+  async resetPassword(email: string, newPassword: string): Promise<void> {
+    const hashed = hashPassword(newPassword);
+    await db.update(users).set({
+      password: hashed,
+      passwordResetToken: null,
+      passwordResetExpiry: null,
+    }).where(eq(users.email, email));
+  },
+
   async seedMusicTracks(): Promise<void> {
     const [existing] = await db.select({ count: count() }).from(musicTracks);
     if (Number(existing.count) > 0) return;

@@ -97,6 +97,14 @@ export default function LoginScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
+            style={styles.forgotButton}
+            onPress={() => router.push("/(auth)/forgot-password")}
+            testID="forgot-password-link"
+          >
+            <Text style={styles.forgotText}>Forgot Password?</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
             style={styles.linkButton}
             onPress={() => router.push("/(auth)/register")}
           >
@@ -125,6 +133,8 @@ const styles = StyleSheet.create({
   button: { backgroundColor: Colors.primary, borderRadius: 14, padding: 18, alignItems: "center", marginTop: 8 },
   buttonDisabled: { opacity: 0.6 },
   buttonText: { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
+  forgotButton: { alignItems: "center", paddingTop: 12 },
+  forgotText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.primary },
   linkButton: { alignItems: "center", padding: 16 },
   linkText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   linkAccent: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
