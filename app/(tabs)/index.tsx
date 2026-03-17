@@ -157,47 +157,6 @@ export default function HomeScreen() {
           )}
         />
 
-        {doctors.length > 0 && (
-          <>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Find a Doctor</Text>
-              <TouchableOpacity onPress={() => router.push("/doctors")}>
-                <Text style={styles.seeAll}>See All  <Ionicons name="chevron-forward" size={13} color={Colors.primary} /></Text>
-              </TouchableOpacity>
-            </View>
-            <FlatList
-              data={doctors.slice(0, 6)}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyExtractor={(item: any) => item.id.toString()}
-              contentContainerStyle={styles.doctorList}
-              scrollEnabled={true}
-              renderItem={({ item, index }: { item: any; index: number }) => (
-                <TouchableOpacity
-                  style={styles.docCard}
-                  onPress={() => router.push(`/doctors/${item.id}`)}
-                  activeOpacity={0.8}
-                >
-                  {item.photoUrl ? (
-                    <Image source={{ uri: item.photoUrl }} style={styles.docPhoto} />
-                  ) : (
-                    <View style={[styles.docPhoto, { backgroundColor: DOC_COLORS[index % DOC_COLORS.length], alignItems: "center" as const, justifyContent: "center" as const }]}>
-                      <Ionicons name="person" size={24} color={Colors.textLight} />
-                    </View>
-                  )}
-                  <Text style={styles.docName} numberOfLines={1}>{item.doctorId}</Text>
-                  <Text style={styles.docType} numberOfLines={1}>{item.expertType}</Text>
-                  <View style={styles.docRatingRow}>
-                    <Ionicons name="star" size={12} color="#F59E0B" />
-                    <Text style={styles.docRating}>{parseFloat(item.rating) > 0 ? parseFloat(item.rating).toFixed(1) : "New"}</Text>
-                  </View>
-                  <Text style={styles.docFee}>₹{item.consultationFee || 0}</Text>
-                </TouchableOpacity>
-              )}
-            />
-          </>
-        )}
-
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Quick Actions</Text>
         </View>
