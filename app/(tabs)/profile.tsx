@@ -8,6 +8,18 @@ import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import TopBar from "@/components/TopBar";
 
+const BUILTIN_ASSESSMENT_NAMES: Record<string, string> = {
+  "adult-depression": "Adult Depression Screening",
+  "stress-screening": "Stress Screening",
+  "phq9": "Depression Screening (PHQ-9)",
+  "gad7": "Anxiety Screening (GAD-7)",
+};
+
+function getAssessmentTitle(assessmentType?: string): string {
+  if (!assessmentType) return "Assessment";
+  return BUILTIN_ASSESSMENT_NAMES[assessmentType] || assessmentType;
+}
+
 const MOOD_INFO: Record<string, { emoji: string; label: string; color: string }> = {
   happy: { emoji: "\u{1F604}", label: "Happy", color: "#43A047" },
   calm: { emoji: "\u{1F642}", label: "Calm", color: "#66BB6A" },
@@ -194,8 +206,8 @@ export default function ProfileScreen() {
                         <Ionicons name="clipboard" size={20} color={Colors.primary} />
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.detailItemTitle}>{item.type || "Assessment"}</Text>
-                        <Text style={styles.detailItemSub}>Score: {item.score ?? "N/A"}</Text>
+                        <Text style={styles.detailItemTitle}>{getAssessmentTitle(item.assessmentType)}</Text>
+                        <Text style={styles.detailItemSub}>Score: {item.score ?? "N/A"}{item.result ? ` · ${item.result}` : ""}</Text>
                       </View>
                       <Text style={styles.detailItemDate}>{format(new Date(item.createdAt), "MMM d")}</Text>
                     </View>
