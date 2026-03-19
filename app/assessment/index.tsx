@@ -31,7 +31,69 @@ const DEFAULT_OPTIONS = [
   { label: "Nearly every day", value: 3 },
 ];
 
-const BUILTIN_ASSESSMENTS: AssessmentDef[] = [];
+const BUILTIN_ASSESSMENTS: AssessmentDef[] = [
+  {
+    id: "adult-depression",
+    title: "Adult Depression Screening Questionnaire",
+    description: "Over the last 2 weeks, how often have you experienced the following?",
+    questions: [
+      "Little interest or pleasure in doing things",
+      "Feeling down, depressed, or hopeless",
+      "Trouble falling or staying asleep, or sleeping too much",
+      "Feeling tired or having little energy",
+      "Poor appetite or overeating",
+      "Feeling bad about yourself — or that you are a failure",
+      "Trouble concentrating on things, such as reading or watching television",
+      "Moving or speaking so slowly that other people could have noticed",
+      "Thoughts that you would be better off dead or of hurting yourself",
+      "Feeling worthless or excessively guilty",
+      "Difficulty making decisions",
+      "Loss of interest in activities you used to enjoy",
+      "Feeling socially withdrawn or isolated",
+      "Physical symptoms such as headaches or stomach aches without clear cause",
+      "Difficulty experiencing positive emotions or feeling emotionally numb",
+    ],
+    options: DEFAULT_OPTIONS,
+    scoringRules: [
+      { maxScore: 9, result: "Minimal", color: "#43A047" },
+      { maxScore: 18, result: "Mild", color: "#FB8C00" },
+      { maxScore: 27, result: "Moderate", color: "#E65100" },
+      { maxScore: 36, result: "Moderately Severe", color: "#C62828" },
+      { maxScore: 100, result: "Severe", color: "#B71C1C" },
+    ],
+    isCustom: false,
+  },
+  {
+    id: "stress-screening",
+    title: "Stress Screening Questionnaire",
+    description: "Please indicate how often you experienced the following during the past 2 weeks.",
+    questions: [
+      "Been upset because of something that happened unexpectedly",
+      "Felt that you were unable to control the important things in your life",
+      "Felt nervous and stressed",
+      "Felt difficulties were piling up so high that you could not overcome them",
+      "Been unable to control irritations in your life",
+      "Felt that things were going your way (reverse scored)",
+      "Been able to control irritations in your life (reverse scored)",
+      "Felt on top of things (reverse scored)",
+      "Been angered because of things that were outside of your control",
+      "Felt overwhelmed by your responsibilities",
+      "Had difficulty relaxing or winding down",
+      "Felt your energy was drained by day-to-day demands",
+      "Had trouble sleeping due to worries or racing thoughts",
+      "Felt irritable or short-tempered with others",
+      "Felt that your stress was affecting your physical health",
+    ],
+    options: DEFAULT_OPTIONS,
+    scoringRules: [
+      { maxScore: 9, result: "Low Stress", color: "#43A047" },
+      { maxScore: 18, result: "Moderate Stress", color: "#FB8C00" },
+      { maxScore: 27, result: "High Stress", color: "#E65100" },
+      { maxScore: 100, result: "Very High Stress", color: "#C62828" },
+    ],
+    isCustom: false,
+  },
+];
 
 function getResult(score: number, scoringRules: ScoringBand[]): { level: string; color: string } {
   const sorted = [...scoringRules].sort((a, b) => a.maxScore - b.maxScore);
