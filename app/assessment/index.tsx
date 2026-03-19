@@ -31,55 +31,7 @@ const DEFAULT_OPTIONS = [
   { label: "Nearly every day", value: 3 },
 ];
 
-const BUILTIN_ASSESSMENTS: AssessmentDef[] = [
-  {
-    id: "phq9",
-    title: "Depression Screening (PHQ-9)",
-    description: "A brief questionnaire to assess the severity of depression symptoms",
-    questions: [
-      "Little interest or pleasure in doing things",
-      "Feeling down, depressed, or hopeless",
-      "Trouble falling or staying asleep, or sleeping too much",
-      "Feeling tired or having little energy",
-      "Poor appetite or overeating",
-      "Feeling bad about yourself",
-      "Trouble concentrating on things",
-      "Moving or speaking slowly, or being fidgety/restless",
-      "Thoughts that you would be better off dead or hurting yourself",
-    ],
-    options: DEFAULT_OPTIONS,
-    scoringRules: [
-      { maxScore: 4, result: "Minimal", color: "#43A047" },
-      { maxScore: 9, result: "Mild", color: "#FB8C00" },
-      { maxScore: 14, result: "Moderate", color: "#E65100" },
-      { maxScore: 19, result: "Moderately Severe", color: "#C62828" },
-      { maxScore: 100, result: "Severe", color: "#B71C1C" },
-    ],
-    isCustom: false,
-  },
-  {
-    id: "gad7",
-    title: "Anxiety Screening (GAD-7)",
-    description: "A brief questionnaire to assess generalized anxiety disorder",
-    questions: [
-      "Feeling nervous, anxious, or on edge",
-      "Not being able to stop or control worrying",
-      "Worrying too much about different things",
-      "Trouble relaxing",
-      "Being so restless that it's hard to sit still",
-      "Becoming easily annoyed or irritable",
-      "Feeling afraid as if something awful might happen",
-    ],
-    options: DEFAULT_OPTIONS,
-    scoringRules: [
-      { maxScore: 4, result: "Minimal", color: "#43A047" },
-      { maxScore: 9, result: "Mild", color: "#FB8C00" },
-      { maxScore: 14, result: "Moderate", color: "#E65100" },
-      { maxScore: 100, result: "Severe", color: "#C62828" },
-    ],
-    isCustom: false,
-  },
-];
+const BUILTIN_ASSESSMENTS: AssessmentDef[] = [];
 
 function getResult(score: number, scoringRules: ScoringBand[]): { level: string; color: string } {
   const sorted = [...scoringRules].sort((a, b) => a.maxScore - b.maxScore);
