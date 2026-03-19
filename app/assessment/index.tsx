@@ -14,22 +14,21 @@ interface ScoringBand {
   color: string;
 }
 
+interface AnswerOption {
+  label: string;
+  value: number;
+  color?: string;
+}
+
 interface AssessmentDef {
   id: number | string;
   title: string;
   description: string;
   questions: string[];
-  options: { label: string; value: number }[];
+  options: AnswerOption[];
   scoringRules: ScoringBand[];
   isCustom: boolean;
 }
-
-const DEFAULT_OPTIONS = [
-  { label: "Not at all", value: 0 },
-  { label: "Several days", value: 1 },
-  { label: "More than half", value: 2 },
-  { label: "Nearly every day", value: 3 },
-];
 
 const BUILTIN_ASSESSMENTS: AssessmentDef[] = [
   {
@@ -53,7 +52,12 @@ const BUILTIN_ASSESSMENTS: AssessmentDef[] = [
       "Physical symptoms such as headaches or stomach aches without clear cause",
       "Difficulty experiencing positive emotions or feeling emotionally numb",
     ],
-    options: DEFAULT_OPTIONS,
+    options: [
+      { label: "Not at all", value: 0, color: "#43A047" },
+      { label: "Several days", value: 1, color: "#FB8C00" },
+      { label: "More than half", value: 2, color: "#E65100" },
+      { label: "Nearly every day", value: 3, color: "#C62828" },
+    ],
     scoringRules: [
       { maxScore: 9, result: "Minimal", color: "#43A047" },
       { maxScore: 18, result: "Mild", color: "#FB8C00" },
@@ -84,11 +88,17 @@ const BUILTIN_ASSESSMENTS: AssessmentDef[] = [
       "Felt irritable or short-tempered with others",
       "Felt that your stress was affecting your physical health",
     ],
-    options: DEFAULT_OPTIONS,
+    options: [
+      { label: "Never", value: 0, color: "#43A047" },
+      { label: "Rarely", value: 1, color: "#FB8C00" },
+      { label: "Sometimes", value: 2, color: "#E65100" },
+      { label: "Often", value: 3, color: "#C62828" },
+      { label: "Almost Always", value: 4, color: "#B71C1C" },
+    ],
     scoringRules: [
-      { maxScore: 9, result: "Low Stress", color: "#43A047" },
-      { maxScore: 18, result: "Moderate Stress", color: "#FB8C00" },
-      { maxScore: 27, result: "High Stress", color: "#E65100" },
+      { maxScore: 15, result: "Low Stress", color: "#43A047" },
+      { maxScore: 30, result: "Moderate Stress", color: "#FB8C00" },
+      { maxScore: 45, result: "High Stress", color: "#E65100" },
       { maxScore: 100, result: "Very High Stress", color: "#C62828" },
     ],
     isCustom: false,
@@ -116,15 +126,22 @@ export default function AssessmentScreen() {
   });
 
   const allAssessments = useMemo<AssessmentDef[]>(() => {
-    const customs: AssessmentDef[] = (customAssessments || []).map((a: any) => ({
-      id: a.id,
-      title: a.name,
-      description: a.description,
-      questions: a.questions,
-      options: DEFAULT_OPTIONS,
-      scoringRules: a.scoringRules,
-      isCustom: true,
-    }));
+    const customs: AssessmentDef[] = (customAssessments || []).map((a: any) => {
+      const bands: ScoringBand[] = Array.isArray(a.scoringRules) ? a.scoringRules : [];
+      const opts: AnswerOption[] = bands
+        .slice()
+        .sort((x: ScoringBand, y: ScoringBand) => x.maxScore - y.maxScore)
+        .map((b: ScoringBand) => ({ label: b.result, value: b.maxScore, color: b.color }));
+      return {
+        id: a.id,
+        title: a.name,
+        description: a.description,
+        questions: a.questions,
+        options: opts,
+        scoringRules: bands,
+        isCustom: true,
+      };
+    });
     return [...BUILTIN_ASSESSMENTS, ...customs];
   }, [customAssessments]);
 
@@ -156,7 +173,18 @@ export default function AssessmentScreen() {
       setCurrentQ(currentQ + 1);
     } else {
       const score = newAnswers.reduce((a, b) => a + b, 0);
-      const res = getResult(score, selectedAssessment.scoringRules);
+      let res: { level: string; color: string };
+      if (selectedAssessment.isCustom) {
+        const maxOptionValue = Math.max(...selectedAssessment.options.map(o => o.value), 0);
+        const maxPossible = maxOptionValue * selectedAssessment.questions.length;
+        const pct = maxPossible > 0 ? score / maxPossible : 0;
+        if (pct <= 0.25) res = { level: "Low", color: "#43A047" };
+        else if (pct <= 0.5) res = { level: "Moderate", color: "#FB8C00" };
+        else if (pct <= 0.75) res = { level: "High", color: "#E65100" };
+        else res = { level: "Very High", color: "#C62828" };
+      } else {
+        res = getResult(score, selectedAssessment.scoringRules);
+      }
       setResult({ score, ...res });
       submitAssessment.mutate({ score, result: res.level });
     }
