@@ -204,7 +204,7 @@ export default function AssessmentScreen() {
         <View style={styles.resultContent}>
           <View style={[styles.resultCircle, { borderColor: result.color }]}>
             <Text style={[styles.resultScore, { color: result.color }]}>{result.score}</Text>
-            <Text style={styles.resultMax}>/ {selectedAssessment.questions.length * 3}</Text>
+            <Text style={styles.resultMax}>/ {Math.max(...selectedAssessment.options.map(o => o.value), 0) * selectedAssessment.questions.length}</Text>
           </View>
           <Text style={[styles.resultLevel, { color: result.color }]}>{result.level}</Text>
           <Text style={styles.resultNote}>
