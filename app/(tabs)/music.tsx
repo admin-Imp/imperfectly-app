@@ -6,8 +6,18 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Audio } from "expo-av";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest, queryClient } from "@/lib/query-client";
+import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
+
+function resolveUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  try {
+    return getApiUrl().replace(/\/$/, "") + url;
+  } catch {
+    return url;
+  }
+}
 
 const CATEGORIES = ["All", "Meditation", "Sleep", "Stress Relief", "Focus", "Nature Sounds", "Instrumental", "Healing Frequencies", "Soft Piano", "Rain Sounds", "Positive Energy"];
 
@@ -330,7 +340,7 @@ export default function MusicScreen() {
             >
               {item.coverUrl ? (
                 <View style={styles.trackThumbWrap}>
-                  <Image source={{ uri: item.coverUrl }} style={styles.trackThumb} />
+                  <Image source={{ uri: resolveUrl(item.coverUrl) ?? "" }} style={styles.trackThumb} />
                   <View style={styles.trackThumbOverlay}>
                     <Ionicons name={isPlaying ? "pause" : "play"} size={16} color="#fff" />
                   </View>
@@ -376,7 +386,7 @@ export default function MusicScreen() {
           </View>
           <View style={styles.playerContent}>
             {currentTrack.coverUrl ? (
-              <Image source={{ uri: currentTrack.coverUrl }} style={styles.playerThumb} />
+              <Image source={{ uri: resolveUrl(currentTrack.coverUrl) ?? "" }} style={styles.playerThumb} />
             ) : (
               <View style={styles.playerThumbPlaceholder}>
                 <Ionicons name="musical-notes" size={18} color="#fff" />
