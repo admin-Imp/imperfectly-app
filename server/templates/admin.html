@@ -678,39 +678,170 @@ async function uploadDoctorPhoto() {
   fileInput.click();
 }
 
+const DEFAULT_PARTNER_QUESTIONS = [
+  "I feel emotionally safe sharing my deepest thoughts with my partner",
+  "My partner understands my feelings without needing long explanations",
+  "I feel valued and emotionally supported in difficult times",
+  "We express affection and care regularly",
+  "I feel seen and understood by my partner",
+  "We communicate openly without fear of judgment",
+  "We listen to each other without interrupting",
+  "We resolve disagreements respectfully",
+  "We can discuss difficult topics calmly",
+  "Misunderstandings are addressed quickly",
+  "I trust my partner completely",
+  "My partner respects my boundaries",
+  "There is honesty in our relationship",
+  "I feel secure about our future together",
+  "We respect each other's individuality",
+  "We share physical affection regularly (hugging, touching, etc.)",
+  "I feel desired and appreciated by my partner",
+  "Our intimate life is satisfying for both of us",
+  "We make time for closeness despite busy schedules",
+  "Emotional and physical intimacy feel balanced",
+  "We share similar long-term goals",
+  "Our core values (family, money, lifestyle) align",
+  "We support each other's personal growth",
+  "We work as a team in decision-making",
+  "We have a shared vision of our future"
+];
+const DEFAULT_PARTNER_BANDS = [
+  { maxScore: 39, result: "High Distress / Disconnected", color: "#E53935" },
+  { maxScore: 59, result: "Vulnerable / At-Risk", color: "#E65100" },
+  { maxScore: 79, result: "Moderately Strong", color: "#FB8C00" },
+  { maxScore: 100, result: "Strong & Deeply Connected", color: "#43A047" }
+];
+const DEFAULT_PARTNER_DESC = "Rate how often each statement describes your relationship over the past month.";
+
 async function loadSettings() {
-  const data = await fetch('/api/settings').then(r => r.json()).catch(() => ({}));
-  const waNumber = data.bookingWhatsApp || '918448073838';
+  const [settings, builtin] = await Promise.all([
+    fetch('/api/settings').then(r => r.json()).catch(() => ({})),
+    fetch('/api/builtin-assessment').then(r => r.json()).catch(() => ({}))
+  ]);
+  const waNumber = settings.bookingWhatsApp || '918448073838';
+  const bDesc = builtin.description || DEFAULT_PARTNER_DESC;
+  const bQuestions = builtin.questions || DEFAULT_PARTNER_QUESTIONS;
+  const bBands = builtin.scoringRules || DEFAULT_PARTNER_BANDS;
+
   document.getElementById('section-settings').innerHTML = `
     <div class="header"><h2>App Settings</h2></div>
-    <div class="card" style="max-width:600px">
+    <div class="card" style="max-width:700px">
       <h3>Appointment Booking</h3>
       <p style="color:#6b6b6b;font-size:14px;margin-bottom:20px">Configure the WhatsApp number users contact when booking an appointment after completing an assessment.</p>
       <div class="form-group">
         <label>WhatsApp Number (with country code, digits only)</label>
         <input type="text" id="settings-wa" value="${waNumber}" placeholder="e.g. 918448073838" style="width:100%;padding:12px 16px;border:2px solid #eee;border-radius:10px;font-size:15px">
-        <p style="font-size:12px;color:#6b6b6b;margin-top:6px">Enter the full number with country code — no spaces, dashes or + prefix. Example: 918448073838</p>
+        <p style="font-size:12px;color:#6b6b6b;margin-top:6px">Enter with country code, no spaces or +. Example: 918448073838</p>
       </div>
       <div style="display:flex;gap:12px;align-items:center;margin-top:8px">
-        <button class="btn btn-primary" style="width:auto" onclick="saveSettings()">Save Settings</button>
-        <span id="settings-msg" style="font-size:13px;color:#43A047;display:none">Saved successfully!</span>
+        <button class="btn btn-primary" style="width:auto" onclick="saveSettings()">Save Number</button>
+        <span id="settings-msg" style="font-size:13px;color:#43A047;display:none">Saved!</span>
       </div>
     </div>
-    <div class="card" style="max-width:600px;margin-top:0">
-      <h3>Booking Message Preview</h3>
-      <p style="color:#6b6b6b;font-size:13px;margin-bottom:12px">This is the message users will send via WhatsApp after completing an assessment:</p>
-      <div style="background:#f5f5f5;border-radius:10px;padding:16px;font-size:13px;line-height:1.8;font-family:monospace">
-        Hello, I recently completed the <b>[Assessment Name]</b> on Imperfectly.<br><br>
-        <b>Name:</b> [User Name]<br>
-        <b>Age:</b> [User Age]<br>
-        <b>Contact:</b> [User Phone]<br>
-        <b>Score:</b> [Score] / [Max Score]<br>
-        <b>Result:</b> [Result Level]<br><br>
-        I would like to book an appointment to discuss my results. Please let me know your available slots.<br><br>
-        Thank you.
+
+    <div class="card" style="max-width:700px">
+      <h3>Partner Compatibility Assessment Editor</h3>
+      <p style="color:#6b6b6b;font-size:14px;margin-bottom:20px">Edit the built-in Spouse / Partner Deep Connection & Compatibility Assessment shown in the app.</p>
+      <div class="form-group">
+        <label>Description (shown above each question)</label>
+        <textarea id="ba-desc" style="width:100%;padding:12px;border:2px solid #eee;border-radius:10px;font-size:14px;min-height:60px;resize:vertical">${bDesc}</textarea>
+      </div>
+      <div class="form-group">
+        <label>Questions <button class="btn btn-outline btn-sm" style="margin-left:8px" onclick="addBAQuestion()">+ Add Question</button></label>
+        <div id="ba-questions" style="max-height:400px;overflow-y:auto;border:2px solid #eee;border-radius:10px;padding:12px">
+          ${bQuestions.map((q, i) => `
+            <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center" data-bqi="${i}">
+              <span style="color:#6b6b6b;font-size:13px;min-width:22px">${i+1}.</span>
+              <input class="ba-q" value="${q.replace(/"/g,'&quot;')}" style="flex:1;padding:9px;border:2px solid #eee;border-radius:8px;font-size:14px">
+              <button class="btn btn-danger btn-sm" onclick="removeBAQ(this)" style="padding:6px 10px">&times;</button>
+            </div>`).join('')}
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Scoring Bands <button class="btn btn-outline btn-sm" style="margin-left:8px" onclick="addBABand()">+ Add Band</button></label>
+        <div id="ba-bands">
+          ${bBands.map(b => `
+            <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center">
+              <label style="font-size:12px;min-width:70px">Max Score</label>
+              <input class="ba-bmax" type="number" value="${b.maxScore}" style="width:70px;padding:8px;border:2px solid #eee;border-radius:8px;font-size:14px">
+              <label style="font-size:12px;min-width:40px">Label</label>
+              <input class="ba-blabel" value="${b.result}" style="flex:1;padding:8px;border:2px solid #eee;border-radius:8px;font-size:14px">
+              <label style="font-size:12px;min-width:40px">Color</label>
+              <input class="ba-bcolor" type="color" value="${b.color}" style="width:40px;height:34px;border:none;padding:0;cursor:pointer">
+              <button class="btn btn-danger btn-sm" onclick="removeBABand(this)" style="padding:6px 10px">&times;</button>
+            </div>`).join('')}
+        </div>
+      </div>
+      <div style="display:flex;gap:12px;align-items:center">
+        <button class="btn btn-primary" style="width:auto" onclick="saveBuiltinAssessment()">Save Assessment</button>
+        <button class="btn btn-outline btn-sm" onclick="resetBuiltinAssessment()">Reset to Default</button>
+        <span id="ba-msg" style="font-size:13px;color:#43A047;display:none">Saved!</span>
       </div>
     </div>
   `;
+}
+
+function addBAQuestion() {
+  const container = document.getElementById('ba-questions');
+  const idx = container.children.length;
+  const div = document.createElement('div');
+  div.style.cssText = 'display:flex;gap:8px;margin-bottom:8px;align-items:center';
+  div.innerHTML = `<span style="color:#6b6b6b;font-size:13px;min-width:22px">${idx+1}.</span>
+    <input class="ba-q" value="" style="flex:1;padding:9px;border:2px solid #eee;border-radius:8px;font-size:14px" placeholder="Enter question...">
+    <button class="btn btn-danger btn-sm" onclick="removeBAQ(this)" style="padding:6px 10px">&times;</button>`;
+  container.appendChild(div);
+}
+
+function removeBAQ(btn) {
+  btn.closest('div').remove();
+  const rows = document.getElementById('ba-questions').children;
+  for (let i = 0; i < rows.length; i++) rows[i].querySelector('span').textContent = (i+1)+'.';
+}
+
+function addBABand() {
+  const container = document.getElementById('ba-bands');
+  const div = document.createElement('div');
+  div.style.cssText = 'display:flex;gap:8px;margin-bottom:8px;align-items:center';
+  div.innerHTML = `<label style="font-size:12px;min-width:70px">Max Score</label><input class="ba-bmax" type="number" value="25" style="width:70px;padding:8px;border:2px solid #eee;border-radius:8px;font-size:14px">
+    <label style="font-size:12px;min-width:40px">Label</label><input class="ba-blabel" value="" style="flex:1;padding:8px;border:2px solid #eee;border-radius:8px;font-size:14px" placeholder="Band label...">
+    <label style="font-size:12px;min-width:40px">Color</label><input class="ba-bcolor" type="color" value="#43A047" style="width:40px;height:34px;border:none;padding:0;cursor:pointer">
+    <button class="btn btn-danger btn-sm" onclick="removeBABand(this)" style="padding:6px 10px">&times;</button>`;
+  container.appendChild(div);
+}
+
+function removeBABand(btn) {
+  if (document.getElementById('ba-bands').children.length <= 1) { alert('At least one band required'); return; }
+  btn.closest('div').remove();
+}
+
+async function saveBuiltinAssessment() {
+  const desc = document.getElementById('ba-desc').value.trim();
+  const questions = Array.from(document.querySelectorAll('#ba-questions .ba-q')).map(i => i.value.trim()).filter(q => q);
+  if (questions.length === 0) { alert('At least one question is required'); return; }
+  const maxInputs = document.querySelectorAll('#ba-bands .ba-bmax');
+  const labelInputs = document.querySelectorAll('#ba-bands .ba-blabel');
+  const colorInputs = document.querySelectorAll('#ba-bands .ba-bcolor');
+  const scoringRules = [];
+  for (let i = 0; i < maxInputs.length; i++) {
+    const maxScore = parseInt(maxInputs[i].value);
+    const result = labelInputs[i].value.trim();
+    const color = colorInputs[i].value;
+    if (!result || isNaN(maxScore)) { alert('All scoring bands need a max score and label'); return; }
+    scoringRules.push({ maxScore, result, color });
+  }
+  scoringRules.sort((a, b) => a.maxScore - b.maxScore);
+  const res = await apiFetch(API+'/builtin-assessment', { method: 'PUT', body: JSON.stringify({ questions, description: desc, scoringRules }) });
+  if (res) {
+    const msg = document.getElementById('ba-msg');
+    msg.style.display = 'inline';
+    setTimeout(() => { msg.style.display = 'none'; }, 3000);
+  }
+}
+
+async function resetBuiltinAssessment() {
+  if (!confirm('Reset the partner compatibility assessment to its original default questions and scoring? This cannot be undone.')) return;
+  await apiFetch(API+'/builtin-assessment', { method: 'PUT', body: JSON.stringify({ questions: DEFAULT_PARTNER_QUESTIONS, description: DEFAULT_PARTNER_DESC, scoringRules: DEFAULT_PARTNER_BANDS }) });
+  await loadSettings();
 }
 
 async function saveSettings() {

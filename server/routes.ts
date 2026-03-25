@@ -35,6 +35,12 @@ const appSettings: { bookingWhatsApp: string } = {
   bookingWhatsApp: "918448073838",
 };
 
+const builtinAssessmentOverride: {
+  questions: string[] | null;
+  description: string | null;
+  scoringRules: any[] | null;
+} = { questions: null, description: null, scoringRules: null };
+
 export async function registerRoutes(app: Express): Promise<Server> {
   await storage.ensureDefaultAdmin();
   await storage.seedMusicTracks();
@@ -300,6 +306,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/settings", (_req: Request, res: Response) => {
     res.json(appSettings);
+  });
+
+  app.get("/api/builtin-assessment", (_req: Request, res: Response) => {
+    res.json(builtinAssessmentOverride);
+  });
+
+  app.put("/api/admin/builtin-assessment", adminAuth, (req: Request, res: Response) => {
+    const { questions, description, scoringRules } = req.body;
+    if (Array.isArray(questions)) builtinAssessmentOverride.questions = questions;
+    if (typeof description === "string") builtinAssessmentOverride.description = description;
+    if (Array.isArray(scoringRules)) builtinAssessmentOverride.scoringRules = scoringRules;
+    res.json(builtinAssessmentOverride);
   });
 
   app.put("/api/admin/settings", adminAuth, (req: Request, res: Response) => {

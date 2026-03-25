@@ -175,7 +175,22 @@ export default function AssessmentScreen() {
     queryKey: ["/api/settings"],
   });
 
+  const { data: builtinData } = useQuery<{ questions: string[] | null; description: string | null; scoringRules: any[] | null }>({
+    queryKey: ["/api/builtin-assessment"],
+  });
+
   const allAssessments = useMemo<AssessmentDef[]>(() => {
+    const builtins: AssessmentDef[] = BUILTIN_ASSESSMENTS.map(a => {
+      if (a.id === "partner-compatibility" && builtinData) {
+        return {
+          ...a,
+          description: builtinData.description ?? a.description,
+          questions: builtinData.questions ?? a.questions,
+          scoringRules: builtinData.scoringRules ?? a.scoringRules,
+        };
+      }
+      return a;
+    });
     const customs: AssessmentDef[] = (customAssessments || []).map((a: any) => {
       const bands: ScoringBand[] = Array.isArray(a.scoringRules) ? a.scoringRules : [];
       const opts: AnswerOption[] = bands
@@ -192,8 +207,8 @@ export default function AssessmentScreen() {
         isCustom: true,
       };
     });
-    return [...BUILTIN_ASSESSMENTS, ...customs];
-  }, [customAssessments]);
+    return [...builtins, ...customs];
+  }, [customAssessments, builtinData]);
 
   const submitAssessment = useMutation({
     mutationFn: async (data: { score: number; result: string }) => {
@@ -426,9 +441,11 @@ export default function AssessmentScreen() {
         <View style={styles.progressBarBg}>
           <View style={[styles.progressBarFill, { width: `${progress * 100}%` as any }]} />
         </View>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.questionContent}>
-          <Text style={styles.questionLabel}>{selectedAssessment.description}</Text>
-          <Text style={styles.questionText}>{selectedAssessment.questions[currentQ]}</Text>
+        <View style={styles.questionContent}>
+          <View>
+            <Text style={styles.questionLabel}>{selectedAssessment.description}</Text>
+            <Text style={styles.questionText}>{selectedAssessment.questions[currentQ]}</Text>
+          </View>
           <View style={styles.optionsList}>
             {selectedAssessment.options.map((opt, i) => {
               const isSelected = selectedAnswer === opt.value;
@@ -478,7 +495,7 @@ export default function AssessmentScreen() {
               {!isLast && <Ionicons name="chevron-forward" size={18} color="#fff" />}
             </TouchableOpacity>
           </View>
-        </ScrollView>
+        </View>
       </View>
     );
   }
@@ -530,15 +547,15 @@ const styles = StyleSheet.create({
   assessmentTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   assessmentDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 4, lineHeight: 18 },
   assessmentMeta: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 8 },
-  questionContent: { padding: 24, paddingBottom: 40 },
-  questionLabel: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 16, lineHeight: 20 },
-  questionText: { fontSize: 20, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 28, lineHeight: 28 },
-  optionsList: { gap: 10 },
-  optionBtn: { flexDirection: "row", alignItems: "center", backgroundColor: Colors.card, borderRadius: 14, padding: 16, borderWidth: 2, borderColor: Colors.border },
-  optionCircle: { width: 32, height: 32, borderRadius: 16, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center", marginRight: 14 },
-  optionValue: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
-  optionLabel: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textPrimary, flex: 1 },
-  navRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 28 },
+  questionContent: { flex: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, justifyContent: "space-between" },
+  questionLabel: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 17, marginBottom: 6 },
+  questionText: { fontSize: 17, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, lineHeight: 24 },
+  optionsList: { gap: 8 },
+  optionBtn: { flexDirection: "row", alignItems: "center", backgroundColor: Colors.card, borderRadius: 12, padding: 12, borderWidth: 2, borderColor: Colors.border },
+  optionCircle: { width: 28, height: 28, borderRadius: 14, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center", marginRight: 12 },
+  optionValue: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  optionLabel: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textPrimary, flex: 1 },
+  navRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   navBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 12, borderWidth: 2, borderColor: Colors.primary, backgroundColor: "#fff" },
   navBtnDisabled: { borderColor: Colors.border },
   navBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.primary },
