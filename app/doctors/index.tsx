@@ -5,6 +5,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
+import { getApiUrl } from "@/lib/query-client";
+
+function resolveUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
+}
 
 const EXPERT_TYPES = ["All", "Psychiatrist", "Psychologist", "Therapist", "Counselor", "Life Coach", "Neurologist"];
 const MODE_FILTERS = ["All Modes", "In Clinic", "At Home", "Video Call", "Audio Call", "Chat"];
@@ -143,7 +150,7 @@ export default function DoctorsListScreen() {
           >
             <View style={styles.doctorRow}>
               {item.photoUrl ? (
-                <Image source={{ uri: item.photoUrl }} style={styles.doctorPhoto} />
+                <Image source={{ uri: resolveUrl(item.photoUrl) ?? "" }} style={styles.doctorPhoto} />
               ) : (
                 <View style={[styles.doctorPhoto, styles.doctorPhotoPlaceholder]}>
                   <Ionicons name="person" size={28} color={Colors.textLight} />

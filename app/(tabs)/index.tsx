@@ -6,7 +6,14 @@ import { useQuery } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
+import { getApiUrl } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
+
+function resolveUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
+}
 
 const MUSIC_COLORS = ["#7B61FF", "#3B82F6", "#06B6D4", "#8B5CF6", "#EC4899", "#F59E0B"];
 const DOC_COLORS = ["#E3F2FD", "#FFF0E6", "#F0EBFF", "#E8F5E9", "#FCE4EC", "#FFF3E0"];
@@ -140,7 +147,7 @@ export default function HomeScreen() {
               activeOpacity={0.8}
             >
               {item.coverUrl ? (
-                <Image source={{ uri: item.coverUrl }} style={styles.musicCover} />
+                <Image source={{ uri: resolveUrl(item.coverUrl) ?? "" }} style={styles.musicCover} />
               ) : (
                 <LinearGradient
                   colors={[MUSIC_COLORS[index % MUSIC_COLORS.length], MUSIC_COLORS[(index + 2) % MUSIC_COLORS.length]]}

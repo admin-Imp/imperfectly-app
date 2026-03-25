@@ -5,6 +5,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
+import { getApiUrl } from "@/lib/query-client";
+
+function resolveUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
+}
 
 export default function DoctorDetailScreen() {
   const { id } = useLocalSearchParams();
@@ -57,7 +64,7 @@ export default function DoctorDetailScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.profileHeader}>
           {doctor.photoUrl ? (
-            <Image source={{ uri: doctor.photoUrl }} style={styles.photo} />
+            <Image source={{ uri: resolveUrl(doctor.photoUrl) ?? "" }} style={styles.photo} />
           ) : (
             <View style={[styles.photo, styles.photoPlaceholder]}>
               <Ionicons name="person" size={48} color={Colors.textLight} />
