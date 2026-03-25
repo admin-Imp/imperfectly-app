@@ -20,6 +20,12 @@ interface AnswerOption {
   color?: string;
 }
 
+interface ResultDetail {
+  meaning: string[];
+  notes: string[];
+  nextSteps: string[];
+}
+
 interface AssessmentDef {
   id: number | string;
   title: string;
@@ -27,6 +33,7 @@ interface AssessmentDef {
   questions: string[];
   options: AnswerOption[];
   scoringRules: ScoringBand[];
+  resultDetails?: Record<string, ResultDetail>;
   isCustom: boolean;
 }
 
@@ -147,6 +154,70 @@ const BUILTIN_ASSESSMENTS: AssessmentDef[] = [
       { maxScore: 79, result: "Moderately Strong", color: "#FB8C00" },
       { maxScore: 100, result: "Strong & Deeply Connected", color: "#43A047" },
     ],
+    resultDetails: {
+      "Strong & Deeply Connected": {
+        meaning: [
+          "High emotional intimacy, trust, and alignment",
+          "Healthy communication and mutual respect",
+        ],
+        notes: [
+          "You have a resilient and fulfilling partnership",
+          "Minor improvements may enhance already strong bonding",
+        ],
+        nextSteps: [
+          "Continue intentional quality time together",
+          "Practice appreciation rituals (daily gratitude sharing)",
+          "Periodic relationship check-ins (monthly emotional review)",
+        ],
+      },
+      "Moderately Strong": {
+        meaning: [
+          "Good foundation but some gaps in communication, intimacy, or alignment",
+        ],
+        notes: [
+          "Relationship is stable but may feel inconsistent at times",
+          "Unresolved issues may build over time if not addressed",
+        ],
+        nextSteps: [
+          "Identify lowest scoring category and make it your focus area",
+          "Introduce weekly connection conversations",
+          "Use structured communication tools (active listening, no-blame dialogue)",
+          "Consider couple enrichment sessions or guided exercises",
+        ],
+      },
+      "Vulnerable / At-Risk": {
+        meaning: [
+          "Noticeable emotional or relational disconnect",
+          "Possible recurring conflicts or unmet needs",
+        ],
+        notes: [
+          "Relationship requires conscious effort and repair",
+          "Emotional needs may not be fully met",
+        ],
+        nextSteps: [
+          "Start with rebuilding emotional safety",
+          "Set clear communication rules (no criticism or defensiveness)",
+          "Address unresolved conflicts systematically",
+          "Begin couple counselling or structured therapy",
+        ],
+      },
+      "High Distress / Disconnected": {
+        meaning: [
+          "Significant breakdown in trust, communication, or intimacy",
+        ],
+        notes: [
+          "Emotional disconnection or dissatisfaction is likely high",
+          "Risk of long-term damage if left unaddressed",
+        ],
+        nextSteps: [
+          "Immediate intervention recommended",
+          "Seek professional couple therapy",
+          "Focus on rebuilding trust and emotional expression",
+          "Work on conflict de-escalation techniques",
+          "Evaluate relationship expectations and compatibility honestly",
+        ],
+      },
+    },
     isCustom: false,
   },
 ];
@@ -164,7 +235,8 @@ export default function AssessmentScreen() {
   const router = useRouter();
   const [selectedAssessment, setSelectedAssessment] = useState<AssessmentDef | null>(null);
   const [currentQ, setCurrentQ] = useState(0);
-  const [answers, setAnswers] = useState<number[]>([]);
+  const [answers, setAnswers] = useState<(number | undefined)[]>([]);
+  const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
   const [result, setResult] = useState<{ score: number; level: string; color: string } | null>(null);
 
   const { data: customAssessments, isLoading } = useQuery<any[]>({
@@ -210,15 +282,23 @@ export default function AssessmentScreen() {
     },
   });
 
-  const handleAnswer = (value: number) => {
-    const newAnswers = [...answers, value];
+  const handleSelectAnswer = (value: number) => {
+    setSelectedAnswer(value);
+  };
+
+  const handleNext = () => {
+    if (!selectedAssessment || selectedAnswer === null) return;
+    const newAnswers = [...answers];
+    newAnswers[currentQ] = selectedAnswer;
     setAnswers(newAnswers);
 
-    if (!selectedAssessment) return;
     if (currentQ < selectedAssessment.questions.length - 1) {
-      setCurrentQ(currentQ + 1);
+      const nextQ = currentQ + 1;
+      setCurrentQ(nextQ);
+      setSelectedAnswer(newAnswers[nextQ] !== undefined ? (newAnswers[nextQ] as number) : null);
     } else {
-      const score = newAnswers.reduce((a, b) => a + b, 0);
+      const definedAnswers = newAnswers.map(a => a ?? 0);
+      const score = definedAnswers.reduce((a, b) => a + b, 0);
       let res: { level: string; color: string };
       if (selectedAssessment.isCustom) {
         const maxOptionValue = Math.max(...selectedAssessment.options.map(o => o.value), 0);
@@ -236,39 +316,98 @@ export default function AssessmentScreen() {
     }
   };
 
+  const handlePrev = () => {
+    if (currentQ === 0) return;
+    const newAnswers = [...answers];
+    if (selectedAnswer !== null) newAnswers[currentQ] = selectedAnswer;
+    setAnswers(newAnswers);
+    const prevQ = currentQ - 1;
+    setCurrentQ(prevQ);
+    setSelectedAnswer(newAnswers[prevQ] !== undefined ? (newAnswers[prevQ] as number) : null);
+  };
+
   const resetAssessment = () => {
     setSelectedAssessment(null);
     setCurrentQ(0);
     setAnswers([]);
+    setSelectedAnswer(null);
     setResult(null);
   };
 
   if (result && selectedAssessment) {
+    const maxOption = Math.max(...selectedAssessment.options.map(o => o.value), 0);
+    const maxScore = maxOption * selectedAssessment.questions.length;
+    const detail = selectedAssessment.resultDetails?.[result.level];
+
     return (
       <View style={styles.container}>
         <TopBar title="Results" showBack onBack={resetAssessment} />
-        <View style={styles.resultContent}>
+        <ScrollView contentContainerStyle={styles.resultScrollContent} showsVerticalScrollIndicator={false}>
           <View style={[styles.resultCircle, { borderColor: result.color }]}>
             <Text style={[styles.resultScore, { color: result.color }]}>{result.score}</Text>
-            <Text style={styles.resultMax}>/ {Math.max(...selectedAssessment.options.map(o => o.value), 0) * selectedAssessment.questions.length}</Text>
+            <Text style={styles.resultMax}>/ {maxScore}</Text>
           </View>
           <Text style={[styles.resultLevel, { color: result.color }]}>{result.level}</Text>
-          <Text style={styles.resultNote}>
-            This is a screening tool, not a diagnosis. Please consult with a healthcare professional for proper evaluation.
-          </Text>
-          <TouchableOpacity style={styles.primaryBtn} onPress={resetAssessment}>
+
+          {detail ? (
+            <View style={styles.detailCard}>
+              <View style={styles.detailSection}>
+                <Text style={styles.detailSectionTitle}>What This Means</Text>
+                {detail.meaning.map((m, i) => (
+                  <View key={i} style={styles.detailRow}>
+                    <View style={[styles.detailDot, { backgroundColor: result.color }]} />
+                    <Text style={styles.detailText}>{m}</Text>
+                  </View>
+                ))}
+              </View>
+
+              <View style={styles.detailDivider} />
+
+              <View style={styles.detailSection}>
+                <Text style={styles.detailSectionTitle}>Notes</Text>
+                {detail.notes.map((n, i) => (
+                  <View key={i} style={styles.detailRow}>
+                    <View style={[styles.detailDot, { backgroundColor: result.color }]} />
+                    <Text style={styles.detailText}>{n}</Text>
+                  </View>
+                ))}
+              </View>
+
+              <View style={styles.detailDivider} />
+
+              <View style={styles.detailSection}>
+                <Text style={styles.detailSectionTitle}>Next Steps</Text>
+                {detail.nextSteps.map((s, i) => (
+                  <View key={i} style={styles.detailRow}>
+                    <Text style={[styles.detailStepNum, { color: result.color }]}>{i + 1}.</Text>
+                    <Text style={styles.detailText}>{s}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : (
+            <Text style={styles.resultNote}>
+              This is a screening tool, not a diagnosis. Please consult with a healthcare professional for proper evaluation.
+            </Text>
+          )}
+
+          <TouchableOpacity style={[styles.primaryBtn, { borderColor: result.color, backgroundColor: result.color }]} onPress={resetAssessment}>
             <Text style={styles.primaryBtnText}>Take Another</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.secondaryBtn} onPress={() => router.back()}>
             <Text style={styles.secondaryBtnText}>Go Back</Text>
           </TouchableOpacity>
-        </View>
+        </ScrollView>
       </View>
     );
   }
 
   if (selectedAssessment) {
     const progress = (currentQ + 1) / selectedAssessment.questions.length;
+    const canGoNext = selectedAnswer !== null;
+    const canGoPrev = currentQ > 0;
+    const isLast = currentQ === selectedAssessment.questions.length - 1;
+
     return (
       <View style={styles.container}>
         <TopBar title="Assessment" showBack onBack={resetAssessment} />
@@ -276,27 +415,61 @@ export default function AssessmentScreen() {
           <Text style={styles.progressText}>{currentQ + 1} of {selectedAssessment.questions.length}</Text>
         </View>
         <View style={styles.progressBarBg}>
-          <View style={[styles.progressBarFill, { width: `${progress * 100}%` }]} />
+          <View style={[styles.progressBarFill, { width: `${progress * 100}%` as any }]} />
         </View>
-        <View style={styles.questionContent}>
-          <Text style={styles.questionLabel}>Over the last 2 weeks, how often have you been bothered by:</Text>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.questionContent}>
+          <Text style={styles.questionLabel}>{selectedAssessment.description}</Text>
           <Text style={styles.questionText}>{selectedAssessment.questions[currentQ]}</Text>
           <View style={styles.optionsList}>
-            {selectedAssessment.options.map((opt, i) => (
-              <TouchableOpacity
-                key={i}
-                style={styles.optionBtn}
-                onPress={() => handleAnswer(opt.value)}
-                testID={`option-${i}`}
-              >
-                <View style={styles.optionCircle}>
-                  <Text style={styles.optionValue}>{opt.value}</Text>
-                </View>
-                <Text style={styles.optionLabel}>{opt.label}</Text>
-              </TouchableOpacity>
-            ))}
+            {selectedAssessment.options.map((opt, i) => {
+              const isSelected = selectedAnswer === opt.value;
+              return (
+                <TouchableOpacity
+                  key={i}
+                  style={[
+                    styles.optionBtn,
+                    isSelected && { borderColor: opt.color || Colors.primary, backgroundColor: (opt.color || Colors.primary) + "10" },
+                  ]}
+                  onPress={() => handleSelectAnswer(opt.value)}
+                  testID={`option-${i}`}
+                >
+                  <View style={[
+                    styles.optionCircle,
+                    isSelected && { backgroundColor: opt.color || Colors.primary },
+                  ]}>
+                    <Text style={[styles.optionValue, isSelected && { color: "#fff" }]}>{opt.value}</Text>
+                  </View>
+                  <Text style={[styles.optionLabel, isSelected && { color: opt.color || Colors.primary, fontFamily: "Inter_600SemiBold" }]}>
+                    {opt.label}
+                  </Text>
+                  {isSelected && (
+                    <Ionicons name="checkmark-circle" size={20} color={opt.color || Colors.primary} style={{ marginLeft: "auto" }} />
+                  )}
+                </TouchableOpacity>
+              );
+            })}
           </View>
-        </View>
+
+          <View style={styles.navRow}>
+            <TouchableOpacity
+              style={[styles.navBtn, !canGoPrev && styles.navBtnDisabled]}
+              onPress={handlePrev}
+              disabled={!canGoPrev}
+            >
+              <Ionicons name="chevron-back" size={18} color={canGoPrev ? Colors.primary : Colors.textLight} />
+              <Text style={[styles.navBtnText, !canGoPrev && styles.navBtnTextDisabled]}>Previous</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.navBtnPrimary, !canGoNext && styles.navBtnPrimaryDisabled]}
+              onPress={handleNext}
+              disabled={!canGoNext}
+            >
+              <Text style={styles.navBtnPrimaryText}>{isLast ? "Submit" : "Next"}</Text>
+              {!isLast && <Ionicons name="chevron-forward" size={18} color="#fff" />}
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
       </View>
     );
   }
@@ -313,7 +486,13 @@ export default function AssessmentScreen() {
           <TouchableOpacity
             key={`${a.isCustom ? 'custom' : 'builtin'}-${a.id}`}
             style={styles.assessmentCard}
-            onPress={() => setSelectedAssessment(a)}
+            onPress={() => {
+              setSelectedAssessment(a);
+              setCurrentQ(0);
+              setAnswers([]);
+              setSelectedAnswer(null);
+              setResult(null);
+            }}
             testID={`assessment-${a.id}`}
           >
             <Ionicons name="clipboard-outline" size={28} color={Colors.primary} />
@@ -342,21 +521,37 @@ const styles = StyleSheet.create({
   assessmentTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   assessmentDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 4, lineHeight: 18 },
   assessmentMeta: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 8 },
-  questionContent: { flex: 1, padding: 24, justifyContent: "center" },
+  questionContent: { padding: 24, paddingBottom: 40 },
   questionLabel: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 16, lineHeight: 20 },
-  questionText: { fontSize: 22, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 32, lineHeight: 30 },
-  optionsList: { gap: 12 },
-  optionBtn: { flexDirection: "row", alignItems: "center", backgroundColor: Colors.card, borderRadius: 14, padding: 18, borderWidth: 2, borderColor: Colors.border, ...Colors.cardShadow },
+  questionText: { fontSize: 20, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 28, lineHeight: 28 },
+  optionsList: { gap: 10 },
+  optionBtn: { flexDirection: "row", alignItems: "center", backgroundColor: Colors.card, borderRadius: 14, padding: 16, borderWidth: 2, borderColor: Colors.border },
   optionCircle: { width: 32, height: 32, borderRadius: 16, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center", marginRight: 14 },
   optionValue: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
-  optionLabel: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
-  resultContent: { flex: 1, justifyContent: "center", alignItems: "center", padding: 32 },
-  resultCircle: { width: 140, height: 140, borderRadius: 70, borderWidth: 6, alignItems: "center", justifyContent: "center", marginBottom: 24 },
+  optionLabel: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textPrimary, flex: 1 },
+  navRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 28 },
+  navBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 12, borderWidth: 2, borderColor: Colors.primary, backgroundColor: "#fff" },
+  navBtnDisabled: { borderColor: Colors.border },
+  navBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  navBtnTextDisabled: { color: Colors.textLight },
+  navBtnPrimary: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 12, paddingHorizontal: 24, borderRadius: 12, backgroundColor: Colors.primary },
+  navBtnPrimaryDisabled: { backgroundColor: Colors.border },
+  navBtnPrimaryText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  resultScrollContent: { padding: 24, paddingBottom: 40, alignItems: "center" },
+  resultCircle: { width: 140, height: 140, borderRadius: 70, borderWidth: 6, alignItems: "center", justifyContent: "center", marginBottom: 20, marginTop: 8 },
   resultScore: { fontSize: 40, fontFamily: "Inter_700Bold" },
   resultMax: { fontSize: 16, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  resultLevel: { fontSize: 24, fontFamily: "Inter_700Bold", marginBottom: 16 },
-  resultNote: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 20, marginBottom: 32, maxWidth: 300 },
-  primaryBtn: { backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 16, paddingHorizontal: 40, marginBottom: 12 },
+  resultLevel: { fontSize: 22, fontFamily: "Inter_700Bold", marginBottom: 20, textAlign: "center" },
+  resultNote: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 20, marginBottom: 28, maxWidth: 300 },
+  detailCard: { width: "100%", backgroundColor: "#fff", borderRadius: 20, padding: 20, marginBottom: 24, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  detailSection: { paddingVertical: 4 },
+  detailSectionTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 10 },
+  detailRow: { flexDirection: "row", alignItems: "flex-start", marginBottom: 8 },
+  detailDot: { width: 6, height: 6, borderRadius: 3, marginTop: 7, marginRight: 10, flexShrink: 0 },
+  detailStepNum: { fontSize: 14, fontFamily: "Inter_700Bold", marginRight: 8, minWidth: 18, marginTop: 1 },
+  detailText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 20, flex: 1 },
+  detailDivider: { height: 1, backgroundColor: Colors.border, marginVertical: 14 },
+  primaryBtn: { borderRadius: 14, paddingVertical: 16, paddingHorizontal: 40, marginBottom: 12, alignItems: "center", width: "100%" },
   primaryBtnText: { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
   secondaryBtn: { paddingVertical: 12 },
   secondaryBtnText: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
