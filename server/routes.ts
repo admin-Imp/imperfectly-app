@@ -36,10 +36,11 @@ const appSettings: { bookingWhatsApp: string } = {
 };
 
 const builtinAssessmentOverride: {
+  title: string | null;
   questions: string[] | null;
   description: string | null;
   scoringRules: any[] | null;
-} = { questions: null, description: null, scoringRules: null };
+} = { title: null, questions: null, description: null, scoringRules: null };
 
 export async function registerRoutes(app: Express): Promise<Server> {
   await storage.ensureDefaultAdmin();
@@ -313,7 +314,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   app.put("/api/admin/builtin-assessment", adminAuth, (req: Request, res: Response) => {
-    const { questions, description, scoringRules } = req.body;
+    const { title, questions, description, scoringRules } = req.body;
+    if (typeof title === "string") builtinAssessmentOverride.title = title;
     if (Array.isArray(questions)) builtinAssessmentOverride.questions = questions;
     if (typeof description === "string") builtinAssessmentOverride.description = description;
     if (Array.isArray(scoringRules)) builtinAssessmentOverride.scoringRules = scoringRules;

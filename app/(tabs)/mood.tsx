@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useCallback } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, FlatList, ScrollView, Platform, LayoutChangeEvent } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, FlatList, ScrollView, LayoutChangeEvent } from "react-native";
+import Svg, { Path, Circle, Line, Defs, LinearGradient, Stop } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, isToday, subDays, subMonths, isAfter } from "date-fns";
@@ -145,73 +146,41 @@ function MoodLineChart({ data, period, containerWidth }: { data: any[]; period: 
 
   const validPoints = allPoints.filter(p => p.y !== null) as { x: number; y: number; avg: number; mood: string; count: number; date: Date; idx: number }[];
   const gridYs = [1, 2, 3, 4, 5].map(v => yPos(v));
-
-  if (Platform.OS !== "web") {
-    return (
-      <View style={{ height: CHART_HEIGHT, position: "relative" }}>
-        {gridYs.map((gy, i) => (
-          <View key={i} style={{ position: "absolute", top: gy, left: 0, right: 0, height: 1, backgroundColor: "#E8E3DF", opacity: 0.6 }} />
-        ))}
-        {validPoints.map((pt) => (
-          <View
-            key={pt.idx}
-            style={{
-              position: "absolute",
-              left: `${(pt.x / w) * 100 - 1.5}%`,
-              top: pt.y - 6,
-              width: 12,
-              height: 12,
-              borderRadius: 6,
-              backgroundColor: getDotColor(pt.avg),
-              borderWidth: 2,
-              borderColor: "#fff",
-            }}
-          />
-        ))}
-      </View>
-    );
-  }
-
   const cps = validPoints.length >= 2 ? computeControlPoints(validPoints) : [];
   const segments = segmentByColor(validPoints, cps);
 
   return (
-    <View style={{ height: CHART_HEIGHT, position: "relative" }}>
-      <svg
-        width={w}
-        height={CHART_HEIGHT}
-        viewBox={`0 0 ${w} ${CHART_HEIGHT}`}
-        style={{ position: "absolute", top: 0, left: 0, width: w, height: CHART_HEIGHT } as React.CSSProperties}
-      >
-        <defs>
-          <linearGradient id="greenGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#43A047" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#43A047" stopOpacity="0.02" />
-          </linearGradient>
-          <linearGradient id="orangeGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#FB8C00" stopOpacity="0.18" />
-            <stop offset="100%" stopColor="#FB8C00" stopOpacity="0.02" />
-          </linearGradient>
-        </defs>
+    <View style={{ height: CHART_HEIGHT }}>
+      <Svg width={w} height={CHART_HEIGHT} viewBox={`0 0 ${w} ${CHART_HEIGHT}`}>
+        <Defs>
+          <LinearGradient id="greenGrad" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0%" stopColor="#43A047" stopOpacity={0.22} />
+            <Stop offset="100%" stopColor="#43A047" stopOpacity={0.02} />
+          </LinearGradient>
+          <LinearGradient id="orangeGrad" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0%" stopColor="#FB8C00" stopOpacity={0.18} />
+            <Stop offset="100%" stopColor="#FB8C00" stopOpacity={0.02} />
+          </LinearGradient>
+        </Defs>
 
         {gridYs.map((gy, i) => (
-          <line key={i} x1="0" y1={gy} x2={w} y2={gy} stroke="#E8E3DF" strokeWidth="1" strokeDasharray="4 3" />
+          <Line key={i} x1={0} y1={gy} x2={w} y2={gy} stroke="#E8E3DF" strokeWidth={1} strokeDasharray="4 3" />
         ))}
 
         {segments.map((seg, i) => {
           const areaPath = buildAreaPath(seg.pts, seg.cps, CHART_HEIGHT);
-          return <path key={`area-${i}`} d={areaPath} fill={seg.positive ? "url(#greenGrad)" : "url(#orangeGrad)"} />;
+          return <Path key={`area-${i}`} d={areaPath} fill={seg.positive ? "url(#greenGrad)" : "url(#orangeGrad)"} />;
         })}
 
         {segments.map((seg, i) => {
           const linePath = buildCurvePath(seg.pts, seg.cps);
           return (
-            <path
+            <Path
               key={`line-${i}`}
               d={linePath}
               fill="none"
               stroke={seg.positive ? "#43A047" : "#FB8C00"}
-              strokeWidth="2.5"
+              strokeWidth={2.5}
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -221,18 +190,18 @@ function MoodLineChart({ data, period, containerWidth }: { data: any[]; period: 
         {validPoints.map((pt) => {
           const color = getDotColor(pt.avg);
           return (
-            <circle
+            <Circle
               key={`dot-${pt.idx}`}
               cx={pt.x}
               cy={pt.y}
-              r="5"
+              r={5}
               fill={color}
               stroke="#fff"
-              strokeWidth="2.5"
+              strokeWidth={2.5}
             />
           );
         })}
-      </svg>
+      </Svg>
     </View>
   );
 }

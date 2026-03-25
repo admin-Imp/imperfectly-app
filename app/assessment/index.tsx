@@ -175,7 +175,7 @@ export default function AssessmentScreen() {
     queryKey: ["/api/settings"],
   });
 
-  const { data: builtinData } = useQuery<{ questions: string[] | null; description: string | null; scoringRules: any[] | null }>({
+  const { data: builtinData } = useQuery<{ title: string | null; questions: string[] | null; description: string | null; scoringRules: any[] | null }>({
     queryKey: ["/api/builtin-assessment"],
   });
 
@@ -184,6 +184,7 @@ export default function AssessmentScreen() {
       if (a.id === "partner-compatibility" && builtinData) {
         return {
           ...a,
+          title: builtinData.title ?? a.title,
           description: builtinData.description ?? a.description,
           questions: builtinData.questions ?? a.questions,
           scoringRules: builtinData.scoringRules ?? a.scoringRules,
