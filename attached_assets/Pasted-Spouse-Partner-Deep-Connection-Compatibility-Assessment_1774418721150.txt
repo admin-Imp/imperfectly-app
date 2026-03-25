@@ -1,0 +1,206 @@
+Spouse / Partner Deep Connection & Compatibility Assessment
+📊 Response Scale (for all questions)
+Rate each statement:
+
+0 = Never
+
+1 = Rarely
+
+2 = Sometimes
+
+3 = Often
+
+4 = Almost Always
+
+🧠 CATEGORY 1: Emotional Connection
+(Depth of emotional bonding and understanding)
+
+I feel emotionally safe sharing my deepest thoughts with my partner
+
+My partner understands my feelings without needing long explanations
+
+I feel valued and emotionally supported in difficult times
+
+We express affection and care regularly
+
+I feel “seen” and understood by my partner
+
+👉 Max Score: 20
+
+💬 CATEGORY 2: Communication Quality
+(Clarity, openness, and conflict handling)
+
+We communicate openly without fear of judgment
+
+We listen to each other without interrupting
+
+We resolve disagreements respectfully
+
+We can discuss difficult topics calmly
+
+Misunderstandings are addressed quickly
+
+👉 Max Score: 20
+
+🤝 CATEGORY 3: Trust & Respect
+(Security, loyalty, and mutual regard)
+
+I trust my partner completely
+
+My partner respects my boundaries
+
+There is honesty in our relationship
+
+I feel secure about our future together
+
+We respect each other’s individuality
+
+👉 Max Score: 20
+
+🔥 CATEGORY 4: Intimacy & Affection
+(Physical and emotional closeness)
+
+We share physical affection regularly (hugging, touching, etc.)
+
+I feel desired and appreciated by my partner
+
+Our intimate life is satisfying for both of us
+
+We make time for closeness despite busy schedules
+
+Emotional and physical intimacy feel balanced
+
+👉 Max Score: 20
+
+🎯 CATEGORY 5: Shared Values & Life Alignment
+(Compatibility in goals, beliefs, and lifestyle)
+
+We share similar long-term goals
+
+Our core values (family, money, lifestyle) align
+
+We support each other’s personal growth
+
+We work as a team in decision-making
+
+We have a shared vision of our future
+
+👉 Max Score: 20
+
+🧮 SCORING SUMMARY
+Total Maximum Score = 100
+
+Add all category scores
+
+📈 RESULT INTERPRETATION
+💚 80 – 100: Strong & Deeply Connected Relationship
+Meaning:
+
+High emotional intimacy, trust, and alignment
+
+Healthy communication and mutual respect
+
+Notes:
+
+You have a resilient and fulfilling partnership
+
+Minor improvements may enhance already strong bonding
+
+Next Steps:
+
+Continue intentional quality time
+
+Practice appreciation rituals (daily gratitude sharing)
+
+Periodic relationship check-ins (monthly emotional review)
+
+💛 60 – 79: Moderately Strong but Needs Strengthening
+Meaning:
+
+Good foundation but some gaps in communication, intimacy, or alignment
+
+Notes:
+
+Relationship is stable but may feel inconsistent at times
+
+Unresolved issues may build over time
+
+Next Steps:
+
+Identify lowest scoring category → focus area
+
+Introduce weekly “connection conversations”
+
+Use structured communication tools (active listening, no-blame dialogue)
+
+Consider couple enrichment sessions / guided exercises
+
+🧡 40 – 59: Vulnerable / At-Risk Relationship
+Meaning:
+
+Noticeable emotional or relational disconnect
+
+Possible recurring conflicts or unmet needs
+
+Notes:
+
+Relationship requires conscious effort and repair
+
+Emotional needs may not be fully met
+
+Next Steps:
+
+Start with rebuilding emotional safety
+
+Set clear communication rules (no criticism/defensiveness)
+
+Address unresolved conflicts systematically
+
+Begin couple counselling or structured therapy
+
+❤️ Below 40: High Distress / Disconnected Relationship
+Meaning:
+
+Significant breakdown in trust, communication, or intimacy
+
+Notes:
+
+Emotional disconnection or dissatisfaction is likely high
+
+Risk of long-term damage if unaddressed
+
+Next Steps:
+
+Immediate intervention recommended
+
+Seek professional couple therapy
+
+Focus on:
+
+Rebuilding trust
+
+Emotional expression
+
+Conflict de-escalation
+
+Evaluate relationship expectations and compatibility honestly
+
+🔍 CATEGORY-WISE INSIGHT (Important for App Logic)
+After scoring, also evaluate lowest category score:
+
+Emotional Connection low → Work on vulnerability & emotional sharing
+
+Communication low → Introduce structured dialogue techniques
+
+Trust low → Address honesty, transparency, and past breaches
+
+Intimacy low → Rebuild physical/emotional closeness gradually
+
+Values misalignment → Have deep future-oriented conversations
+
+⚙️ AUTO-INTERPRETATION LOGIC (FOR APP USE)
+If any category score ≤ 8 → flag “Critical Area”
+
+If 2+ categories ≤ 10 → recommend therapy intervention
+
+If all categories ≥ 15 → label “High Compatibility”
