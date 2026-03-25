@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, ActivityIndicator, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -266,6 +266,19 @@ export default function AssessmentScreen() {
     const maxOption = Math.max(...selectedAssessment.options.map(o => o.value), 0);
     const maxScore = maxOption * selectedAssessment.questions.length;
     const detail = selectedAssessment.resultDetails?.[result.level];
+    const sortedBands = [...selectedAssessment.scoringRules].sort((a, b) => a.maxScore - b.maxScore);
+    const scorePct = maxScore > 0 ? Math.min(result.score / maxScore, 1) : 0;
+    const userName = (user as any)?.fullName || (user as any)?.name || (user as any)?.email || "User";
+
+    const openWhatsApp = () => {
+      const msg =
+        `Hello, I recently completed the *${selectedAssessment.title}* on Imperfectly.\n\n` +
+        `*Name:* ${userName}\n` +
+        `*Score:* ${result.score} / ${maxScore}\n` +
+        `*Result:* ${result.level}\n\n` +
+        `I would like to book an appointment to discuss my results. Please let me know your available slots.\n\nThank you.`;
+      Linking.openURL(`https://wa.me/918448073838?text=${encodeURIComponent(msg)}`);
+    };
 
     return (
       <View style={styles.container}>
@@ -276,6 +289,48 @@ export default function AssessmentScreen() {
             <Text style={styles.resultMax}>/ {maxScore}</Text>
           </View>
           <Text style={[styles.resultLevel, { color: result.color }]}>{result.level}</Text>
+
+          {/* Severity gradient bar */}
+          <View style={styles.severityBarContainer}>
+            <View style={styles.severityBarTrack}>
+              {sortedBands.map((band, i) => {
+                const prevMax = i === 0 ? 0 : sortedBands[i - 1].maxScore;
+                const rangeSize = band.maxScore - prevMax;
+                const isFirst = i === 0;
+                const isLast = i === sortedBands.length - 1;
+                return (
+                  <View
+                    key={i}
+                    style={[
+                      { flex: rangeSize, height: 10, backgroundColor: band.color },
+                      isFirst && { borderTopLeftRadius: 6, borderBottomLeftRadius: 6 },
+                      isLast && { borderTopRightRadius: 6, borderBottomRightRadius: 6 },
+                    ]}
+                  />
+                );
+              })}
+              {/* Indicator */}
+              <View
+                style={[
+                  styles.severityIndicator,
+                  { left: `${scorePct * 100}%` as any },
+                ]}
+              >
+                <View style={[styles.severityThumb, { borderColor: result.color }]} />
+              </View>
+            </View>
+            <View style={styles.severityLabelsRow}>
+              {sortedBands.map((band, i) => {
+                const prevMax = i === 0 ? 0 : sortedBands[i - 1].maxScore;
+                const rangeSize = band.maxScore - prevMax;
+                return (
+                  <Text key={i} style={[styles.severityLabel, { flex: rangeSize, color: band.color }]} numberOfLines={2}>
+                    {band.result}
+                  </Text>
+                );
+              })}
+            </View>
+          </View>
 
           {detail ? (
             <View style={styles.detailCard}>
@@ -318,6 +373,23 @@ export default function AssessmentScreen() {
               This is a screening tool, not a diagnosis. Please consult with a healthcare professional for proper evaluation.
             </Text>
           )}
+
+          {/* Book Appointment */}
+          <View style={styles.bookCard}>
+            <View style={styles.bookHeader}>
+              <View style={styles.bookIconWrap}>
+                <Ionicons name="logo-whatsapp" size={22} color="#25D366" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.bookTitle}>Need Professional Support?</Text>
+                <Text style={styles.bookDesc}>Book an appointment with a mental health professional to discuss your results.</Text>
+              </View>
+            </View>
+            <TouchableOpacity style={styles.bookBtn} onPress={openWhatsApp}>
+              <Ionicons name="logo-whatsapp" size={18} color="#fff" style={{ marginRight: 8 }} />
+              <Text style={styles.bookBtnText}>Book via WhatsApp</Text>
+            </TouchableOpacity>
+          </View>
 
           <TouchableOpacity style={[styles.primaryBtn, { borderColor: result.color, backgroundColor: result.color }]} onPress={resetAssessment}>
             <Text style={styles.primaryBtnText}>Take Another</Text>
@@ -483,4 +555,17 @@ const styles = StyleSheet.create({
   primaryBtnText: { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
   secondaryBtn: { paddingVertical: 12 },
   secondaryBtnText: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  severityBarContainer: { width: "100%", marginBottom: 24 },
+  severityBarTrack: { flexDirection: "row", height: 10, borderRadius: 6, overflow: "visible", position: "relative", marginBottom: 10 },
+  severityIndicator: { position: "absolute", top: -6, transform: [{ translateX: -11 }], alignItems: "center" },
+  severityThumb: { width: 22, height: 22, borderRadius: 11, backgroundColor: "#fff", borderWidth: 3, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 4, elevation: 4 },
+  severityLabelsRow: { flexDirection: "row" },
+  severityLabel: { fontSize: 9, fontFamily: "Inter_500Medium", textAlign: "center", lineHeight: 13 },
+  bookCard: { width: "100%", backgroundColor: "#fff", borderRadius: 20, padding: 18, marginBottom: 20, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  bookHeader: { flexDirection: "row", alignItems: "flex-start", gap: 12, marginBottom: 14 },
+  bookIconWrap: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#E8FAF0", alignItems: "center", justifyContent: "center" },
+  bookTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 4 },
+  bookDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 18 },
+  bookBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", backgroundColor: "#25D366", borderRadius: 12, paddingVertical: 13, paddingHorizontal: 20 },
+  bookBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
 });
