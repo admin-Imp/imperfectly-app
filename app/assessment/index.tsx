@@ -171,6 +171,10 @@ export default function AssessmentScreen() {
     queryKey: ["/api/assessments"],
   });
 
+  const { data: settings } = useQuery<{ bookingWhatsApp: string }>({
+    queryKey: ["/api/settings"],
+  });
+
   const allAssessments = useMemo<AssessmentDef[]>(() => {
     const customs: AssessmentDef[] = (customAssessments || []).map((a: any) => {
       const bands: ScoringBand[] = Array.isArray(a.scoringRules) ? a.scoringRules : [];
@@ -269,15 +273,20 @@ export default function AssessmentScreen() {
     const sortedBands = [...selectedAssessment.scoringRules].sort((a, b) => a.maxScore - b.maxScore);
     const scorePct = maxScore > 0 ? Math.min(result.score / maxScore, 1) : 0;
     const userName = (user as any)?.fullName || (user as any)?.name || (user as any)?.email || "User";
+    const userAge = (user as any)?.age || "N/A";
+    const userPhone = (user as any)?.phone || "N/A";
+    const bookingNumber = settings?.bookingWhatsApp || "918448073838";
 
     const openWhatsApp = () => {
       const msg =
         `Hello, I recently completed the *${selectedAssessment.title}* on Imperfectly.\n\n` +
         `*Name:* ${userName}\n` +
+        `*Age:* ${userAge}\n` +
+        `*Contact:* ${userPhone}\n` +
         `*Score:* ${result.score} / ${maxScore}\n` +
         `*Result:* ${result.level}\n\n` +
         `I would like to book an appointment to discuss my results. Please let me know your available slots.\n\nThank you.`;
-      Linking.openURL(`https://wa.me/918448073838?text=${encodeURIComponent(msg)}`);
+      Linking.openURL(`https://wa.me/${bookingNumber}?text=${encodeURIComponent(msg)}`);
     };
 
     return (
@@ -387,7 +396,7 @@ export default function AssessmentScreen() {
             </View>
             <TouchableOpacity style={styles.bookBtn} onPress={openWhatsApp}>
               <Ionicons name="logo-whatsapp" size={18} color="#fff" style={{ marginRight: 8 }} />
-              <Text style={styles.bookBtnText}>Book via WhatsApp</Text>
+              <Text style={styles.bookBtnText}>Book Appointment</Text>
             </TouchableOpacity>
           </View>
 

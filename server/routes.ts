@@ -31,6 +31,10 @@ function generateToken(data: string): string {
 
 const adminTokens = new Set<string>();
 
+const appSettings: { bookingWhatsApp: string } = {
+  bookingWhatsApp: "918448073838",
+};
+
 export async function registerRoutes(app: Express): Promise<Server> {
   await storage.ensureDefaultAdmin();
   await storage.seedMusicTracks();
@@ -293,6 +297,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
     next();
   };
+
+  app.get("/api/settings", (_req: Request, res: Response) => {
+    res.json(appSettings);
+  });
+
+  app.put("/api/admin/settings", adminAuth, (req: Request, res: Response) => {
+    const { bookingWhatsApp } = req.body;
+    if (bookingWhatsApp) {
+      appSettings.bookingWhatsApp = String(bookingWhatsApp).replace(/\D/g, "");
+    }
+    res.json(appSettings);
+  });
 
   app.post("/api/admin/upload", adminAuth, upload.single("file"), (req: Request, res: Response) => {
     if (!req.file) return res.status(400).json({ error: "No file uploaded" });

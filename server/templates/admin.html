@@ -95,6 +95,7 @@ table tr:hover{background:#fafafa}
 <a href="#" onclick="showSection('music')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Music</span></a>
 <a href="#" onclick="showSection('assessments')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg><span>Assessments</span></a>
 <a href="#" onclick="showSection('doctors')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="9" y1="13.5" x2="15" y2="13.5"/></svg><span>Doctors</span></a>
+<a href="#" onclick="showSection('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span></a>
 </nav>
 <nav style="position:absolute;bottom:24px;left:0;right:0">
 <a href="#" onclick="adminLogout()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Logout</span></a>
@@ -108,6 +109,7 @@ table tr:hover{background:#fafafa}
 <div id="section-music" style="display:none"></div>
 <div id="section-assessments" style="display:none"></div>
 <div id="section-doctors" style="display:none"></div>
+<div id="section-settings" style="display:none"></div>
 </div>
 </div>
 
@@ -155,7 +157,7 @@ async function showDashboard() {
 }
 
 async function showSection(name) {
-  ['overview','users','moods','journals','music','assessments','doctors'].forEach(s => {
+  ['overview','users','moods','journals','music','assessments','doctors','settings'].forEach(s => {
     document.getElementById('section-'+s).style.display = s === name ? 'block' : 'none';
   });
   document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
@@ -168,6 +170,7 @@ async function showSection(name) {
   if (name === 'music') await loadMusic();
   if (name === 'assessments') await loadAssessments();
   if (name === 'doctors') await loadDoctors();
+  if (name === 'settings') await loadSettings();
 }
 
 async function loadOverview() {
@@ -673,6 +676,52 @@ async function uploadDoctorPhoto() {
     } catch(e) { alert('Upload failed: ' + e.message); }
   };
   fileInput.click();
+}
+
+async function loadSettings() {
+  const data = await fetch('/api/settings').then(r => r.json()).catch(() => ({}));
+  const waNumber = data.bookingWhatsApp || '918448073838';
+  document.getElementById('section-settings').innerHTML = `
+    <div class="header"><h2>App Settings</h2></div>
+    <div class="card" style="max-width:600px">
+      <h3>Appointment Booking</h3>
+      <p style="color:#6b6b6b;font-size:14px;margin-bottom:20px">Configure the WhatsApp number users contact when booking an appointment after completing an assessment.</p>
+      <div class="form-group">
+        <label>WhatsApp Number (with country code, digits only)</label>
+        <input type="text" id="settings-wa" value="${waNumber}" placeholder="e.g. 918448073838" style="width:100%;padding:12px 16px;border:2px solid #eee;border-radius:10px;font-size:15px">
+        <p style="font-size:12px;color:#6b6b6b;margin-top:6px">Enter the full number with country code — no spaces, dashes or + prefix. Example: 918448073838</p>
+      </div>
+      <div style="display:flex;gap:12px;align-items:center;margin-top:8px">
+        <button class="btn btn-primary" style="width:auto" onclick="saveSettings()">Save Settings</button>
+        <span id="settings-msg" style="font-size:13px;color:#43A047;display:none">Saved successfully!</span>
+      </div>
+    </div>
+    <div class="card" style="max-width:600px;margin-top:0">
+      <h3>Booking Message Preview</h3>
+      <p style="color:#6b6b6b;font-size:13px;margin-bottom:12px">This is the message users will send via WhatsApp after completing an assessment:</p>
+      <div style="background:#f5f5f5;border-radius:10px;padding:16px;font-size:13px;line-height:1.8;font-family:monospace">
+        Hello, I recently completed the <b>[Assessment Name]</b> on Imperfectly.<br><br>
+        <b>Name:</b> [User Name]<br>
+        <b>Age:</b> [User Age]<br>
+        <b>Contact:</b> [User Phone]<br>
+        <b>Score:</b> [Score] / [Max Score]<br>
+        <b>Result:</b> [Result Level]<br><br>
+        I would like to book an appointment to discuss my results. Please let me know your available slots.<br><br>
+        Thank you.
+      </div>
+    </div>
+  `;
+}
+
+async function saveSettings() {
+  const waNumber = document.getElementById('settings-wa').value.trim().replace(/\D/g, '');
+  if (!waNumber || waNumber.length < 10) { alert('Please enter a valid WhatsApp number.'); return; }
+  const res = await apiFetch(API+'/settings', { method: 'PUT', body: JSON.stringify({ bookingWhatsApp: waNumber }) });
+  if (res) {
+    const msg = document.getElementById('settings-msg');
+    msg.style.display = 'inline';
+    setTimeout(() => { msg.style.display = 'none'; }, 3000);
+  }
 }
 
 function closeModal() { document.getElementById('modal').classList.remove('show'); }
