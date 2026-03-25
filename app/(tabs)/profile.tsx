@@ -13,6 +13,7 @@ const BUILTIN_ASSESSMENT_NAMES: Record<string, string> = {
   "stress-screening": "Stress Screening",
   "phq9": "Depression Screening (PHQ-9)",
   "gad7": "Anxiety Screening (GAD-7)",
+  "partner-compatibility": "Spouse / Partner Deep Connection & Compatibility Assessment",
 };
 
 function getAssessmentTitle(assessmentType?: string): string {
