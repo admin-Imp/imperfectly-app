@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Alert, Linking, FlatList, Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -11,12 +11,30 @@ import TopBar from "@/components/TopBar";
 
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) return url;
   try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
 }
 
 const MUSIC_COLORS = ["#7B61FF", "#3B82F6", "#06B6D4", "#8B5CF6", "#EC4899", "#F59E0B"];
 const DOC_COLORS = ["#E3F2FD", "#FFF0E6", "#F0EBFF", "#E8F5E9", "#FCE4EC", "#FFF3E0"];
+
+function MusicCover({ coverUrl, index, style }: { coverUrl?: string | null; index: number; style: any }) {
+  const [imgError, setImgError] = useState(false);
+  const url = resolveUrl(coverUrl);
+  if (url && !imgError) {
+    return <Image source={{ uri: url }} style={style} onError={() => setImgError(true)} />;
+  }
+  return (
+    <LinearGradient
+      colors={[MUSIC_COLORS[index % MUSIC_COLORS.length], MUSIC_COLORS[(index + 2) % MUSIC_COLORS.length]]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={style}
+    >
+      <Ionicons name="musical-notes" size={28} color="rgba(255,255,255,0.6)" />
+    </LinearGradient>
+  );
+}
 
 export default function HomeScreen() {
   const { user } = useAuth();
@@ -146,18 +164,7 @@ export default function HomeScreen() {
               onPress={() => router.push("/(tabs)/music")}
               activeOpacity={0.8}
             >
-              {item.coverUrl ? (
-                <Image source={{ uri: resolveUrl(item.coverUrl) ?? "" }} style={styles.musicCover} />
-              ) : (
-                <LinearGradient
-                  colors={[MUSIC_COLORS[index % MUSIC_COLORS.length], MUSIC_COLORS[(index + 2) % MUSIC_COLORS.length]]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.musicCover}
-                >
-                  <Ionicons name="musical-notes" size={28} color="rgba(255,255,255,0.6)" />
-                </LinearGradient>
-              )}
+              <MusicCover coverUrl={item.coverUrl} index={index} style={styles.musicCover} />
               <Text style={styles.musicTitle} numberOfLines={1}>{item.title}</Text>
               <Text style={styles.musicArtist} numberOfLines={1}>{item.artist}</Text>
             </TouchableOpacity>

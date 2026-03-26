@@ -6,18 +6,9 @@ import * as fs from "fs";
 import * as path from "path";
 import multer from "multer";
 
-const uploadDir = path.resolve(process.cwd(), "uploads");
-if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
-
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, uploadDir),
-    filename: (_req, file, cb) => {
-      const ext = path.extname(file.originalname) || ".png";
-      cb(null, `thumb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`);
-    },
-  }),
-  limits: { fileSize: 5 * 1024 * 1024 },
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
     cb(null, allowed.includes(file.mimetype));
@@ -45,8 +36,6 @@ const builtinAssessmentOverride: {
 export async function registerRoutes(app: Express): Promise<Server> {
   await storage.ensureDefaultAdmin();
   await storage.seedMusicTracks();
-
-  app.use("/uploads", (await import("express")).default.static(uploadDir));
 
   app.post("/api/auth/register", async (req: Request, res: Response) => {
     try {
@@ -332,7 +321,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/admin/upload", adminAuth, upload.single("file"), (req: Request, res: Response) => {
     if (!req.file) return res.status(400).json({ error: "No file uploaded" });
-    const url = `/uploads/${req.file.filename}`;
+    const base64 = req.file.buffer.toString("base64");
+    const url = `data:${req.file.mimetype};base64,${base64}`;
     res.json({ url });
   });
 

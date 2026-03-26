@@ -11,7 +11,7 @@ import TopBar from "@/components/TopBar";
 
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) return url;
   try {
     return getApiUrl().replace(/\/$/, "") + url;
   } catch {
@@ -34,6 +34,43 @@ const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   "Rain Sounds": "rainy-outline",
   "Positive Energy": "sunny-outline",
 };
+
+function TrackThumb({ coverUrl, isPlaying, hasAudio }: { coverUrl?: string | null; isPlaying: boolean; hasAudio: boolean }) {
+  const [imgError, setImgError] = useState(false);
+  const url = resolveUrl(coverUrl);
+  if (url && !imgError) {
+    return (
+      <View style={styles.trackThumbWrap}>
+        <Image source={{ uri: url }} style={styles.trackThumb} onError={() => setImgError(true)} />
+        <View style={styles.trackThumbOverlay}>
+          <Ionicons name={isPlaying ? "pause" : "play"} size={16} color="#fff" />
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View style={[styles.trackIcon, isPlaying && styles.trackIconPlaying, !hasAudio && styles.trackIconDisabled]}>
+      <Ionicons
+        name={isPlaying ? "pause" : "play"}
+        size={20}
+        color={isPlaying ? "#fff" : hasAudio ? Colors.primary : Colors.textLight}
+      />
+    </View>
+  );
+}
+
+function PlayerThumb({ coverUrl }: { coverUrl?: string | null }) {
+  const [imgError, setImgError] = useState(false);
+  const url = resolveUrl(coverUrl);
+  if (url && !imgError) {
+    return <Image source={{ uri: url }} style={styles.playerThumb} onError={() => setImgError(true)} />;
+  }
+  return (
+    <View style={styles.playerThumbPlaceholder}>
+      <Ionicons name="musical-notes" size={18} color="#fff" />
+    </View>
+  );
+}
 
 export default function MusicScreen() {
   const { user } = useAuth();
@@ -338,22 +375,7 @@ export default function MusicScreen() {
               onPress={() => handlePlay(item)}
               activeOpacity={0.7}
             >
-              {item.coverUrl ? (
-                <View style={styles.trackThumbWrap}>
-                  <Image source={{ uri: resolveUrl(item.coverUrl) ?? "" }} style={styles.trackThumb} />
-                  <View style={styles.trackThumbOverlay}>
-                    <Ionicons name={isPlaying ? "pause" : "play"} size={16} color="#fff" />
-                  </View>
-                </View>
-              ) : (
-                <View style={[styles.trackIcon, isPlaying && styles.trackIconPlaying, !hasAudio && styles.trackIconDisabled]}>
-                  <Ionicons
-                    name={isPlaying ? "pause" : "play"}
-                    size={20}
-                    color={isPlaying ? "#fff" : hasAudio ? Colors.primary : Colors.textLight}
-                  />
-                </View>
-              )}
+              <TrackThumb coverUrl={item.coverUrl} isPlaying={isPlaying} hasAudio={hasAudio} />
               <View style={styles.trackInfo}>
                 <Text style={styles.trackTitle}>{item.title}</Text>
                 <Text style={styles.trackArtist}>
@@ -385,13 +407,7 @@ export default function MusicScreen() {
             <View style={[styles.playerProgressFill, { width: duration > 0 ? `${(progress / duration) * 100}%` : "0%" }]} />
           </View>
           <View style={styles.playerContent}>
-            {currentTrack.coverUrl ? (
-              <Image source={{ uri: resolveUrl(currentTrack.coverUrl) ?? "" }} style={styles.playerThumb} />
-            ) : (
-              <View style={styles.playerThumbPlaceholder}>
-                <Ionicons name="musical-notes" size={18} color="#fff" />
-              </View>
-            )}
+            <PlayerThumb coverUrl={currentTrack.coverUrl} />
             <View style={styles.playerInfo}>
               <Text style={styles.playerTitle} numberOfLines={1}>{currentTrack.title}</Text>
               <Text style={styles.playerArtist} numberOfLines={1}>
