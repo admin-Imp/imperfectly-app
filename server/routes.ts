@@ -26,12 +26,13 @@ const appSettings: { bookingWhatsApp: string } = {
   bookingWhatsApp: "918448073838",
 };
 
-const builtinAssessmentOverride: {
-  title: string | null;
-  questions: string[] | null;
-  description: string | null;
-  scoringRules: any[] | null;
-} = { title: null, questions: null, description: null, scoringRules: null };
+type BuiltinOverride = { title: string | null; questions: string[] | null; description: string | null; scoringRules: any[] | null };
+const builtinAssessmentOverrides: Record<string, BuiltinOverride> = {
+  "partner-compatibility": { title: null, questions: null, description: null, scoringRules: null },
+  "ocd-severity": { title: null, questions: null, description: null, scoringRules: null },
+};
+// backward-compat alias
+const builtinAssessmentOverride = builtinAssessmentOverrides["partner-compatibility"];
 
 export async function registerRoutes(app: Express): Promise<Server> {
   await storage.ensureDefaultAdmin();
@@ -302,6 +303,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(builtinAssessmentOverride);
   });
 
+  app.get("/api/builtin-assessment/:id", (req: Request, res: Response) => {
+    const override = builtinAssessmentOverrides[req.params.id];
+    if (!override) return res.status(404).json({ error: "Not found" });
+    res.json(override);
+  });
+
   app.put("/api/admin/builtin-assessment", adminAuth, (req: Request, res: Response) => {
     const { title, questions, description, scoringRules } = req.body;
     if (typeof title === "string") builtinAssessmentOverride.title = title;
@@ -309,6 +316,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     if (typeof description === "string") builtinAssessmentOverride.description = description;
     if (Array.isArray(scoringRules)) builtinAssessmentOverride.scoringRules = scoringRules;
     res.json(builtinAssessmentOverride);
+  });
+
+  app.put("/api/admin/builtin-assessment/:id", adminAuth, (req: Request, res: Response) => {
+    const override = builtinAssessmentOverrides[req.params.id];
+    if (!override) return res.status(404).json({ error: "Not found" });
+    const { title, questions, description, scoringRules } = req.body;
+    if (typeof title === "string") override.title = title;
+    if (Array.isArray(questions)) override.questions = questions;
+    if (typeof description === "string") override.description = description;
+    if (Array.isArray(scoringRules)) override.scoringRules = scoringRules;
+    res.json(override);
   });
 
   app.put("/api/admin/settings", adminAuth, (req: Request, res: Response) => {

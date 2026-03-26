@@ -148,6 +148,101 @@ const BUILTIN_ASSESSMENTS: AssessmentDef[] = [
     },
     isCustom: false,
   },
+  {
+    id: "ocd-severity",
+    title: "OCD Severity Self-Assessment",
+    description: "Answer based on your experience over the last 7 days. Choose the option that best fits each statement.",
+    questions: [
+      "How much time do obsessive thoughts take up in your day?",
+      "How much do these thoughts interfere with your work, relationships, or routine?",
+      "How much anxiety or distress do these thoughts cause?",
+      "How difficult is it for you to resist these thoughts?",
+      "How much control do you have over stopping or dismissing these thoughts?",
+      "How much do you avoid situations because of these thoughts?",
+      "How aware are you that these thoughts may be unreasonable or excessive?",
+      "How much time do you spend performing compulsive behaviors daily?",
+      "How much do these behaviors interfere with your daily life?",
+      "How anxious would you feel if you could not perform these behaviors?",
+      "How difficult is it to resist performing compulsions?",
+      "How much control do you have over stopping these behaviors?",
+      "How often do you feel urges to perform compulsions?",
+      "How often do you engage in mental rituals (counting, praying, reviewing)?",
+      "Overall, how much has OCD affected your quality of life?",
+    ],
+    options: [
+      { label: "Not at all", value: 0, color: "#43A047" },
+      { label: "Mild", value: 1, color: "#66BB6A" },
+      { label: "Moderate", value: 2, color: "#FB8C00" },
+      { label: "Severe", value: 3, color: "#E65100" },
+      { label: "Extreme", value: 4, color: "#B71C1C" },
+    ],
+    scoringRules: [
+      { maxScore: 7, result: "Minimal", color: "#43A047" },
+      { maxScore: 15, result: "Mild", color: "#FDD835" },
+      { maxScore: 23, result: "Moderate", color: "#FB8C00" },
+      { maxScore: 31, result: "Moderately Severe", color: "#E65100" },
+      { maxScore: 40, result: "Severe", color: "#E53935" },
+      { maxScore: 60, result: "Extreme", color: "#4A148C" },
+    ],
+    resultDetails: {
+      "Minimal": {
+        meaning: ["You're in a healthy range with minimal OCD symptoms", "Occasional intrusive thoughts within normal range"],
+        notes: ["Keep a balanced routine", "Don't overthink occasional intrusive thoughts"],
+        nextSteps: [
+          "Practice basic mindfulness",
+          "Maintain a balanced daily routine",
+          "Monitor any changes in thought patterns",
+        ],
+      },
+      "Mild": {
+        meaning: ["Early signs of OCD are present but manageable", "Intrusive thoughts occur but don't dominate daily life"],
+        notes: ["Symptoms are noticeable but you still have good control", "Addressing early can prevent escalation"],
+        nextSteps: [
+          "Start journaling your triggers",
+          "Reduce reassurance-seeking behaviours",
+          "Try breathing & grounding exercises",
+          "Limit overthinking loops",
+        ],
+      },
+      "Moderate": {
+        meaning: ["OCD is affecting your daily life noticeably", "Compulsions or obsessions are taking meaningful time"],
+        notes: ["Daily functioning is impacted", "Self-help strategies may provide relief"],
+        nextSteps: [
+          "Start structured self-help using CBT-based techniques",
+          "Learn thought-labelling: 'this is OCD, not reality'",
+          "Consider talking to a therapist",
+        ],
+      },
+      "Moderately Severe": {
+        meaning: ["Clear impact on daily functioning and relationships", "Compulsions and obsessions are frequent and distressing"],
+        notes: ["Avoidance behaviours may be reinforcing symptoms", "Professional support is strongly recommended"],
+        nextSteps: [
+          "Strongly consider therapy — ERP is the most effective",
+          "Avoid avoidance: face fears gradually with support",
+          "Build exposure to feared situations gradually",
+        ],
+      },
+      "Severe": {
+        meaning: ["Daily life is significantly affected by OCD", "Significant distress and time lost to rituals"],
+        notes: ["Managing alone is very difficult at this level", "Combined treatment is most effective"],
+        nextSteps: [
+          "Seek professional help soon",
+          "Combine therapy with possible medication",
+          "Follow a structured treatment plan with a specialist",
+        ],
+      },
+      "Extreme": {
+        meaning: ["High distress and major life disruption from OCD", "Obsessions and compulsions are overwhelming daily life"],
+        notes: ["This level requires urgent professional attention", "Do not try to manage alone"],
+        nextSteps: [
+          "Seek professional help urgently",
+          "Guided ERP therapy combined with medication is highly recommended",
+          "Reach out to a mental health crisis line if needed",
+        ],
+      },
+    },
+    isCustom: false,
+  },
 ];
 
 function getResult(score: number, scoringRules: ScoringBand[]): { level: string; color: string } {
@@ -179,15 +274,24 @@ export default function AssessmentScreen() {
     queryKey: ["/api/builtin-assessment"],
   });
 
+  const { data: ocdData } = useQuery<{ title: string | null; questions: string[] | null; description: string | null; scoringRules: any[] | null }>({
+    queryKey: ["/api/builtin-assessment/ocd-severity"],
+  });
+
   const allAssessments = useMemo<AssessmentDef[]>(() => {
+    const overrides: Record<string, any> = {
+      "partner-compatibility": builtinData,
+      "ocd-severity": ocdData,
+    };
     const builtins: AssessmentDef[] = BUILTIN_ASSESSMENTS.map(a => {
-      if (a.id === "partner-compatibility" && builtinData) {
+      const override = overrides[String(a.id)];
+      if (override) {
         return {
           ...a,
-          title: builtinData.title ?? a.title,
-          description: builtinData.description ?? a.description,
-          questions: builtinData.questions ?? a.questions,
-          scoringRules: builtinData.scoringRules ?? a.scoringRules,
+          title: override.title ?? a.title,
+          description: override.description ?? a.description,
+          questions: override.questions ?? a.questions,
+          scoringRules: override.scoringRules ?? a.scoringRules,
         };
       }
       return a;

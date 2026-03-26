@@ -319,37 +319,55 @@ async function loadAssessmentSubmissions() {
 }
 
 async function loadAssessmentTemplates() {
-  const [data, builtin] = await Promise.all([
+  const [data, builtin, ocd] = await Promise.all([
     apiFetch(API+'/assessment-templates'),
-    fetch('/api/builtin-assessment').then(r => r.json()).catch(() => ({}))
+    fetch('/api/builtin-assessment').then(r => r.json()).catch(() => ({})),
+    fetch('/api/builtin-assessment/ocd-severity').then(r => r.json()).catch(() => ({}))
   ]);
   if (!data) return;
-  const builtinTitle = builtin.title || 'Spouse / Partner Deep Connection & Compatibility';
-  const builtinQCount = (builtin.questions || DEFAULT_PARTNER_QUESTIONS).length;
-  const builtinRow = `<tr style="background:#FFF8F5">
-    <td><strong>${builtinTitle}</strong> <span style="background:#FF6B2C;color:#fff;font-size:10px;padding:2px 7px;border-radius:8px;margin-left:6px;vertical-align:middle">Built-in</span></td>
+  const partnerTitle = builtin.title || 'Spouse / Partner Deep Connection & Compatibility';
+  const partnerQCount = (builtin.questions || DEFAULT_PARTNER_QUESTIONS).length;
+  const ocdTitle = ocd.title || 'OCD Severity Self-Assessment';
+  const ocdQCount = (ocd.questions || DEFAULT_OCD_QUESTIONS).length;
+  const partnerRow = `<tr style="background:#FFF8F5">
+    <td><strong>${partnerTitle}</strong> <span style="background:#FF6B2C;color:#fff;font-size:10px;padding:2px 7px;border-radius:8px;margin-left:6px;vertical-align:middle">Built-in</span></td>
     <td>${(builtin.description || DEFAULT_PARTNER_DESC).substring(0,60)}...</td>
-    <td>${builtinQCount}</td>
+    <td>${partnerQCount}</td>
     <td><span style="color:#43A047">Yes</span></td>
     <td>—</td>
-    <td class="actions"><button class="btn btn-outline btn-sm" onclick="editBuiltinAssessment()">Edit</button></td>
+    <td class="actions"><button class="btn btn-outline btn-sm" onclick="editBuiltinAssessment('partner-compatibility')">Edit</button></td>
+  </tr>`;
+  const ocdRow = `<tr style="background:#FFF8F5">
+    <td><strong>${ocdTitle}</strong> <span style="background:#7B61FF;color:#fff;font-size:10px;padding:2px 7px;border-radius:8px;margin-left:6px;vertical-align:middle">Built-in</span></td>
+    <td>${(ocd.description || DEFAULT_OCD_DESC).substring(0,60)}...</td>
+    <td>${ocdQCount}</td>
+    <td><span style="color:#43A047">Yes</span></td>
+    <td>—</td>
+    <td class="actions"><button class="btn btn-outline btn-sm" onclick="editBuiltinAssessment('ocd-severity')">Edit</button></td>
   </tr>`;
   document.getElementById('assessment-subtab').innerHTML = `
     <div style="margin-bottom:16px"><button class="btn btn-primary btn-sm" onclick="showCreateAssessment()">Create Assessment</button></div>
     <div class="card"><table><thead><tr><th>Name</th><th>Description</th><th>Questions</th><th>Active</th><th>Created</th><th>Actions</th></tr></thead>
-    <tbody>${builtinRow}${data.length ? data.map(a => {
+    <tbody>${partnerRow}${ocdRow}${data.length ? data.map(a => {
       const qCount = JSON.parse(a.questions || '[]').length;
       return `<tr><td><strong>${a.name}</strong></td><td>${(a.description||'').substring(0,60)}${(a.description||'').length>60?'...':''}</td><td>${qCount}</td><td>${a.isActive?'<span style="color:#43A047">Yes</span>':'<span style="color:#E53935">No</span>'}</td><td>${new Date(a.createdAt).toLocaleString()}</td><td class="actions"><button class="btn btn-outline btn-sm" onclick="editAssessmentTemplate(${a.id})">Edit</button> <button class="btn btn-danger btn-sm" onclick="deleteAssessmentTemplate(${a.id})">Delete</button></td></tr>`;
     }).join('') : ''}</tbody></table></div>`;
 }
 
-async function editBuiltinAssessment() {
-  const builtin = await fetch('/api/builtin-assessment').then(r => r.json()).catch(() => ({}));
-  const bTitle = builtin.title || 'Spouse / Partner Deep Connection & Compatibility';
-  const bDesc = builtin.description || DEFAULT_PARTNER_DESC;
-  const bQuestions = builtin.questions || DEFAULT_PARTNER_QUESTIONS;
-  const bBands = builtin.scoringRules || DEFAULT_PARTNER_BANDS;
+async function editBuiltinAssessment(id) {
+  const isOCD = id === 'ocd-severity';
+  const endpoint = isOCD ? '/api/builtin-assessment/ocd-severity' : '/api/builtin-assessment';
+  const builtin = await fetch(endpoint).then(r => r.json()).catch(() => ({}));
+  const defaultTitle = isOCD ? 'OCD Severity Self-Assessment' : 'Spouse / Partner Deep Connection & Compatibility';
+  const defaultDesc = isOCD ? DEFAULT_OCD_DESC : DEFAULT_PARTNER_DESC;
+  const defaultQs = isOCD ? DEFAULT_OCD_QUESTIONS : DEFAULT_PARTNER_QUESTIONS;
+  const defaultBands = isOCD ? DEFAULT_OCD_BANDS : DEFAULT_PARTNER_BANDS;
+  const bTitle = builtin.title || defaultTitle;
+  const bDesc = builtin.description || defaultDesc;
+  const bQuestions = builtin.questions || defaultQs;
+  const bBands = builtin.scoringRules || defaultBands;
   let html = `<h3>Edit Built-in Assessment</h3>
+    <input type="hidden" id="ba-id" value="${id}">
     <div class="form-group"><label>Assessment Title</label><input id="ba-title" value="${bTitle.replace(/"/g,'&quot;')}" style="width:100%;padding:12px 16px;border:2px solid #eee;border-radius:10px;font-size:15px"></div>
     <div class="form-group"><label>Description (shown above each question)</label><textarea id="ba-desc" style="width:100%;padding:12px;border:2px solid #eee;border-radius:10px;font-size:14px;min-height:60px;resize:vertical">${bDesc}</textarea></div>
     <div class="form-group"><label>Questions <button class="btn btn-outline btn-sm" style="margin-left:8px" onclick="addBAQuestion()">+ Add Question</button></label>
@@ -755,6 +773,33 @@ const DEFAULT_PARTNER_BANDS = [
 ];
 const DEFAULT_PARTNER_DESC = "Rate how often each statement describes your relationship over the past month.";
 
+const DEFAULT_OCD_QUESTIONS = [
+  "How much time do obsessive thoughts take up in your day?",
+  "How much do these thoughts interfere with your work, relationships, or routine?",
+  "How much anxiety or distress do these thoughts cause?",
+  "How difficult is it for you to resist these thoughts?",
+  "How much control do you have over stopping or dismissing these thoughts?",
+  "How much do you avoid situations because of these thoughts?",
+  "How aware are you that these thoughts may be unreasonable or excessive?",
+  "How much time do you spend performing compulsive behaviors daily?",
+  "How much do these behaviors interfere with your daily life?",
+  "How anxious would you feel if you could not perform these behaviors?",
+  "How difficult is it to resist performing compulsions?",
+  "How much control do you have over stopping these behaviors?",
+  "How often do you feel urges to perform compulsions?",
+  "How often do you engage in mental rituals (counting, praying, reviewing)?",
+  "Overall, how much has OCD affected your quality of life?"
+];
+const DEFAULT_OCD_BANDS = [
+  { maxScore: 7, result: "Minimal", color: "#43A047" },
+  { maxScore: 15, result: "Mild", color: "#FDD835" },
+  { maxScore: 23, result: "Moderate", color: "#FB8C00" },
+  { maxScore: 31, result: "Moderately Severe", color: "#E65100" },
+  { maxScore: 40, result: "Severe", color: "#E53935" },
+  { maxScore: 60, result: "Extreme", color: "#4A148C" }
+];
+const DEFAULT_OCD_DESC = "Answer based on your experience over the last 7 days. Choose the option that best fits.";
+
 async function loadSettings() {
   const settings = await fetch('/api/settings').then(r => r.json()).catch(() => ({}));
   const waNumber = settings.bookingWhatsApp || '918448073838';
@@ -824,6 +869,7 @@ function removeBABand(btn) {
 }
 
 async function saveBuiltinAssessment() {
+  const baId = (document.getElementById('ba-id') || {}).value || 'partner-compatibility';
   const titleEl = document.getElementById('ba-title');
   const title = titleEl ? titleEl.value.trim() : null;
   const desc = document.getElementById('ba-desc').value.trim();
@@ -841,8 +887,9 @@ async function saveBuiltinAssessment() {
     scoringRules.push({ maxScore, result, color });
   }
   scoringRules.sort((a, b) => a.maxScore - b.maxScore);
+  const endpoint = baId === 'partner-compatibility' ? API+'/builtin-assessment' : API+'/builtin-assessment/'+baId;
   const payload = { questions, description: desc, scoringRules, ...(title ? { title } : {}) };
-  const res = await apiFetch(API+'/builtin-assessment', { method: 'PUT', body: JSON.stringify(payload) });
+  const res = await apiFetch(endpoint, { method: 'PUT', body: JSON.stringify(payload) });
   if (res) {
     const msg = document.getElementById('ba-msg');
     if (msg) { msg.style.display = 'inline'; setTimeout(() => { msg.style.display = 'none'; }, 3000); }
@@ -851,8 +898,15 @@ async function saveBuiltinAssessment() {
 }
 
 async function resetBuiltinAssessment() {
-  if (!confirm('Reset the partner compatibility assessment to its original default questions and scoring? This cannot be undone.')) return;
-  await apiFetch(API+'/builtin-assessment', { method: 'PUT', body: JSON.stringify({ title: 'Spouse / Partner Deep Connection & Compatibility', questions: DEFAULT_PARTNER_QUESTIONS, description: DEFAULT_PARTNER_DESC, scoringRules: DEFAULT_PARTNER_BANDS }) });
+  const baId = (document.getElementById('ba-id') || {}).value || 'partner-compatibility';
+  const isOCD = baId === 'ocd-severity';
+  const label = isOCD ? 'OCD Severity' : 'partner compatibility';
+  if (!confirm(`Reset the ${label} assessment to its original default questions and scoring? This cannot be undone.`)) return;
+  const endpoint = isOCD ? API+'/builtin-assessment/ocd-severity' : API+'/builtin-assessment';
+  const payload = isOCD
+    ? { title: 'OCD Severity Self-Assessment', questions: DEFAULT_OCD_QUESTIONS, description: DEFAULT_OCD_DESC, scoringRules: DEFAULT_OCD_BANDS }
+    : { title: 'Spouse / Partner Deep Connection & Compatibility', questions: DEFAULT_PARTNER_QUESTIONS, description: DEFAULT_PARTNER_DESC, scoringRules: DEFAULT_PARTNER_BANDS };
+  await apiFetch(endpoint, { method: 'PUT', body: JSON.stringify(payload) });
   closeModal();
   loadAssessmentTemplates();
 }
