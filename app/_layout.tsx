@@ -49,6 +49,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (Platform.OS === "web") {
       document.body.style.overscrollBehavior = "none";
+      try { (window as any).WTN?.enablePullToRefresh?.(false); } catch {}
     }
   }, []);
 
