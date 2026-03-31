@@ -75,6 +75,19 @@ export default function HomeScreen() {
     }
   };
 
+  const openExperts = () => {
+    const url = "https://app-imperfectly.replit.app/";
+    if (Platform.OS === "web") {
+      const confirmed = window.confirm("You are about to leave the app and visit Imperfectly Experts. Continue?");
+      if (confirmed) window.open(url, "_blank");
+    } else {
+      Alert.alert("Our Experts", "You are about to leave the app and visit Imperfectly Experts.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Continue", onPress: () => Linking.openURL(url) },
+      ]);
+    }
+  };
+
   const previewTracks = tracks.slice(0, 6);
 
   return (
@@ -140,6 +153,20 @@ export default function HomeScreen() {
           <Text style={styles.portalSubtitle}>Explore our full range of wellness and mental health services.</Text>
           <TouchableOpacity style={styles.portalBtn} onPress={openServices}>
             <Text style={styles.portalBtnText}>Explore</Text>
+            <Ionicons name="arrow-forward" size={16} color={Colors.textPrimary} />
+          </TouchableOpacity>
+        </LinearGradient>
+
+        <LinearGradient
+          colors={["#E91E8C", "#C2185B", "#A0134E"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.portalCard}
+        >
+          <Text style={styles.portalTitle}>Our Experts</Text>
+          <Text style={styles.portalSubtitle}>Connect with certified mental health professionals and wellness experts.</Text>
+          <TouchableOpacity style={styles.portalBtn} onPress={openExperts}>
+            <Text style={styles.portalBtnText}>Book Expert</Text>
             <Ionicons name="arrow-forward" size={16} color={Colors.textPrimary} />
           </TouchableOpacity>
         </LinearGradient>
