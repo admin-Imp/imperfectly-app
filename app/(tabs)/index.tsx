@@ -158,7 +158,7 @@ export default function HomeScreen() {
         </LinearGradient>
 
         <LinearGradient
-          colors={["#E91E8C", "#C2185B", "#A0134E"]}
+          colors={["#0288D1", "#0277BD", "#01579B"]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.portalCard}
