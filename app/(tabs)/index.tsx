@@ -76,7 +76,7 @@ export default function HomeScreen() {
   };
 
   const openExperts = () => {
-    const url = "https://app-imperfectly.replit.app/";
+    const url = "https://experts.imperfectly.co/";
     if (Platform.OS === "web") {
       const confirmed = window.confirm("You are about to leave the app and visit Imperfectly Experts. Continue?");
       if (confirmed) window.open(url, "_blank");
