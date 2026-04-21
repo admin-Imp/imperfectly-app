@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useCallback } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
-  FlatList, ScrollView, LayoutChangeEvent,
+  FlatList, ScrollView, LayoutChangeEvent, Modal, Pressable,
 } from "react-native";
 import Svg, {
   Path, Circle, Line, Defs, LinearGradient, Stop, ClipPath, Rect, G,
@@ -108,6 +108,16 @@ function buildAreaPath(pts: { x: number; y: number }[], cps: CPS): string {
   return `${curve} L${last.x.toFixed(2)},${bottom} L${first.x.toFixed(2)},${bottom} Z`;
 }
 
+type BucketLog = { mood: string; note?: string; createdAt: string };
+
+type BucketData = {
+  date: Date;
+  startDate: Date;
+  avg: number;
+  count: number;
+  logs: BucketLog[];
+};
+
 type ValidPt = { x: number; y: number; avg: number; idx: number };
 
 function segmentByColor(pts: ValidPt[], cps: CPS) {
@@ -131,17 +141,37 @@ function segmentByColor(pts: ValidPt[], cps: CPS) {
   return segs;
 }
 
+function getMoodEmoji(avg: number): string {
+  if (avg >= 4.5) return "😄";
+  if (avg >= 3.5) return "🙂";
+  if (avg >= 2.5) return "😐";
+  if (avg >= 1.5) return "😟";
+  return "😡";
+}
+
+function getMoodLabel(avg: number): string {
+  if (avg >= 4.5) return "Very Happy";
+  if (avg >= 3.5) return "Happy";
+  if (avg >= 2.5) return "Neutral";
+  if (avg >= 1.5) return "Sad";
+  return "Very Sad";
+}
+
 function MoodLineChart({
   data,
   xLabels,
   containerWidth,
+  onDotPress,
+  selectedIdx,
 }: {
-  data: any[];
+  data: BucketData[];
   period: ChartPeriod;
   xLabels: string[];
   containerWidth: number;
+  onDotPress: (bucket: BucketData, idx: number) => void;
+  selectedIdx: number | null;
 }) {
-  const hasData = data.some((b: any) => b.count > 0);
+  const hasData = data.some((b) => b.count > 0);
   if (!hasData) {
     return (
       <View style={styles.chartEmpty}>
@@ -154,7 +184,7 @@ function MoodLineChart({
   const w = Math.max(containerWidth, 10);
   const totalH = CHART_H + X_AXIS_H;
 
-  const allPoints = data.map((b: any, i: number) => ({
+  const allPoints = data.map((b, i) => ({
     x:     xPos(i, data.length, w),
     y:     b.count > 0 ? yPos(b.avg) : null,
     avg:   b.avg,
@@ -222,10 +252,14 @@ function MoodLineChart({
 
         {validPoints.map((pt) => {
           const c = getDotColor(pt.avg);
+          const isSelected = selectedIdx === pt.idx;
           return (
-            <G key={`dot-${pt.idx}`}>
-              <Circle cx={pt.x} cy={pt.y} r={12} fill={c} opacity={0.14} />
-              <Circle cx={pt.x} cy={pt.y} r={6.5} fill={c} stroke="#fff" strokeWidth={2.5} />
+            <G
+              key={`dot-${pt.idx}`}
+              onPress={() => onDotPress(data[pt.idx], pt.idx)}
+            >
+              <Circle cx={pt.x} cy={pt.y} r={isSelected ? 20 : 16} fill={c} opacity={isSelected ? 0.22 : 0.14} />
+              <Circle cx={pt.x} cy={pt.y} r={isSelected ? 8 : 6.5} fill={c} stroke="#fff" strokeWidth={isSelected ? 3 : 2.5} />
             </G>
           );
         })}
@@ -266,6 +300,101 @@ function MoodLineChart({
   );
 }
 
+type SelectedBucket = {
+  bucket: BucketData;
+  idx: number;
+  period: ChartPeriod;
+};
+
+function BucketDetailModal({
+  selected,
+  onDismiss,
+}: {
+  selected: SelectedBucket | null;
+  onDismiss: () => void;
+}) {
+  if (!selected) return null;
+  const { bucket, period } = selected;
+
+  const dateLabel = (() => {
+    if (period === "week") {
+      return format(bucket.date, "EEEE, MMM d");
+    }
+    const start = format(bucket.startDate, "MMM d");
+    const end   = format(bucket.date, "MMM d");
+    return start === end ? start : `${start} – ${end}`;
+  })();
+
+  const avgEmoji = getMoodEmoji(bucket.avg);
+  const avgLabel = getMoodLabel(bucket.avg);
+  const dotColor = getDotColor(bucket.avg);
+
+  return (
+    <Modal
+      transparent
+      visible
+      animationType="fade"
+      onRequestClose={onDismiss}
+      statusBarTranslucent
+    >
+      <Pressable style={styles.modalOverlay} onPress={onDismiss}>
+        <Pressable style={styles.detailCard} onPress={() => {}}>
+          <View style={styles.detailHeader}>
+            <View style={styles.detailDateRow}>
+              <Ionicons name="calendar-outline" size={14} color={Colors.textSecondary} />
+              <Text style={styles.detailDate}>{dateLabel}</Text>
+            </View>
+            <TouchableOpacity onPress={onDismiss} hitSlop={10}>
+              <Ionicons name="close" size={20} color={Colors.textLight} />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.detailSummary}>
+            <View style={[styles.detailEmojiWrap, { backgroundColor: dotColor + "18" }]}>
+              <Text style={styles.detailEmoji}>{avgEmoji}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.detailAvgLabel, { color: dotColor }]}>{avgLabel}</Text>
+              <Text style={styles.detailSubtitle}>
+                Avg {bucket.avg.toFixed(1)} · {bucket.count} {bucket.count === 1 ? "entry" : "entries"}
+              </Text>
+            </View>
+          </View>
+
+          {bucket.logs.length > 0 && (
+            <>
+              <View style={styles.detailDivider} />
+              <Text style={styles.detailLogsLabel}>Entries</Text>
+              {bucket.logs.slice(0, 5).map((log, i) => {
+                const moodInfo = MOODS.find((m) => m.key === log.mood);
+                return (
+                  <View key={i} style={styles.detailLogRow}>
+                    <Text style={styles.detailLogEmoji}>{moodInfo?.emoji ?? "😐"}</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.detailLogMood, { color: moodInfo?.color ?? Colors.textSecondary }]}>
+                        {moodInfo?.label ?? log.mood}
+                      </Text>
+                      {log.note ? (
+                        <Text style={styles.detailLogNote} numberOfLines={2}>{log.note}</Text>
+                      ) : null}
+                      <Text style={styles.detailLogTime}>
+                        {format(new Date(log.createdAt), "h:mm a")}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+              {bucket.logs.length > 5 && (
+                <Text style={styles.detailMore}>+{bucket.logs.length - 5} more entries</Text>
+              )}
+            </>
+          )}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
 export default function MoodScreen() {
   const { user } = useAuth();
   const [tab,            setTab]            = useState<TabView>("log");
@@ -275,6 +404,7 @@ export default function MoodScreen() {
   const [journalTags,    setJournalTags]    = useState("");
   const [chartPeriod,    setChartPeriod]    = useState<ChartPeriod>("week");
   const [chartWidth,     setChartWidth]     = useState(0);
+  const [selectedBucket, setSelectedBucket] = useState<SelectedBucket | null>(null);
 
   const onChartLayout = useCallback((e: LayoutChangeEvent) => {
     setChartWidth(e.nativeEvent.layout.width);
@@ -312,7 +442,7 @@ export default function MoodScreen() {
 
   const todayCount = moods.filter((m: any) => isToday(new Date(m.createdAt))).length;
 
-  const chartData = useMemo(() => {
+  const chartData = useMemo((): BucketData[] => {
     const now = new Date();
     let days: number;
     if      (chartPeriod === "week")   days = 7;
@@ -334,7 +464,16 @@ export default function MoodScreen() {
       const avg = bucketMoods.length > 0
         ? bucketMoods.reduce((sum: number, m: any) => sum + (MOOD_VALUE[m.mood] || 3), 0) / bucketMoods.length
         : 0;
-      return { date: bucketEnd, avg, count: bucketMoods.length };
+      const sortedLogs = [...bucketMoods].sort(
+        (a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      ) as BucketLog[];
+      return {
+        date:      bucketEnd,
+        startDate: bucketStart,
+        avg,
+        count:     bucketMoods.length,
+        logs:      sortedLogs,
+      };
     });
   }, [moods, chartPeriod]);
 
@@ -344,6 +483,16 @@ export default function MoodScreen() {
     ),
     [chartData, chartPeriod]
   );
+
+  const handleDotPress = useCallback((bucket: BucketData, idx: number) => {
+    setSelectedBucket((prev) =>
+      prev?.idx === idx ? null : { bucket, idx, period: chartPeriod }
+    );
+  }, [chartPeriod]);
+
+  const handleDismissBucket = useCallback(() => {
+    setSelectedBucket(null);
+  }, []);
 
   return (
     <View style={styles.container}>
@@ -416,7 +565,10 @@ export default function MoodScreen() {
                 <TouchableOpacity
                   key={p.key}
                   style={[styles.periodBtn, chartPeriod === p.key && styles.periodBtnActive]}
-                  onPress={() => setChartPeriod(p.key)}
+                  onPress={() => {
+                    setChartPeriod(p.key);
+                    setSelectedBucket(null);
+                  }}
                 >
                   <Text style={[styles.periodText, chartPeriod === p.key && styles.periodTextActive]}>
                     {p.label}
@@ -441,10 +593,14 @@ export default function MoodScreen() {
                     period={chartPeriod}
                     xLabels={xLabels}
                     containerWidth={chartWidth}
+                    onDotPress={handleDotPress}
+                    selectedIdx={selectedBucket?.idx ?? null}
                   />
                 )}
               </View>
             </View>
+
+            <Text style={styles.chartHint}>Tap a dot to see day details</Text>
 
             <View style={styles.legendRow}>
               <View style={styles.legendItem}>
@@ -538,6 +694,8 @@ export default function MoodScreen() {
           />
         </View>
       )}
+
+      <BucketDetailModal selected={selectedBucket} onDismiss={handleDismissBucket} />
     </View>
   );
 }
@@ -577,6 +735,8 @@ const styles = StyleSheet.create({
 
   chartCard:          { flexDirection: "row", backgroundColor: "#fff", borderRadius: 20, padding: 14, paddingBottom: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 10, elevation: 3 },
 
+  chartHint:          { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", marginTop: 8 },
+
   yAxis:              { width: Y_AXIS_W, height: CHART_H, position: "relative" as const },
   yAxisRow:           { position: "absolute" as const, left: 0, width: Y_AXIS_W, alignItems: "center" as const },
   yEmoji:             { fontSize: 16 },
@@ -612,4 +772,23 @@ const styles = StyleSheet.create({
 
   emptyState:         { alignItems: "center", paddingVertical: 48 },
   emptyText:          { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 12 },
+
+  modalOverlay:       { flex: 1, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "flex-end" },
+  detailCard:         { backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 36, shadowColor: "#000", shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.10, shadowRadius: 16, elevation: 10 },
+  detailHeader:       { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
+  detailDateRow:      { flexDirection: "row", alignItems: "center", gap: 5 },
+  detailDate:         { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  detailSummary:      { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 6 },
+  detailEmojiWrap:    { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
+  detailEmoji:        { fontSize: 30 },
+  detailAvgLabel:     { fontSize: 18, fontFamily: "Inter_700Bold" },
+  detailSubtitle:     { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  detailDivider:      { height: 1, backgroundColor: Colors.borderLight, marginVertical: 14 },
+  detailLogsLabel:    { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textLight, letterSpacing: 0.5, textTransform: "uppercase", marginBottom: 10 },
+  detailLogRow:       { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
+  detailLogEmoji:     { fontSize: 22, marginTop: 1 },
+  detailLogMood:      { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  detailLogNote:      { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  detailLogTime:      { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 3 },
+  detailMore:         { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textLight, textAlign: "center", marginTop: 10 },
 });
