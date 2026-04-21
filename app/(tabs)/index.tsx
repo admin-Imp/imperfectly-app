@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Alert, Linking, FlatList, Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
+import { parseISO, isToday, isTomorrow, format, isAfter, startOfDay } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { getApiUrl } from "@/lib/query-client";
@@ -48,6 +49,57 @@ export default function HomeScreen() {
   const { data: doctors = [] } = useQuery<any[]>({
     queryKey: ["/api/doctors"],
   });
+
+  const { data: appointments = [] } = useQuery<any[]>({
+    queryKey: ["/api/appointments/user", user?.id],
+    enabled: !!user?.id,
+    queryFn: async () => {
+      if (!user?.id) return [];
+      const url = new URL(`/api/appointments/user/${user.id}`, getApiUrl());
+      url.searchParams.set("requesterId", String(user.id));
+      const res = await fetch(url.toString(), { credentials: "include" });
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json();
+    },
+  });
+
+  const upcomingAppts = useMemo(() => {
+    const today = startOfDay(new Date());
+    return (appointments ?? [])
+      .filter((a: any) => {
+        if (!a?.appointmentDate) return false;
+        if (a.status === "Cancelled") return false;
+        try {
+          const d = parseISO(a.appointmentDate);
+          return isAfter(d, today) || isToday(d);
+        } catch { return false; }
+      })
+      .sort((a: any, b: any) => a.appointmentDate.localeCompare(b.appointmentDate))
+      .slice(0, 3);
+  }, [appointments]);
+
+  const doctorById = useMemo(() => {
+    const map = new Map<number, any>();
+    (doctors ?? []).forEach(d => map.set(d.id, d));
+    return map;
+  }, [doctors]);
+
+  const formatApptDate = (iso: string): string => {
+    try {
+      const d = parseISO(iso);
+      if (isToday(d)) return "Today";
+      if (isTomorrow(d)) return "Tomorrow";
+      return format(d, "EEE, MMM d");
+    } catch { return iso; }
+  };
+
+  const modeIcon = (mode: string): keyof typeof Ionicons.glyphMap => {
+    if (mode?.includes("Video")) return "videocam-outline";
+    if (mode?.includes("Audio")) return "call-outline";
+    if (mode?.includes("Chat")) return "chatbubble-outline";
+    if (mode?.includes("Home")) return "home-outline";
+    return "medical-outline";
+  };
 
   const openPortal = () => {
     const url = "https://portal.imperfectly.co";
@@ -104,6 +156,64 @@ export default function HomeScreen() {
           <Text style={styles.quoteText}>"Progress is not linear, and that's okay."</Text>
           <Text style={styles.quoteSub}>Stay kind to yourself today.</Text>
         </View>
+
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Upcoming Appointments</Text>
+          {upcomingAppts.length > 0 && (
+            <TouchableOpacity onPress={() => router.push("/(tabs)/profile" as any)}>
+              <Text style={styles.seeAll}>See All  <Ionicons name="chevron-forward" size={13} color={Colors.primary} /></Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {upcomingAppts.length === 0 ? (
+          <TouchableOpacity
+            style={styles.emptyApptCard}
+            onPress={() => router.push("/(tabs)/experts")}
+            activeOpacity={0.85}
+          >
+            <View style={styles.emptyApptIcon}>
+              <Ionicons name="calendar-outline" size={22} color={Colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.emptyApptTitle}>No upcoming appointments</Text>
+              <Text style={styles.emptyApptSub}>Book a session with a mental health expert</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.apptList}>
+            {upcomingAppts.map((a: any) => {
+              const doc = doctorById.get(a.doctorId);
+              return (
+                <TouchableOpacity
+                  key={a.id}
+                  style={styles.apptCard}
+                  activeOpacity={0.85}
+                  onPress={() => router.push("/(tabs)/profile" as any)}
+                >
+                  <View style={styles.apptDateBox}>
+                    <Text style={styles.apptDateLabel}>{formatApptDate(a.appointmentDate)}</Text>
+                    <Text style={styles.apptTimeLabel}>{a.appointmentTime}</Text>
+                  </View>
+                  <View style={styles.apptDivider} />
+                  <View style={styles.apptInfo}>
+                    <Text style={styles.apptDoctor} numberOfLines={1}>
+                      {doc?.name ?? `Doctor #${a.doctorId}`}
+                    </Text>
+                    {doc?.expertType ? (
+                      <Text style={styles.apptType} numberOfLines={1}>{doc.expertType}</Text>
+                    ) : null}
+                    <View style={styles.apptModeRow}>
+                      <Ionicons name={modeIcon(a.mode)} size={13} color={Colors.textSecondary} />
+                      <Text style={styles.apptMode}>{a.mode}</Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
 
         <LinearGradient
           colors={["#FF8A50", "#FF6B2C", "#F5833A"]}
@@ -263,6 +373,32 @@ const styles = StyleSheet.create({
   quickCard: { flex: 1, backgroundColor: "#fff", borderRadius: 16, padding: 16, alignItems: "center", gap: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   quickIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   quickText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, textAlign: "center" },
+  apptList: { gap: 10, marginBottom: 24 },
+  apptCard: {
+    flexDirection: "row", alignItems: "center",
+    backgroundColor: "#fff", borderRadius: 16, padding: 14,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
+  },
+  apptDateBox: { width: 88, alignItems: "center", justifyContent: "center" },
+  apptDateLabel: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.primary },
+  apptTimeLabel: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 3 },
+  apptDivider: { width: 1, alignSelf: "stretch", backgroundColor: Colors.borderLight, marginHorizontal: 12 },
+  apptInfo: { flex: 1 },
+  apptDoctor: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  apptType: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  apptModeRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 5 },
+  apptMode: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  emptyApptCard: {
+    flexDirection: "row", alignItems: "center", gap: 12,
+    backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 24,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
+  },
+  emptyApptIcon: {
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: "#FFF1E6", alignItems: "center", justifyContent: "center",
+  },
+  emptyApptTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  emptyApptSub: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
   doctorList: { gap: 12, paddingRight: 4, marginBottom: 24 },
   docCard: { width: 130, backgroundColor: "#fff", borderRadius: 16, padding: 12, alignItems: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   docPhoto: { width: 60, height: 60, borderRadius: 30, marginBottom: 8 },
