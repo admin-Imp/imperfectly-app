@@ -598,6 +598,82 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/appointments", async (req: Request, res: Response) => {
+    try {
+      const { userId, doctorId, appointmentDate, appointmentTime, mode, notes } = req.body;
+      if (!userId || !doctorId || !appointmentDate || !appointmentTime || !mode) {
+        return res.status(400).json({ error: "userId, doctorId, appointmentDate, appointmentTime, and mode are required" });
+      }
+      const appt = await storage.createAppointment({
+        userId,
+        doctorId: parseInt(doctorId),
+        appointmentDate,
+        appointmentTime,
+        mode,
+        notes: notes || null,
+        status: "Pending",
+        paymentStatus: "Pending",
+      });
+      res.status(201).json({ appointment: appt, bookingWhatsApp: appSettings.bookingWhatsApp });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/appointments/user/:userId", async (req: Request, res: Response) => {
+    try {
+      const appts = await storage.getAppointmentsByUser(req.params.userId);
+      res.json(appts);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/appointments/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid appointment ID" });
+      const existing = await storage.getAppointmentById(id);
+      if (!existing) return res.status(404).json({ error: "Appointment not found" });
+      const { status, notes } = req.body;
+      const updated = await storage.updateAppointment(id, { status, notes });
+      res.json(updated);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/appointments", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const appts = await storage.getAllAppointments();
+      res.json(appts);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/admin/appointments/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid appointment ID" });
+      const existing = await storage.getAppointmentById(id);
+      if (!existing) return res.status(404).json({ error: "Appointment not found" });
+      const updated = await storage.updateAppointment(id, req.body);
+      res.json(updated);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/admin/appointments/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      await storage.deleteAppointment(parseInt(req.params.id));
+      res.status(204).send();
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   const adminTemplatePath = path.resolve(process.cwd(), "server", "templates", "admin.html");
   if (fs.existsSync(adminTemplatePath)) {
     const adminHtml = fs.readFileSync(adminTemplatePath, "utf-8");

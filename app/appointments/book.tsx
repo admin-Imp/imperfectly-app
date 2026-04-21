@@ -1,113 +1,439 @@
-import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Platform, ScrollView } from "react-native";
-import { useLocalSearchParams, router } from "expo-router";
+import React, { useState, useMemo } from "react";
+import {
+  View, Text, StyleSheet, TouchableOpacity, ScrollView,
+  TextInput, Alert, Platform, Linking,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useLocalSearchParams, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { format, addDays, getDay } from "date-fns";
 import Colors from "@/constants/colors";
+import { useAuth } from "@/contexts/AuthContext";
+import { apiRequest, queryClient } from "@/lib/query-client";
+
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+function generateTimeSlots(start: string, end: string, stepMins = 30): string[] {
+  const slots: string[] = [];
+  const [sh, sm] = start.split(":").map(Number);
+  const [eh, em] = end.split(":").map(Number);
+  let cur = sh * 60 + sm;
+  const endMin = eh * 60 + em;
+  while (cur + stepMins <= endMin) {
+    const h = Math.floor(cur / 60);
+    const m = cur % 60;
+    const ampm = h >= 12 ? "PM" : "AM";
+    const hh = h % 12 === 0 ? 12 : h % 12;
+    const mm = m.toString().padStart(2, "0");
+    slots.push(`${hh}:${mm} ${ampm}`);
+    cur += stepMins;
+  }
+  return slots;
+}
+
+function getAvailableDates(availability: Record<string, { start: string; end: string }[]>, days = 28) {
+  const today = new Date();
+  const results: { date: Date; label: string; weekday: string }[] = [];
+  for (let i = 1; i <= days; i++) {
+    const d = addDays(today, i);
+    const weekday = WEEKDAY_NAMES[getDay(d)];
+    if (availability[weekday] && availability[weekday].length > 0) {
+      results.push({ date: d, label: format(d, "EEE, MMM d"), weekday });
+    }
+  }
+  return results;
+}
+
+const STEP_LABELS = ["Date", "Time", "Mode", "Notes", "Confirm"];
 
 export default function BookAppointmentScreen() {
   const { doctorId } = useLocalSearchParams<{ doctorId: string }>();
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+
+  const [step, setStep] = useState(0);
+  const [selectedDate, setSelectedDate] = useState<{ date: Date; label: string; weekday: string } | null>(null);
+  const [selectedTime, setSelectedTime] = useState<string | null>(null);
+  const [selectedMode, setSelectedMode] = useState<string | null>(null);
+  const [notes, setNotes] = useState("");
 
   const { data: doctors = [] } = useQuery<any[]>({ queryKey: ["/api/doctors"] });
   const doctor = doctors.find((d: any) => d.id?.toString() === doctorId);
 
+  const availability = useMemo(() => {
+    if (!doctor?.availability || typeof doctor.availability !== "object") return {};
+    return doctor.availability as Record<string, { start: string; end: string }[]>;
+  }, [doctor]);
+
+  const availableDates = useMemo(() => getAvailableDates(availability), [availability]);
+
+  const timeSlots = useMemo(() => {
+    if (!selectedDate) return [];
+    const slots = availability[selectedDate.weekday] || [];
+    const all: string[] = [];
+    slots.forEach((s: { start: string; end: string }) => {
+      all.push(...generateTimeSlots(s.start, s.end));
+    });
+    return all;
+  }, [selectedDate, availability]);
+
+  const consultationModes = useMemo(() => {
+    const modes: string[] = Array.isArray(doctor?.consultationModes) ? doctor.consultationModes : [];
+    const online = modes.filter((m: string) => ["Video Call", "Audio Call", "Chat"].includes(m));
+    const offline = modes.filter((m: string) => ["In Clinic", "At Home"].includes(m));
+    const result: { label: string; icon: keyof typeof Ionicons.glyphMap; value: string }[] = [];
+    if (online.length > 0) result.push({ label: `${online.join(" / ")}`, icon: "videocam-outline", value: "Online" });
+    if (offline.length > 0) result.push({ label: `${offline.join(" / ")}`, icon: "business-outline", value: "Offline" });
+    return result;
+  }, [doctor]);
+
+  const bookMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest("POST", "/api/appointments", {
+        userId: user?.id,
+        doctorId: parseInt(doctorId),
+        appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
+        appointmentTime: selectedTime!,
+        mode: selectedMode || "Online",
+        notes: notes.trim() || undefined,
+      });
+    },
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
+      const waNumber = data?.bookingWhatsApp || "918448073838";
+      const msg = [
+        `Hello, I'd like to confirm my appointment booked via Imperfectly.`,
+        ``,
+        `Expert: ${doctor?.name ?? ""} (${doctor?.expertType ?? ""})`,
+        `Date: ${selectedDate?.label ?? ""}`,
+        `Time: ${selectedTime ?? ""}`,
+        `Mode: ${selectedMode ?? "Online"}`,
+        notes.trim() ? `Notes: ${notes.trim()}` : null,
+        ``,
+        `Please confirm. Thank you!`,
+      ].filter((l) => l !== null).join("\n");
+      const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`;
+      const openWa = () => Linking.openURL(waUrl).catch(() => {});
+      if (Platform.OS === "web") {
+        const confirmed = window.confirm("Appointment booked! Open WhatsApp to send a confirmation message?");
+        if (confirmed) window.open(waUrl, "_blank");
+        router.back();
+      } else {
+        Alert.alert("Booked!", "Your appointment is confirmed.", [
+          { text: "Send WhatsApp", onPress: () => { openWa(); router.back(); } },
+          { text: "Done", style: "cancel", onPress: () => router.back() },
+        ]);
+      }
+    },
+    onError: () => {
+      Alert.alert("Error", "Failed to book appointment. Please try again.");
+    },
+  });
+
+  const canNext = () => {
+    if (step === 0) return !!selectedDate;
+    if (step === 1) return !!selectedTime;
+    if (step === 2) return !!selectedMode || consultationModes.length === 0;
+    return true;
+  };
+
+  const goNext = () => {
+    if (step === 2 && consultationModes.length === 0) setSelectedMode("Online");
+    if (step < STEP_LABELS.length - 1) setStep((s) => s + 1);
+  };
+
+  const topPad = Platform.OS === "web" ? 67 : insets.top;
+
   return (
-    <View style={[styles.container, { paddingTop: Platform.OS === "web" ? 67 : insets.top }]}>
+    <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => (step > 0 ? setStep((s) => s - 1) : router.back())} style={styles.backBtn}>
           <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Book Appointment</Text>
         <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {doctor && (
-          <View style={styles.doctorCard}>
-            <View style={styles.doctorAvatarPlaceholder}>
-              <Ionicons name="person" size={28} color={Colors.textLight} />
+      <View style={styles.stepBar}>
+        {STEP_LABELS.map((label, i) => (
+          <View key={i} style={styles.stepItem}>
+            <View style={[styles.stepDot, i < step && styles.stepDotDone, i === step && styles.stepDotActive]}>
+              {i < step ? (
+                <Ionicons name="checkmark" size={12} color="#fff" />
+              ) : (
+                <Text style={[styles.stepNum, i === step && styles.stepNumActive]}>{i + 1}</Text>
+              )}
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.doctorId}>{doctor.doctorId}</Text>
-              <Text style={styles.doctorType}>{doctor.expertType}</Text>
-              {doctor.city && (
-                <View style={styles.locationRow}>
-                  <Ionicons name="location-outline" size={13} color={Colors.textSecondary} />
-                  <Text style={styles.locationText}>{doctor.city}</Text>
+            {i < STEP_LABELS.length - 1 && <View style={[styles.stepLine, i < step && styles.stepLineDone]} />}
+          </View>
+        ))}
+      </View>
+
+      {doctor && (
+        <View style={styles.doctorCard}>
+          <View style={styles.doctorAvatar}>
+            <Ionicons name="person" size={22} color={Colors.textLight} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.doctorName}>{doctor.name}</Text>
+            <Text style={styles.doctorType}>{doctor.expertType}</Text>
+          </View>
+          <View style={styles.feeBox}>
+            <Text style={styles.feeLabel}>Fee</Text>
+            <Text style={styles.feeAmount}>₹{doctor.consultationFee || 0}</Text>
+          </View>
+        </View>
+      )}
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {step === 0 && (
+          <View>
+            <Text style={styles.stepTitle}>Select a Date</Text>
+            <Text style={styles.stepHint}>Available days based on the doctor's schedule</Text>
+            {availableDates.length === 0 ? (
+              <View style={styles.emptyBox}>
+                <Ionicons name="calendar-outline" size={32} color={Colors.textLight} />
+                <Text style={styles.emptyText}>No available dates in the next 4 weeks</Text>
+              </View>
+            ) : (
+              <View style={styles.dateGrid}>
+                {availableDates.map((d, i) => (
+                  <TouchableOpacity
+                    key={i}
+                    style={[styles.dateChip, selectedDate?.label === d.label && styles.dateChipActive]}
+                    onPress={() => { setSelectedDate(d); setSelectedTime(null); }}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.dateChipWeekday, selectedDate?.label === d.label && styles.dateChipTextActive]}>
+                      {format(d.date, "EEE")}
+                    </Text>
+                    <Text style={[styles.dateChipDay, selectedDate?.label === d.label && styles.dateChipTextActive]}>
+                      {format(d.date, "d")}
+                    </Text>
+                    <Text style={[styles.dateChipMonth, selectedDate?.label === d.label && styles.dateChipTextActive]}>
+                      {format(d.date, "MMM")}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+          </View>
+        )}
+
+        {step === 1 && (
+          <View>
+            <Text style={styles.stepTitle}>Select a Time</Text>
+            <Text style={styles.stepHint}>{selectedDate?.label}</Text>
+            {timeSlots.length === 0 ? (
+              <View style={styles.emptyBox}>
+                <Ionicons name="time-outline" size={32} color={Colors.textLight} />
+                <Text style={styles.emptyText}>No time slots available for this day</Text>
+              </View>
+            ) : (
+              <View style={styles.timeGrid}>
+                {timeSlots.map((t, i) => (
+                  <TouchableOpacity
+                    key={i}
+                    style={[styles.timeChip, selectedTime === t && styles.timeChipActive]}
+                    onPress={() => setSelectedTime(t)}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="time-outline" size={14} color={selectedTime === t ? "#fff" : Colors.textSecondary} />
+                    <Text style={[styles.timeChipText, selectedTime === t && styles.timeChipTextActive]}>{t}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+          </View>
+        )}
+
+        {step === 2 && (
+          <View>
+            <Text style={styles.stepTitle}>Select Mode</Text>
+            <Text style={styles.stepHint}>How would you like to consult?</Text>
+            {consultationModes.length === 0 ? (
+              <View style={styles.emptyBox}>
+                <Text style={styles.emptyText}>No specific mode required. Will proceed as Online.</Text>
+              </View>
+            ) : (
+              consultationModes.map((m, i) => (
+                <TouchableOpacity
+                  key={i}
+                  style={[styles.modeCard, selectedMode === m.value && styles.modeCardActive]}
+                  onPress={() => setSelectedMode(m.value)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.modeIcon, selectedMode === m.value && styles.modeIconActive]}>
+                    <Ionicons name={m.icon} size={22} color={selectedMode === m.value ? "#fff" : Colors.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.modeLabel, selectedMode === m.value && styles.modeLabelActive]}>
+                      {m.value}
+                    </Text>
+                    <Text style={styles.modeDetail}>{m.label}</Text>
+                  </View>
+                  {selectedMode === m.value && (
+                    <Ionicons name="checkmark-circle" size={22} color={Colors.primary} />
+                  )}
+                </TouchableOpacity>
+              ))
+            )}
+          </View>
+        )}
+
+        {step === 3 && (
+          <View>
+            <Text style={styles.stepTitle}>Add Notes</Text>
+            <Text style={styles.stepHint}>Any additional information for the doctor (optional)</Text>
+            <TextInput
+              style={styles.notesInput}
+              placeholder="E.g. symptoms, concerns, preferred language..."
+              placeholderTextColor={Colors.textLight}
+              value={notes}
+              onChangeText={setNotes}
+              multiline
+              numberOfLines={5}
+            />
+          </View>
+        )}
+
+        {step === 4 && (
+          <View>
+            <Text style={styles.stepTitle}>Confirm Appointment</Text>
+            <Text style={styles.stepHint}>Review your booking details below</Text>
+            <View style={styles.summaryCard}>
+              {[
+                { icon: "person-outline" as const,   label: "Doctor",    value: doctor?.name || "-" },
+                { icon: "medical-outline" as const,  label: "Specialty", value: doctor?.expertType || "-" },
+                { icon: "calendar-outline" as const, label: "Date",      value: selectedDate?.label || "-" },
+                { icon: "time-outline" as const,     label: "Time",      value: selectedTime || "-" },
+                { icon: "videocam-outline" as const, label: "Mode",      value: selectedMode || "Online" },
+                { icon: "cash-outline" as const,     label: "Fee",       value: `₹${doctor?.consultationFee || 0}` },
+              ].map((row, i) => (
+                <View key={i} style={[styles.summaryRow, i === 5 && { borderBottomWidth: 0 }]}>
+                  <View style={styles.summaryIcon}>
+                    <Ionicons name={row.icon} size={16} color={Colors.primary} />
+                  </View>
+                  <Text style={styles.summaryLabel}>{row.label}</Text>
+                  <Text style={styles.summaryValue}>{row.value}</Text>
+                </View>
+              ))}
+              {notes.trim() !== "" && (
+                <View style={[styles.summaryRow, { alignItems: "flex-start", borderBottomWidth: 0 }]}>
+                  <View style={styles.summaryIcon}>
+                    <Ionicons name="document-text-outline" size={16} color={Colors.primary} />
+                  </View>
+                  <Text style={styles.summaryLabel}>Notes</Text>
+                  <Text style={[styles.summaryValue, { flex: 1, textAlign: "right" }]}>{notes.trim()}</Text>
                 </View>
               )}
             </View>
-            <View style={styles.feeBox}>
-              <Text style={styles.feeLabel}>Fee</Text>
-              <Text style={styles.feeAmount}>₹{doctor.consultationFee || 0}</Text>
+            <View style={styles.waNote}>
+              <Ionicons name="logo-whatsapp" size={18} color="#25D366" />
+              <Text style={styles.waNoteText}>
+                After booking, you'll be prompted to send a WhatsApp message to confirm with the clinic.
+              </Text>
             </View>
           </View>
         )}
 
-        <View style={styles.comingSoonBox}>
-          <View style={styles.comingSoonIcon}>
-            <Ionicons name="calendar" size={40} color={Colors.primary} />
-          </View>
-          <Text style={styles.comingSoonTitle}>Booking Coming Soon</Text>
-          <Text style={styles.comingSoonText}>
-            Online appointment booking with secure payment is under development. Check back soon to schedule your session.
-          </Text>
-        </View>
-
-        <View style={styles.infoSection}>
-          <Text style={styles.infoTitle}>What to expect</Text>
-          {[
-            { icon: "calendar-outline", text: "Choose your preferred date and time slot" },
-            { icon: "videocam-outline", text: "Select consultation mode (In Clinic, Video, Chat)" },
-            { icon: "card-outline", text: "Secure payment via Razorpay" },
-            { icon: "mail-outline", text: "Confirmation sent to your email" },
-          ].map((item, i) => (
-            <View key={i} style={styles.infoRow}>
-              <View style={styles.infoIconBox}>
-                <Ionicons name={item.icon as any} size={18} color={Colors.primary} />
-              </View>
-              <Text style={styles.infoText}>{item.text}</Text>
-            </View>
-          ))}
-        </View>
-
-        <TouchableOpacity style={styles.notifyBtn} activeOpacity={0.8}>
-          <Ionicons name="notifications-outline" size={18} color="#fff" />
-          <Text style={styles.notifyBtnText}>Notify Me When Available</Text>
-        </TouchableOpacity>
-
-        <View style={{ height: Platform.OS === "web" ? 34 : insets.bottom + 20 }} />
+        <View style={{ height: Platform.OS === "web" ? 34 : insets.bottom + 100 }} />
       </ScrollView>
+
+      <View style={[styles.footer, { paddingBottom: (Platform.OS === "web" ? 34 : insets.bottom) + 12 }]}>
+        {step < STEP_LABELS.length - 1 ? (
+          <TouchableOpacity
+            style={[styles.nextBtn, !canNext() && styles.nextBtnDisabled]}
+            onPress={goNext}
+            disabled={!canNext()}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.nextBtnText}>Continue</Text>
+            <Ionicons name="arrow-forward" size={18} color="#fff" />
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={[styles.nextBtn, bookMutation.isPending && styles.nextBtnDisabled]}
+            onPress={() => bookMutation.mutate()}
+            disabled={bookMutation.isPending}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="checkmark-circle-outline" size={20} color="#fff" />
+            <Text style={styles.nextBtnText}>{bookMutation.isPending ? "Booking…" : "Confirm Booking"}</Text>
+          </TouchableOpacity>
+        )}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#FBF7F4" },
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#F0EBE8" },
-  backBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  headerTitle: { flex: 1, textAlign: "center", fontSize: 17, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
-  content: { padding: 20 },
-  doctorCard: { flexDirection: "row", alignItems: "center", backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 20, gap: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  doctorAvatarPlaceholder: { width: 52, height: 52, borderRadius: 26, backgroundColor: "#F5F0ED", alignItems: "center", justifyContent: "center" },
-  doctorId: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  doctorType: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.primary, marginTop: 2 },
-  locationRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
-  locationText: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  feeBox: { alignItems: "flex-end" },
-  feeLabel: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  feeAmount: { fontSize: 16, fontFamily: "Inter_700Bold", color: "#43A047" },
-  comingSoonBox: { backgroundColor: "#fff", borderRadius: 20, padding: 28, alignItems: "center", marginBottom: 20, borderWidth: 1.5, borderColor: Colors.primary + "20", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 1 },
-  comingSoonIcon: { width: 80, height: 80, borderRadius: 40, backgroundColor: Colors.primary + "12", alignItems: "center", justifyContent: "center", marginBottom: 16 },
-  comingSoonTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 10 },
-  comingSoonText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 22 },
-  infoSection: { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 20, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.04, shadowRadius: 6, elevation: 1 },
-  infoTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 14 },
-  infoRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 12 },
-  infoIconBox: { width: 36, height: 36, borderRadius: 10, backgroundColor: Colors.primary + "10", alignItems: "center", justifyContent: "center" },
-  infoText: { flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 20 },
-  notifyBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: Colors.primary, borderRadius: 14, padding: 16 },
-  notifyBtnText: { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
+  container:          { flex: 1, backgroundColor: "#FBF7F4" },
+  header:             { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#F0EBE8" },
+  backBtn:            { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  headerTitle:        { flex: 1, textAlign: "center", fontSize: 17, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+
+  stepBar:            { flexDirection: "row", alignItems: "center", justifyContent: "center", paddingHorizontal: 20, paddingVertical: 14 },
+  stepItem:           { flexDirection: "row", alignItems: "center" },
+  stepDot:            { width: 28, height: 28, borderRadius: 14, backgroundColor: "#F0EBE8", alignItems: "center", justifyContent: "center" },
+  stepDotActive:      { backgroundColor: Colors.primary },
+  stepDotDone:        { backgroundColor: "#43A047" },
+  stepNum:            { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
+  stepNumActive:      { color: "#fff" },
+  stepLine:           { width: 22, height: 2, backgroundColor: "#F0EBE8", marginHorizontal: 2 },
+  stepLineDone:       { backgroundColor: "#43A047" },
+
+  doctorCard:         { flexDirection: "row", alignItems: "center", marginHorizontal: 16, marginBottom: 10, backgroundColor: "#fff", borderRadius: 14, padding: 14, gap: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 2 },
+  doctorAvatar:       { width: 44, height: 44, borderRadius: 22, backgroundColor: "#F5F0ED", alignItems: "center", justifyContent: "center" },
+  doctorName:         { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  doctorType:         { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.primary, marginTop: 2 },
+  feeBox:             { alignItems: "flex-end" },
+  feeLabel:           { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  feeAmount:          { fontSize: 15, fontFamily: "Inter_700Bold", color: "#43A047" },
+
+  content:            { padding: 20 },
+  stepTitle:          { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 6 },
+  stepHint:           { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 20 },
+
+  emptyBox:           { alignItems: "center", paddingVertical: 40, gap: 12 },
+  emptyText:          { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center" },
+
+  dateGrid:           { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  dateChip:           { width: 70, alignItems: "center", paddingVertical: 12, backgroundColor: "#fff", borderRadius: 14, borderWidth: 2, borderColor: "transparent", shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
+  dateChipActive:     { borderColor: Colors.primary, backgroundColor: Colors.primary + "0A" },
+  dateChipWeekday:    { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  dateChipDay:        { fontSize: 22, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginVertical: 2 },
+  dateChipMonth:      { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  dateChipTextActive: { color: Colors.primary },
+
+  timeGrid:           { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  timeChip:           { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: "#fff", borderRadius: 12, borderWidth: 2, borderColor: "transparent", shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
+  timeChipActive:     { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  timeChipText:       { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  timeChipTextActive: { color: "#fff" },
+
+  modeCard:           { flexDirection: "row", alignItems: "center", backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, gap: 14, borderWidth: 2, borderColor: "transparent", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  modeCardActive:     { borderColor: Colors.primary, backgroundColor: Colors.primary + "06" },
+  modeIcon:           { width: 44, height: 44, borderRadius: 12, backgroundColor: Colors.primary + "12", alignItems: "center", justifyContent: "center" },
+  modeIconActive:     { backgroundColor: Colors.primary },
+  modeLabel:          { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  modeLabelActive:    { color: Colors.primary },
+  modeDetail:         { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+
+  notesInput:         { backgroundColor: "#fff", borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14, padding: 14, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, minHeight: 130, textAlignVertical: "top" },
+
+  summaryCard:        { backgroundColor: "#fff", borderRadius: 18, padding: 20, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2, marginBottom: 16 },
+  summaryRow:         { flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#F5F0ED" },
+  summaryIcon:        { width: 30, height: 30, borderRadius: 8, backgroundColor: Colors.primary + "10", alignItems: "center", justifyContent: "center", marginRight: 12 },
+  summaryLabel:       { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary, flex: 1 },
+  summaryValue:       { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+
+  waNote:             { flexDirection: "row", alignItems: "flex-start", gap: 10, backgroundColor: "#E8F5E9", borderRadius: 12, padding: 14 },
+  waNoteText:         { flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", color: "#2E7D32", lineHeight: 20 },
+
+  footer:             { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: "#fff", paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#F0EBE8" },
+  nextBtn:            { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: Colors.primary, borderRadius: 14, padding: 16 },
+  nextBtnDisabled:    { opacity: 0.45 },
+  nextBtnText:        { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
 });

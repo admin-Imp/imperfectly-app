@@ -1,9 +1,9 @@
 import { db } from "./db";
 import { 
   users, moodEntries, journalEntries, musicTracks, favorites, 
-  assessments, assessmentSubmissions, adminUsers, doctors,
+  assessments, assessmentSubmissions, adminUsers, doctors, appointments,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
-  type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor
+  type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
 } from "@shared/schema";
 import { eq, desc, and, gte, lte, sql, count, ilike } from "drizzle-orm";
 import { createHash } from "crypto";
@@ -350,5 +350,80 @@ export const storage = {
 
   async deleteDoctor(id: number): Promise<void> {
     await db.delete(doctors).where(eq(doctors.id, id));
+  },
+
+  async createAppointment(data: any): Promise<Appointment> {
+    const [appt] = await db.insert(appointments).values(data).returning();
+    return appt;
+  },
+
+  async getAppointmentsByUser(userId: string): Promise<any[]> {
+    const rows = await db
+      .select({
+        id: appointments.id,
+        userId: appointments.userId,
+        doctorId: appointments.doctorId,
+        appointmentDate: appointments.appointmentDate,
+        appointmentTime: appointments.appointmentTime,
+        mode: appointments.mode,
+        status: appointments.status,
+        paymentStatus: appointments.paymentStatus,
+        notes: appointments.notes,
+        meetingLink: appointments.meetingLink,
+        createdAt: appointments.createdAt,
+        doctorName: doctors.name,
+        doctorType: doctors.expertType,
+        doctorFee: doctors.consultationFee,
+        doctorPhoto: doctors.photoUrl,
+      })
+      .from(appointments)
+      .leftJoin(doctors, eq(appointments.doctorId, doctors.id))
+      .where(eq(appointments.userId, userId))
+      .orderBy(desc(appointments.createdAt));
+    return rows;
+  },
+
+  async getAllAppointments(): Promise<any[]> {
+    const rows = await db
+      .select({
+        id: appointments.id,
+        userId: appointments.userId,
+        doctorId: appointments.doctorId,
+        appointmentDate: appointments.appointmentDate,
+        appointmentTime: appointments.appointmentTime,
+        mode: appointments.mode,
+        status: appointments.status,
+        paymentStatus: appointments.paymentStatus,
+        notes: appointments.notes,
+        meetingLink: appointments.meetingLink,
+        createdAt: appointments.createdAt,
+        userName: users.fullName,
+        userEmail: users.email,
+        userPhone: users.phone,
+        doctorName: doctors.name,
+        doctorType: doctors.expertType,
+      })
+      .from(appointments)
+      .leftJoin(users, eq(appointments.userId, users.id))
+      .leftJoin(doctors, eq(appointments.doctorId, doctors.id))
+      .orderBy(desc(appointments.createdAt));
+    return rows;
+  },
+
+  async getAppointmentById(id: number): Promise<Appointment | undefined> {
+    const [appt] = await db.select().from(appointments).where(eq(appointments.id, id));
+    return appt;
+  },
+
+  async updateAppointment(id: number, data: any): Promise<Appointment> {
+    const clean: any = { ...data };
+    delete clean.id;
+    delete clean.createdAt;
+    const [appt] = await db.update(appointments).set(clean).where(eq(appointments.id, id)).returning();
+    return appt;
+  },
+
+  async deleteAppointment(id: number): Promise<void> {
+    await db.delete(appointments).where(eq(appointments.id, id));
   },
 };

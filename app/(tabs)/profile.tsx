@@ -1,11 +1,12 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView, Alert, Platform, FlatList, Modal } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView, Alert, Platform, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { format } from "date-fns";
+import { format, isPast, parseISO } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
+import { apiRequest, queryClient } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
 
 const BUILTIN_ASSESSMENT_NAMES: Record<string, string> = {
@@ -29,7 +30,14 @@ const MOOD_INFO: Record<string, { emoji: string; label: string; color: string }>
   angry: { emoji: "\u{1F621}", label: "Angry", color: "#E53935" },
 };
 
-type DetailView = "moods" | "journals" | "assessments" | null;
+type DetailView = "moods" | "journals" | "assessments" | "appointments" | null;
+
+const STATUS_COLOR: Record<string, { bg: string; text: string }> = {
+  Pending:   { bg: "#FFF8E1", text: "#F57F17" },
+  Confirmed: { bg: "#E8F5E9", text: "#2E7D32" },
+  Cancelled: { bg: "#FFEBEE", text: "#C62828" },
+  Completed: { bg: "#E3F2FD", text: "#1565C0" },
+};
 
 export default function ProfileScreen() {
   const { user, logout, updateProfile } = useAuth();
@@ -60,6 +68,30 @@ export default function ProfileScreen() {
     enabled: !!user,
   });
 
+  const { data: appointments = [] } = useQuery<any[]>({
+    queryKey: ["/api/appointments/user", user?.id],
+    enabled: !!user,
+  });
+
+  const cancelAppointment = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("PUT", `/api/appointments/${id}`, { status: "Cancelled" });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
+    },
+  });
+
+  const upcomingAppointments = appointments.filter((a: any) => {
+    const isPastDate = isPast(parseISO(a.appointmentDate));
+    return !isPastDate && a.status !== "Cancelled" && a.status !== "Completed";
+  });
+
+  const pastAppointments = appointments.filter((a: any) => {
+    const isPastDate = isPast(parseISO(a.appointmentDate));
+    return isPastDate || a.status === "Cancelled" || a.status === "Completed";
+  });
+
   const handleSave = async () => {
     try {
       await updateProfile(form);
@@ -87,12 +119,16 @@ export default function ProfileScreen() {
   };
 
   const stats: { label: string; value: number; icon: keyof typeof Ionicons.glyphMap; viewKey: DetailView }[] = [
-    { label: "Mood\nEntries", value: moods.length, icon: "heart-outline", viewKey: "moods" },
-    { label: "Journal\nEntries", value: journals.length, icon: "document-text-outline", viewKey: "journals" },
-    { label: "Assessments", value: assessments.length, icon: "clipboard-outline", viewKey: "assessments" },
+    { label: "Mood\nEntries",   value: moods.length,        icon: "heart-outline",         viewKey: "moods" },
+    { label: "Journal\nEntries",value: journals.length,     icon: "document-text-outline", viewKey: "journals" },
+    { label: "Assessments",     value: assessments.length,  icon: "clipboard-outline",     viewKey: "assessments" },
+    { label: "Appointments",    value: appointments.length, icon: "calendar-outline",      viewKey: "appointments" },
   ];
 
-  const detailTitle = detailView === "moods" ? "Mood Entries" : detailView === "journals" ? "Journal Entries" : "Assessments";
+  const detailTitle =
+    detailView === "moods"        ? "Mood Entries"    :
+    detailView === "journals"     ? "Journal Entries" :
+    detailView === "appointments" ? "Appointments"    : "Assessments";
 
   return (
     <View style={styles.outerContainer}>
@@ -219,6 +255,76 @@ export default function ProfileScreen() {
                 </View>
               )
             )}
+
+            {detailView === "appointments" && (
+              appointments.length === 0 ? (
+                <View style={styles.emptyDetail}>
+                  <Ionicons name="calendar-outline" size={32} color={Colors.textLight} />
+                  <Text style={styles.emptyDetailText}>No appointments yet</Text>
+                </View>
+              ) : (
+                <View>
+                  {upcomingAppointments.length > 0 && (
+                    <Text style={styles.apptSectionLabel}>Upcoming</Text>
+                  )}
+                  {upcomingAppointments.map((item: any) => {
+                    const sc = STATUS_COLOR[item.status] || STATUS_COLOR["Pending"];
+                    return (
+                      <View key={item.id} style={styles.apptItem}>
+                        <View style={[styles.detailIcon, { backgroundColor: Colors.primary + "15" }]}>
+                          <Ionicons name="calendar" size={18} color={Colors.primary} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.detailItemTitle}>{item.doctorName || "Doctor"}</Text>
+                          <Text style={styles.detailItemSub}>{item.appointmentDate} · {item.appointmentTime} · {item.mode}</Text>
+                        </View>
+                        <View style={styles.apptRight}>
+                          <View style={[styles.statusBadge, { backgroundColor: sc.bg }]}>
+                            <Text style={[styles.statusText, { color: sc.text }]}>{item.status}</Text>
+                          </View>
+                          {(item.status === "Pending" || item.status === "Confirmed") && (
+                            <TouchableOpacity
+                              onPress={() => {
+                                if (Platform.OS === "web") {
+                                  if (window.confirm("Cancel this appointment?")) cancelAppointment.mutate(item.id);
+                                } else {
+                                  Alert.alert("Cancel Appointment", "Are you sure?", [
+                                    { text: "No", style: "cancel" },
+                                    { text: "Cancel Appointment", style: "destructive", onPress: () => cancelAppointment.mutate(item.id) },
+                                  ]);
+                                }
+                              }}
+                            >
+                              <Text style={styles.cancelText}>Cancel</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      </View>
+                    );
+                  })}
+                  {pastAppointments.length > 0 && (
+                    <Text style={[styles.apptSectionLabel, { marginTop: 12 }]}>History</Text>
+                  )}
+                  {pastAppointments.slice(0, 5).map((item: any) => {
+                    const sc = STATUS_COLOR[item.status] || STATUS_COLOR["Completed"];
+                    return (
+                      <View key={item.id} style={[styles.apptItem, { opacity: 0.7 }]}>
+                        <View style={[styles.detailIcon, { backgroundColor: "#F5F0ED" }]}>
+                          <Ionicons name="calendar-outline" size={18} color={Colors.textSecondary} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.detailItemTitle}>{item.doctorName || "Doctor"}</Text>
+                          <Text style={styles.detailItemSub}>{item.appointmentDate} · {item.appointmentTime}</Text>
+                        </View>
+                        <View style={[styles.statusBadge, { backgroundColor: sc.bg }]}>
+                          <Text style={[styles.statusText, { color: sc.text }]}>{item.status}</Text>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              )
+            )}
           </View>
         )}
 
@@ -315,6 +421,12 @@ const styles = StyleSheet.create({
   infoItem: { flexDirection: "row", alignItems: "center", gap: 12 },
   infoLabel: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   infoValue: { fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
-  logoutBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 16, marginTop: 8 },
-  logoutText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.error },
+  logoutBtn:        { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 16, marginTop: 8 },
+  logoutText:       { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.error },
+  apptSectionLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
+  apptItem:         { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F5F0ED" },
+  apptRight:        { alignItems: "flex-end", gap: 4 },
+  statusBadge:      { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  statusText:       { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  cancelText:       { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.error },
 });

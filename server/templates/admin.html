@@ -95,6 +95,7 @@ table tr:hover{background:#fafafa}
 <a href="#" onclick="showSection('music')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Music</span></a>
 <a href="#" onclick="showSection('assessments')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg><span>Assessments</span></a>
 <a href="#" onclick="showSection('doctors')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="9" y1="13.5" x2="15" y2="13.5"/></svg><span>Doctors</span></a>
+<a href="#" onclick="showSection('appointments')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>Appointments</span></a>
 <a href="#" onclick="showSection('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span></a>
 </nav>
 <nav style="position:absolute;bottom:24px;left:0;right:0">
@@ -109,6 +110,7 @@ table tr:hover{background:#fafafa}
 <div id="section-music" style="display:none"></div>
 <div id="section-assessments" style="display:none"></div>
 <div id="section-doctors" style="display:none"></div>
+<div id="section-appointments" style="display:none"></div>
 <div id="section-settings" style="display:none"></div>
 </div>
 </div>
@@ -157,7 +159,7 @@ async function showDashboard() {
 }
 
 async function showSection(name) {
-  ['overview','users','moods','journals','music','assessments','doctors','settings'].forEach(s => {
+  ['overview','users','moods','journals','music','assessments','doctors','appointments','settings'].forEach(s => {
     document.getElementById('section-'+s).style.display = s === name ? 'block' : 'none';
   });
   document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
@@ -170,6 +172,7 @@ async function showSection(name) {
   if (name === 'music') await loadMusic();
   if (name === 'assessments') await loadAssessments();
   if (name === 'doctors') await loadDoctors();
+  if (name === 'appointments') await loadAppointments();
   if (name === 'settings') await loadSettings();
 }
 
@@ -541,6 +544,57 @@ async function deleteAssessmentTemplate(id) {
   if (!confirm('Delete this assessment template? User submissions referencing it will remain.')) return;
   await apiFetch(API+'/assessment-templates/'+id, { method: 'DELETE' });
   loadAssessments();
+}
+
+async function loadAppointments() {
+  const data = await apiFetch(API+'/appointments');
+  if (!data) return;
+  const statusColor = { Pending:'#F57F17', Confirmed:'#2E7D32', Cancelled:'#C62828', Completed:'#1565C0' };
+  const statusBg    = { Pending:'#FFF8E1', Confirmed:'#E8F5E9', Cancelled:'#FFEBEE', Completed:'#E3F2FD' };
+  document.getElementById('section-appointments').innerHTML = `
+    <div class="header"><h2>Appointments (${data.length})</h2></div>
+    <div class="search-bar"><input type="text" id="appt-search" placeholder="Search by user, doctor, status..." oninput="filterAppointments()" /></div>
+    <div class="card" id="appt-table-wrap">
+      <table id="appt-table">
+        <thead><tr><th>#</th><th>User</th><th>Doctor</th><th>Date</th><th>Time</th><th>Mode</th><th>Status</th><th>Payment</th><th>Notes</th><th>Actions</th></tr></thead>
+        <tbody>${data.length ? data.map((a,i) => `
+          <tr data-search="${[a.userName,a.doctorName,a.status,a.mode,a.appointmentDate].join(' ').toLowerCase()}">
+            <td>${i+1}</td>
+            <td><strong>${a.userName||'-'}</strong></td>
+            <td>${a.doctorName||'-'}</td>
+            <td>${a.appointmentDate||'-'}</td>
+            <td>${a.appointmentTime||'-'}</td>
+            <td>${a.mode||'-'}</td>
+            <td><span class="badge" style="background:${statusBg[a.status]||'#eee'};color:${statusColor[a.status]||'#333'}">${a.status}</span></td>
+            <td>${a.paymentStatus||'Pending'}</td>
+            <td style="max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a.notes||'-'}</td>
+            <td class="actions">
+              <select onchange="updateApptStatus(${a.id},this.value)" style="border:1.5px solid #eee;border-radius:8px;padding:5px 8px;font-size:12px;cursor:pointer">
+                ${['Pending','Confirmed','Completed','Cancelled'].map(s=>`<option${a.status===s?' selected':''}>${s}</option>`).join('')}
+              </select>
+              <button class="btn btn-danger btn-sm" onclick="deleteAppt(${a.id})">Delete</button>
+            </td>
+          </tr>`).join('') : '<tr><td colspan="10" class="empty-state">No appointments yet</td></tr>'}</tbody>
+      </table>
+    </div>`;
+}
+
+function filterAppointments() {
+  const q = document.getElementById('appt-search').value.toLowerCase();
+  document.querySelectorAll('#appt-table tbody tr[data-search]').forEach(row => {
+    row.style.display = row.dataset.search.includes(q) ? '' : 'none';
+  });
+}
+
+async function updateApptStatus(id, status) {
+  await apiFetch(API+'/appointments/'+id, { method: 'PUT', body: JSON.stringify({ status }) });
+  await loadAppointments();
+}
+
+async function deleteAppt(id) {
+  if (!confirm('Delete this appointment? This cannot be undone.')) return;
+  await apiFetch(API+'/appointments/'+id, { method: 'DELETE' });
+  await loadAppointments();
 }
 
 async function loadDoctors() {
