@@ -95,7 +95,7 @@ export default function RegisterScreen() {
       setError("");
       scrollRef.current?.scrollTo({ x: (step - 1) * SCREEN_WIDTH, animated: true });
     } else {
-      router.back();
+      router.canGoBack() ? router.back() : router.replace("/(auth)/login");
     }
   };
 

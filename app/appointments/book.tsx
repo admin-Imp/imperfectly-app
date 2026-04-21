@@ -144,11 +144,12 @@ export default function BookAppointmentScreen() {
     if (Platform.OS === "web") {
       const confirmed = window.confirm("Appointment booked! Open WhatsApp to send a confirmation message?");
       if (confirmed) window.open(waUrl, "_blank");
-      router.back();
+      router.canGoBack() ? router.back() : router.replace("/(tabs)");
     } else {
+      const goBack = () => router.canGoBack() ? router.back() : router.replace("/(tabs)");
       Alert.alert("Booked!", "Your appointment is confirmed.", [
-        { text: "Send WhatsApp", onPress: () => { openWa(); router.back(); } },
-        { text: "Done", style: "cancel", onPress: () => router.back() },
+        { text: "Send WhatsApp", onPress: () => { openWa(); goBack(); } },
+        { text: "Done", style: "cancel", onPress: goBack },
       ]);
     }
   }
@@ -250,7 +251,7 @@ export default function BookAppointmentScreen() {
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => (step > 0 ? setStep((s) => s - 1) : router.back())} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => (step > 0 ? setStep((s) => s - 1) : (router.canGoBack() ? router.back() : router.replace("/(tabs)")))} style={styles.backBtn}>
           <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Book Appointment</Text>

@@ -523,7 +523,7 @@ export default function AssessmentScreen() {
           <TouchableOpacity style={[styles.primaryBtn, { borderColor: result.color, backgroundColor: result.color }]} onPress={resetAssessment}>
             <Text style={styles.primaryBtnText}>Take Another</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.secondaryBtn} onPress={() => router.back()}>
+          <TouchableOpacity style={styles.secondaryBtn} onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)")}>
             <Text style={styles.secondaryBtnText}>Go Back</Text>
           </TouchableOpacity>
         </ScrollView>

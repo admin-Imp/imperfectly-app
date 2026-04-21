@@ -24,11 +24,13 @@ export default function DoctorDetailScreen() {
 
   const webTopInset = Platform.OS === "web" ? 67 : 0;
 
+  const goBack = () => router.canGoBack() ? router.back() : router.replace("/doctors");
+
   if (isLoading || !doctor) {
     return (
       <View style={styles.container}>
         <View style={[styles.topBar, { paddingTop: (Platform.OS === "web" ? webTopInset : insets.top) + 12 }]}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <TouchableOpacity onPress={goBack} style={styles.backBtn}>
             <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
           </TouchableOpacity>
         </View>
@@ -54,7 +56,7 @@ export default function DoctorDetailScreen() {
   return (
     <View style={styles.container}>
       <View style={[styles.topBar, { paddingTop: (Platform.OS === "web" ? webTopInset : insets.top) + 12 }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={goBack} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.topBarTitle}>Doctor Profile</Text>

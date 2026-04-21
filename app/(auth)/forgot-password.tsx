@@ -107,7 +107,7 @@ export default function ForgotPasswordScreen() {
               setError("");
               setSuccess("");
             } else {
-              router.back();
+              router.canGoBack() ? router.back() : router.replace("/(auth)/login");
             }
           }}
           testID="forgot-back"
@@ -161,7 +161,7 @@ export default function ForgotPasswordScreen() {
 
             <TouchableOpacity
               style={styles.linkButton}
-              onPress={() => router.back()}
+              onPress={() => router.canGoBack() ? router.back() : router.replace("/(auth)/login")}
             >
               <Text style={styles.linkText}>
                 Back to <Text style={styles.linkAccent}>Sign In</Text>

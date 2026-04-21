@@ -43,14 +43,14 @@ const CHART_PERIODS: { key: ChartPeriod; label: string }[] = [
   { key: "3months", label: "Last 3 Months" },
 ];
 
-const CHART_H   = 220;
-const PAD_TOP   = 18;
-const PAD_BOT   = 18;
-const PAD_L     = 8;
-const PAD_R     = 8;
+const CHART_H   = 260;
+const PAD_TOP   = 24;
+const PAD_BOT   = 24;
+const PAD_L     = 14;
+const PAD_R     = 14;
 const INNER_H   = CHART_H - PAD_TOP - PAD_BOT;
-const Y_AXIS_W  = 30;
-const X_AXIS_H  = 22;
+const Y_AXIS_W  = 38;
+const X_AXIS_H  = 26;
 
 function getDotColor(v: number): string {
   if (v >= 4.5) return "#43A047";
@@ -69,7 +69,7 @@ function xPos(i: number, total: number, w: number): number {
   return PAD_L + (i / (total - 1)) * (w - PAD_L - PAD_R);
 }
 
-function computeControlPoints(pts: { x: number; y: number }[], tension = 0.22) {
+function computeControlPoints(pts: { x: number; y: number }[], tension = 0.2) {
   const cps: { cp1x: number; cp1y: number; cp2x: number; cp2y: number }[] = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const p0 = pts[Math.max(i - 1, 0)];
@@ -202,13 +202,13 @@ function MoodLineChart({
       <Svg width={w} height={totalH} viewBox={`0 0 ${w} ${totalH}`}>
         <Defs>
           <LinearGradient id="gGreen" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%"   stopColor="#43A047" stopOpacity={0.35} />
-            <Stop offset="55%"  stopColor="#66BB6A" stopOpacity={0.13} />
+            <Stop offset="0%"   stopColor="#43A047" stopOpacity={0.48} />
+            <Stop offset="45%"  stopColor="#66BB6A" stopOpacity={0.22} />
             <Stop offset="100%" stopColor="#43A047" stopOpacity={0.0}  />
           </LinearGradient>
           <LinearGradient id="gOrange" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%"   stopColor="#FB8C00" stopOpacity={0.33} />
-            <Stop offset="55%"  stopColor="#FB8C00" stopOpacity={0.10} />
+            <Stop offset="0%"   stopColor="#FB8C00" stopOpacity={0.45} />
+            <Stop offset="45%"  stopColor="#FB8C00" stopOpacity={0.18} />
             <Stop offset="100%" stopColor="#FB8C00" stopOpacity={0.0}  />
           </LinearGradient>
           <ClipPath id="clip">
@@ -223,9 +223,9 @@ function MoodLineChart({
             y1={gy}
             x2={w - PAD_R}
             y2={gy}
-            stroke={i === 2 ? "#C8C1BB" : "#E8E2DD"}
-            strokeWidth={i === 2 ? 1.4 : 1}
-            strokeDasharray={i === 2 ? undefined : "4,4"}
+            stroke={i === 2 ? "#B8B0A8" : "#E5DED8"}
+            strokeWidth={i === 2 ? 1.6 : 1}
+            strokeDasharray={i === 2 ? "6,3" : "3,5"}
           />
         ))}
 
@@ -244,7 +244,7 @@ function MoodLineChart({
             d={buildCurvePath(seg.pts, seg.cps)}
             fill="none"
             stroke={seg.positive ? "#43A047" : "#FB8C00"}
-            strokeWidth={2.8}
+            strokeWidth={3.2}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -258,26 +258,21 @@ function MoodLineChart({
               key={`dot-${pt.idx}`}
               onPress={() => onDotPress(data[pt.idx], pt.idx)}
             >
-              <Circle cx={pt.x} cy={pt.y} r={isSelected ? 20 : 16} fill={c} opacity={isSelected ? 0.22 : 0.14} />
-              <Circle cx={pt.x} cy={pt.y} r={isSelected ? 8 : 6.5} fill={c} stroke="#fff" strokeWidth={isSelected ? 3 : 2.5} />
+              <Circle cx={pt.x} cy={pt.y} r={isSelected ? 22 : 18} fill={c} opacity={isSelected ? 0.18 : 0.10} />
+              <Circle cx={pt.x} cy={pt.y} r={isSelected ? 10 : 7} fill={c} stroke="#fff" strokeWidth={isSelected ? 3.5 : 2.8} />
             </G>
           );
         })}
 
-        {xLabels.map((label, i) => {
+        {xLabels.map((_label, i) => {
           const px = xPos(i, xLabels.length, w);
           return (
             <G key={`xlabel-${i}`}>
               <Line
                 x1={px} y1={CHART_H - 2}
-                x2={px} y2={CHART_H + 4}
-                stroke="#C8C1BB"
-                strokeWidth={1}
-              />
-              <Rect
-                x={px - 18} y={CHART_H + 4}
-                width={36}  height={16}
-                fill="transparent"
+                x2={px} y2={CHART_H + 5}
+                stroke="#C5BDB5"
+                strokeWidth={1.2}
               />
             </G>
           );
@@ -733,20 +728,20 @@ const styles = StyleSheet.create({
   periodText:         { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   periodTextActive:   { color: "#fff", fontFamily: "Inter_600SemiBold" },
 
-  chartCard:          { flexDirection: "row", backgroundColor: "#fff", borderRadius: 20, padding: 14, paddingBottom: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 10, elevation: 3 },
+  chartCard:          { flexDirection: "row", backgroundColor: "#fff", borderRadius: 22, padding: 16, paddingBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.09, shadowRadius: 14, elevation: 4 },
 
-  chartHint:          { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", marginTop: 8 },
+  chartHint:          { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", marginTop: 10 },
 
   yAxis:              { width: Y_AXIS_W, height: CHART_H, position: "relative" as const },
   yAxisRow:           { position: "absolute" as const, left: 0, width: Y_AXIS_W, alignItems: "center" as const },
-  yEmoji:             { fontSize: 16 },
+  yEmoji:             { fontSize: 18 },
 
   chartEmpty:         { height: CHART_H, alignItems: "center", justifyContent: "center", gap: 8 },
   chartEmptyText:     { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight },
 
-  xAxisRow:           { position: "absolute" as const, top: CHART_H + 6, height: X_AXIS_H, left: 0 },
-  xLabelWrap:         { position: "absolute" as const, transform: [{ translateX: -18 }] },
-  xLabel:             { width: 36, textAlign: "center" as const, fontSize: 10, fontFamily: "Inter_500Medium", color: Colors.textLight },
+  xAxisRow:           { position: "absolute" as const, top: CHART_H + 7, height: X_AXIS_H, left: 0 },
+  xLabelWrap:         { position: "absolute" as const, transform: [{ translateX: -20 }] },
+  xLabel:             { width: 40, textAlign: "center" as const, fontSize: 10, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
 
   legendRow:          { flexDirection: "row", gap: 20, marginTop: 14, justifyContent: "center" },
   legendItem:         { flexDirection: "row", alignItems: "center", gap: 6 },
