@@ -1,6 +1,11 @@
 import React, { useState, useMemo, useCallback } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, FlatList, ScrollView, LayoutChangeEvent } from "react-native";
-import Svg, { Path, Circle, Line, Defs, LinearGradient, Stop, ClipPath, Rect } from "react-native-svg";
+import {
+  View, Text, StyleSheet, TouchableOpacity, TextInput,
+  FlatList, ScrollView, LayoutChangeEvent,
+} from "react-native";
+import Svg, {
+  Path, Circle, Line, Defs, LinearGradient, Stop, ClipPath, Rect, G,
+} from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, isToday, subDays, subMonths, isAfter } from "date-fns";
@@ -20,7 +25,9 @@ const MOODS = [
 type TabView = "log" | "history" | "journal";
 type ChartPeriod = "week" | "month" | "3months";
 
-const MOOD_VALUE: Record<string, number> = { happy: 5, calm: 4, stressed: 3, sad: 2, angry: 1 };
+const MOOD_VALUE: Record<string, number> = {
+  happy: 5, calm: 4, stressed: 3, sad: 2, angry: 1,
+};
 
 const Y_AXIS_MOODS = [
   { key: "happy",   emoji: "😄", color: "#43A047", value: 5 },
@@ -36,18 +43,20 @@ const CHART_PERIODS: { key: ChartPeriod; label: string }[] = [
   { key: "3months", label: "Last 3 Months" },
 ];
 
-const CHART_H    = 220;
-const PAD_TOP    = 22;
-const PAD_BOTTOM = 22;
-const PAD_LEFT   = 10;
-const PAD_RIGHT  = 10;
-const INNER_H    = CHART_H - PAD_TOP - PAD_BOTTOM;
+const CHART_H   = 220;
+const PAD_TOP   = 18;
+const PAD_BOT   = 18;
+const PAD_L     = 8;
+const PAD_R     = 8;
+const INNER_H   = CHART_H - PAD_TOP - PAD_BOT;
+const Y_AXIS_W  = 30;
+const X_AXIS_H  = 22;
 
-function getDotColor(value: number): string {
-  if (value >= 4.5) return "#43A047";
-  if (value >= 3.5) return "#66BB6A";
-  if (value >= 2.5) return "#42A5F5";
-  if (value >= 1.5) return "#FB8C00";
+function getDotColor(v: number): string {
+  if (v >= 4.5) return "#43A047";
+  if (v >= 3.5) return "#66BB6A";
+  if (v >= 2.5) return "#42A5F5";
+  if (v >= 1.5) return "#FB8C00";
   return "#E53935";
 }
 
@@ -55,12 +64,12 @@ function yPos(value: number): number {
   return PAD_TOP + INNER_H - ((value - 1) / 4) * INNER_H;
 }
 
-function xPos(index: number, total: number, width: number): number {
-  if (total <= 1) return width / 2;
-  return PAD_LEFT + (index / (total - 1)) * (width - PAD_LEFT - PAD_RIGHT);
+function xPos(i: number, total: number, w: number): number {
+  if (total <= 1) return PAD_L + (w - PAD_L - PAD_R) / 2;
+  return PAD_L + (i / (total - 1)) * (w - PAD_L - PAD_R);
 }
 
-function computeControlPoints(pts: { x: number; y: number }[], tension = 0.25) {
+function computeControlPoints(pts: { x: number; y: number }[], tension = 0.22) {
   const cps: { cp1x: number; cp1y: number; cp2x: number; cp2y: number }[] = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const p0 = pts[Math.max(i - 1, 0)];
@@ -77,10 +86,12 @@ function computeControlPoints(pts: { x: number; y: number }[], tension = 0.25) {
   return cps;
 }
 
-function buildCurvePath(pts: { x: number; y: number }[], cps: ReturnType<typeof computeControlPoints>): string {
+type CPS = ReturnType<typeof computeControlPoints>;
+
+function buildCurvePath(pts: { x: number; y: number }[], cps: CPS): string {
   if (pts.length === 0) return "";
   if (pts.length === 1) return `M${pts[0].x},${pts[0].y}`;
-  let d = `M${pts[0].x},${pts[0].y}`;
+  let d = `M${pts[0].x.toFixed(2)},${pts[0].y.toFixed(2)}`;
   for (let i = 0; i < cps.length; i++) {
     const { cp1x, cp1y, cp2x, cp2y } = cps[i];
     d += ` C${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${pts[i + 1].x.toFixed(2)},${pts[i + 1].y.toFixed(2)}`;
@@ -88,7 +99,7 @@ function buildCurvePath(pts: { x: number; y: number }[], cps: ReturnType<typeof 
   return d;
 }
 
-function buildAreaPath(pts: { x: number; y: number }[], cps: ReturnType<typeof computeControlPoints>): string {
+function buildAreaPath(pts: { x: number; y: number }[], cps: CPS): string {
   if (pts.length < 2) return "";
   const bottom = CHART_H;
   const curve  = buildCurvePath(pts, cps);
@@ -99,35 +110,35 @@ function buildAreaPath(pts: { x: number; y: number }[], cps: ReturnType<typeof c
 
 type ValidPt = { x: number; y: number; avg: number; idx: number };
 
-function segmentByColor(pts: ValidPt[], cps: ReturnType<typeof computeControlPoints>) {
-  type Seg = { positive: boolean; pts: ValidPt[]; cps: ReturnType<typeof computeControlPoints> };
-  const segments: Seg[] = [];
-  if (pts.length < 2) return segments;
-
+function segmentByColor(pts: ValidPt[], cps: CPS) {
+  type Seg = { positive: boolean; pts: ValidPt[]; cps: CPS };
+  const segs: Seg[] = [];
+  if (pts.length < 2) return segs;
   const segColors: boolean[] = [];
   for (let i = 0; i < pts.length - 1; i++) {
     segColors.push((pts[i].avg + pts[i + 1].avg) / 2 >= 3);
   }
-
   let runStart = 0;
   let runColor = segColors[0];
   for (let s = 1; s < segColors.length; s++) {
     if (segColors[s] !== runColor) {
-      segments.push({ positive: runColor, pts: pts.slice(runStart, s + 1), cps: cps.slice(runStart, s) });
+      segs.push({ positive: runColor, pts: pts.slice(runStart, s + 1), cps: cps.slice(runStart, s) });
       runStart = s;
       runColor = segColors[s];
     }
   }
-  segments.push({ positive: runColor, pts: pts.slice(runStart), cps: cps.slice(runStart, pts.length - 1) });
-  return segments;
+  segs.push({ positive: runColor, pts: pts.slice(runStart), cps: cps.slice(runStart) });
+  return segs;
 }
 
 function MoodLineChart({
   data,
+  xLabels,
   containerWidth,
 }: {
   data: any[];
   period: ChartPeriod;
+  xLabels: string[];
   containerWidth: number;
 }) {
   const hasData = data.some((b: any) => b.count > 0);
@@ -140,7 +151,8 @@ function MoodLineChart({
     );
   }
 
-  const w = containerWidth > 0 ? containerWidth : 320;
+  const w = Math.max(containerWidth, 10);
+  const totalH = CHART_H + X_AXIS_H;
 
   const allPoints = data.map((b: any, i: number) => ({
     x:     xPos(i, data.length, w),
@@ -152,39 +164,38 @@ function MoodLineChart({
 
   const validPoints = allPoints.filter((p) => p.y !== null) as ValidPt[];
   const gridYs      = [5, 4, 3, 2, 1].map((v) => yPos(v));
-
-  const cps      = validPoints.length >= 2 ? computeControlPoints(validPoints) : [];
-  const segments = segmentByColor(validPoints, cps);
+  const cps         = validPoints.length >= 2 ? computeControlPoints(validPoints) : [];
+  const segments    = segmentByColor(validPoints, cps);
 
   return (
-    <View style={{ height: CHART_H }}>
-      <Svg width={w} height={CHART_H} viewBox={`0 0 ${w} ${CHART_H}`}>
+    <View style={{ height: totalH }}>
+      <Svg width={w} height={totalH} viewBox={`0 0 ${w} ${totalH}`}>
         <Defs>
-          <LinearGradient id="gradGreen" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%"   stopColor="#43A047" stopOpacity={0.28} />
-            <Stop offset="60%"  stopColor="#66BB6A" stopOpacity={0.10} />
+          <LinearGradient id="gGreen" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0%"   stopColor="#43A047" stopOpacity={0.35} />
+            <Stop offset="55%"  stopColor="#66BB6A" stopOpacity={0.13} />
             <Stop offset="100%" stopColor="#43A047" stopOpacity={0.0}  />
           </LinearGradient>
-          <LinearGradient id="gradOrange" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%"   stopColor="#FB8C00" stopOpacity={0.26} />
-            <Stop offset="60%"  stopColor="#FB8C00" stopOpacity={0.08} />
+          <LinearGradient id="gOrange" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0%"   stopColor="#FB8C00" stopOpacity={0.33} />
+            <Stop offset="55%"  stopColor="#FB8C00" stopOpacity={0.10} />
             <Stop offset="100%" stopColor="#FB8C00" stopOpacity={0.0}  />
           </LinearGradient>
-          <ClipPath id="chartClip">
+          <ClipPath id="clip">
             <Rect x={0} y={0} width={w} height={CHART_H} />
           </ClipPath>
         </Defs>
 
         {gridYs.map((gy, i) => (
           <Line
-            key={i}
-            x1={PAD_LEFT}
+            key={`grid-${i}`}
+            x1={PAD_L}
             y1={gy}
-            x2={w - PAD_RIGHT}
+            x2={w - PAD_R}
             y2={gy}
-            stroke={i === 2 ? "#D0C9C4" : "#EAE5E1"}
-            strokeWidth={i === 2 ? 1.5 : 1}
-            strokeDasharray={i === 2 ? undefined : "4,3"}
+            stroke={i === 2 ? "#C8C1BB" : "#E8E2DD"}
+            strokeWidth={i === 2 ? 1.4 : 1}
+            strokeDasharray={i === 2 ? undefined : "4,4"}
           />
         ))}
 
@@ -192,8 +203,8 @@ function MoodLineChart({
           <Path
             key={`area-${i}`}
             d={buildAreaPath(seg.pts, seg.cps)}
-            fill={seg.positive ? "url(#gradGreen)" : "url(#gradOrange)"}
-            clipPath="url(#chartClip)"
+            fill={seg.positive ? "url(#gGreen)" : "url(#gOrange)"}
+            clipPath="url(#clip)"
           />
         ))}
 
@@ -203,22 +214,54 @@ function MoodLineChart({
             d={buildCurvePath(seg.pts, seg.cps)}
             fill="none"
             stroke={seg.positive ? "#43A047" : "#FB8C00"}
-            strokeWidth={2.5}
+            strokeWidth={2.8}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
         ))}
 
         {validPoints.map((pt) => {
-          const color = getDotColor(pt.avg);
+          const c = getDotColor(pt.avg);
           return (
-            <React.Fragment key={`dot-${pt.idx}`}>
-              <Circle cx={pt.x} cy={pt.y} r={11} fill={color} opacity={0.16} />
-              <Circle cx={pt.x} cy={pt.y} r={6}   fill={color} stroke="#fff" strokeWidth={2.5} />
-            </React.Fragment>
+            <G key={`dot-${pt.idx}`}>
+              <Circle cx={pt.x} cy={pt.y} r={12} fill={c} opacity={0.14} />
+              <Circle cx={pt.x} cy={pt.y} r={6.5} fill={c} stroke="#fff" strokeWidth={2.5} />
+            </G>
+          );
+        })}
+
+        {xLabels.map((label, i) => {
+          const px = xPos(i, xLabels.length, w);
+          return (
+            <G key={`xlabel-${i}`}>
+              <Line
+                x1={px} y1={CHART_H - 2}
+                x2={px} y2={CHART_H + 4}
+                stroke="#C8C1BB"
+                strokeWidth={1}
+              />
+              <Rect
+                x={px - 18} y={CHART_H + 4}
+                width={36}  height={16}
+                fill="transparent"
+              />
+            </G>
           );
         })}
       </Svg>
+
+      {containerWidth > 0 && (
+        <View style={[styles.xAxisRow, { width: w }]} pointerEvents="none">
+          {xLabels.map((label, i) => {
+            const px = xPos(i, xLabels.length, w);
+            return (
+              <View key={i} style={[styles.xLabelWrap, { left: px }]}>
+                <Text style={styles.xLabel}>{label}</Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
     </View>
   );
 }
@@ -295,11 +338,12 @@ export default function MoodScreen() {
     });
   }, [moods, chartPeriod]);
 
-  const xLabels = useMemo(() => {
-    return chartData.map((b) =>
+  const xLabels = useMemo(() =>
+    chartData.map((b) =>
       chartPeriod === "week" ? format(b.date, "EEE") : format(b.date, "M/d")
-    );
-  }, [chartData, chartPeriod]);
+    ),
+    [chartData, chartPeriod]
+  );
 
   return (
     <View style={styles.container}>
@@ -382,34 +426,23 @@ export default function MoodScreen() {
             </View>
 
             <View style={styles.chartCard}>
-              <View style={styles.chartYAxis}>
-                {Y_AXIS_MOODS.map((m) => {
-                  const top = yPos(m.value) - 10;
-                  return (
-                    <Text key={m.key} style={[styles.chartYEmoji, { position: "absolute", top }]}>
-                      {m.emoji}
-                    </Text>
-                  );
-                })}
+              <View style={styles.yAxis}>
+                {Y_AXIS_MOODS.map((m) => (
+                  <View key={m.key} style={[styles.yAxisRow, { top: yPos(m.value) - 11 }]}>
+                    <Text style={styles.yEmoji}>{m.emoji}</Text>
+                  </View>
+                ))}
               </View>
 
-              <View style={styles.chartRight}>
-                <View onLayout={onChartLayout}>
-                  <MoodLineChart data={chartData} period={chartPeriod} containerWidth={chartWidth} />
-                </View>
-
+              <View style={{ flex: 1 }} onLayout={onChartLayout}>
                 {chartWidth > 0 && (
-                <View style={styles.xAxis}>
-                  {xLabels.map((label, i) => {
-                    const px = xPos(i, xLabels.length, chartWidth);
-                    return (
-                      <View key={i} style={[styles.xLabelWrap, { left: px }]}>
-                        <Text style={styles.xLabel}>{label}</Text>
-                      </View>
-                    );
-                  })}
-                </View>
-              )}
+                  <MoodLineChart
+                    data={chartData}
+                    period={chartPeriod}
+                    xLabels={xLabels}
+                    containerWidth={chartWidth}
+                  />
+                )}
               </View>
             </View>
 
@@ -438,7 +471,7 @@ export default function MoodScreen() {
             return (
               <View style={styles.historyItem}>
                 <View style={[styles.historyIcon, { backgroundColor: (moodInfo?.color || Colors.textLight) + "18" }]}>
-                  <Text style={{ fontSize: 24 }}>{moodInfo?.emoji || "\u{1F610}"}</Text>
+                  <Text style={{ fontSize: 24 }}>{moodInfo?.emoji || "😐"}</Text>
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.historyMood}>{moodInfo?.label || item.mood}</Text>
@@ -510,74 +543,73 @@ export default function MoodScreen() {
 }
 
 const styles = StyleSheet.create({
-  container:         { flex: 1, backgroundColor: "#FBF7F4" },
-  header:            { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 },
-  subtitle:          { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  container:          { flex: 1, backgroundColor: "#FBF7F4" },
+  header:             { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 },
+  subtitle:           { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
 
-  tabs:              { flexDirection: "row", marginHorizontal: 20, marginTop: 14, marginBottom: 8, backgroundColor: "#fff", borderRadius: 12, padding: 4, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
-  tab:               { flex: 1, paddingVertical: 10, alignItems: "center", borderRadius: 10 },
-  tabActive:         { backgroundColor: Colors.primary },
-  tabText:           { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
-  tabTextActive:     { color: "#fff", fontFamily: "Inter_600SemiBold" },
+  tabs:               { flexDirection: "row", marginHorizontal: 20, marginTop: 14, marginBottom: 8, backgroundColor: "#fff", borderRadius: 12, padding: 4, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
+  tab:                { flex: 1, paddingVertical: 10, alignItems: "center", borderRadius: 10 },
+  tabActive:          { backgroundColor: Colors.primary },
+  tabText:            { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  tabTextActive:      { color: "#fff", fontFamily: "Inter_600SemiBold" },
 
-  logContent:        { padding: 20, paddingBottom: 48 },
-  sectionLabel:      { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 14 },
+  logContent:         { padding: 20, paddingBottom: 48 },
+  sectionLabel:       { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 14 },
 
-  moodRow:           { flexDirection: "row", gap: 6, marginBottom: 16 },
-  moodCard:          { flex: 1, alignItems: "center", paddingVertical: 14, paddingHorizontal: 2, backgroundColor: "#F5F0ED", borderRadius: 16, borderWidth: 2, borderColor: "transparent" },
-  moodEmoji:         { fontSize: 26 },
-  moodName:          { fontSize: 10, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 5, textAlign: "center" },
+  moodRow:            { flexDirection: "row", gap: 6, marginBottom: 16 },
+  moodCard:           { flex: 1, alignItems: "center", paddingVertical: 14, paddingHorizontal: 2, backgroundColor: "#F5F0ED", borderRadius: 16, borderWidth: 2, borderColor: "transparent" },
+  moodEmoji:          { fontSize: 26 },
+  moodName:           { fontSize: 10, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 5, textAlign: "center" },
 
-  noteInput:         { backgroundColor: "#fff", borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14, padding: 14, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, minHeight: 80, textAlignVertical: "top", marginBottom: 14 },
-  submitBtn:         { backgroundColor: Colors.primary, borderRadius: 14, padding: 16, alignItems: "center" },
-  submitBtnDisabled: { opacity: 0.4 },
-  submitBtnText:     { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
+  noteInput:          { backgroundColor: "#fff", borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14, padding: 14, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, minHeight: 80, textAlignVertical: "top", marginBottom: 14 },
+  submitBtn:          { backgroundColor: Colors.primary, borderRadius: 14, padding: 16, alignItems: "center" },
+  submitBtnDisabled:  { opacity: 0.4 },
+  submitBtnText:      { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
 
-  chartSection:      { marginTop: 28 },
-  chartTitle:        { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 12 },
+  chartSection:       { marginTop: 28 },
+  chartTitle:         { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 12 },
 
-  periodRow:         { flexDirection: "row", gap: 8, marginBottom: 14 },
-  periodBtn:         { paddingVertical: 7, paddingHorizontal: 14, borderRadius: 20, backgroundColor: "#F0EBE8" },
-  periodBtnActive:   { backgroundColor: Colors.primary },
-  periodText:        { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
-  periodTextActive:  { color: "#fff", fontFamily: "Inter_600SemiBold" },
+  periodRow:          { flexDirection: "row", gap: 8, marginBottom: 14 },
+  periodBtn:          { paddingVertical: 7, paddingHorizontal: 14, borderRadius: 20, backgroundColor: "#F0EBE8" },
+  periodBtnActive:    { backgroundColor: Colors.primary },
+  periodText:         { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  periodTextActive:   { color: "#fff", fontFamily: "Inter_600SemiBold" },
 
-  chartCard:         { flexDirection: "row", backgroundColor: "#fff", borderRadius: 20, padding: 14, paddingBottom: 8, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 10, elevation: 3 },
+  chartCard:          { flexDirection: "row", backgroundColor: "#fff", borderRadius: 20, padding: 14, paddingBottom: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 10, elevation: 3 },
 
-  chartYAxis:        { width: 26, height: CHART_H, position: "relative" as const, marginRight: 4 },
-  chartYEmoji:       { fontSize: 15, textAlign: "center" as const, width: 26 },
+  yAxis:              { width: Y_AXIS_W, height: CHART_H, position: "relative" as const },
+  yAxisRow:           { position: "absolute" as const, left: 0, width: Y_AXIS_W, alignItems: "center" as const },
+  yEmoji:             { fontSize: 16 },
 
-  chartRight:        { flex: 1 },
+  chartEmpty:         { height: CHART_H, alignItems: "center", justifyContent: "center", gap: 8 },
+  chartEmptyText:     { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight },
 
-  chartEmpty:        { height: CHART_H, alignItems: "center", justifyContent: "center", gap: 8 },
-  chartEmptyText:    { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight },
+  xAxisRow:           { position: "absolute" as const, top: CHART_H + 6, height: X_AXIS_H, left: 0 },
+  xLabelWrap:         { position: "absolute" as const, transform: [{ translateX: -18 }] },
+  xLabel:             { width: 36, textAlign: "center" as const, fontSize: 10, fontFamily: "Inter_500Medium", color: Colors.textLight },
 
-  xAxis:             { position: "relative" as const, height: 20, marginTop: 4 },
-  xLabelWrap:        { position: "absolute" as const, transform: [{ translateX: -18 }] },
-  xLabel:            { width: 36, textAlign: "center" as const, fontSize: 10, fontFamily: "Inter_500Medium", color: Colors.textLight },
+  legendRow:          { flexDirection: "row", gap: 20, marginTop: 14, justifyContent: "center" },
+  legendItem:         { flexDirection: "row", alignItems: "center", gap: 6 },
+  legendDot:          { width: 10, height: 10, borderRadius: 5 },
+  legendText:         { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
 
-  legendRow:         { flexDirection: "row", gap: 20, marginTop: 12, justifyContent: "center" },
-  legendItem:        { flexDirection: "row", alignItems: "center", gap: 6 },
-  legendDot:         { width: 10, height: 10, borderRadius: 5 },
-  legendText:        { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  historyList:        { padding: 20, paddingBottom: 40 },
+  historyItem:        { flexDirection: "row", alignItems: "center", paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: Colors.borderLight, gap: 12 },
+  historyIcon:        { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
+  historyMood:        { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  historyNote:        { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  historyDate:        { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 3 },
+  historyDot:         { width: 8, height: 8, borderRadius: 4 },
 
-  historyList:       { padding: 20, paddingBottom: 40 },
-  historyItem:       { flexDirection: "row", alignItems: "center", paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: Colors.borderLight, gap: 12 },
-  historyIcon:       { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
-  historyMood:       { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
-  historyNote:       { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
-  historyDate:       { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 3 },
-  historyDot:        { width: 8, height: 8, borderRadius: 4 },
+  journalContent:     { flex: 1, padding: 20 },
+  journalInput:       { backgroundColor: "#fff", borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14, padding: 14, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, minHeight: 120, textAlignVertical: "top", marginBottom: 12 },
+  tagsInput:          { backgroundColor: "#fff", borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14, padding: 13, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, marginBottom: 14 },
+  journalList:        { marginTop: 20, flex: 1 },
+  journalCard:        { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  journalDate:        { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary, marginBottom: 6 },
+  journalText:        { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 21 },
+  journalTags:        { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 8 },
 
-  journalContent:    { flex: 1, padding: 20 },
-  journalInput:      { backgroundColor: "#fff", borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14, padding: 14, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, minHeight: 120, textAlignVertical: "top", marginBottom: 12 },
-  tagsInput:         { backgroundColor: "#fff", borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14, padding: 13, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, marginBottom: 14 },
-  journalList:       { marginTop: 20, flex: 1 },
-  journalCard:       { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  journalDate:       { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary, marginBottom: 6 },
-  journalText:       { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 21 },
-  journalTags:       { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 8 },
-
-  emptyState:        { alignItems: "center", paddingVertical: 48 },
-  emptyText:         { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 12 },
+  emptyState:         { alignItems: "center", paddingVertical: 48 },
+  emptyText:          { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 12 },
 });

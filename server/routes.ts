@@ -677,6 +677,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             `Refund for cancelled appointment #${id}`,
             id,
           );
+          await storage.updateAppointment(id, { paymentStatus: "Refunded" });
         }
       }
       res.status(204).send();
@@ -770,6 +771,51 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const tx = await storage.addToWallet(userId, amount, "Wallet top-up", { razorpayOrderId: orderId, razorpayPaymentId: paymentId });
       const wallet = await storage.getOrCreateWallet(userId);
       res.json({ success: true, balance: wallet.balance, transaction: tx });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/payment/appointment-pay", async (req: Request, res: Response) => {
+    try {
+      const { userId, appointmentId, orderId, paymentId, signature, amount, couponCode } = req.body;
+      if (!userId || !appointmentId || !amount) return res.status(400).json({ error: "Missing fields" });
+      const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
+      if (rzpSecret) {
+        if (!orderId || !paymentId || !signature) {
+          return res.status(400).json({ error: "Missing payment credentials" });
+        }
+        const { createHmac } = await import("crypto");
+        const expected = createHmac("sha256", rzpSecret).update(`${orderId}|${paymentId}`).digest("hex");
+        if (expected !== signature) return res.status(400).json({ error: "Payment verification failed" });
+      } else {
+        if (orderId && !String(orderId).startsWith("mock_order_")) {
+          return res.status(400).json({ error: "Invalid order ID for demo mode" });
+        }
+      }
+      let discount = 0;
+      let finalAmount = amount;
+      let couponId: number | undefined;
+      if (couponCode) {
+        const coupon = await storage.getCouponByCode(couponCode);
+        if (coupon && coupon.isActive) {
+          const now = new Date();
+          const notExpired = !coupon.expiryDate || coupon.expiryDate > now;
+          const hasUses = !coupon.maxUses || (coupon.usedCount ?? 0) < coupon.maxUses;
+          if (notExpired && hasUses) {
+            discount = Math.floor(amount * coupon.discountPercent / 100);
+            finalAmount = amount - discount;
+            couponId = coupon.id;
+          }
+        }
+      }
+      const invoice = await storage.createInvoice({
+        userId, appointmentId, amount, discount, finalAmount,
+        couponCode: couponCode || undefined, paymentMethod: "razorpay",
+      });
+      if (couponId) await storage.incrementCouponUse(couponId);
+      await storage.updateAppointment(appointmentId, { paymentStatus: "Paid" });
+      res.json({ success: true, invoice, finalAmount });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

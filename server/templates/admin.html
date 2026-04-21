@@ -1111,10 +1111,11 @@ async function loadWalletTransactions() {
         <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Date</th>
       </tr></thead>
       <tbody>${txns.map(t => {
-        const isCredit = t.type === 'credit';
+        const isCredit = t.type === 'credit' || t.type === 'topup';
+        const isRefund = t.type === 'refund';
         const amtStr = '₹'+(t.amount/100).toLocaleString('en-IN');
-        const color = isCredit ? '#2E7D32' : t.type === 'refund' ? '#1565C0' : '#C62828';
-        const sign = isCredit ? '+' : t.type === 'refund' ? '+' : '-';
+        const color = isCredit ? '#2E7D32' : isRefund ? '#1565C0' : '#C62828';
+        const sign = isCredit || isRefund ? '+' : '-';
         return `<tr style="border-top:1px solid #f0f0f0">
           <td style="padding:12px 16px;font-size:12px;font-family:monospace;color:#6b6b6b">${t.userId?.substring(0,8)}…</td>
           <td style="padding:12px 16px"><span style="padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600;background:${isCredit?'#E8F5E9':t.type==='refund'?'#E3F2FD':'#FFEBEE'};color:${color}">${t.type}</span></td>

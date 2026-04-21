@@ -172,6 +172,43 @@ export default function BookAppointmentScreen() {
     },
   });
 
+  const bookAndRazorpayMutation = useMutation({
+    mutationFn: async () => {
+      const bookRes = await apiRequest("POST", "/api/appointments", {
+        userId: user?.id,
+        doctorId: parseInt(doctorId),
+        appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
+        appointmentTime: selectedTime!,
+        mode: selectedMode || "Online",
+        notes: notes.trim() || undefined,
+      });
+      const bookData = await bookRes.json();
+      const appointmentId: number = bookData?.id;
+      const orderRes = await apiRequest("POST", "/api/payment/create-order", { amount: finalPaise });
+      const order = await orderRes.json();
+      await new Promise(r => setTimeout(r, 1200));
+      const mockPaymentId = "pay_" + Date.now().toString(36);
+      const payRes = await apiRequest("POST", "/api/payment/appointment-pay", {
+        userId: user?.id,
+        appointmentId,
+        orderId: order.orderId,
+        paymentId: mockPaymentId,
+        amount: finalPaise,
+        couponCode: couponResult?.valid ? couponCode.trim() : undefined,
+      });
+      const payData = await payRes.json();
+      if (!payData.success) throw new Error(payData.error || "Payment failed");
+      return { bookData, payData };
+    },
+    onSuccess: ({ bookData }) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
+      buildSuccessActions(bookData, bookData?.id);
+    },
+    onError: (e: any) => {
+      Alert.alert("Payment Failed", e?.message || "Please try again.");
+    },
+  });
+
   const bookAndPayMutation = useMutation({
     mutationFn: async () => {
       const bookRes = await apiRequest("POST", "/api/appointments", {
@@ -512,7 +549,7 @@ export default function BookAppointmentScreen() {
               <TouchableOpacity
                 style={[styles.nextBtn, bookAndPayMutation.isPending && styles.nextBtnDisabled]}
                 onPress={() => bookAndPayMutation.mutate()}
-                disabled={bookAndPayMutation.isPending || bookMutation.isPending}
+                disabled={bookAndPayMutation.isPending || bookAndRazorpayMutation.isPending || bookMutation.isPending}
                 activeOpacity={0.8}
               >
                 <Ionicons name="wallet" size={18} color="#fff" />
@@ -521,18 +558,28 @@ export default function BookAppointmentScreen() {
                 </Text>
               </TouchableOpacity>
             )}
+            {fee > 0 && (
+              <TouchableOpacity
+                style={[styles.razorpayBtn, bookAndRazorpayMutation.isPending && styles.nextBtnDisabled]}
+                onPress={() => bookAndRazorpayMutation.mutate()}
+                disabled={bookAndRazorpayMutation.isPending || bookAndPayMutation.isPending || bookMutation.isPending}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="card-outline" size={18} color="#fff" />
+                <Text style={styles.nextBtnText}>
+                  {bookAndRazorpayMutation.isPending ? "Processing payment…" : `Pay ₹${(finalPaise / 100).toFixed(0)} via Razorpay`}
+                </Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
-              style={[
-                canPayFromWallet ? styles.bookLaterBtn : styles.nextBtn,
-                bookMutation.isPending && styles.nextBtnDisabled,
-              ]}
+              style={[styles.bookLaterBtn, bookMutation.isPending && styles.nextBtnDisabled]}
               onPress={() => bookMutation.mutate()}
-              disabled={bookMutation.isPending || bookAndPayMutation.isPending}
+              disabled={bookMutation.isPending || bookAndPayMutation.isPending || bookAndRazorpayMutation.isPending}
               activeOpacity={0.8}
             >
-              <Ionicons name="checkmark-circle-outline" size={18} color={canPayFromWallet ? Colors.primary : "#fff"} />
-              <Text style={[styles.nextBtnText, canPayFromWallet && { color: Colors.primary }]}>
-                {bookMutation.isPending ? "Booking…" : canPayFromWallet ? "Book Now (Pay Later)" : "Confirm Booking"}
+              <Ionicons name="calendar-outline" size={18} color={Colors.primary} />
+              <Text style={[styles.nextBtnText, { color: Colors.primary }]}>
+                {bookMutation.isPending ? "Booking…" : "Book Now (Pay Later)"}
               </Text>
             </TouchableOpacity>
           </View>
@@ -634,6 +681,7 @@ const styles = StyleSheet.create({
   confirmBtns:        { gap: 8 },
   nextBtn:            { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: Colors.primary, borderRadius: 14, padding: 16 },
   bookLaterBtn:       { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: "#FFF5F0", borderRadius: 14, padding: 14, borderWidth: 1.5, borderColor: Colors.primary + "40" },
+  razorpayBtn:        { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: "#3F51B5", borderRadius: 14, padding: 14, marginBottom: 10 },
   nextBtnDisabled:    { opacity: 0.45 },
   nextBtnText:        { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
 });
