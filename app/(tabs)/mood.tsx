@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, FlatList, ScrollView, LayoutChangeEvent } from "react-native";
-import Svg, { Path, Circle, Line, Defs, LinearGradient, Stop } from "react-native-svg";
+import Svg, { Path, Circle, Line, Defs, LinearGradient, Stop, Rect } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, isToday, subDays, subMonths, isAfter } from "date-fns";
@@ -10,11 +10,11 @@ import { apiRequest, queryClient } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
 
 const MOODS = [
-  { key: "happy", emoji: "\u{1F604}", label: "Very Happy", color: "#43A047" },
-  { key: "calm", emoji: "\u{1F642}", label: "Happy", color: "#66BB6A" },
-  { key: "stressed", emoji: "\u{1F610}", label: "Neutral", color: "#42A5F5" },
-  { key: "sad", emoji: "\u{1F61F}", label: "Sad", color: "#FB8C00" },
-  { key: "angry", emoji: "\u{1F621}", label: "Very Sad", color: "#E53935" },
+  { key: "happy",    emoji: "\u{1F604}", label: "Very Happy", color: "#43A047" },
+  { key: "calm",     emoji: "\u{1F642}", label: "Happy",      color: "#66BB6A" },
+  { key: "stressed", emoji: "\u{1F610}", label: "Neutral",    color: "#42A5F5" },
+  { key: "sad",      emoji: "\u{1F61F}", label: "Sad",        color: "#FB8C00" },
+  { key: "angry",    emoji: "\u{1F621}", label: "Very Sad",   color: "#E53935" },
 ];
 
 type TabView = "log" | "history" | "journal";
@@ -23,23 +23,23 @@ type ChartPeriod = "week" | "month" | "3months";
 const MOOD_VALUE: Record<string, number> = { happy: 5, calm: 4, stressed: 3, sad: 2, angry: 1 };
 
 const Y_AXIS_MOODS = [
-  { key: "happy", emoji: "\u{1F604}", color: "#43A047" },
-  { key: "calm", emoji: "\u{1F642}", color: "#66BB6A" },
-  { key: "neutral", emoji: "\u{1F610}", color: "#42A5F5" },
-  { key: "sad", emoji: "\u{1F61F}", color: "#FB8C00" },
-  { key: "angry", emoji: "\u{1F621}", color: "#E53935" },
+  { key: "happy",    emoji: "\u{1F604}", color: "#43A047", value: 5 },
+  { key: "calm",     emoji: "\u{1F642}", color: "#66BB6A", value: 4 },
+  { key: "neutral",  emoji: "\u{1F610}", color: "#42A5F5", value: 3 },
+  { key: "sad",      emoji: "\u{1F61F}", color: "#FB8C00", value: 2 },
+  { key: "angry",    emoji: "\u{1F621}", color: "#E53935", value: 1 },
 ];
 
 const CHART_PERIODS: { key: ChartPeriod; label: string }[] = [
-  { key: "week", label: "This Week" },
-  { key: "month", label: "This Month" },
-  { key: "3months", label: "Last 3 Months" },
+  { key: "week",     label: "This Week"     },
+  { key: "month",    label: "This Month"    },
+  { key: "3months",  label: "Last 3 Months" },
 ];
 
-const CHART_HEIGHT = 180;
-const CHART_PADDING_TOP = 16;
-const CHART_PADDING_BOTTOM = 16;
-const CHART_INNER = CHART_HEIGHT - CHART_PADDING_TOP - CHART_PADDING_BOTTOM;
+const CHART_H        = 190;
+const PAD_TOP        = 18;
+const PAD_BOTTOM     = 18;
+const CHART_INNER    = CHART_H - PAD_TOP - PAD_BOTTOM;
 
 function getDotColor(value: number): string {
   if (value >= 4.5) return "#43A047";
@@ -50,21 +50,22 @@ function getDotColor(value: number): string {
 }
 
 function yPos(value: number): number {
-  return CHART_PADDING_TOP + CHART_INNER - ((value - 1) / 4) * CHART_INNER;
+  return PAD_TOP + CHART_INNER - ((value - 1) / 4) * CHART_INNER;
 }
 
-function computeControlPoints(pts: { x: number; y: number }[], tension: number = 0.3) {
+function computeControlPoints(pts: { x: number; y: number }[], tension = 0.28) {
   const cps: { cp1x: number; cp1y: number; cp2x: number; cp2y: number }[] = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const p0 = pts[Math.max(i - 1, 0)];
     const p1 = pts[i];
     const p2 = pts[i + 1];
     const p3 = pts[Math.min(i + 2, pts.length - 1)];
-    const cp1x = p1.x + (p2.x - p0.x) * tension;
-    const cp1y = p1.y + (p2.y - p0.y) * tension;
-    const cp2x = p2.x - (p3.x - p1.x) * tension;
-    const cp2y = p2.y - (p3.y - p1.y) * tension;
-    cps.push({ cp1x, cp1y, cp2x, cp2y });
+    cps.push({
+      cp1x: p1.x + (p2.x - p0.x) * tension,
+      cp1y: p1.y + (p2.y - p0.y) * tension,
+      cp2x: p2.x - (p3.x - p1.x) * tension,
+      cp2y: p2.y - (p3.y - p1.y) * tension,
+    });
   }
   return cps;
 }
@@ -74,22 +75,23 @@ function buildCurvePath(pts: { x: number; y: number }[], cps: ReturnType<typeof 
   let d = `M${pts[0].x},${pts[0].y}`;
   for (let i = 0; i < cps.length; i++) {
     const { cp1x, cp1y, cp2x, cp2y } = cps[i];
-    const p2 = pts[i + 1];
-    d += ` C${cp1x},${cp1y} ${cp2x},${cp2y} ${p2.x},${p2.y}`;
+    d += ` C${cp1x},${cp1y} ${cp2x},${cp2y} ${pts[i + 1].x},${pts[i + 1].y}`;
   }
   return d;
 }
 
 function buildAreaPath(pts: { x: number; y: number }[], cps: ReturnType<typeof computeControlPoints>, bottom: number): string {
   if (pts.length < 2) return "";
-  const curvePart = buildCurvePath(pts, cps);
-  const lastPt = pts[pts.length - 1];
-  const firstPt = pts[0];
-  return `${curvePart} L${lastPt.x},${bottom} L${firstPt.x},${bottom} Z`;
+  const curve = buildCurvePath(pts, cps);
+  const last  = pts[pts.length - 1];
+  const first = pts[0];
+  return `${curve} L${last.x},${bottom} L${first.x},${bottom} Z`;
 }
 
-function segmentByColor(pts: { x: number; y: number; avg: number }[], cps: ReturnType<typeof computeControlPoints>) {
-  type Seg = { positive: boolean; pts: { x: number; y: number; avg: number }[]; cps: ReturnType<typeof computeControlPoints> };
+type ValidPt = { x: number; y: number; avg: number; mood: string; count: number; date: Date; idx: number };
+
+function segmentByColor(pts: ValidPt[], cps: ReturnType<typeof computeControlPoints>) {
+  type Seg = { positive: boolean; pts: ValidPt[]; cps: ReturnType<typeof computeControlPoints> };
   const segments: Seg[] = [];
   if (pts.length < 2) return segments;
 
@@ -98,107 +100,107 @@ function segmentByColor(pts: { x: number; y: number; avg: number }[], cps: Retur
     segColors.push((pts[i].avg + pts[i + 1].avg) / 2 >= 3);
   }
 
-  let runStart = 0;
-  let runColor = segColors[0];
-
+  let runStart  = 0;
+  let runColor  = segColors[0];
   for (let s = 1; s < segColors.length; s++) {
     if (segColors[s] !== runColor) {
-      segments.push({
-        positive: runColor,
-        pts: pts.slice(runStart, s + 1),
-        cps: cps.slice(runStart, s),
-      });
+      segments.push({ positive: runColor, pts: pts.slice(runStart, s + 1), cps: cps.slice(runStart, s) });
       runStart = s;
       runColor = segColors[s];
     }
   }
-
-  segments.push({
-    positive: runColor,
-    pts: pts.slice(runStart, pts.length),
-    cps: cps.slice(runStart, pts.length - 1),
-  });
-
+  segments.push({ positive: runColor, pts: pts.slice(runStart), cps: cps.slice(runStart, pts.length - 1) });
   return segments;
 }
 
-function MoodLineChart({ data, period, containerWidth }: { data: any[]; period: ChartPeriod; containerWidth: number }) {
-  const hasData = data.some(b => b.count > 0);
+function MoodLineChart({
+  data,
+  period,
+  containerWidth,
+}: {
+  data: any[];
+  period: ChartPeriod;
+  containerWidth: number;
+}) {
+  const hasData = data.some((b) => b.count > 0);
   if (!hasData) {
     return (
-      <View style={styles.chartEmptyContainer}>
+      <View style={styles.chartEmpty}>
+        <Ionicons name="analytics-outline" size={32} color={Colors.textLight} />
         <Text style={styles.chartEmptyText}>Log moods to see your chart</Text>
       </View>
     );
   }
 
-  const w = containerWidth > 0 ? containerWidth : 300;
+  const w       = containerWidth > 0 ? containerWidth : 320;
+  const bottom  = yPos(1);
 
   const allPoints = data.map((b, i) => ({
-    x: ((i + 0.5) / data.length) * w,
-    y: b.count > 0 ? yPos(b.avg) : null,
-    avg: b.avg,
-    mood: b.mood,
+    x:     ((i + 0.5) / data.length) * w,
+    y:     b.count > 0 ? yPos(b.avg) : null,
+    avg:   b.avg,
+    mood:  b.mood,
     count: b.count,
-    date: b.date,
-    idx: i,
+    date:  b.date,
+    idx:   i,
   }));
 
-  const validPoints = allPoints.filter(p => p.y !== null) as { x: number; y: number; avg: number; mood: string; count: number; date: Date; idx: number }[];
-  const gridYs = [1, 2, 3, 4, 5].map(v => yPos(v));
-  const cps = validPoints.length >= 2 ? computeControlPoints(validPoints) : [];
-  const segments = segmentByColor(validPoints, cps);
+  const validPoints = allPoints.filter((p) => p.y !== null) as ValidPt[];
+  const gridYs      = [5, 4, 3, 2, 1].map((v) => yPos(v));
+  const cps         = validPoints.length >= 2 ? computeControlPoints(validPoints) : [];
+  const segments    = segmentByColor(validPoints, cps);
 
   return (
-    <View style={{ height: CHART_HEIGHT }}>
-      <Svg width={w} height={CHART_HEIGHT} viewBox={`0 0 ${w} ${CHART_HEIGHT}`}>
+    <View style={{ height: CHART_H }}>
+      <Svg width={w} height={CHART_H} viewBox={`0 0 ${w} ${CHART_H}`}>
         <Defs>
-          <LinearGradient id="greenGrad" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%" stopColor="#43A047" stopOpacity={0.22} />
-            <Stop offset="100%" stopColor="#43A047" stopOpacity={0.02} />
+          <LinearGradient id="gGreen" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0%"   stopColor="#43A047" stopOpacity={0.30} />
+            <Stop offset="100%" stopColor="#43A047" stopOpacity={0.01} />
           </LinearGradient>
-          <LinearGradient id="orangeGrad" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%" stopColor="#FB8C00" stopOpacity={0.18} />
-            <Stop offset="100%" stopColor="#FB8C00" stopOpacity={0.02} />
+          <LinearGradient id="gOrange" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0%"   stopColor="#FB8C00" stopOpacity={0.28} />
+            <Stop offset="100%" stopColor="#FB8C00" stopOpacity={0.01} />
           </LinearGradient>
         </Defs>
 
         {gridYs.map((gy, i) => (
-          <Line key={i} x1={0} y1={gy} x2={w} y2={gy} stroke="#E8E3DF" strokeWidth={1} strokeDasharray="4 3" />
+          <Line
+            key={i}
+            x1={0} y1={gy} x2={w} y2={gy}
+            stroke="#EDE8E5"
+            strokeWidth={1}
+            strokeDasharray="5 4"
+          />
         ))}
 
-        {segments.map((seg, i) => {
-          const areaPath = buildAreaPath(seg.pts, seg.cps, CHART_HEIGHT);
-          return <Path key={`area-${i}`} d={areaPath} fill={seg.positive ? "url(#greenGrad)" : "url(#orangeGrad)"} />;
-        })}
+        {segments.map((seg, i) => (
+          <Path
+            key={`area-${i}`}
+            d={buildAreaPath(seg.pts, seg.cps, bottom + PAD_BOTTOM)}
+            fill={seg.positive ? "url(#gGreen)" : "url(#gOrange)"}
+          />
+        ))}
 
-        {segments.map((seg, i) => {
-          const linePath = buildCurvePath(seg.pts, seg.cps);
-          return (
-            <Path
-              key={`line-${i}`}
-              d={linePath}
-              fill="none"
-              stroke={seg.positive ? "#43A047" : "#FB8C00"}
-              strokeWidth={2.5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          );
-        })}
+        {segments.map((seg, i) => (
+          <Path
+            key={`line-${i}`}
+            d={buildCurvePath(seg.pts, seg.cps)}
+            fill="none"
+            stroke={seg.positive ? "#43A047" : "#FB8C00"}
+            strokeWidth={3}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ))}
 
         {validPoints.map((pt) => {
           const color = getDotColor(pt.avg);
           return (
-            <Circle
-              key={`dot-${pt.idx}`}
-              cx={pt.x}
-              cy={pt.y}
-              r={5}
-              fill={color}
-              stroke="#fff"
-              strokeWidth={2.5}
-            />
+            <React.Fragment key={`dot-${pt.idx}`}>
+              <Circle cx={pt.x} cy={pt.y} r={8} fill={color} opacity={0.15} />
+              <Circle cx={pt.x} cy={pt.y} r={5} fill={color} stroke="#fff" strokeWidth={2} />
+            </React.Fragment>
           );
         })}
       </Svg>
@@ -208,36 +210,25 @@ function MoodLineChart({ data, period, containerWidth }: { data: any[]; period: 
 
 export default function MoodScreen() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<TabView>("log");
-  const [selectedMood, setSelectedMood] = useState<string | null>(null);
-  const [note, setNote] = useState("");
-  const [journalContent, setJournalContent] = useState("");
-  const [journalTags, setJournalTags] = useState("");
-  const [chartPeriod, setChartPeriod] = useState<ChartPeriod>("week");
-  const [chartWidth, setChartWidth] = useState(0);
+  const [tab,              setTab]              = useState<TabView>("log");
+  const [selectedMood,     setSelectedMood]     = useState<string | null>(null);
+  const [note,             setNote]             = useState("");
+  const [journalContent,   setJournalContent]   = useState("");
+  const [journalTags,      setJournalTags]      = useState("");
+  const [chartPeriod,      setChartPeriod]      = useState<ChartPeriod>("week");
+  const [chartWidth,       setChartWidth]       = useState(0);
 
   const onChartLayout = useCallback((e: LayoutChangeEvent) => {
     setChartWidth(e.nativeEvent.layout.width);
   }, []);
 
-  const { data: moods = [] } = useQuery<any[]>({
-    queryKey: ["/api/mood", user?.id],
-    enabled: !!user,
-  });
-
-  const { data: journals = [] } = useQuery<any[]>({
-    queryKey: ["/api/journal", user?.id],
-    enabled: !!user,
-  });
+  const { data: moods = [] }    = useQuery<any[]>({ queryKey: ["/api/mood",    user?.id], enabled: !!user });
+  const { data: journals = [] } = useQuery<any[]>({ queryKey: ["/api/journal", user?.id], enabled: !!user });
 
   const logMood = useMutation({
     mutationFn: async () => {
       if (!selectedMood) return;
-      await apiRequest("POST", "/api/mood", {
-        userId: user?.id,
-        mood: selectedMood,
-        note: note.trim() || undefined,
-      });
+      await apiRequest("POST", "/api/mood", { userId: user?.id, mood: selectedMood, note: note.trim() || undefined });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/mood", user?.id] });
@@ -249,9 +240,9 @@ export default function MoodScreen() {
   const saveJournal = useMutation({
     mutationFn: async () => {
       await apiRequest("POST", "/api/journal", {
-        userId: user?.id,
+        userId:  user?.id,
         content: journalContent.trim(),
-        tags: journalTags.trim() || undefined,
+        tags:    journalTags.trim() || undefined,
       });
     },
     onSuccess: () => {
@@ -265,32 +256,29 @@ export default function MoodScreen() {
 
   const chartData = useMemo(() => {
     const now = new Date();
-    let startDate: Date;
     let days: number;
-    if (chartPeriod === "week") { startDate = subDays(now, 6); days = 7; }
-    else if (chartPeriod === "month") { startDate = subDays(now, 29); days = 30; }
-    else { startDate = subMonths(now, 3); days = 90; }
+    if      (chartPeriod === "week")    days = 7;
+    else if (chartPeriod === "month")   days = 30;
+    else                                days = 90;
 
-    const filtered = moods.filter((m: any) => isAfter(new Date(m.createdAt), startDate));
+    const startDate = chartPeriod === "3months" ? subMonths(now, 3) : subDays(now, days - 1);
+    const filtered  = moods.filter((m: any) => isAfter(new Date(m.createdAt), startDate));
 
     const bucketCount = chartPeriod === "week" ? 7 : chartPeriod === "month" ? 8 : 10;
-    const bucketSize = Math.ceil(days / bucketCount);
-    const buckets = Array.from({ length: bucketCount }, (_, i) => {
-      const bucketStart = subDays(now, days - i * bucketSize);
-      const bucketEnd = subDays(now, Math.max(days - (i + 1) * bucketSize, 0));
-      const bucketMoods = filtered.filter((m: any) => {
+    const bucketSize  = Math.ceil(days / bucketCount);
+
+    return Array.from({ length: bucketCount }, (_, i) => {
+      const bucketStart  = subDays(now, days - i * bucketSize);
+      const bucketEnd    = subDays(now, Math.max(days - (i + 1) * bucketSize, 0));
+      const bucketMoods  = filtered.filter((m: any) => {
         const d = new Date(m.createdAt);
         return d >= bucketStart && d <= bucketEnd;
       });
       const avg = bucketMoods.length > 0
         ? bucketMoods.reduce((sum: number, m: any) => sum + (MOOD_VALUE[m.mood] || 3), 0) / bucketMoods.length
         : 0;
-      const dominantMood = bucketMoods.length > 0
-        ? bucketMoods.sort((a: any, b: any) => (MOOD_VALUE[b.mood] || 3) - (MOOD_VALUE[a.mood] || 3))[Math.floor(bucketMoods.length / 2)]?.mood || "calm"
-        : "calm";
-      return { date: bucketEnd, avg, count: bucketMoods.length, mood: dominantMood };
+      return { date: bucketEnd, avg, count: bucketMoods.length, mood: "calm" };
     });
-    return buckets;
   }, [moods, chartPeriod]);
 
   return (
@@ -298,11 +286,11 @@ export default function MoodScreen() {
       <TopBar title="Mood & Journal" />
 
       <View style={styles.header}>
-        <Text style={styles.subtitle}>{todayCount} entries today</Text>
+        <Text style={styles.subtitle}>{todayCount} {todayCount === 1 ? "entry" : "entries"} today</Text>
       </View>
 
       <View style={styles.tabs}>
-        {(["log", "history", "journal"] as TabView[]).map(t => (
+        {(["log", "history", "journal"] as TabView[]).map((t) => (
           <TouchableOpacity
             key={t}
             style={[styles.tab, tab === t && styles.tabActive]}
@@ -318,18 +306,26 @@ export default function MoodScreen() {
       {tab === "log" && (
         <ScrollView contentContainerStyle={styles.logContent} showsVerticalScrollIndicator={false}>
           <Text style={styles.sectionLabel}>How are you feeling right now?</Text>
+
           <View style={styles.moodRow}>
-            {MOODS.map(m => (
+            {MOODS.map((m) => (
               <TouchableOpacity
                 key={m.key}
-                style={[styles.moodCard, selectedMood === m.key && { borderColor: Colors.primary, backgroundColor: Colors.primary + "08" }]}
+                style={[
+                  styles.moodCard,
+                  selectedMood === m.key && { borderColor: m.color, backgroundColor: m.color + "12" },
+                ]}
                 onPress={() => setSelectedMood(m.key)}
+                activeOpacity={0.75}
               >
                 <Text style={styles.moodEmoji}>{m.emoji}</Text>
-                <Text style={[styles.moodName, selectedMood === m.key && { color: Colors.primary }]}>{m.label}</Text>
+                <Text style={[styles.moodName, selectedMood === m.key && { color: m.color }]}>
+                  {m.label}
+                </Text>
               </TouchableOpacity>
             ))}
           </View>
+
           <TextInput
             style={styles.noteInput}
             placeholder="Add a note (optional)"
@@ -339,46 +335,66 @@ export default function MoodScreen() {
             multiline
             numberOfLines={3}
           />
+
           <TouchableOpacity
             style={[styles.submitBtn, !selectedMood && styles.submitBtnDisabled]}
             onPress={() => logMood.mutate()}
             disabled={!selectedMood || logMood.isPending}
           >
-            <Text style={styles.submitText}>{logMood.isPending ? "Saving..." : "Log Mood"}</Text>
+            <Text style={styles.submitBtnText}>{logMood.isPending ? "Saving…" : "Log Mood"}</Text>
           </TouchableOpacity>
 
           <View style={styles.chartSection}>
             <Text style={styles.chartTitle}>Mood Chart</Text>
-            <Text style={styles.chartHint}>Tap on the chart to see more</Text>
+
             <View style={styles.periodRow}>
-              {CHART_PERIODS.map(p => (
+              {CHART_PERIODS.map((p) => (
                 <TouchableOpacity
                   key={p.key}
                   style={[styles.periodBtn, chartPeriod === p.key && styles.periodBtnActive]}
                   onPress={() => setChartPeriod(p.key)}
                 >
-                  <Text style={[styles.periodText, chartPeriod === p.key && styles.periodTextActive]}>{p.label}</Text>
+                  <Text style={[styles.periodText, chartPeriod === p.key && styles.periodTextActive]}>
+                    {p.label}
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>
-            <View style={styles.chartBox}>
+
+            <View style={styles.chartCard}>
               <View style={styles.chartYAxis}>
-                {Y_AXIS_MOODS.map((m, i) => {
-                  const top = yPos(5 - i) - 11;
+                {Y_AXIS_MOODS.map((m) => {
+                  const top = yPos(m.value) - 11;
                   return (
-                    <Text key={m.key} style={[styles.chartYLabel, { position: "absolute", top }]}>{m.emoji}</Text>
+                    <Text key={m.key} style={[styles.chartYEmoji, { position: "absolute", top }]}>
+                      {m.emoji}
+                    </Text>
                   );
                 })}
               </View>
-              <View style={styles.chartAreaContainer} onLayout={onChartLayout}>
+
+              <View style={styles.chartArea} onLayout={onChartLayout}>
                 <MoodLineChart data={chartData} period={chartPeriod} containerWidth={chartWidth} />
-                <View style={styles.chartXAxis}>
+                <View style={styles.xAxis}>
                   {chartData.map((bucket, i) => (
-                    <Text key={i} style={styles.chartXLabel}>
-                      {chartPeriod === "week" ? format(bucket.date, "EEE") : format(bucket.date, "M/d")}
+                    <Text key={i} style={styles.xLabel}>
+                      {chartPeriod === "week"
+                        ? format(bucket.date, "EEE")
+                        : format(bucket.date, "M/d")}
                     </Text>
                   ))}
                 </View>
+              </View>
+            </View>
+
+            <View style={styles.legendRow}>
+              <View style={styles.legendItem}>
+                <View style={[styles.legendDot, { backgroundColor: "#43A047" }]} />
+                <Text style={styles.legendText}>Positive mood</Text>
+              </View>
+              <View style={styles.legendItem}>
+                <View style={[styles.legendDot, { backgroundColor: "#FB8C00" }]} />
+                <Text style={styles.legendText}>Low mood</Text>
               </View>
             </View>
           </View>
@@ -392,17 +408,18 @@ export default function MoodScreen() {
           contentContainerStyle={styles.historyList}
           showsVerticalScrollIndicator={false}
           renderItem={({ item }: { item: any }) => {
-            const moodInfo = MOODS.find(m => m.key === item.mood);
+            const moodInfo = MOODS.find((m) => m.key === item.mood);
             return (
               <View style={styles.historyItem}>
-                <View style={[styles.historyIcon, { backgroundColor: (moodInfo?.color || Colors.textLight) + "15" }]}>
-                  <Text style={{ fontSize: 22 }}>{moodInfo?.emoji || "\u{1F610}"}</Text>
+                <View style={[styles.historyIcon, { backgroundColor: (moodInfo?.color || Colors.textLight) + "18" }]}>
+                  <Text style={{ fontSize: 24 }}>{moodInfo?.emoji || "\u{1F610}"}</Text>
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.historyMood}>{moodInfo?.label || item.mood}</Text>
-                  {item.note && <Text style={styles.historyNote}>{item.note}</Text>}
+                  {item.note ? <Text style={styles.historyNote} numberOfLines={2}>{item.note}</Text> : null}
                   <Text style={styles.historyDate}>{format(new Date(item.createdAt), "MMM d, yyyy · h:mm a")}</Text>
                 </View>
+                <View style={[styles.historyDot, { backgroundColor: moodInfo?.color || Colors.textLight }]} />
               </View>
             );
           }}
@@ -438,7 +455,7 @@ export default function MoodScreen() {
             onPress={() => saveJournal.mutate()}
             disabled={!journalContent.trim() || saveJournal.isPending}
           >
-            <Text style={styles.submitText}>{saveJournal.isPending ? "Saving..." : "Save Entry"}</Text>
+            <Text style={styles.submitBtnText}>{saveJournal.isPending ? "Saving…" : "Save Entry"}</Text>
           </TouchableOpacity>
 
           <FlatList
@@ -450,7 +467,7 @@ export default function MoodScreen() {
               <View style={styles.journalCard}>
                 <Text style={styles.journalDate}>{format(new Date(item.createdAt), "MMM d, yyyy")}</Text>
                 <Text style={styles.journalText} numberOfLines={4}>{item.content}</Text>
-                {item.tags && <Text style={styles.journalTagsText}>{item.tags}</Text>}
+                {item.tags ? <Text style={styles.journalTags}>{item.tags}</Text> : null}
               </View>
             )}
             ListEmptyComponent={
@@ -467,54 +484,72 @@ export default function MoodScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#FBF7F4" },
-  header: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 },
-  subtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  tabs: { flexDirection: "row", marginHorizontal: 20, marginTop: 16, marginBottom: 8, backgroundColor: "#fff", borderRadius: 12, padding: 4 },
-  tab: { flex: 1, paddingVertical: 10, alignItems: "center", borderRadius: 10 },
-  tabActive: { backgroundColor: Colors.primary },
-  tabText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
-  tabTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
-  logContent: { padding: 20 },
-  sectionLabel: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 16 },
-  moodRow: { flexDirection: "row", gap: 8, marginBottom: 16 },
-  moodCard: { flex: 1, alignItems: "center", paddingVertical: 14, paddingHorizontal: 4, backgroundColor: "#F5F0ED", borderRadius: 16, borderWidth: 2, borderColor: "transparent" },
-  moodEmoji: { fontSize: 28 },
-  moodName: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 6 },
-  noteInput: { backgroundColor: "#fff", borderWidth: 1, borderColor: Colors.border, borderRadius: 14, padding: 16, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, minHeight: 80, textAlignVertical: "top", marginBottom: 16 },
-  submitBtn: { backgroundColor: Colors.primary, borderRadius: 14, padding: 16, alignItems: "center" },
+  container:         { flex: 1, backgroundColor: "#FBF7F4" },
+  header:            { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 },
+  subtitle:          { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+
+  tabs:              { flexDirection: "row", marginHorizontal: 20, marginTop: 14, marginBottom: 8, backgroundColor: "#fff", borderRadius: 12, padding: 4, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
+  tab:               { flex: 1, paddingVertical: 10, alignItems: "center", borderRadius: 10 },
+  tabActive:         { backgroundColor: Colors.primary },
+  tabText:           { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  tabTextActive:     { color: "#fff", fontFamily: "Inter_600SemiBold" },
+
+  logContent:        { padding: 20, paddingBottom: 48 },
+  sectionLabel:      { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 14 },
+
+  moodRow:           { flexDirection: "row", gap: 6, marginBottom: 16 },
+  moodCard:          { flex: 1, alignItems: "center", paddingVertical: 14, paddingHorizontal: 2, backgroundColor: "#F5F0ED", borderRadius: 16, borderWidth: 2, borderColor: "transparent" },
+  moodEmoji:         { fontSize: 26 },
+  moodName:          { fontSize: 10, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 5, textAlign: "center" },
+
+  noteInput:         { backgroundColor: "#fff", borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14, padding: 14, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, minHeight: 80, textAlignVertical: "top", marginBottom: 14 },
+  submitBtn:         { backgroundColor: Colors.primary, borderRadius: 14, padding: 16, alignItems: "center" },
   submitBtnDisabled: { opacity: 0.4 },
-  submitText: { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
-  chartSection: { marginTop: 24 },
-  chartTitle: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  chartHint: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2, marginBottom: 12 },
-  periodRow: { flexDirection: "row", gap: 8, marginBottom: 16 },
-  periodBtn: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 20, backgroundColor: "#F5F0ED" },
-  periodBtnActive: { backgroundColor: Colors.primary },
-  periodText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
-  periodTextActive: { color: "#fff" },
-  chartBox: { flexDirection: "row", backgroundColor: "#fff", borderRadius: 18, padding: 14, paddingBottom: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  chartYAxis: { width: 30, height: CHART_HEIGHT, position: "relative" as const, marginRight: 4 },
-  chartYLabel: { fontSize: 18, textAlign: "center" as const },
-  chartAreaContainer: { flex: 1 },
-  chartEmptyContainer: { height: CHART_HEIGHT, alignItems: "center", justifyContent: "center" },
-  chartEmptyText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textLight },
-  chartXAxis: { flexDirection: "row", marginTop: 6 },
-  chartXLabel: { flex: 1, textAlign: "center" as const, fontSize: 10, fontFamily: "Inter_500Medium", color: Colors.textLight },
-  historyList: { padding: 20, paddingBottom: 40 },
-  historyItem: { flexDirection: "row", alignItems: "center", paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
-  historyIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", marginRight: 14 },
-  historyMood: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
-  historyNote: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
-  historyDate: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 4 },
-  journalContent: { flex: 1, padding: 20 },
-  journalInput: { backgroundColor: "#fff", borderWidth: 1, borderColor: Colors.border, borderRadius: 14, padding: 16, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, minHeight: 120, textAlignVertical: "top", marginBottom: 12 },
-  tagsInput: { backgroundColor: "#fff", borderWidth: 1, borderColor: Colors.border, borderRadius: 14, padding: 14, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, marginBottom: 16 },
-  journalList: { marginTop: 20, flex: 1 },
-  journalCard: { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  journalDate: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.primary, marginBottom: 8 },
-  journalText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 20 },
-  journalTagsText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 8 },
-  emptyState: { alignItems: "center", paddingVertical: 40 },
-  emptyText: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 12 },
+  submitBtnText:     { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
+
+  chartSection:      { marginTop: 28 },
+  chartTitle:        { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 12 },
+
+  periodRow:         { flexDirection: "row", gap: 8, marginBottom: 14 },
+  periodBtn:         { paddingVertical: 7, paddingHorizontal: 14, borderRadius: 20, backgroundColor: "#F0EBE8" },
+  periodBtnActive:   { backgroundColor: Colors.primary },
+  periodText:        { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  periodTextActive:  { color: "#fff", fontFamily: "Inter_600SemiBold" },
+
+  chartCard:         { flexDirection: "row", backgroundColor: "#fff", borderRadius: 20, padding: 14, paddingBottom: 6, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 10, elevation: 3 },
+
+  chartYAxis:        { width: 28, height: CHART_H, position: "relative" as const, marginRight: 6 },
+  chartYEmoji:       { fontSize: 16, textAlign: "center" as const, lineHeight: 22 },
+
+  chartArea:         { flex: 1 },
+  chartEmpty:        { height: CHART_H, alignItems: "center", justifyContent: "center", gap: 8 },
+  chartEmptyText:    { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight },
+
+  xAxis:             { flexDirection: "row", marginTop: 4, marginBottom: 4 },
+  xLabel:            { flex: 1, textAlign: "center" as const, fontSize: 10, fontFamily: "Inter_500Medium", color: Colors.textLight },
+
+  legendRow:         { flexDirection: "row", gap: 20, marginTop: 12, justifyContent: "center" },
+  legendItem:        { flexDirection: "row", alignItems: "center", gap: 6 },
+  legendDot:         { width: 10, height: 10, borderRadius: 5 },
+  legendText:        { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+
+  historyList:       { padding: 20, paddingBottom: 40 },
+  historyItem:       { flexDirection: "row", alignItems: "center", paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: Colors.borderLight, gap: 12 },
+  historyIcon:       { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
+  historyMood:       { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  historyNote:       { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  historyDate:       { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 3 },
+  historyDot:        { width: 8, height: 8, borderRadius: 4 },
+
+  journalContent:    { flex: 1, padding: 20 },
+  journalInput:      { backgroundColor: "#fff", borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14, padding: 14, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, minHeight: 120, textAlignVertical: "top", marginBottom: 12 },
+  tagsInput:         { backgroundColor: "#fff", borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14, padding: 13, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, marginBottom: 14 },
+  journalList:       { marginTop: 20, flex: 1 },
+  journalCard:       { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  journalDate:       { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary, marginBottom: 6 },
+  journalText:       { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 21 },
+  journalTags:       { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 8 },
+
+  emptyState:        { alignItems: "center", paddingVertical: 48 },
+  emptyText:         { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 12 },
 });

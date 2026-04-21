@@ -106,6 +106,22 @@ export const doctors = pgTable("doctors", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+export const appointments = pgTable("appointments", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  doctorId: integer("doctor_id").notNull().references(() => doctors.id),
+  serviceId: integer("service_id"),
+  packageId: integer("package_id"),
+  appointmentDate: text("appointment_date").notNull(),
+  appointmentTime: text("appointment_time").notNull(),
+  mode: text("mode").notNull(),
+  meetingLink: text("meeting_link"),
+  status: text("status").default("Pending").notNull(),
+  paymentStatus: text("payment_status").default("Pending").notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export const conversations = pgTable("conversations", {
   id: serial("id").primaryKey(),
   title: text("title").notNull(),
@@ -128,8 +144,10 @@ export const insertFavoriteSchema = createInsertSchema(favorites).omit({ id: tru
 export const insertAssessmentTemplateSchema = createInsertSchema(assessments).omit({ id: true, createdAt: true });
 export const insertAssessmentSchema = createInsertSchema(assessmentSubmissions).omit({ id: true, createdAt: true });
 export const insertDoctorSchema = createInsertSchema(doctors).omit({ id: true, createdAt: true });
+export const insertAppointmentSchema = createInsertSchema(appointments).omit({ id: true, createdAt: true });
 
 export type User = typeof users.$inferSelect;
+export type Appointment = typeof appointments.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type MoodEntry = typeof moodEntries.$inferSelect;
 export type JournalEntry = typeof journalEntries.$inferSelect;
