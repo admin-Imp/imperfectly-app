@@ -3,10 +3,11 @@ import {
   users, moodEntries, journalEntries, musicTracks, favorites, 
   assessments, assessmentSubmissions, adminUsers, doctors, appointments,
   wallets, walletTransactions, invoices, coupons,
+  medicalRecords, emergencyContacts, patientNotes,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
 } from "@shared/schema";
-import { eq, desc, and, gte, lte, sql, count, ilike } from "drizzle-orm";
+import { eq, desc, and, gte, lte, sql, count, ilike, or } from "drizzle-orm";
 import { createHash } from "crypto";
 
 function hashPassword(password: string): string {
@@ -584,5 +585,83 @@ export const storage = {
 
   async incrementCouponUse(id: number) {
     await db.update(coupons).set({ usedCount: sql`${coupons.usedCount} + 1` }).where(eq(coupons.id, id));
+  },
+
+  async getMedicalRecords(userId: string) {
+    return db.select({ id: medicalRecords.id, userId: medicalRecords.userId, title: medicalRecords.title, fileType: medicalRecords.fileType, createdAt: medicalRecords.createdAt }).from(medicalRecords).where(eq(medicalRecords.userId, userId)).orderBy(desc(medicalRecords.createdAt));
+  },
+
+  async getMedicalRecordById(id: number) {
+    const [rec] = await db.select().from(medicalRecords).where(eq(medicalRecords.id, id));
+    return rec;
+  },
+
+  async createMedicalRecord(data: { userId: string; title: string; fileType: string; fileData: string }) {
+    const [rec] = await db.insert(medicalRecords).values(data).returning();
+    return rec;
+  },
+
+  async deleteMedicalRecord(id: number) {
+    await db.delete(medicalRecords).where(eq(medicalRecords.id, id));
+  },
+
+  async getEmergencyContact(userId: string) {
+    const [ec] = await db.select().from(emergencyContacts).where(eq(emergencyContacts.userId, userId));
+    return ec;
+  },
+
+  async upsertEmergencyContact(userId: string, data: { name: string; phone: string; relation: string }) {
+    const existing = await this.getEmergencyContact(userId);
+    if (existing) {
+      const [ec] = await db.update(emergencyContacts).set({ ...data, updatedAt: new Date() }).where(eq(emergencyContacts.userId, userId)).returning();
+      return ec;
+    }
+    const [ec] = await db.insert(emergencyContacts).values({ userId, ...data }).returning();
+    return ec;
+  },
+
+  async getPatientNotes(userId: string) {
+    return db.select().from(patientNotes).where(eq(patientNotes.userId, userId)).orderBy(desc(patientNotes.createdAt));
+  },
+
+  async createPatientNote(userId: string, content: string, type: string = "patient") {
+    const [note] = await db.insert(patientNotes).values({ userId, content, type }).returning();
+    return note;
+  },
+
+  async updatePatientNote(id: number, content: string) {
+    const [note] = await db.update(patientNotes).set({ content, updatedAt: new Date() }).where(eq(patientNotes.id, id)).returning();
+    return note;
+  },
+
+  async deletePatientNote(id: number) {
+    await db.delete(patientNotes).where(eq(patientNotes.id, id));
+  },
+
+  async searchExperts(opts: {
+    q?: string; expertType?: string; city?: string; language?: string;
+    feeMin?: number; feeMax?: number; rating?: number; mode?: string; experience?: number;
+  }) {
+    let all = await db.select().from(doctors).where(eq(doctors.status, "active"));
+    const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience } = opts;
+    if (q) {
+      const lq = q.toLowerCase();
+      all = all.filter(d =>
+        d.name.toLowerCase().includes(lq) ||
+        d.expertType.toLowerCase().includes(lq) ||
+        (d.city && d.city.toLowerCase().includes(lq)) ||
+        (Array.isArray(d.specialties) && (d.specialties as string[]).some(s => s.toLowerCase().includes(lq))) ||
+        (Array.isArray(d.skills) && (d.skills as string[]).some(s => s.toLowerCase().includes(lq)))
+      );
+    }
+    if (expertType) all = all.filter(d => d.expertType === expertType);
+    if (city) all = all.filter(d => d.city && d.city.toLowerCase().includes(city.toLowerCase()));
+    if (language) all = all.filter(d => Array.isArray(d.languages) && (d.languages as string[]).some(l => l.toLowerCase().includes(language.toLowerCase())));
+    if (feeMin !== undefined) all = all.filter(d => (d.consultationFee ?? 0) >= feeMin);
+    if (feeMax !== undefined) all = all.filter(d => (d.consultationFee ?? 0) <= feeMax);
+    if (rating !== undefined) all = all.filter(d => parseFloat(String(d.rating ?? 0)) >= rating);
+    if (mode) all = all.filter(d => Array.isArray(d.consultationModes) && (d.consultationModes as string[]).includes(mode));
+    if (experience !== undefined) all = all.filter(d => (d.experienceYears ?? 0) >= experience);
+    return all;
   },
 };

@@ -1176,6 +1176,131 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ── Medical Records ────────────────────────────────────────────────────────
+  app.get("/api/medical-records/:userId", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
+      const records = await storage.getMedicalRecords(req.params.userId);
+      res.json(records);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.get("/api/medical-records/:userId/:id/download", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
+      const rec = await storage.getMedicalRecordById(parseInt(req.params.id));
+      if (!rec || rec.userId !== userId) return res.status(404).json({ error: "Not found" });
+      res.json({ fileData: rec.fileData, fileType: rec.fileType, title: rec.title });
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.post("/api/medical-records/:userId", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
+      const { title, fileType, fileData } = req.body;
+      if (!title || !fileType || !fileData) return res.status(400).json({ error: "title, fileType, fileData required" });
+      if (fileData.length > 5 * 1024 * 1024) return res.status(400).json({ error: "File too large (max 5MB)" });
+      const rec = await storage.createMedicalRecord({ userId, title, fileType, fileData });
+      const { fileData: _, ...safe } = rec;
+      res.status(201).json(safe);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.delete("/api/medical-records/:userId/:id", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
+      const rec = await storage.getMedicalRecordById(parseInt(req.params.id));
+      if (!rec || rec.userId !== userId) return res.status(404).json({ error: "Not found" });
+      await storage.deleteMedicalRecord(parseInt(req.params.id));
+      res.status(204).send();
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  // ── Emergency Contact ─────────────────────────────────────────────────────
+  app.get("/api/emergency-contact/:userId", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
+      const ec = await storage.getEmergencyContact(req.params.userId);
+      res.json(ec || null);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.put("/api/emergency-contact/:userId", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
+      const { name, phone, relation } = req.body;
+      if (!name || !phone || !relation) return res.status(400).json({ error: "name, phone, relation required" });
+      const ec = await storage.upsertEmergencyContact(userId, { name, phone, relation });
+      res.json(ec);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  // ── Patient Notes ─────────────────────────────────────────────────────────
+  app.get("/api/patient-notes/:userId", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
+      const notes = await storage.getPatientNotes(req.params.userId);
+      res.json(notes);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.post("/api/patient-notes/:userId", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
+      const { content } = req.body;
+      if (!content?.trim()) return res.status(400).json({ error: "content required" });
+      const note = await storage.createPatientNote(userId, content.trim());
+      res.status(201).json(note);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.put("/api/patient-notes/:userId/:id", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
+      const { content } = req.body;
+      if (!content?.trim()) return res.status(400).json({ error: "content required" });
+      const note = await storage.updatePatientNote(parseInt(req.params.id), content.trim());
+      res.json(note);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.delete("/api/patient-notes/:userId/:id", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
+      await storage.deletePatientNote(parseInt(req.params.id));
+      res.status(204).send();
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  // ── Search ────────────────────────────────────────────────────────────────
+  app.get("/api/search", async (req: Request, res: Response) => {
+    try {
+      const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience } = req.query;
+      const experts = await storage.searchExperts({
+        q: q as string | undefined,
+        expertType: expertType as string | undefined,
+        city: city as string | undefined,
+        language: language as string | undefined,
+        feeMin: feeMin ? parseInt(feeMin as string) : undefined,
+        feeMax: feeMax ? parseInt(feeMax as string) : undefined,
+        rating: rating ? parseFloat(rating as string) : undefined,
+        mode: mode as string | undefined,
+        experience: experience ? parseInt(experience as string) : undefined,
+      });
+      res.json({ experts });
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
   const adminTemplatePath = path.resolve(process.cwd(), "server", "templates", "admin.html");
   if (fs.existsSync(adminTemplatePath)) {
     const adminHtml = fs.readFileSync(adminTemplatePath, "utf-8");
