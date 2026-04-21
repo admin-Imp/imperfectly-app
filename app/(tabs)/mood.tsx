@@ -101,7 +101,7 @@ function buildCurvePath(pts: { x: number; y: number }[], cps: CPS): string {
 
 function buildAreaPath(pts: { x: number; y: number }[], cps: CPS): string {
   if (pts.length < 2) return "";
-  const bottom = CHART_H;
+  const bottom = CHART_H - PAD_BOT;
   const curve  = buildCurvePath(pts, cps);
   const last   = pts[pts.length - 1];
   const first  = pts[0];

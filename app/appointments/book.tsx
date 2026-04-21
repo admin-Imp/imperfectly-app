@@ -68,8 +68,7 @@ export default function BookAppointmentScreen() {
   const { data: walletData } = useQuery<{ balance: number }>({
     queryKey: ["/api/wallet", user?.id],
     queryFn: async () => {
-      const url = new URL(`/api/wallet/${user?.id}`, getApiUrl());
-      const res = await fetch(url.toString());
+      const res = await apiRequest("GET", `/api/wallet/${user?.id}`);
       return res.json();
     },
     enabled: !!user?.id,

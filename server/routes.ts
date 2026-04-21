@@ -27,6 +27,8 @@ function generateUserToken(userId: string): string {
   return Buffer.from(`${userId}:${ts}:${sig}`).toString("base64url");
 }
 
+const TOKEN_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
 function verifyUserToken(token: string): string | null {
   try {
     const decoded = Buffer.from(token, "base64url").toString("utf8");
@@ -36,7 +38,10 @@ function verifyUserToken(token: string): string | null {
     const ts     = parts.pop()!;
     const userId = parts.join(":");
     const expected = createHmac("sha256", SESSION_SECRET).update(`${userId}:${ts}`).digest("hex");
-    return expected === sig ? userId : null;
+    if (expected !== sig) return null;
+    const issuedAt = parseInt(ts, 36);
+    if (Date.now() - issuedAt > TOKEN_MAX_AGE_MS) return null;
+    return userId;
   } catch {
     return null;
   }
