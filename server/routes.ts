@@ -680,7 +680,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Missing required booking or payment fields" });
       }
 
-      // ── 1. Pre-validate payment before touching DB ────────────────────────────
+      // 1. Pre-validate payment before touching DB
       let discount = 0;
       let finalAmount = amount;
       let couponId: number | undefined;
@@ -720,13 +720,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "paymentMethod must be 'wallet' or 'razorpay'" });
       }
 
-      // ── 2. Create appointment ─────────────────────────────────────────────────
+      // 2. Create appointment
       const appt = await storage.createAppointment({
         userId, doctorId: parseInt(doctorId), appointmentDate, appointmentTime,
         mode, notes: notes || null, status: "Pending", paymentStatus: "Pending",
       });
 
-      // ── 3. Process payment — rollback on failure ──────────────────────────────
+      // 3. Process payment
       try {
         if (paymentMethod === "wallet") {
           await storage.deductFromWallet(userId, finalAmount, `Appointment with Dr.`, appt.id);
@@ -1176,7 +1176,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // ── Medical Records ────────────────────────────────────────────────────────
+  // Medical Records
   app.get("/api/medical-records/:userId", userAuth, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId as string;
@@ -1209,6 +1209,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
+  app.put("/api/medical-records/:userId/:id", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
+      const rec = await storage.getMedicalRecordById(parseInt(req.params.id));
+      if (!rec || rec.userId !== userId) return res.status(404).json({ error: "Not found" });
+      const { title } = req.body;
+      if (!title) return res.status(400).json({ error: "title required" });
+      const updated = await storage.updateMedicalRecord(parseInt(req.params.id), userId, title);
+      const { fileData: _, ...safe } = updated;
+      res.json(safe);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
   app.delete("/api/medical-records/:userId/:id", userAuth, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId as string;
@@ -1220,7 +1234,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
-  // ── Emergency Contact ─────────────────────────────────────────────────────
+  // Emergency Contact
   app.get("/api/emergency-contact/:userId", userAuth, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId as string;
@@ -1241,7 +1255,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
-  // ── Patient Notes ─────────────────────────────────────────────────────────
+  // Patient Notes
   app.get("/api/patient-notes/:userId", userAuth, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId as string;
@@ -1292,7 +1306,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
-  // ── Service & Package Detail ─────────────────────────────────────────────
+  // Service & Package Detail
   app.get("/api/services/:id", async (req: Request, res: Response) => {
     try {
       const id = parseInt(req.params.id);
@@ -1313,7 +1327,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
-  // ── Search ────────────────────────────────────────────────────────────────
+  // Search
   app.get("/api/search", async (req: Request, res: Response) => {
     try {
       const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience, speciality, pinCode, category, date } = req.query;

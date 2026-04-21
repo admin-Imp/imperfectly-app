@@ -1,8 +1,9 @@
 import React, { useState, useCallback } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
-  Image, ScrollView, Platform, ActivityIndicator, Modal,
+  ScrollView, Platform, ActivityIndicator, Image,
 } from "react-native";
+import Slider from "@react-native-community/slider";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
@@ -23,12 +24,15 @@ const EXP_OPTIONS: { label: string; value?: number }[] = [
   { label: "Any", value: undefined }, { label: "2+", value: 2 }, { label: "5+", value: 5 }, { label: "10+", value: 10 },
 ];
 
+const FEE_MAX_BOUND = 5000;
+const FEE_STEP = 100;
+
 type FilterState = {
   expertType: string;
   mode: string;
   category: string;
-  feeMin: string;
-  feeMax: string;
+  feeMin?: number;
+  feeMax?: number;
   rating?: number;
   experience?: number;
   city: string;
@@ -40,7 +44,7 @@ type FilterState = {
 
 const DEFAULT_FILTERS: FilterState = {
   expertType: "All", mode: "Any Mode", category: "All",
-  feeMin: "", feeMax: "", rating: undefined, experience: undefined,
+  feeMin: undefined, feeMax: undefined, rating: undefined, experience: undefined,
   city: "", language: "", speciality: "", pinCode: "", date: "",
 };
 
@@ -50,8 +54,8 @@ function buildSearchUrl(q: string, f: FilterState): string {
   if (f.expertType !== "All") base.searchParams.set("expertType", f.expertType);
   if (f.mode !== "Any Mode") base.searchParams.set("mode", f.mode);
   if (f.category !== "All") base.searchParams.set("category", f.category);
-  if (f.feeMin.trim()) base.searchParams.set("feeMin", f.feeMin.trim());
-  if (f.feeMax.trim()) base.searchParams.set("feeMax", f.feeMax.trim());
+  if (f.feeMin !== undefined) base.searchParams.set("feeMin", String(f.feeMin));
+  if (f.feeMax !== undefined) base.searchParams.set("feeMax", String(f.feeMax));
   if (f.rating !== undefined) base.searchParams.set("rating", String(f.rating));
   if (f.experience !== undefined) base.searchParams.set("experience", String(f.experience));
   if (f.city.trim()) base.searchParams.set("city", f.city.trim());
@@ -65,7 +69,7 @@ function buildSearchUrl(q: string, f: FilterState): string {
 function isFilterActive(f: FilterState): boolean {
   return f.expertType !== "All" || f.mode !== "Any Mode" || f.category !== "All" ||
     f.city !== "" || f.language !== "" || f.speciality !== "" || f.pinCode !== "" ||
-    f.feeMin !== "" || f.feeMax !== "" || f.date !== "" ||
+    f.feeMin !== undefined || f.feeMax !== undefined || f.date !== "" ||
     f.rating !== undefined || f.experience !== undefined;
 }
 
@@ -73,7 +77,7 @@ function countActive(f: FilterState): number {
   return [
     f.expertType !== "All", f.mode !== "Any Mode", f.category !== "All",
     f.city !== "", f.language !== "", f.speciality !== "", f.pinCode !== "",
-    f.date !== "", f.feeMin !== "" || f.feeMax !== "",
+    f.date !== "", f.feeMin !== undefined || f.feeMax !== undefined,
     f.rating !== undefined, f.experience !== undefined,
   ].filter(Boolean).length;
 }
@@ -86,7 +90,6 @@ export default function SearchScreen() {
   const [draft, setDraft] = useState<FilterState>(DEFAULT_FILTERS);
   const [applied, setApplied] = useState<FilterState>(DEFAULT_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
-  const [previewItem, setPreviewItem] = useState<{ name: string; doctorId: number } | null>(null);
 
   const hasQuery = committed.trim() !== "" || isFilterActive(applied);
   const searchUrl = hasQuery ? buildSearchUrl(committed, applied) : null;
@@ -271,14 +274,38 @@ export default function SearchScreen() {
             </View>
 
             <View style={styles.filterGroup}>
-              <Text style={styles.filterLabel}>Fee Range (₹)</Text>
-              <View style={styles.feeRow}>
-                <TextInput style={[styles.filterInput, { flex: 1 }]} placeholder="Min" placeholderTextColor={Colors.textLight}
-                  value={draft.feeMin} onChangeText={v => setDraft(f => ({ ...f, feeMin: v }))} keyboardType="number-pad" />
-                <Text style={styles.feeSep}>–</Text>
-                <TextInput style={[styles.filterInput, { flex: 1 }]} placeholder="Max" placeholderTextColor={Colors.textLight}
-                  value={draft.feeMax} onChangeText={v => setDraft(f => ({ ...f, feeMax: v }))} keyboardType="number-pad" />
+              <View style={styles.feeHeaderRow}>
+                <Text style={styles.filterLabel}>Fee Range (₹)</Text>
+                <Text style={styles.feeRangeValue}>
+                  {draft.feeMin !== undefined || draft.feeMax !== undefined
+                    ? `₹${draft.feeMin ?? 0} – ₹${draft.feeMax ?? FEE_MAX_BOUND}`
+                    : "Any"}
+                </Text>
               </View>
+              <Text style={styles.feeSubLabel}>Min: ₹{draft.feeMin ?? 0}</Text>
+              <Slider
+                style={{ width: "100%", height: 36 }}
+                minimumValue={0}
+                maximumValue={FEE_MAX_BOUND}
+                step={FEE_STEP}
+                value={draft.feeMin ?? 0}
+                minimumTrackTintColor={Colors.textLight}
+                maximumTrackTintColor={Colors.primary}
+                thumbTintColor={Colors.primary}
+                onValueChange={v => setDraft(f => ({ ...f, feeMin: v === 0 ? undefined : v }))}
+              />
+              <Text style={styles.feeSubLabel}>Max: {draft.feeMax !== undefined ? `₹${draft.feeMax}` : "Any"}</Text>
+              <Slider
+                style={{ width: "100%", height: 36 }}
+                minimumValue={0}
+                maximumValue={FEE_MAX_BOUND}
+                step={FEE_STEP}
+                value={draft.feeMax ?? FEE_MAX_BOUND}
+                minimumTrackTintColor={Colors.primary}
+                maximumTrackTintColor={Colors.textLight}
+                thumbTintColor={Colors.primary}
+                onValueChange={v => setDraft(f => ({ ...f, feeMax: v === FEE_MAX_BOUND ? undefined : v }))}
+              />
             </View>
 
             <View style={styles.filterGroup}>
@@ -425,8 +452,9 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: Colors.primary + "12", borderColor: Colors.primary },
   chipText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   chipTextActive: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
-  feeRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  feeSep: { fontSize: 16, color: Colors.textSecondary, fontFamily: "Inter_400Regular" },
+  feeHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 },
+  feeRangeValue: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary },
+  feeSubLabel: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 2 },
   filterRow2: { flexDirection: "row", gap: 12, marginBottom: 12 },
   filterHalf: { flex: 1 },
   filterInput: { backgroundColor: "#F5F0ED", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, borderWidth: 1, borderColor: "#E8E2DD" },

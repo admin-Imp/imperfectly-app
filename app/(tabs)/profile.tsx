@@ -105,7 +105,7 @@ export default function ProfileScreen() {
     },
   });
 
-  // ── Medical Records ──────────────────────────────────────────────────────
+  // Medical Records
   const [mrExpanded, setMrExpanded] = useState(false);
   const [uploadingMR, setUploadingMR] = useState(false);
   const [viewingRecord, setViewingRecord] = useState<{ title: string; base64: string; fileType: string } | null>(null);
@@ -209,7 +209,7 @@ export default function ProfileScreen() {
     }
   }, [user?.id]);
 
-  // ── Services & Packages Catalogue ─────────────────────────────────────────
+  // Services & Packages Catalogue
   const { data: catalogueData } = useQuery<{ experts: any[]; services: any[]; packages: any[] }>({
     queryKey: ["/api/search/catalogue"],
     queryFn: async () => {
@@ -223,7 +223,7 @@ export default function ProfileScreen() {
   const catalogueServices = catalogueData?.services?.slice(0, 5) ?? [];
   const cataloguePackages = catalogueData?.packages?.slice(0, 4) ?? [];
 
-  // ── Emergency Contact ─────────────────────────────────────────────────────
+  // Emergency Contact
   const [ecExpanded, setEcExpanded] = useState(false);
   const [ecEditing, setEcEditing] = useState(false);
   const [ecForm, setEcForm] = useState({ name: "", phone: "", relation: "" });
@@ -248,7 +248,7 @@ export default function ProfileScreen() {
     },
   });
 
-  // ── Patient Notes ─────────────────────────────────────────────────────────
+  // Patient Notes
   const [notesExpanded, setNotesExpanded] = useState(false);
   const [newNote, setNewNote] = useState("");
   const [editNoteId, setEditNoteId] = useState<number | null>(null);

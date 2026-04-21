@@ -602,6 +602,11 @@ export const storage = {
     return rec;
   },
 
+  async updateMedicalRecord(id: number, userId: string, title: string) {
+    const [rec] = await db.update(medicalRecords).set({ title }).where(eq(medicalRecords.id, id)).returning();
+    return rec;
+  },
+
   async deleteMedicalRecord(id: number) {
     await db.delete(medicalRecords).where(eq(medicalRecords.id, id));
   },
@@ -708,7 +713,18 @@ export const storage = {
       );
     }
     if (category) results = results.filter(r => r.service.category && r.service.category.toLowerCase() === category.toLowerCase());
-    if (mode) results = results.filter(r => !r.service.consultationMode || r.service.consultationMode === mode);
+    if (mode) {
+      const onlineModes = ["Video Call", "Audio Call", "Chat"];
+      const offlineModes = ["In Clinic", "At Home"];
+      const lm = mode.toLowerCase();
+      results = results.filter(r => {
+        const cm = r.service.consultationMode ?? "";
+        if (lm === "online") return onlineModes.some(m => cm.includes(m));
+        if (lm === "offline") return offlineModes.some(m => cm.includes(m));
+        if (lm === "both") return onlineModes.some(m => cm.includes(m)) && offlineModes.some(m => cm.includes(m));
+        return true;
+      });
+    }
     if (feeMin !== undefined) results = results.filter(r => r.service.fee >= feeMin);
     if (feeMax !== undefined) results = results.filter(r => r.service.fee <= feeMax);
     return results;
