@@ -65,6 +65,7 @@ export default function ExpertLayout() {
           ),
         }}
       />
+      <Tabs.Screen name="edit-profile" options={{ href: null }} />
     </Tabs>
   );
 }
