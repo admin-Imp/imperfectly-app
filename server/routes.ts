@@ -15,18 +15,22 @@ const upload = multer({
   },
 });
 
-const SESSION_SECRET = process.env.SESSION_SECRET || "default-secret";
-if (!process.env.SESSION_SECRET) {
-  console.warn("[WARN] SESSION_SECRET env var is not set — using insecure default. Set it in production.");
+const SESSION_SECRET = process.env.SESSION_SECRET;
+if (!SESSION_SECRET) {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("[FATAL] SESSION_SECRET environment variable must be set in production.");
+  }
+  console.warn("[WARN] SESSION_SECRET is not set — using insecure dev-only default. Set it before going live.");
 }
+const _SESSION_SECRET = SESSION_SECRET || "dev-only-secret-do-not-use-in-prod";
 
 function generateToken(data: string): string {
-  return createHash("sha256").update(data + SESSION_SECRET + Date.now()).digest("hex");
+  return createHash("sha256").update(data + _SESSION_SECRET + Date.now()).digest("hex");
 }
 
 function generateUserToken(userId: string): string {
   const ts  = Date.now().toString(36);
-  const sig  = createHmac("sha256", SESSION_SECRET).update(`${userId}:${ts}`).digest("hex");
+  const sig  = createHmac("sha256", _SESSION_SECRET).update(`${userId}:${ts}`).digest("hex");
   return Buffer.from(`${userId}:${ts}:${sig}`).toString("base64url");
 }
 
@@ -40,7 +44,7 @@ function verifyUserToken(token: string): string | null {
     const sig    = parts.pop()!;
     const ts     = parts.pop()!;
     const userId = parts.join(":");
-    const expected = createHmac("sha256", SESSION_SECRET).update(`${userId}:${ts}`).digest("hex");
+    const expected = createHmac("sha256", _SESSION_SECRET).update(`${userId}:${ts}`).digest("hex");
     if (expected !== sig) return null;
     const issuedAt = parseInt(ts, 36);
     if (Date.now() - issuedAt > TOKEN_MAX_AGE_MS) return null;
