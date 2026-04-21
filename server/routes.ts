@@ -622,7 +622,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/appointments/user/:userId", async (req: Request, res: Response) => {
     try {
-      const appts = await storage.getAppointmentsByUser(req.params.userId);
+      const { userId } = req.params;
+      const { requesterId } = req.query;
+      if (!requesterId || requesterId !== userId) {
+        return res.status(403).json({ error: "Forbidden: you can only view your own appointments" });
+      }
+      const appts = await storage.getAppointmentsByUser(userId);
       res.json(appts);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -635,9 +640,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (isNaN(id)) return res.status(400).json({ error: "Invalid appointment ID" });
       const existing = await storage.getAppointmentById(id);
       if (!existing) return res.status(404).json({ error: "Appointment not found" });
-      const { status, notes } = req.body;
-      const updated = await storage.updateAppointment(id, { status, notes });
+      const { userId, status, notes, appointmentDate, appointmentTime } = req.body;
+      if (!userId || existing.userId?.toString() !== userId?.toString()) {
+        return res.status(403).json({ error: "Forbidden: you can only update your own appointments" });
+      }
+      const updates: Record<string, any> = {};
+      if (status)          updates.status = status;
+      if (notes !== undefined) updates.notes = notes;
+      if (appointmentDate) updates.appointmentDate = appointmentDate;
+      if (appointmentTime) updates.appointmentTime = appointmentTime;
+      const updated = await storage.updateAppointment(id, updates);
       res.json(updated);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/appointments/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid appointment ID" });
+      const { userId } = req.query;
+      const existing = await storage.getAppointmentById(id);
+      if (!existing) return res.status(404).json({ error: "Appointment not found" });
+      if (!userId || existing.userId?.toString() !== userId?.toString()) {
+        return res.status(403).json({ error: "Forbidden: you can only cancel your own appointments" });
+      }
+      await storage.updateAppointment(id, { status: "Cancelled" });
+      res.status(204).send();
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

@@ -554,9 +554,9 @@ async function loadAppointments() {
   document.getElementById('section-appointments').innerHTML = `
     <div class="header"><h2>Appointments (${data.length})</h2></div>
     <div class="search-bar"><input type="text" id="appt-search" placeholder="Search by user, doctor, status..." oninput="filterAppointments()" /></div>
-    <div class="card" id="appt-table-wrap">
+    <div class="card" id="appt-table-wrap" style="overflow-x:auto">
       <table id="appt-table">
-        <thead><tr><th>#</th><th>User</th><th>Doctor</th><th>Date</th><th>Time</th><th>Mode</th><th>Status</th><th>Payment</th><th>Notes</th><th>Actions</th></tr></thead>
+        <thead><tr><th>#</th><th>User</th><th>Doctor</th><th>Date</th><th>Time</th><th>Mode</th><th>Status</th><th>Meeting Link</th><th>Notes</th><th>Actions</th></tr></thead>
         <tbody>${data.length ? data.map((a,i) => `
           <tr data-search="${[a.userName,a.doctorName,a.status,a.mode,a.appointmentDate].join(' ').toLowerCase()}">
             <td>${i+1}</td>
@@ -566,15 +566,15 @@ async function loadAppointments() {
             <td>${a.appointmentTime||'-'}</td>
             <td>${a.mode||'-'}</td>
             <td><span class="badge" style="background:${statusBg[a.status]||'#eee'};color:${statusColor[a.status]||'#333'}">${a.status}</span></td>
-            <td>${a.paymentStatus||'Pending'}</td>
-            <td style="max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a.notes||'-'}</td>
+            <td style="max-width:180px">${a.meetingLink ? `<a href="${a.meetingLink}" target="_blank" style="color:#1565C0;font-size:12px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;display:block;max-width:160px">${a.meetingLink}</a>` : '<span style="color:#aaa;font-size:12px">Not set</span>'} <button class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:11px;margin-top:4px" onclick="editMeetingLink(${a.id},'${(a.meetingLink||'').replace(/'/g,"\\'")}')">Edit</button></td>
+            <td style="max-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px">${a.notes||'-'}</td>
             <td class="actions">
               <select onchange="updateApptStatus(${a.id},this.value)" style="border:1.5px solid #eee;border-radius:8px;padding:5px 8px;font-size:12px;cursor:pointer">
                 ${['Pending','Confirmed','Completed','Cancelled'].map(s=>`<option${a.status===s?' selected':''}>${s}</option>`).join('')}
               </select>
               <button class="btn btn-danger btn-sm" onclick="deleteAppt(${a.id})">Delete</button>
             </td>
-          </tr>`).join('') : '<tr><td colspan="10" class="empty-state">No appointments yet</td></tr>'}</tbody>
+          </tr>`).join('') : '<tr><td colspan="9" class="empty-state">No appointments yet</td></tr>'}</tbody>
       </table>
     </div>`;
 }
@@ -589,6 +589,12 @@ function filterAppointments() {
 async function updateApptStatus(id, status) {
   await apiFetch(API+'/appointments/'+id, { method: 'PUT', body: JSON.stringify({ status }) });
   await loadAppointments();
+}
+
+function editMeetingLink(id, current) {
+  const link = prompt('Enter meeting link (e.g. Zoom/Meet URL):', current || '');
+  if (link === null) return;
+  apiFetch(API+'/appointments/'+id, { method: 'PUT', body: JSON.stringify({ meetingLink: link.trim() }) }).then(() => loadAppointments());
 }
 
 async function deleteAppt(id) {

@@ -71,11 +71,20 @@ export default function ProfileScreen() {
   const { data: appointments = [] } = useQuery<any[]>({
     queryKey: ["/api/appointments/user", user?.id],
     enabled: !!user,
+    queryFn: async () => {
+      if (!user?.id) return [];
+      const { getApiUrl } = await import("@/lib/query-client");
+      const url = new URL(`/api/appointments/user/${user.id}`, getApiUrl());
+      url.searchParams.set("requesterId", String(user.id));
+      const res = await fetch(url.toString(), { credentials: "include" });
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json();
+    },
   });
 
   const cancelAppointment = useMutation({
     mutationFn: async (id: number) => {
-      await apiRequest("PUT", `/api/appointments/${id}`, { status: "Cancelled" });
+      await apiRequest("DELETE", `/api/appointments/${id}?userId=${user?.id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });

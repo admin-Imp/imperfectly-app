@@ -90,7 +90,7 @@ export default function BookAppointmentScreen() {
 
   const bookMutation = useMutation({
     mutationFn: async () => {
-      return await apiRequest("POST", "/api/appointments", {
+      const res = await apiRequest("POST", "/api/appointments", {
         userId: user?.id,
         doctorId: parseInt(doctorId),
         appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
@@ -98,6 +98,7 @@ export default function BookAppointmentScreen() {
         mode: selectedMode || "Online",
         notes: notes.trim() || undefined,
       });
+      return res.json();
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
