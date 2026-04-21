@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, FlatList, ScrollView, LayoutChangeEvent } from "react-native";
-import Svg, { Path, Circle, Line, Defs, LinearGradient, Stop, Rect } from "react-native-svg";
+import Svg, { Path, Circle, Line, Defs, LinearGradient, Stop, ClipPath, Rect } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, isToday, subDays, subMonths, isAfter } from "date-fns";
@@ -23,23 +23,25 @@ type ChartPeriod = "week" | "month" | "3months";
 const MOOD_VALUE: Record<string, number> = { happy: 5, calm: 4, stressed: 3, sad: 2, angry: 1 };
 
 const Y_AXIS_MOODS = [
-  { key: "happy",    emoji: "\u{1F604}", color: "#43A047", value: 5 },
-  { key: "calm",     emoji: "\u{1F642}", color: "#66BB6A", value: 4 },
-  { key: "neutral",  emoji: "\u{1F610}", color: "#42A5F5", value: 3 },
-  { key: "sad",      emoji: "\u{1F61F}", color: "#FB8C00", value: 2 },
-  { key: "angry",    emoji: "\u{1F621}", color: "#E53935", value: 1 },
+  { key: "happy",   emoji: "\u{1F604}", color: "#43A047", value: 5 },
+  { key: "calm",    emoji: "\u{1F642}", color: "#66BB6A", value: 4 },
+  { key: "neutral", emoji: "\u{1F610}", color: "#42A5F5", value: 3 },
+  { key: "sad",     emoji: "\u{1F61F}", color: "#FB8C00", value: 2 },
+  { key: "angry",   emoji: "\u{1F621}", color: "#E53935", value: 1 },
 ];
 
 const CHART_PERIODS: { key: ChartPeriod; label: string }[] = [
-  { key: "week",     label: "This Week"     },
-  { key: "month",    label: "This Month"    },
-  { key: "3months",  label: "Last 3 Months" },
+  { key: "week",    label: "This Week"     },
+  { key: "month",   label: "This Month"    },
+  { key: "3months", label: "Last 3 Months" },
 ];
 
-const CHART_H        = 190;
-const PAD_TOP        = 18;
-const PAD_BOTTOM     = 18;
-const CHART_INNER    = CHART_H - PAD_TOP - PAD_BOTTOM;
+const CHART_H    = 220;
+const PAD_TOP    = 22;
+const PAD_BOTTOM = 22;
+const PAD_LEFT   = 10;
+const PAD_RIGHT  = 10;
+const INNER_H    = CHART_H - PAD_TOP - PAD_BOTTOM;
 
 function getDotColor(value: number): string {
   if (value >= 4.5) return "#43A047";
@@ -50,10 +52,15 @@ function getDotColor(value: number): string {
 }
 
 function yPos(value: number): number {
-  return PAD_TOP + CHART_INNER - ((value - 1) / 4) * CHART_INNER;
+  return PAD_TOP + INNER_H - ((value - 1) / 4) * INNER_H;
 }
 
-function computeControlPoints(pts: { x: number; y: number }[], tension = 0.28) {
+function xPos(index: number, total: number, width: number): number {
+  if (total <= 1) return width / 2;
+  return PAD_LEFT + (index / (total - 1)) * (width - PAD_LEFT - PAD_RIGHT);
+}
+
+function computeControlPoints(pts: { x: number; y: number }[], tension = 0.25) {
   const cps: { cp1x: number; cp1y: number; cp2x: number; cp2y: number }[] = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const p0 = pts[Math.max(i - 1, 0)];
@@ -71,24 +78,26 @@ function computeControlPoints(pts: { x: number; y: number }[], tension = 0.28) {
 }
 
 function buildCurvePath(pts: { x: number; y: number }[], cps: ReturnType<typeof computeControlPoints>): string {
-  if (pts.length < 2) return "";
+  if (pts.length === 0) return "";
+  if (pts.length === 1) return `M${pts[0].x},${pts[0].y}`;
   let d = `M${pts[0].x},${pts[0].y}`;
   for (let i = 0; i < cps.length; i++) {
     const { cp1x, cp1y, cp2x, cp2y } = cps[i];
-    d += ` C${cp1x},${cp1y} ${cp2x},${cp2y} ${pts[i + 1].x},${pts[i + 1].y}`;
+    d += ` C${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${pts[i + 1].x.toFixed(2)},${pts[i + 1].y.toFixed(2)}`;
   }
   return d;
 }
 
-function buildAreaPath(pts: { x: number; y: number }[], cps: ReturnType<typeof computeControlPoints>, bottom: number): string {
+function buildAreaPath(pts: { x: number; y: number }[], cps: ReturnType<typeof computeControlPoints>): string {
   if (pts.length < 2) return "";
-  const curve = buildCurvePath(pts, cps);
-  const last  = pts[pts.length - 1];
-  const first = pts[0];
-  return `${curve} L${last.x},${bottom} L${first.x},${bottom} Z`;
+  const bottom = CHART_H;
+  const curve  = buildCurvePath(pts, cps);
+  const last   = pts[pts.length - 1];
+  const first  = pts[0];
+  return `${curve} L${last.x.toFixed(2)},${bottom} L${first.x.toFixed(2)},${bottom} Z`;
 }
 
-type ValidPt = { x: number; y: number; avg: number; mood: string; count: number; date: Date; idx: number };
+type ValidPt = { x: number; y: number; avg: number; idx: number };
 
 function segmentByColor(pts: ValidPt[], cps: ReturnType<typeof computeControlPoints>) {
   type Seg = { positive: boolean; pts: ValidPt[]; cps: ReturnType<typeof computeControlPoints> };
@@ -100,8 +109,8 @@ function segmentByColor(pts: ValidPt[], cps: ReturnType<typeof computeControlPoi
     segColors.push((pts[i].avg + pts[i + 1].avg) / 2 >= 3);
   }
 
-  let runStart  = 0;
-  let runColor  = segColors[0];
+  let runStart = 0;
+  let runColor = segColors[0];
   for (let s = 1; s < segColors.length; s++) {
     if (segColors[s] !== runColor) {
       segments.push({ positive: runColor, pts: pts.slice(runStart, s + 1), cps: cps.slice(runStart, s) });
@@ -115,14 +124,13 @@ function segmentByColor(pts: ValidPt[], cps: ReturnType<typeof computeControlPoi
 
 function MoodLineChart({
   data,
-  period,
   containerWidth,
 }: {
   data: any[];
   period: ChartPeriod;
   containerWidth: number;
 }) {
-  const hasData = data.some((b) => b.count > 0);
+  const hasData = data.some((b: any) => b.count > 0);
   if (!hasData) {
     return (
       <View style={styles.chartEmpty}>
@@ -132,53 +140,59 @@ function MoodLineChart({
     );
   }
 
-  const w       = containerWidth > 0 ? containerWidth : 320;
-  const bottom  = yPos(1);
+  const w = containerWidth > 0 ? containerWidth : 320;
 
-  const allPoints = data.map((b, i) => ({
-    x:     ((i + 0.5) / data.length) * w,
+  const allPoints = data.map((b: any, i: number) => ({
+    x:     xPos(i, data.length, w),
     y:     b.count > 0 ? yPos(b.avg) : null,
     avg:   b.avg,
-    mood:  b.mood,
     count: b.count,
-    date:  b.date,
     idx:   i,
   }));
 
   const validPoints = allPoints.filter((p) => p.y !== null) as ValidPt[];
   const gridYs      = [5, 4, 3, 2, 1].map((v) => yPos(v));
-  const cps         = validPoints.length >= 2 ? computeControlPoints(validPoints) : [];
-  const segments    = segmentByColor(validPoints, cps);
+
+  const cps      = validPoints.length >= 2 ? computeControlPoints(validPoints) : [];
+  const segments = segmentByColor(validPoints, cps);
 
   return (
     <View style={{ height: CHART_H }}>
       <Svg width={w} height={CHART_H} viewBox={`0 0 ${w} ${CHART_H}`}>
         <Defs>
-          <LinearGradient id="gGreen" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%"   stopColor="#43A047" stopOpacity={0.30} />
-            <Stop offset="100%" stopColor="#43A047" stopOpacity={0.01} />
+          <LinearGradient id="gradGreen" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0%"   stopColor="#43A047" stopOpacity={0.32} />
+            <Stop offset="70%"  stopColor="#66BB6A" stopOpacity={0.10} />
+            <Stop offset="100%" stopColor="#43A047" stopOpacity={0.0}  />
           </LinearGradient>
-          <LinearGradient id="gOrange" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%"   stopColor="#FB8C00" stopOpacity={0.28} />
-            <Stop offset="100%" stopColor="#FB8C00" stopOpacity={0.01} />
+          <LinearGradient id="gradOrange" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0%"   stopColor="#FB8C00" stopOpacity={0.30} />
+            <Stop offset="70%"  stopColor="#FB8C00" stopOpacity={0.09} />
+            <Stop offset="100%" stopColor="#FB8C00" stopOpacity={0.0}  />
           </LinearGradient>
+          <ClipPath id="chartClip">
+            <Rect x={0} y={0} width={w} height={CHART_H} />
+          </ClipPath>
         </Defs>
 
         {gridYs.map((gy, i) => (
           <Line
             key={i}
-            x1={0} y1={gy} x2={w} y2={gy}
-            stroke="#EDE8E5"
+            x1={0}
+            y1={gy}
+            x2={w}
+            y2={gy}
+            stroke="#E8E3DF"
             strokeWidth={1}
-            strokeDasharray="5 4"
           />
         ))}
 
         {segments.map((seg, i) => (
           <Path
             key={`area-${i}`}
-            d={buildAreaPath(seg.pts, seg.cps, bottom + PAD_BOTTOM)}
-            fill={seg.positive ? "url(#gGreen)" : "url(#gOrange)"}
+            d={buildAreaPath(seg.pts, seg.cps)}
+            fill={seg.positive ? "url(#gradGreen)" : "url(#gradOrange)"}
+            clipPath="url(#chartClip)"
           />
         ))}
 
@@ -188,7 +202,7 @@ function MoodLineChart({
             d={buildCurvePath(seg.pts, seg.cps)}
             fill="none"
             stroke={seg.positive ? "#43A047" : "#FB8C00"}
-            strokeWidth={3}
+            strokeWidth={2.8}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -198,8 +212,8 @@ function MoodLineChart({
           const color = getDotColor(pt.avg);
           return (
             <React.Fragment key={`dot-${pt.idx}`}>
-              <Circle cx={pt.x} cy={pt.y} r={8} fill={color} opacity={0.15} />
-              <Circle cx={pt.x} cy={pt.y} r={5} fill={color} stroke="#fff" strokeWidth={2} />
+              <Circle cx={pt.x} cy={pt.y} r={10} fill={color} opacity={0.14} />
+              <Circle cx={pt.x} cy={pt.y} r={5.5} fill={color} stroke="#fff" strokeWidth={2.2} />
             </React.Fragment>
           );
         })}
@@ -210,19 +224,19 @@ function MoodLineChart({
 
 export default function MoodScreen() {
   const { user } = useAuth();
-  const [tab,              setTab]              = useState<TabView>("log");
-  const [selectedMood,     setSelectedMood]     = useState<string | null>(null);
-  const [note,             setNote]             = useState("");
-  const [journalContent,   setJournalContent]   = useState("");
-  const [journalTags,      setJournalTags]      = useState("");
-  const [chartPeriod,      setChartPeriod]      = useState<ChartPeriod>("week");
-  const [chartWidth,       setChartWidth]       = useState(0);
+  const [tab,            setTab]            = useState<TabView>("log");
+  const [selectedMood,   setSelectedMood]   = useState<string | null>(null);
+  const [note,           setNote]           = useState("");
+  const [journalContent, setJournalContent] = useState("");
+  const [journalTags,    setJournalTags]    = useState("");
+  const [chartPeriod,    setChartPeriod]    = useState<ChartPeriod>("week");
+  const [chartWidth,     setChartWidth]     = useState(0);
 
   const onChartLayout = useCallback((e: LayoutChangeEvent) => {
     setChartWidth(e.nativeEvent.layout.width);
   }, []);
 
-  const { data: moods = [] }    = useQuery<any[]>({ queryKey: ["/api/mood",    user?.id], enabled: !!user });
+  const { data: moods    = [] } = useQuery<any[]>({ queryKey: ["/api/mood",    user?.id], enabled: !!user });
   const { data: journals = [] } = useQuery<any[]>({ queryKey: ["/api/journal", user?.id], enabled: !!user });
 
   const logMood = useMutation({
@@ -257,29 +271,34 @@ export default function MoodScreen() {
   const chartData = useMemo(() => {
     const now = new Date();
     let days: number;
-    if      (chartPeriod === "week")    days = 7;
-    else if (chartPeriod === "month")   days = 30;
-    else                                days = 90;
+    if      (chartPeriod === "week")   days = 7;
+    else if (chartPeriod === "month")  days = 30;
+    else                               days = 90;
 
-    const startDate = chartPeriod === "3months" ? subMonths(now, 3) : subDays(now, days - 1);
-    const filtered  = moods.filter((m: any) => isAfter(new Date(m.createdAt), startDate));
-
+    const startDate   = chartPeriod === "3months" ? subMonths(now, 3) : subDays(now, days - 1);
+    const filtered    = moods.filter((m: any) => isAfter(new Date(m.createdAt), startDate));
     const bucketCount = chartPeriod === "week" ? 7 : chartPeriod === "month" ? 8 : 10;
     const bucketSize  = Math.ceil(days / bucketCount);
 
     return Array.from({ length: bucketCount }, (_, i) => {
-      const bucketStart  = subDays(now, days - i * bucketSize);
-      const bucketEnd    = subDays(now, Math.max(days - (i + 1) * bucketSize, 0));
-      const bucketMoods  = filtered.filter((m: any) => {
+      const bucketStart = subDays(now, days - i * bucketSize);
+      const bucketEnd   = subDays(now, Math.max(days - (i + 1) * bucketSize, 0));
+      const bucketMoods = filtered.filter((m: any) => {
         const d = new Date(m.createdAt);
         return d >= bucketStart && d <= bucketEnd;
       });
       const avg = bucketMoods.length > 0
         ? bucketMoods.reduce((sum: number, m: any) => sum + (MOOD_VALUE[m.mood] || 3), 0) / bucketMoods.length
         : 0;
-      return { date: bucketEnd, avg, count: bucketMoods.length, mood: "calm" };
+      return { date: bucketEnd, avg, count: bucketMoods.length };
     });
   }, [moods, chartPeriod]);
+
+  const xLabels = useMemo(() => {
+    return chartData.map((b) =>
+      chartPeriod === "week" ? format(b.date, "EEE") : format(b.date, "M/d")
+    );
+  }, [chartData, chartPeriod]);
 
   return (
     <View style={styles.container}>
@@ -364,7 +383,7 @@ export default function MoodScreen() {
             <View style={styles.chartCard}>
               <View style={styles.chartYAxis}>
                 {Y_AXIS_MOODS.map((m) => {
-                  const top = yPos(m.value) - 11;
+                  const top = yPos(m.value) - 12;
                   return (
                     <Text key={m.key} style={[styles.chartYEmoji, { position: "absolute", top }]}>
                       {m.emoji}
@@ -373,15 +392,16 @@ export default function MoodScreen() {
                 })}
               </View>
 
-              <View style={styles.chartArea} onLayout={onChartLayout}>
-                <MoodLineChart data={chartData} period={chartPeriod} containerWidth={chartWidth} />
+              <View style={styles.chartRight}>
+                <View onLayout={onChartLayout}>
+                  <MoodLineChart data={chartData} period={chartPeriod} containerWidth={chartWidth} />
+                </View>
+
                 <View style={styles.xAxis}>
-                  {chartData.map((bucket, i) => (
-                    <Text key={i} style={styles.xLabel}>
-                      {chartPeriod === "week"
-                        ? format(bucket.date, "EEE")
-                        : format(bucket.date, "M/d")}
-                    </Text>
+                  {xLabels.map((label, i) => (
+                    <View key={i} style={[styles.xLabelWrap, { left: `${(i / (xLabels.length - 1)) * 100}%` as any }]}>
+                      <Text style={styles.xLabel}>{label}</Text>
+                    </View>
                   ))}
                 </View>
               </View>
@@ -516,17 +536,19 @@ const styles = StyleSheet.create({
   periodText:        { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   periodTextActive:  { color: "#fff", fontFamily: "Inter_600SemiBold" },
 
-  chartCard:         { flexDirection: "row", backgroundColor: "#fff", borderRadius: 20, padding: 14, paddingBottom: 6, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 10, elevation: 3 },
+  chartCard:         { flexDirection: "row", backgroundColor: "#fff", borderRadius: 20, padding: 14, paddingBottom: 8, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 10, elevation: 3 },
 
-  chartYAxis:        { width: 28, height: CHART_H, position: "relative" as const, marginRight: 6 },
-  chartYEmoji:       { fontSize: 16, textAlign: "center" as const, lineHeight: 22 },
+  chartYAxis:        { width: 26, height: CHART_H, position: "relative" as const, marginRight: 4 },
+  chartYEmoji:       { fontSize: 15, textAlign: "center" as const, width: 26 },
 
-  chartArea:         { flex: 1 },
+  chartRight:        { flex: 1 },
+
   chartEmpty:        { height: CHART_H, alignItems: "center", justifyContent: "center", gap: 8 },
   chartEmptyText:    { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight },
 
-  xAxis:             { flexDirection: "row", marginTop: 4, marginBottom: 4 },
-  xLabel:            { flex: 1, textAlign: "center" as const, fontSize: 10, fontFamily: "Inter_500Medium", color: Colors.textLight },
+  xAxis:             { position: "relative" as const, height: 20, marginTop: 4 },
+  xLabelWrap:        { position: "absolute" as const, transform: [{ translateX: -18 }] },
+  xLabel:            { width: 36, textAlign: "center" as const, fontSize: 10, fontFamily: "Inter_500Medium", color: Colors.textLight },
 
   legendRow:         { flexDirection: "row", gap: 20, marginTop: 12, justifyContent: "center" },
   legendItem:        { flexDirection: "row", alignItems: "center", gap: 6 },
