@@ -1332,6 +1332,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience, speciality, pinCode, category, date } = req.query;
       const feeMinN = feeMin ? parseInt(feeMin as string) : undefined;
+      const dateStr = date as string | undefined;
+      const validDate = dateStr && !isNaN(new Date(dateStr).getTime()) ? dateStr : undefined;
       const feeMaxN = feeMax ? parseInt(feeMax as string) : undefined;
       const [experts, services, packages] = await Promise.all([
         storage.searchExperts({
@@ -1346,7 +1348,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           experience: experience ? parseInt(experience as string) : undefined,
           speciality: speciality as string | undefined,
           pinCode: pinCode as string | undefined,
-          date: date as string | undefined,
+          date: validDate,
         }),
         storage.searchServices({ q: q as string | undefined, category: category as string | undefined, mode: mode as string | undefined, feeMin: feeMinN, feeMax: feeMaxN }),
         storage.searchPackages({ q: q as string | undefined, feeMin: feeMinN, feeMax: feeMaxN }),
