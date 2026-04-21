@@ -855,13 +855,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/wallet/refund", async (req: Request, res: Response) => {
+  app.post("/api/wallet/topup", async (req: Request, res: Response) => {
     try {
-      const { userId, amount, description, appointmentId } = req.body;
-      if (!userId || !amount) return res.status(400).json({ error: "Missing fields" });
-      const tx = await storage.refundToWallet(userId, amount, description || "Appointment refund", appointmentId);
-      const wallet = await storage.getOrCreateWallet(userId);
-      res.json({ success: true, balance: wallet.balance, transaction: tx });
+      const { amount } = req.body;
+      if (!amount || amount < 1) return res.status(400).json({ error: "Invalid amount" });
+      const rzpKeyId     = process.env.RAZORPAY_KEY_ID;
+      const rzpKeySecret = process.env.RAZORPAY_KEY_SECRET;
+      if (rzpKeyId && rzpKeySecret) {
+        const receipt = `topup_${Date.now()}`;
+        const auth    = Buffer.from(`${rzpKeyId}:${rzpKeySecret}`).toString("base64");
+        const rzpRes  = await fetch("https://api.razorpay.com/v1/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Basic ${auth}` },
+          body: JSON.stringify({ amount, currency: "INR", receipt }),
+        });
+        const order = await rzpRes.json() as any;
+        if (!order.id) throw new Error(order.error?.description || "Razorpay order creation failed");
+        res.json({ orderId: order.id, amount, currency: "INR", keyId: rzpKeyId, demo: false });
+      } else {
+        res.json({ orderId: `mock_order_${Date.now()}${Math.random().toString(36).substr(2, 6)}`, amount, currency: "INR", demo: true });
+      }
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

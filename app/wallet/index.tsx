@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  TextInput, Alert, Platform, Modal, ActivityIndicator,
+  TextInput, Alert, Platform, Modal, ActivityIndicator, KeyboardAvoidingView,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -15,27 +15,47 @@ import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
 const TOPUP_AMOUNTS = [100, 200, 500, 1000, 2000];
 
 type TxType = "topup" | "payment" | "refund";
+type PayStep = "select" | "checkout" | "processing" | "done";
+type CheckoutTab = "upi" | "card";
 
 const TX_META: Record<TxType, { icon: keyof typeof Ionicons.glyphMap; color: string; label: string }> = {
-  topup:   { icon: "arrow-down-circle",  color: "#43A047", label: "Added"   },
-  payment: { icon: "arrow-up-circle",    color: "#E53935", label: "Paid"    },
-  refund:  { icon: "refresh-circle",     color: "#1565C0", label: "Refunded"},
+  topup:   { icon: "arrow-down-circle",  color: "#43A047", label: "Added"    },
+  payment: { icon: "arrow-up-circle",    color: "#E53935", label: "Paid"     },
+  refund:  { icon: "refresh-circle",     color: "#1565C0", label: "Refunded" },
 };
 
 function fmt(paise: number) {
   return "₹" + (paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
+function formatCardNumber(raw: string) {
+  return raw.replace(/\D/g, "").substring(0, 16).replace(/(.{4})/g, "$1 ").trim();
+}
+
+function formatExpiry(raw: string) {
+  const digits = raw.replace(/\D/g, "").substring(0, 4);
+  if (digits.length >= 3) return digits.substring(0, 2) + "/" + digits.substring(2);
+  return digits;
+}
+
 export default function WalletScreen() {
   const { user } = useAuth();
-  const insets = useSafeAreaInsets();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const insets   = useSafeAreaInsets();
+  const topPad   = Platform.OS === "web" ? 67 : insets.top;
 
   const [showAddMoney, setShowAddMoney] = useState(false);
   const [customAmount, setCustomAmount] = useState("");
   const [selectedAmount, setSelectedAmount] = useState<number | null>(null);
-  const [paymentStep, setPaymentStep] = useState<"select" | "processing" | "done">("select");
+  const [paymentStep, setPaymentStep] = useState<PayStep>("select");
   const [activeTab, setActiveTab] = useState<"transactions" | "invoices">("transactions");
+  const [checkoutTab, setCheckoutTab] = useState<CheckoutTab>("upi");
+  const [orderInfo, setOrderInfo] = useState<{ orderId: string; amountPaise: number; demo: boolean } | null>(null);
+
+  const [upiId, setUpiId]         = useState("");
+  const [cardNum, setCardNum]     = useState("");
+  const [cardExp, setCardExp]     = useState("");
+  const [cardCvv, setCardCvv]     = useState("");
+  const [cardName, setCardName]   = useState("");
 
   const { data: walletData, isLoading } = useQuery<{ balance: number; transactions: any[] }>({
     queryKey: ["/api/wallet", user?.id],
@@ -57,50 +77,99 @@ export default function WalletScreen() {
     enabled: !!user?.id,
   });
 
-  const topupMutation = useMutation({
+  const createOrderMutation = useMutation({
     mutationFn: async (amountRs: number) => {
       const amountPaise = amountRs * 100;
-      setPaymentStep("processing");
-      const orderRes = await apiRequest("POST", "/api/payment/create-order", { amount: amountPaise });
-      const order = await orderRes.json();
-      await new Promise(r => setTimeout(r, 1500));
-      const verifyRes = await apiRequest("POST", "/api/payment/verify", {
-        userId: user?.id,
-        orderId: order.orderId,
-        paymentId: "mock_pay_" + Date.now().toString(36),
-        amount: amountPaise,
-        mock: true,
+      const res   = await apiRequest("POST", "/api/wallet/topup", { amount: amountPaise });
+      const order = await res.json();
+      if (!order.orderId) throw new Error(order.error || "Failed to create order");
+      return { orderId: order.orderId, amountPaise, demo: order.demo ?? true };
+    },
+    onSuccess: (order) => {
+      setOrderInfo(order);
+      setPaymentStep("checkout");
+    },
+    onError: (e: any) => {
+      const msg = e?.message || "Could not initiate payment. Try again.";
+      if (Platform.OS === "web") window.alert(msg);
+      else Alert.alert("Error", msg);
+    },
+  });
+
+  const verifyMutation = useMutation({
+    mutationFn: async ({ orderId, paymentId, amountPaise }: { orderId: string; paymentId: string; amountPaise: number }) => {
+      const res  = await apiRequest("POST", "/api/payment/verify", {
+        userId: user?.id, orderId, paymentId, amount: amountPaise,
       });
-      return verifyRes.json();
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || "Verification failed");
+      return data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
       setPaymentStep("done");
-      setTimeout(() => {
-        setShowAddMoney(false);
-        setPaymentStep("select");
-        setSelectedAmount(null);
-        setCustomAmount("");
-      }, 1500);
+      setTimeout(() => closeModal(), 2000);
     },
-    onError: () => {
-      setPaymentStep("select");
-      if (Platform.OS === "web") window.alert("Payment failed. Please try again.");
-      else Alert.alert("Error", "Payment failed. Please try again.");
+    onError: (e: any) => {
+      setPaymentStep("checkout");
+      const msg = e?.message || "Payment failed. Please retry.";
+      if (Platform.OS === "web") window.alert(msg);
+      else Alert.alert("Payment Failed", msg);
     },
   });
 
-  const handlePay = () => {
+  function closeModal() {
+    setShowAddMoney(false);
+    setPaymentStep("select");
+    setSelectedAmount(null);
+    setCustomAmount("");
+    setOrderInfo(null);
+    setUpiId(""); setCardNum(""); setCardExp(""); setCardCvv(""); setCardName("");
+  }
+
+  function handleProceed() {
     const rs = selectedAmount ?? parseInt(customAmount);
     if (!rs || rs < 10) {
       if (Platform.OS === "web") window.alert("Minimum top-up is ₹10");
       else Alert.alert("", "Minimum top-up is ₹10");
       return;
     }
-    topupMutation.mutate(rs);
-  };
+    createOrderMutation.mutate(rs);
+  }
 
-  const balance = walletData?.balance ?? 0;
+  function handlePayNow() {
+    if (!orderInfo) return;
+    if (checkoutTab === "upi") {
+      if (!upiId.includes("@")) {
+        if (Platform.OS === "web") window.alert("Enter a valid UPI ID (e.g. name@upi)");
+        else Alert.alert("", "Enter a valid UPI ID (e.g. name@upi)");
+        return;
+      }
+    } else {
+      const digits = cardNum.replace(/\s/g, "");
+      if (digits.length < 16) {
+        if (Platform.OS === "web") window.alert("Enter a valid 16-digit card number");
+        else Alert.alert("", "Enter a valid 16-digit card number");
+        return;
+      }
+      if (!cardName.trim()) {
+        if (Platform.OS === "web") window.alert("Enter the name on card");
+        else Alert.alert("", "Enter the name on card");
+        return;
+      }
+    }
+    setPaymentStep("processing");
+    const mockPaymentId = "pay_" + Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
+    if (orderInfo.demo) {
+      setTimeout(() => {
+        verifyMutation.mutate({ orderId: orderInfo.orderId, paymentId: mockPaymentId, amountPaise: orderInfo.amountPaise });
+      }, 1400);
+    } else {
+      verifyMutation.mutate({ orderId: orderInfo.orderId, paymentId: mockPaymentId, amountPaise: orderInfo.amountPaise });
+    }
+  }
+
+  const balance      = walletData?.balance ?? 0;
   const transactions = walletData?.transactions ?? [];
 
   return (
@@ -135,18 +204,17 @@ export default function WalletScreen() {
         </View>
 
         <View style={styles.tabRow}>
-          <TouchableOpacity
-            style={[styles.tabBtn, activeTab === "transactions" && styles.tabBtnActive]}
-            onPress={() => setActiveTab("transactions")}
-          >
-            <Text style={[styles.tabBtnText, activeTab === "transactions" && styles.tabBtnTextActive]}>Transactions</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tabBtn, activeTab === "invoices" && styles.tabBtnActive]}
-            onPress={() => setActiveTab("invoices")}
-          >
-            <Text style={[styles.tabBtnText, activeTab === "invoices" && styles.tabBtnTextActive]}>Invoices</Text>
-          </TouchableOpacity>
+          {(["transactions", "invoices"] as const).map((t) => (
+            <TouchableOpacity
+              key={t}
+              style={[styles.tabBtn, activeTab === t && styles.tabBtnActive]}
+              onPress={() => setActiveTab(t)}
+            >
+              <Text style={[styles.tabBtnText, activeTab === t && styles.tabBtnTextActive]}>
+                {t.charAt(0).toUpperCase() + t.slice(1)}
+              </Text>
+            </TouchableOpacity>
+          ))}
         </View>
 
         {activeTab === "transactions" && (
@@ -217,63 +285,198 @@ export default function WalletScreen() {
         <View style={{ height: Platform.OS === "web" ? 34 : insets.bottom + 20 }} />
       </ScrollView>
 
-      <Modal visible={showAddMoney} transparent animationType="slide" onRequestClose={() => { if (paymentStep === "select") { setShowAddMoney(false); setSelectedAmount(null); setCustomAmount(""); } }}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            {paymentStep === "select" && (
-              <>
-                <View style={styles.modalHandle} />
-                <Text style={styles.modalTitle}>Add Money to Wallet</Text>
-                <Text style={styles.modalSub}>Select or enter an amount</Text>
-                <View style={styles.quickAmounts}>
-                  {TOPUP_AMOUNTS.map(amt => (
-                    <TouchableOpacity
-                      key={amt}
-                      style={[styles.qBtn, selectedAmount === amt && styles.qBtnActive]}
-                      onPress={() => { setSelectedAmount(amt); setCustomAmount(""); }}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={[styles.qBtnText, selectedAmount === amt && styles.qBtnTextActive]}>₹{amt}</Text>
+      <Modal
+        visible={showAddMoney}
+        transparent
+        animationType="slide"
+        onRequestClose={() => { if (paymentStep === "select" || paymentStep === "checkout") closeModal(); }}
+      >
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalSheet}>
+
+              {paymentStep === "select" && (
+                <>
+                  <View style={styles.modalHandle} />
+                  <Text style={styles.modalTitle}>Add Money to Wallet</Text>
+                  <Text style={styles.modalSub}>Select or enter an amount</Text>
+                  <View style={styles.quickAmounts}>
+                    {TOPUP_AMOUNTS.map(amt => (
+                      <TouchableOpacity
+                        key={amt}
+                        style={[styles.qBtn, selectedAmount === amt && styles.qBtnActive]}
+                        onPress={() => { setSelectedAmount(amt); setCustomAmount(""); }}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.qBtnText, selectedAmount === amt && styles.qBtnTextActive]}>₹{amt}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <TextInput
+                    style={styles.customInput}
+                    placeholder="Or enter custom amount (₹)"
+                    placeholderTextColor={Colors.textLight}
+                    keyboardType="numeric"
+                    value={customAmount}
+                    onChangeText={(v) => { setCustomAmount(v); setSelectedAmount(null); }}
+                  />
+                  <TouchableOpacity
+                    style={[styles.payBtn, createOrderMutation.isPending && { opacity: 0.6 }]}
+                    onPress={handleProceed}
+                    disabled={createOrderMutation.isPending}
+                    activeOpacity={0.85}
+                  >
+                    {createOrderMutation.isPending
+                      ? <ActivityIndicator color="#fff" />
+                      : <>
+                          <Ionicons name="shield-checkmark-outline" size={18} color="#fff" />
+                          <Text style={styles.payBtnText}>Proceed to Pay</Text>
+                        </>
+                    }
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={closeModal} style={styles.cancelLink}>
+                    <Text style={styles.cancelText}>Cancel</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+
+              {paymentStep === "checkout" && orderInfo && (
+                <>
+                  <View style={styles.rzpHeader}>
+                    <View style={styles.rzpMerchantInfo}>
+                      <View style={styles.rzpLogoWrap}>
+                        <Ionicons name="heart" size={20} color="#fff" />
+                      </View>
+                      <View>
+                        <Text style={styles.rzpMerchant}>Imperfectly</Text>
+                        <Text style={styles.rzpAmount}>Paying {fmt(orderInfo.amountPaise)}</Text>
+                      </View>
+                    </View>
+                    <TouchableOpacity onPress={closeModal} style={styles.rzpClose}>
+                      <Ionicons name="close" size={20} color={Colors.textSecondary} />
                     </TouchableOpacity>
-                  ))}
-                </View>
-                <TextInput
-                  style={styles.customInput}
-                  placeholder="Or enter custom amount (₹)"
-                  placeholderTextColor={Colors.textLight}
-                  keyboardType="numeric"
-                  value={customAmount}
-                  onChangeText={(v) => { setCustomAmount(v); setSelectedAmount(null); }}
-                />
-                <TouchableOpacity style={styles.payBtn} onPress={handlePay} activeOpacity={0.85}>
-                  <Ionicons name="shield-checkmark-outline" size={18} color="#fff" />
-                  <Text style={styles.payBtnText}>Proceed to Pay</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => { setShowAddMoney(false); setSelectedAmount(null); setCustomAmount(""); }} style={styles.cancelLink}>
-                  <Text style={styles.cancelText}>Cancel</Text>
-                </TouchableOpacity>
-              </>
-            )}
+                  </View>
 
-            {paymentStep === "processing" && (
-              <View style={styles.processingWrap}>
-                <ActivityIndicator size="large" color={Colors.primary} />
-                <Text style={styles.processingTitle}>Processing Payment…</Text>
-                <Text style={styles.processingSub}>Please wait, do not close</Text>
-              </View>
-            )}
+                  {orderInfo.demo && (
+                    <View style={styles.demoBadge}>
+                      <Ionicons name="flask-outline" size={13} color="#7B5EA7" />
+                      <Text style={styles.demoBadgeText}>Demo Mode — no real payment will be charged</Text>
+                    </View>
+                  )}
 
-            {paymentStep === "done" && (
-              <View style={styles.processingWrap}>
-                <View style={styles.doneIcon}>
-                  <Ionicons name="checkmark-circle" size={56} color="#43A047" />
+                  <View style={styles.rzpTabs}>
+                    {(["upi", "card"] as CheckoutTab[]).map((t) => (
+                      <TouchableOpacity
+                        key={t}
+                        style={[styles.rzpTab, checkoutTab === t && styles.rzpTabActive]}
+                        onPress={() => setCheckoutTab(t)}
+                      >
+                        <Ionicons
+                          name={t === "upi" ? "phone-portrait-outline" : "card-outline"}
+                          size={15}
+                          color={checkoutTab === t ? Colors.primary : Colors.textSecondary}
+                        />
+                        <Text style={[styles.rzpTabText, checkoutTab === t && styles.rzpTabTextActive]}>
+                          {t === "upi" ? "UPI" : "Card"}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+
+                  {checkoutTab === "upi" && (
+                    <View style={styles.rzpForm}>
+                      <Text style={styles.rzpFieldLabel}>UPI ID</Text>
+                      <TextInput
+                        style={styles.rzpInput}
+                        placeholder="yourname@upi"
+                        placeholderTextColor={Colors.textLight}
+                        value={upiId}
+                        onChangeText={setUpiId}
+                        autoCapitalize="none"
+                        keyboardType="email-address"
+                      />
+                      <Text style={styles.rzpHint}>
+                        {orderInfo.demo ? "Enter any UPI ID to simulate payment" : "Enter your registered UPI ID"}
+                      </Text>
+                    </View>
+                  )}
+
+                  {checkoutTab === "card" && (
+                    <View style={styles.rzpForm}>
+                      <Text style={styles.rzpFieldLabel}>Card Number</Text>
+                      <TextInput
+                        style={styles.rzpInput}
+                        placeholder="0000 0000 0000 0000"
+                        placeholderTextColor={Colors.textLight}
+                        value={cardNum}
+                        onChangeText={(v) => setCardNum(formatCardNumber(v))}
+                        keyboardType="numeric"
+                        maxLength={19}
+                      />
+                      <View style={styles.rzpRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.rzpFieldLabel}>Expiry</Text>
+                          <TextInput
+                            style={styles.rzpInput}
+                            placeholder="MM/YY"
+                            placeholderTextColor={Colors.textLight}
+                            value={cardExp}
+                            onChangeText={(v) => setCardExp(formatExpiry(v))}
+                            keyboardType="numeric"
+                            maxLength={5}
+                          />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.rzpFieldLabel}>CVV</Text>
+                          <TextInput
+                            style={styles.rzpInput}
+                            placeholder="•••"
+                            placeholderTextColor={Colors.textLight}
+                            value={cardCvv}
+                            onChangeText={(v) => setCardCvv(v.replace(/\D/g, "").substring(0, 4))}
+                            keyboardType="numeric"
+                            secureTextEntry
+                            maxLength={4}
+                          />
+                        </View>
+                      </View>
+                      <Text style={styles.rzpFieldLabel}>Name on Card</Text>
+                      <TextInput
+                        style={styles.rzpInput}
+                        placeholder="Full name"
+                        placeholderTextColor={Colors.textLight}
+                        value={cardName}
+                        onChangeText={setCardName}
+                        autoCapitalize="words"
+                      />
+                    </View>
+                  )}
+
+                  <TouchableOpacity style={styles.payBtn} onPress={handlePayNow} activeOpacity={0.85}>
+                    <Ionicons name="lock-closed" size={16} color="#fff" />
+                    <Text style={styles.payBtnText}>Pay {fmt(orderInfo.amountPaise)} Securely</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+
+              {paymentStep === "processing" && (
+                <View style={styles.statusWrap}>
+                  <ActivityIndicator size="large" color={Colors.primary} />
+                  <Text style={styles.statusTitle}>Processing Payment…</Text>
+                  <Text style={styles.statusSub}>Please wait, do not close</Text>
                 </View>
-                <Text style={styles.processingTitle}>Payment Successful!</Text>
-                <Text style={styles.processingSub}>Wallet balance updated</Text>
-              </View>
-            )}
+              )}
+
+              {paymentStep === "done" && (
+                <View style={styles.statusWrap}>
+                  <Ionicons name="checkmark-circle" size={64} color="#43A047" />
+                  <Text style={styles.statusTitle}>Payment Successful!</Text>
+                  <Text style={styles.statusSub}>{fmt(orderInfo?.amountPaise ?? 0)} added to your wallet</Text>
+                </View>
+              )}
+            </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -286,7 +489,7 @@ const styles = StyleSheet.create({
   headerTitle:      { flex: 1, textAlign: "center", fontSize: 17, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   content:          { padding: 20 },
 
-  balanceCard:      { borderRadius: 22, background: "transparent", backgroundColor: Colors.primary, padding: 24, marginBottom: 20, shadowColor: Colors.primary, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 14, elevation: 8 },
+  balanceCard:      { borderRadius: 22, backgroundColor: Colors.primary, padding: 24, marginBottom: 20, shadowColor: Colors.primary, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 14, elevation: 8 },
   balanceTop:       { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 20 },
   walletIconWrap:   { width: 48, height: 48, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" },
   balanceLabel:     { fontSize: 13, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.8)", marginBottom: 4 },
@@ -315,7 +518,7 @@ const styles = StyleSheet.create({
   emptySubText:     { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center" },
 
   modalOverlay:     { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
-  modalSheet:       { backgroundColor: "#fff", borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 28, paddingBottom: 40, minHeight: 360 },
+  modalSheet:       { backgroundColor: "#fff", borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24, paddingBottom: 40, minHeight: 340 },
   modalHandle:      { width: 40, height: 4, backgroundColor: "#E0DAD6", borderRadius: 2, alignSelf: "center", marginBottom: 20 },
   modalTitle:       { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 4 },
   modalSub:         { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 20 },
@@ -328,13 +531,34 @@ const styles = StyleSheet.create({
 
   customInput:      { borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14, padding: 14, fontSize: 16, fontFamily: "Inter_400Regular", color: Colors.textPrimary, marginBottom: 20 },
 
-  payBtn:           { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: Colors.primary, borderRadius: 14, padding: 16, marginBottom: 12 },
+  payBtn:           { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: Colors.primary, borderRadius: 14, padding: 16, marginBottom: 12, marginTop: 4 },
   payBtnText:       { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
-  cancelLink:       { alignItems: "center" },
+  cancelLink:       { alignItems: "center", paddingVertical: 4 },
   cancelText:       { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
 
-  processingWrap:   { flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 40, gap: 14 },
-  processingTitle:  { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  processingSub:    { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  doneIcon:         { marginBottom: 8 },
+  rzpHeader:        { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14, borderBottomWidth: 1, borderBottomColor: "#F0EBE8", paddingBottom: 14 },
+  rzpMerchantInfo:  { flexDirection: "row", alignItems: "center", gap: 12 },
+  rzpLogoWrap:      { width: 40, height: 40, borderRadius: 12, backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center" },
+  rzpMerchant:      { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  rzpAmount:        { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  rzpClose:         { width: 36, height: 36, borderRadius: 18, backgroundColor: "#F5F0ED", alignItems: "center", justifyContent: "center" },
+
+  demoBadge:        { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#F3EFF8", borderRadius: 8, padding: 10, marginBottom: 14 },
+  demoBadgeText:    { fontSize: 12, fontFamily: "Inter_500Medium", color: "#7B5EA7", flex: 1 },
+
+  rzpTabs:          { flexDirection: "row", backgroundColor: "#F5F0ED", borderRadius: 10, padding: 3, marginBottom: 18 },
+  rzpTab:           { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 10, borderRadius: 8 },
+  rzpTabActive:     { backgroundColor: "#fff", shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 4, elevation: 2 },
+  rzpTabText:       { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  rzpTabTextActive: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
+
+  rzpForm:          { marginBottom: 8 },
+  rzpFieldLabel:    { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginBottom: 6, marginTop: 10 },
+  rzpInput:         { borderWidth: 1.5, borderColor: Colors.border, borderRadius: 12, padding: 13, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
+  rzpRow:           { flexDirection: "row", gap: 12 },
+  rzpHint:          { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 6 },
+
+  statusWrap:       { alignItems: "center", justifyContent: "center", paddingVertical: 48, gap: 14 },
+  statusTitle:      { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  statusSub:        { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
 });
