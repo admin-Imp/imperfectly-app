@@ -6,9 +6,10 @@ import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 
 export default function TabLayout() {
-  const { user, loading } = useAuth();
+  const { user, role, loading } = useAuth();
 
   if (loading) return null;
+  if (role === "expert") return <Redirect href={"/(expert)" as any} />;
   if (!user) return <Redirect href="/(auth)/login" />;
 
   return (

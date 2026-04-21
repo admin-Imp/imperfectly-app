@@ -40,10 +40,9 @@ function verifyUserToken(token: string): string | null {
   try {
     const decoded = Buffer.from(token, "base64url").toString("utf8");
     const parts   = decoded.split(":");
-    if (parts.length < 3) return null;
-    const sig    = parts.pop()!;
-    const ts     = parts.pop()!;
-    const userId = parts.join(":");
+    if (parts.length !== 3) return null;
+    const [userId, ts, sig] = parts;
+    if (!userId || userId === "e") return null;
     const expected = createHmac("sha256", _SESSION_SECRET).update(`${userId}:${ts}`).digest("hex");
     if (expected !== sig) return null;
     const issuedAt = parseInt(ts, 36);
@@ -66,6 +65,46 @@ function userAuth(req: Request, res: Response, next: NextFunction): void {
     return;
   }
   (req as any).userId = userId;
+  next();
+}
+
+function generateExpertToken(doctorId: number): string {
+  const ts  = Date.now().toString(36);
+  const payload = `e:${doctorId}`;
+  const sig  = createHmac("sha256", _SESSION_SECRET).update(`${payload}:${ts}`).digest("hex");
+  return Buffer.from(`${payload}:${ts}:${sig}`).toString("base64url");
+}
+
+function verifyExpertToken(token: string): number | null {
+  try {
+    const decoded = Buffer.from(token, "base64url").toString("utf8");
+    const parts   = decoded.split(":");
+    if (parts.length !== 4) return null;
+    const [prefix, doctorIdStr, ts, sig] = parts;
+    if (prefix !== "e") return null;
+    const expected = createHmac("sha256", _SESSION_SECRET).update(`${prefix}:${doctorIdStr}:${ts}`).digest("hex");
+    if (expected !== sig) return null;
+    const issuedAt = parseInt(ts, 36);
+    if (Date.now() - issuedAt > TOKEN_MAX_AGE_MS) return null;
+    const id = parseInt(doctorIdStr, 10);
+    return Number.isFinite(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+function expertAuth(req: Request, res: Response, next: NextFunction): void {
+  const bearer = req.headers.authorization;
+  if (!bearer?.startsWith("Bearer ")) {
+    res.status(401).json({ error: "Expert authentication required" });
+    return;
+  }
+  const doctorId = verifyExpertToken(bearer.slice(7));
+  if (!doctorId) {
+    res.status(401).json({ error: "Invalid or expired expert token" });
+    return;
+  }
+  (req as any).doctorId = doctorId;
   next();
 }
 
@@ -122,6 +161,109 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ error: error.message || "Login failed" });
     }
   });
+
+  // ============== Expert (Doctor) auth & dashboard ==============
+  app.post("/api/auth/expert/login", async (req: Request, res: Response) => {
+    try {
+      const { email, password } = req.body;
+      if (!email || !password) return res.status(400).json({ error: "Email and password required" });
+      const doc = await storage.validateDoctor(String(email).trim().toLowerCase(), password);
+      if (!doc) return res.status(401).json({ error: "Invalid email or password" });
+      const { password: _, ...safeDoc } = doc;
+      const token = generateExpertToken(doc.id);
+      res.json({ ...safeDoc, token });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "Login failed" });
+    }
+  });
+
+  app.get("/api/expert/me", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const doc = await storage.getDoctorById(doctorId);
+      if (!doc) return res.status(404).json({ error: "Expert not found" });
+      const { password: _, ...safeDoc } = doc as any;
+      res.json(safeDoc);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/expert/appointments", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const list = await storage.getAppointmentsByDoctor(doctorId);
+      res.json(list);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/expert/appointments/:id", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid appointment id" });
+      const existing = await storage.getAppointmentById(id);
+      if (!existing) return res.status(404).json({ error: "Appointment not found" });
+      if (existing.doctorId !== doctorId) return res.status(403).json({ error: "Forbidden" });
+      const { status, notes, meetingLink } = req.body;
+      const updates: Record<string, any> = {};
+      if (status) updates.status = status;
+      if (notes !== undefined) updates.notes = notes;
+      if (meetingLink !== undefined) updates.meetingLink = meetingLink;
+      const updated = await storage.updateAppointment(id, updates);
+      res.json(updated);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/expert/availability", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { availability } = req.body;
+      if (!availability || typeof availability !== "object") {
+        return res.status(400).json({ error: "availability object required" });
+      }
+      const updated = await storage.updateDoctor(doctorId, { availability });
+      const { password: _, ...safe } = updated as any;
+      res.json(safe);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/expert/profile", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const allowed = ["name", "photoUrl", "area", "city", "pincode", "experienceYears", "skills", "consultationModes", "specialties", "languages", "consultationFee", "expertType"];
+      const updates: Record<string, any> = {};
+      for (const key of allowed) {
+        if (key in req.body) updates[key] = req.body[key];
+      }
+      const updated = await storage.updateDoctor(doctorId, updates);
+      const { password: _, ...safe } = updated as any;
+      res.json(safe);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/expert/password", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { newPassword } = req.body;
+      if (!newPassword || newPassword.length < 6) {
+        return res.status(400).json({ error: "Password must be at least 6 characters" });
+      }
+      await storage.updateDoctorPassword(doctorId, newPassword);
+      res.json({ message: "Password updated" });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+  // ==============================================================
 
   app.post("/api/auth/forgot-password", async (req: Request, res: Response) => {
     try {

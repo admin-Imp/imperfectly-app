@@ -16,26 +16,59 @@ interface User {
   notificationsEnabled?: boolean;
 }
 
+interface Expert {
+  id: number;
+  name: string;
+  email: string;
+  doctorId: string;
+  expertType: string;
+  photoUrl?: string | null;
+  area?: string | null;
+  city?: string | null;
+  pincode?: string | null;
+  experienceYears?: number;
+  availability?: Record<string, string[]>;
+  skills?: string[];
+  consultationModes?: string[];
+  specialties?: string[];
+  languages?: string[];
+  rating?: string;
+  consultationFee?: number;
+  status?: string;
+}
+
+type Role = "user" | "expert" | null;
+
 interface AuthContextType {
   user: User | null;
+  expert: Expert | null;
+  role: Role;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginExpert: (email: string, password: string) => Promise<void>;
   register: (data: any) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (data: Partial<User>) => Promise<void>;
+  updateExpert: (data: Partial<Expert>) => void;
 }
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
+  expert: null,
+  role: null,
   loading: true,
   login: async () => {},
+  loginExpert: async () => {},
   register: async () => {},
   logout: async () => {},
   updateProfile: async () => {},
+  updateExpert: () => {},
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [expert, setExpert] = useState<Expert | null>(null);
+  const [role, setRole] = useState<Role>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -44,16 +77,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const storedToken = await AsyncStorage.getItem("authToken");
         if (storedToken) setAuthToken(storedToken);
 
-        const stored = await AsyncStorage.getItem("user");
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          const res = await fetch(new URL(`/api/users/${parsed.id}`, getApiUrl()).toString());
-          if (res.ok) {
-            const fresh = await res.json();
-            setUser(fresh);
-            await AsyncStorage.setItem("user", JSON.stringify(fresh));
-          } else {
+        const storedRole = (await AsyncStorage.getItem("role")) as Role;
+
+        if (storedRole === "expert") {
+          const storedExpert = await AsyncStorage.getItem("expert");
+          if (storedExpert) {
+            const parsed = JSON.parse(storedExpert);
+            setExpert(parsed);
+            setRole("expert");
+            // Refresh from server — clear state if token is invalid/expired
+            try {
+              const res = await fetch(new URL(`/api/expert/me`, getApiUrl()).toString(), {
+                headers: storedToken ? { Authorization: `Bearer ${storedToken}` } : {},
+              });
+              if (res.ok) {
+                const fresh = await res.json();
+                setExpert(fresh);
+                await AsyncStorage.setItem("expert", JSON.stringify(fresh));
+              } else if (res.status === 401) {
+                setAuthToken(null);
+                setExpert(null);
+                setRole(null);
+                await AsyncStorage.multiRemove(["authToken", "expert", "role"]);
+              }
+            } catch {}
+          }
+        } else {
+          const stored = await AsyncStorage.getItem("user");
+          if (stored) {
+            const parsed = JSON.parse(stored);
             setUser(parsed);
+            setRole("user");
+            try {
+              const res = await fetch(new URL(`/api/users/${parsed.id}`, getApiUrl()).toString(), {
+                headers: storedToken ? { Authorization: `Bearer ${storedToken}` } : {},
+              });
+              if (res.ok) {
+                const fresh = await res.json();
+                setUser(fresh);
+                await AsyncStorage.setItem("user", JSON.stringify(fresh));
+              } else if (res.status === 401) {
+                setAuthToken(null);
+                setUser(null);
+                setRole(null);
+                await AsyncStorage.multiRemove(["authToken", "user", "role"]);
+              }
+            } catch {}
           }
         }
       } catch {
@@ -72,7 +141,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await AsyncStorage.setItem("authToken", token);
     }
     setUser(userFields);
+    setExpert(null);
+    setRole("user");
     await AsyncStorage.setItem("user", JSON.stringify(userFields));
+    await AsyncStorage.setItem("role", "user");
+    await AsyncStorage.removeItem("expert");
+  }, []);
+
+  const loginExpert = useCallback(async (email: string, password: string) => {
+    const res  = await apiRequest("POST", "/api/auth/expert/login", { email, password });
+    const data = await res.json();
+    const { token, ...expertFields } = data;
+    if (token) {
+      setAuthToken(token);
+      await AsyncStorage.setItem("authToken", token);
+    }
+    setExpert(expertFields);
+    setUser(null);
+    setRole("expert");
+    await AsyncStorage.setItem("expert", JSON.stringify(expertFields));
+    await AsyncStorage.setItem("role", "expert");
+    await AsyncStorage.removeItem("user");
   }, []);
 
   const register = useCallback(async (formData: any) => {
@@ -84,14 +173,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await AsyncStorage.setItem("authToken", token);
     }
     setUser(userFields);
+    setExpert(null);
+    setRole("user");
     await AsyncStorage.setItem("user", JSON.stringify(userFields));
+    await AsyncStorage.setItem("role", "user");
+    await AsyncStorage.removeItem("expert");
   }, []);
 
   const logout = useCallback(async () => {
     setAuthToken(null);
     setUser(null);
+    setExpert(null);
+    setRole(null);
     await AsyncStorage.removeItem("authToken");
     await AsyncStorage.removeItem("user");
+    await AsyncStorage.removeItem("expert");
+    await AsyncStorage.removeItem("role");
   }, []);
 
   const updateProfile = useCallback(async (data: Partial<User>) => {
@@ -102,8 +199,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await AsyncStorage.setItem("user", JSON.stringify(updated));
   }, [user]);
 
+  const updateExpert = useCallback((data: Partial<Expert>) => {
+    setExpert(prev => {
+      if (!prev) return prev;
+      const merged = { ...prev, ...data };
+      AsyncStorage.setItem("expert", JSON.stringify(merged)).catch(() => {});
+      return merged;
+    });
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, updateProfile }}>
+    <AuthContext.Provider value={{ user, expert, role, loading, login, loginExpert, register, logout, updateProfile, updateExpert }}>
       {children}
     </AuthContext.Provider>
   );

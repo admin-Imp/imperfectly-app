@@ -90,6 +90,8 @@ export const doctors = pgTable("doctors", {
   name: text("name").notNull(),
   photoUrl: text("photo_url"),
   doctorId: text("doctor_id").notNull().unique(),
+  email: text("email").unique(),
+  password: text("password"),
   expertType: text("expert_type").notNull(),
   area: text("area"),
   city: text("city"),

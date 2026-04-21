@@ -4,7 +4,7 @@ import { View, ActivityIndicator, StyleSheet } from "react-native";
 import Colors from "@/constants/colors";
 
 export default function RootIndex() {
-  const { user, loading } = useAuth();
+  const { user, expert, role, loading } = useAuth();
 
   if (loading) {
     return (
@@ -12,6 +12,10 @@ export default function RootIndex() {
         <ActivityIndicator size="large" color={Colors.primary} />
       </View>
     );
+  }
+
+  if (role === "expert" && expert) {
+    return <Redirect href={"/(expert)" as any} />;
   }
 
   if (user) {

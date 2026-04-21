@@ -329,13 +329,15 @@ export const storage = {
   },
 
   async seedDoctors(): Promise<void> {
+    const defaultExpertPassword = hashPassword("expert123");
     const [existing] = await db.select({ count: count() }).from(doctors);
-    if (Number(existing.count) >= 5) return;
 
     const demoDoctors = [
       {
         name: "Dr. Sarah Patel",
         doctorId: "DOC-SARAH-001",
+        email: "sarah@imperfectly.co",
+        password: defaultExpertPassword,
         expertType: "Psychiatrist",
         area: "Bandra West",
         city: "Mumbai",
@@ -353,6 +355,8 @@ export const storage = {
       {
         name: "Dr. Arjun Mehta",
         doctorId: "DOC-ARJUN-002",
+        email: "arjun@imperfectly.co",
+        password: defaultExpertPassword,
         expertType: "Psychologist",
         area: "Koramangala",
         city: "Bengaluru",
@@ -370,6 +374,8 @@ export const storage = {
       {
         name: "Dr. Priya Sharma",
         doctorId: "DOC-PRIYA-003",
+        email: "priya@imperfectly.co",
+        password: defaultExpertPassword,
         expertType: "Therapist",
         area: "Defence Colony",
         city: "New Delhi",
@@ -387,6 +393,8 @@ export const storage = {
       {
         name: "Dr. Kavita Reddy",
         doctorId: "DOC-KAVITA-004",
+        email: "kavita@imperfectly.co",
+        password: defaultExpertPassword,
         expertType: "Counselor",
         area: "Jubilee Hills",
         city: "Hyderabad",
@@ -404,6 +412,8 @@ export const storage = {
       {
         name: "Dr. Rohit Nair",
         doctorId: "DOC-ROHIT-005",
+        email: "rohit@imperfectly.co",
+        password: defaultExpertPassword,
         expertType: "Life Coach",
         area: "Anna Nagar",
         city: "Chennai",
@@ -421,6 +431,8 @@ export const storage = {
       {
         name: "Dr. Meera Iyer",
         doctorId: "DOC-MEERA-006",
+        email: "meera@imperfectly.co",
+        password: defaultExpertPassword,
         expertType: "Neurologist",
         area: "Aundh",
         city: "Pune",
@@ -437,10 +449,20 @@ export const storage = {
       },
     ];
 
-    const existingIds = await db.select({ doctorId: doctors.doctorId }).from(doctors);
-    const existingSet = new Set(existingIds.map(d => d.doctorId));
+    const existingRows = await db.select({ doctorId: doctors.doctorId, email: doctors.email, password: doctors.password }).from(doctors);
+    const existingSet = new Set(existingRows.map(d => d.doctorId));
     const toInsert = demoDoctors.filter(d => !existingSet.has(d.doctorId));
     if (toInsert.length > 0) await db.insert(doctors).values(toInsert);
+
+    // Backfill default email/password for any seeded demo doctor missing them
+    for (const demo of demoDoctors) {
+      const existing = existingRows.find(r => r.doctorId === demo.doctorId);
+      if (existing && (!existing.email || !existing.password)) {
+        await db.update(doctors)
+          .set({ email: demo.email, password: demo.password })
+          .where(eq(doctors.doctorId, demo.doctorId));
+      }
+    }
   },
 
   async seedDoctorServicesAndPackages(): Promise<void> {
@@ -553,6 +575,50 @@ export const storage = {
 
   async deleteDoctor(id: number): Promise<void> {
     await db.delete(doctors).where(eq(doctors.id, id));
+  },
+
+  async getDoctorByEmail(email: string): Promise<Doctor | undefined> {
+    const [doc] = await db.select().from(doctors).where(eq(doctors.email, email));
+    return doc;
+  },
+
+  async validateDoctor(email: string, password: string): Promise<Doctor | null> {
+    const doc = await this.getDoctorByEmail(email);
+    if (!doc || !doc.password) return null;
+    const hashed = hashPassword(password);
+    if (doc.password !== hashed) return null;
+    return doc;
+  },
+
+  async updateDoctorPassword(id: number, newPassword: string): Promise<void> {
+    const hashed = hashPassword(newPassword);
+    await db.update(doctors).set({ password: hashed }).where(eq(doctors.id, id));
+  },
+
+  async getAppointmentsByDoctor(doctorId: number): Promise<any[]> {
+    const rows = await db
+      .select({
+        id: appointments.id,
+        userId: appointments.userId,
+        doctorId: appointments.doctorId,
+        appointmentDate: appointments.appointmentDate,
+        appointmentTime: appointments.appointmentTime,
+        mode: appointments.mode,
+        status: appointments.status,
+        paymentStatus: appointments.paymentStatus,
+        notes: appointments.notes,
+        meetingLink: appointments.meetingLink,
+        createdAt: appointments.createdAt,
+        userName: users.fullName,
+        userEmail: users.email,
+        userPhone: users.phone,
+        userPhoto: users.profileImage,
+      })
+      .from(appointments)
+      .leftJoin(users, eq(appointments.userId, users.id))
+      .where(eq(appointments.doctorId, doctorId))
+      .orderBy(desc(appointments.appointmentDate), desc(appointments.appointmentTime));
+    return rows;
   },
 
   async createAppointment(data: any): Promise<Appointment> {
