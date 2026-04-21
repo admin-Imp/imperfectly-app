@@ -642,10 +642,10 @@ export const storage = {
   async searchExperts(opts: {
     q?: string; expertType?: string; city?: string; language?: string;
     feeMin?: number; feeMax?: number; rating?: number; mode?: string;
-    experience?: number; speciality?: string; pinCode?: string;
+    experience?: number; speciality?: string; pinCode?: string; date?: string;
   }) {
     let all = await db.select().from(doctors).where(eq(doctors.status, "active"));
-    const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience, speciality, pinCode } = opts;
+    const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience, speciality, pinCode, date } = opts;
     if (q) {
       const lq = q.toLowerCase();
       all = all.filter(d =>
@@ -666,6 +666,15 @@ export const storage = {
     if (rating !== undefined) all = all.filter(d => parseFloat(String(d.rating ?? 0)) >= rating);
     if (mode) all = all.filter(d => Array.isArray(d.consultationModes) && (d.consultationModes as string[]).includes(mode));
     if (experience !== undefined) all = all.filter(d => (d.experienceYears ?? 0) >= experience);
+    if (date) {
+      const dayName = new Date(date).toLocaleDateString("en-US", { weekday: "long" });
+      all = all.filter(d => {
+        const av = d.availability as any;
+        if (!av || typeof av !== "object") return true;
+        if (Object.keys(av).length === 0) return true;
+        return !!av[dayName] || !!av[dayName.toLowerCase()];
+      });
+    }
     return all;
   },
 

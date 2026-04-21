@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView, Alert, Platform, Linking, Modal, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView, Alert, Platform, Linking, Modal, ActivityIndicator, Image } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -107,6 +107,9 @@ export default function ProfileScreen() {
   // ── Medical Records ──────────────────────────────────────────────────────
   const [mrExpanded, setMrExpanded] = useState(false);
   const [uploadingMR, setUploadingMR] = useState(false);
+  const [viewingRecord, setViewingRecord] = useState<{ title: string; base64: string; fileType: string } | null>(null);
+  const [loadingViewId, setLoadingViewId] = useState<number | null>(null);
+  const [catExpanded, setCatExpanded] = useState(false);
 
   const { data: medicalRecords = [] } = useQuery<any[]>({
     queryKey: ["/api/medical-records", user?.id],
@@ -157,6 +160,38 @@ export default function ProfileScreen() {
       setUploadingMR(false);
     }
   }, [user?.id]);
+
+  const handleViewRecord = useCallback(async (rec: any) => {
+    try {
+      setLoadingViewId(rec.id);
+      const res = await apiRequest("GET", `/api/medical-records/${user?.id}/${rec.id}/download`);
+      const data = await res.json();
+      if (Platform.OS === "web") {
+        const url = `data:${data.fileType};base64,${data.fileData}`;
+        window.open(url, "_blank");
+      } else {
+        setViewingRecord({ title: data.title, base64: data.fileData, fileType: data.fileType });
+      }
+    } catch {
+      Alert.alert("Error", "Could not load this record.");
+    } finally {
+      setLoadingViewId(null);
+    }
+  }, [user?.id]);
+
+  // ── Services & Packages Catalogue ─────────────────────────────────────────
+  const { data: catalogueData } = useQuery<{ experts: any[]; services: any[]; packages: any[] }>({
+    queryKey: ["/api/search/catalogue"],
+    queryFn: async () => {
+      const url = new URL("/api/search", getApiUrl());
+      const res = await fetch(url.toString());
+      if (!res.ok) return { experts: [], services: [], packages: [] };
+      return res.json();
+    },
+    enabled: catExpanded,
+  });
+  const catalogueServices = catalogueData?.services?.slice(0, 5) ?? [];
+  const cataloguePackages = catalogueData?.packages?.slice(0, 4) ?? [];
 
   // ── Emergency Contact ─────────────────────────────────────────────────────
   const [ecExpanded, setEcExpanded] = useState(false);
@@ -733,12 +768,19 @@ export default function ProfileScreen() {
                     <Text style={styles.recordTitle}>{rec.title}</Text>
                     <Text style={styles.recordDate}>{format(new Date(rec.createdAt), "MMM d, yyyy")}</Text>
                   </View>
-                  <TouchableOpacity onPress={() => Alert.alert("Delete", "Remove this record?", [
-                    { text: "Cancel", style: "cancel" },
-                    { text: "Delete", style: "destructive", onPress: () => deleteMR.mutate(rec.id) },
-                  ])}>
-                    <Ionicons name="trash-outline" size={18} color={Colors.error} />
-                  </TouchableOpacity>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                    <TouchableOpacity onPress={() => handleViewRecord(rec)} disabled={loadingViewId === rec.id}>
+                      {loadingViewId === rec.id
+                        ? <ActivityIndicator size="small" color={Colors.primary} />
+                        : <Ionicons name="eye-outline" size={18} color={Colors.primary} />}
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => Alert.alert("Delete", "Remove this record?", [
+                      { text: "Cancel", style: "cancel" },
+                      { text: "Delete", style: "destructive", onPress: () => deleteMR.mutate(rec.id) },
+                    ])}>
+                      <Ionicons name="trash-outline" size={18} color={Colors.error} />
+                    </TouchableOpacity>
+                  </View>
                 </View>
               ))}
               {medicalRecords.length === 0 && (
@@ -757,7 +799,7 @@ export default function ProfileScreen() {
         {/* ── Patient Notes ──────────────────────────────────────── */}
         <View style={styles.section}>
           <TouchableOpacity style={styles.detailHeader} onPress={() => setNotesExpanded(!notesExpanded)}>
-            <Text style={styles.detailTitle}>My Notes</Text>
+            <Text style={styles.detailTitle}>Notes</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <Text style={styles.countBadge}>{patientNotes.length}</Text>
               <Ionicons name={notesExpanded ? "chevron-up" : "chevron-down"} size={18} color={Colors.textSecondary} />
@@ -765,51 +807,76 @@ export default function ProfileScreen() {
           </TouchableOpacity>
           {notesExpanded && (
             <View style={{ gap: 12 }}>
-              {patientNotes.map((note: any) => (
-                <View key={note.id} style={styles.noteCard}>
-                  {editNoteId === note.id ? (
-                    <View style={{ gap: 8 }}>
-                      <TextInput
-                        style={[styles.fieldInput, styles.fieldInputMultiline]}
-                        value={editNoteText}
-                        onChangeText={setEditNoteText}
-                        multiline
-                        numberOfLines={3}
-                        autoFocus
-                      />
-                      <View style={{ flexDirection: "row", gap: 8 }}>
-                        <TouchableOpacity style={styles.miniBtn} onPress={() => { setEditNoteId(null); setEditNoteText(""); }}>
-                          <Text style={styles.miniBtnText}>Cancel</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[styles.miniBtn, styles.miniBtnPrimary, { flex: 1 }]}
-                          onPress={() => updateNote.mutate({ id: note.id, content: editNoteText })}
-                          disabled={updateNote.isPending}
-                        >
-                          <Text style={[styles.miniBtnText, { color: "#fff" }]}>{updateNote.isPending ? "Saving..." : "Save"}</Text>
-                        </TouchableOpacity>
+              {/* Doctor notes — read-only */}
+              {patientNotes.filter((n: any) => n.type === "doctor").length > 0 && (
+                <View>
+                  <Text style={styles.noteTypeLabel}>From Your Doctor</Text>
+                  {patientNotes.filter((n: any) => n.type === "doctor").map((note: any) => (
+                    <View key={note.id} style={[styles.noteCard, styles.noteCardDoctor]}>
+                      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+                        <Ionicons name="lock-closed-outline" size={14} color={Colors.textSecondary} style={{ marginTop: 3 }} />
+                        <Text style={[styles.noteText, { flex: 1 }]}>{note.content}</Text>
                       </View>
+                      <Text style={styles.noteDate}>{format(new Date(note.createdAt), "MMM d, yyyy")}</Text>
                     </View>
-                  ) : (
-                    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-                      <Text style={styles.noteText}>{note.content}</Text>
-                      <View style={{ gap: 6 }}>
-                        <TouchableOpacity onPress={() => { setEditNoteId(note.id); setEditNoteText(note.content); }}>
-                          <Ionicons name="pencil-outline" size={16} color={Colors.textSecondary} />
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={() => deleteNote.mutate(note.id)}>
-                          <Ionicons name="trash-outline" size={16} color={Colors.error} />
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  )}
-                  <Text style={styles.noteDate}>{format(new Date(note.createdAt), "MMM d, yyyy")}</Text>
+                  ))}
                 </View>
-              ))}
+              )}
+              {/* Patient notes — editable */}
+              {patientNotes.filter((n: any) => n.type !== "doctor").length > 0 && (
+                <View>
+                  <Text style={styles.noteTypeLabel}>My Personal Notes</Text>
+                  {patientNotes.filter((n: any) => n.type !== "doctor").map((note: any) => (
+                    <View key={note.id} style={[styles.noteCard, { marginBottom: 8 }]}>
+                      {editNoteId === note.id ? (
+                        <View style={{ gap: 8 }}>
+                          <TextInput
+                            style={[styles.fieldInput, styles.fieldInputMultiline]}
+                            value={editNoteText}
+                            onChangeText={setEditNoteText}
+                            multiline
+                            numberOfLines={3}
+                            autoFocus
+                          />
+                          <View style={{ flexDirection: "row", gap: 8 }}>
+                            <TouchableOpacity style={styles.miniBtn} onPress={() => { setEditNoteId(null); setEditNoteText(""); }}>
+                              <Text style={styles.miniBtnText}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={[styles.miniBtn, styles.miniBtnPrimary, { flex: 1, justifyContent: "center" }]}
+                              onPress={() => updateNote.mutate({ id: note.id, content: editNoteText })}
+                              disabled={updateNote.isPending}
+                            >
+                              <Text style={[styles.miniBtnText, { color: "#fff" }]}>{updateNote.isPending ? "Saving..." : "Save"}</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ) : (
+                        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+                          <Text style={[styles.noteText, { flex: 1 }]}>{note.content}</Text>
+                          <View style={{ gap: 6 }}>
+                            <TouchableOpacity onPress={() => { setEditNoteId(note.id); setEditNoteText(note.content); }}>
+                              <Ionicons name="pencil-outline" size={16} color={Colors.textSecondary} />
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={() => deleteNote.mutate(note.id)}>
+                              <Ionicons name="trash-outline" size={16} color={Colors.error} />
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      )}
+                      <Text style={styles.noteDate}>{format(new Date(note.createdAt), "MMM d, yyyy")}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+              {patientNotes.length === 0 && (
+                <Text style={styles.emptyDetailText}>No notes yet</Text>
+              )}
               <View style={{ gap: 8 }}>
+                <Text style={styles.noteTypeLabel}>Add a Note</Text>
                 <TextInput
                   style={[styles.fieldInput, styles.fieldInputMultiline]}
-                  placeholder="Add a note for yourself..."
+                  placeholder="Write something for yourself..."
                   placeholderTextColor={Colors.textLight}
                   value={newNote}
                   onChangeText={setNewNote}
@@ -831,6 +898,78 @@ export default function ProfileScreen() {
           )}
         </View>
 
+        {/* ── Services & Packages Catalogue ─────────────────────── */}
+        <View style={styles.section}>
+          <TouchableOpacity style={styles.detailHeader} onPress={() => setCatExpanded(!catExpanded)}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Ionicons name="grid-outline" size={18} color={Colors.primary} />
+              <Text style={styles.detailTitle}>Services & Packages</Text>
+            </View>
+            <Ionicons name={catExpanded ? "chevron-up" : "chevron-down"} size={18} color={Colors.textSecondary} />
+          </TouchableOpacity>
+          {catExpanded && (
+            <View style={{ gap: 12 }}>
+              {(catalogueServices.length > 0 || cataloguePackages.length > 0) ? (
+                <>
+                  {catalogueServices.length > 0 && (
+                    <View>
+                      <Text style={styles.noteTypeLabel}>Available Services</Text>
+                      {catalogueServices.map((item: any, idx: number) => (
+                        <View key={idx} style={styles.catItem}>
+                          <View style={styles.catItemIcon}>
+                            <Ionicons name="medical-outline" size={16} color="#0EA5E9" />
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.catItemName}>{item.service.name}</Text>
+                            <Text style={styles.catItemSub}>by {item.doctor.name} · {item.service.durationMins} min</Text>
+                          </View>
+                          <View style={{ alignItems: "flex-end", gap: 4 }}>
+                            <Text style={styles.catItemFee}>₹{item.service.fee}</Text>
+                            <TouchableOpacity style={styles.catBookBtn} onPress={() => router.push(`/doctors/${item.doctor.id}` as any)}>
+                              <Text style={styles.catBookBtnText}>Book</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                  {cataloguePackages.length > 0 && (
+                    <View>
+                      <Text style={styles.noteTypeLabel}>Available Packages</Text>
+                      {cataloguePackages.map((item: any, idx: number) => (
+                        <View key={idx} style={styles.catItem}>
+                          <View style={[styles.catItemIcon, { backgroundColor: "#F3E8FF" }]}>
+                            <Ionicons name="gift-outline" size={16} color="#8B5CF6" />
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.catItemName}>{item.pkg.name}</Text>
+                            <Text style={styles.catItemSub}>by {item.doctor.name} · {item.pkg.sessions} sessions</Text>
+                          </View>
+                          <View style={{ alignItems: "flex-end", gap: 4 }}>
+                            <Text style={styles.catItemFee}>₹{item.pkg.fee}</Text>
+                            <TouchableOpacity style={styles.catBookBtn} onPress={() => router.push(`/doctors/${item.doctor.id}` as any)}>
+                              <Text style={styles.catBookBtnText}>Book</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                  <TouchableOpacity style={styles.browseAllBtn} onPress={() => router.push("/(tabs)/search" as any)}>
+                    <Ionicons name="search-outline" size={14} color={Colors.primary} />
+                    <Text style={styles.browseAllText}>Browse All in Search</Text>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <View style={{ alignItems: "center", paddingVertical: 20 }}>
+                  <ActivityIndicator color={Colors.primary} />
+                  <Text style={[styles.emptyDetailText, { marginTop: 8 }]}>Loading catalogue…</Text>
+                </View>
+              )}
+            </View>
+          )}
+        </View>
+
         <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
           <Ionicons name="log-out-outline" size={20} color={Colors.error} />
           <Text style={styles.logoutText}>Sign Out</Text>
@@ -838,6 +977,35 @@ export default function ProfileScreen() {
 
         <View style={{ height: Platform.OS === "web" ? 34 : Math.max(insets.bottom, 20) }} />
       </ScrollView>
+
+      {/* ── Medical Record Viewer Modal (mobile) ──────────────────────── */}
+      {viewingRecord && (
+        <Modal visible animationType="slide" onRequestClose={() => setViewingRecord(null)}>
+          <View style={{ flex: 1, backgroundColor: "#000" }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 16, paddingTop: insets.top + 12, backgroundColor: "#1a1a1a" }}>
+              <Text style={{ color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold", flex: 1 }} numberOfLines={1}>{viewingRecord.title}</Text>
+              <TouchableOpacity onPress={() => setViewingRecord(null)} style={{ padding: 4 }}>
+                <Ionicons name="close" size={24} color="#fff" />
+              </TouchableOpacity>
+            </View>
+            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+              <ImageViewer base64={viewingRecord.base64} fileType={viewingRecord.fileType} />
+            </View>
+          </View>
+        </Modal>
+      )}
+    </View>
+  );
+}
+
+function ImageViewer({ base64, fileType }: { base64: string; fileType: string }) {
+  return (
+    <View style={{ flex: 1, width: "100%" }}>
+      <Image
+        source={{ uri: `data:${fileType};base64,${base64}` }}
+        style={{ width: "100%", height: "100%" }}
+        resizeMode="contain"
+      />
     </View>
   );
 }
@@ -913,7 +1081,18 @@ const styles = StyleSheet.create({
   recordTitle:      { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
   recordDate:       { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 2 },
   noteCard:         { backgroundColor: "#FBF7F4", borderRadius: 12, padding: 12, gap: 6, borderWidth: 1, borderColor: "#EDE8E4" },
+  noteCardDoctor:   { backgroundColor: "#F0F7FF", borderColor: "#BFDBFE" },
   noteText:         { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 21 },
   noteDate:         { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight },
-  emptyDetailText:  { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", paddingVertical: 12 },
+  noteTypeLabel:    { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8, marginTop: 4 },
+
+  catItem:        { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F5F0ED" },
+  catItemIcon:    { width: 36, height: 36, borderRadius: 10, backgroundColor: "#E0F2FE", alignItems: "center", justifyContent: "center" },
+  catItemName:    { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  catItemSub:     { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  catItemFee:     { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  catBookBtn:     { backgroundColor: Colors.primary, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
+  catBookBtnText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  browseAllBtn:   { flexDirection: "row", alignItems: "center", gap: 6, justifyContent: "center", paddingVertical: 10, marginTop: 4 },
+  browseAllText:  { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
 });

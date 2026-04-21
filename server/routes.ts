@@ -1268,7 +1268,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
       const notes = await storage.getPatientNotes(userId);
       const noteId = parseInt(req.params.id);
-      if (!notes.find(n => n.id === noteId)) return res.status(404).json({ error: "Not found" });
+      const found = notes.find(n => n.id === noteId);
+      if (!found) return res.status(404).json({ error: "Not found" });
+      if (found.type !== "patient") return res.status(403).json({ error: "Doctor notes are read-only" });
       const { content } = req.body;
       if (!content?.trim()) return res.status(400).json({ error: "content required" });
       const note = await storage.updatePatientNote(noteId, content.trim());
@@ -1282,7 +1284,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
       const notes = await storage.getPatientNotes(userId);
       const noteId = parseInt(req.params.id);
-      if (!notes.find(n => n.id === noteId)) return res.status(404).json({ error: "Not found" });
+      const found = notes.find(n => n.id === noteId);
+      if (!found) return res.status(404).json({ error: "Not found" });
+      if (found.type !== "patient") return res.status(403).json({ error: "Doctor notes are read-only" });
       await storage.deletePatientNote(noteId);
       res.status(204).send();
     } catch (error: any) { res.status(500).json({ error: error.message }); }
@@ -1291,7 +1295,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ── Search ────────────────────────────────────────────────────────────────
   app.get("/api/search", async (req: Request, res: Response) => {
     try {
-      const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience, speciality, pinCode, category } = req.query;
+      const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience, speciality, pinCode, category, date } = req.query;
       const feeMinN = feeMin ? parseInt(feeMin as string) : undefined;
       const feeMaxN = feeMax ? parseInt(feeMax as string) : undefined;
       const [experts, services, packages] = await Promise.all([
@@ -1307,6 +1311,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           experience: experience ? parseInt(experience as string) : undefined,
           speciality: speciality as string | undefined,
           pinCode: pinCode as string | undefined,
+          date: date as string | undefined,
         }),
         storage.searchServices({ q: q as string | undefined, category: category as string | undefined, mode: mode as string | undefined, feeMin: feeMinN, feeMax: feeMaxN }),
         storage.searchPackages({ q: q as string | undefined, feeMin: feeMinN, feeMax: feeMaxN }),
