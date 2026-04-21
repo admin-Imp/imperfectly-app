@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, Image, TextInput, Platform } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, FlatList, Image, TextInput, Platform, Modal, ScrollView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
@@ -23,6 +23,7 @@ export default function DoctorsListScreen() {
   const [selectedType, setSelectedType] = useState("All");
   const [selectedMode, setSelectedMode] = useState("All Modes");
   const [selectedSpecialty, setSelectedSpecialty] = useState("All Specialties");
+  const [filterOpen, setFilterOpen] = useState(false);
 
   const { data: doctors = [], isLoading } = useQuery<any[]>({
     queryKey: ["/api/doctors"],
@@ -58,36 +59,58 @@ export default function DoctorsListScreen() {
     return list;
   }, [doctors, selectedType, selectedMode, selectedSpecialty, search]);
 
+  const activeFilterCount =
+    (selectedMode !== "All Modes" ? 1 : 0) +
+    (selectedSpecialty !== "All Specialties" ? 1 : 0);
+
   const webTopInset = Platform.OS === "web" ? 67 : 0;
 
   return (
     <View style={styles.container}>
       <View style={[styles.header, { paddingTop: (Platform.OS === "web" ? webTopInset : insets.top) + 12 }]}>
         <View style={styles.headerRow}>
-          <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/search")} style={styles.backBtn}>
+          <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/experts")} style={styles.backBtn}>
             <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Find a Doctor</Text>
           <View style={{ width: 40 }} />
         </View>
-        <View style={styles.searchContainer}>
-          <Ionicons name="search" size={18} color={Colors.textLight} style={styles.searchIcon} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search by name, city, specialty..."
-            placeholderTextColor={Colors.textLight}
-            value={search}
-            onChangeText={setSearch}
-          />
-          {search.length > 0 && (
-            <TouchableOpacity onPress={() => setSearch("")}>
-              <Ionicons name="close-circle" size={18} color={Colors.textLight} />
-            </TouchableOpacity>
-          )}
+        <View style={styles.searchRow}>
+          <View style={styles.searchContainer}>
+            <Ionicons name="search" size={18} color={Colors.textLight} style={styles.searchIcon} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search by name, city, specialty..."
+              placeholderTextColor={Colors.textLight}
+              value={search}
+              onChangeText={setSearch}
+            />
+            {search.length > 0 && (
+              <TouchableOpacity onPress={() => setSearch("")}>
+                <Ionicons name="close-circle" size={18} color={Colors.textLight} />
+              </TouchableOpacity>
+            )}
+          </View>
+          <TouchableOpacity
+            style={[styles.filterBtn, activeFilterCount > 0 && styles.filterBtnActive]}
+            onPress={() => setFilterOpen(true)}
+            activeOpacity={0.7}
+          >
+            <Ionicons
+              name="options-outline"
+              size={22}
+              color={activeFilterCount > 0 ? "#fff" : Colors.textPrimary}
+            />
+            {activeFilterCount > 0 && (
+              <View style={styles.filterBadge}>
+                <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
         </View>
       </View>
 
-      <View>
+      <View style={styles.catWrap}>
         <FlatList
           data={EXPERT_TYPES}
           horizontal
@@ -103,38 +126,6 @@ export default function DoctorsListScreen() {
             </TouchableOpacity>
           )}
         />
-        <FlatList
-          data={MODE_FILTERS}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyExtractor={item => item}
-          contentContainerStyle={styles.filterRowSub}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={[styles.filterChipSm, selectedMode === item && styles.filterChipSmActive]}
-              onPress={() => setSelectedMode(item)}
-            >
-              <Text style={[styles.filterTextSm, selectedMode === item && styles.filterTextSmActive]}>{item}</Text>
-            </TouchableOpacity>
-          )}
-        />
-        {allSpecialties.length > 1 && (
-          <FlatList
-            data={allSpecialties}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyExtractor={item => item}
-            contentContainerStyle={styles.filterRowSub}
-            renderItem={({ item }) => (
-              <TouchableOpacity
-                style={[styles.filterChipSm, selectedSpecialty === item && styles.filterChipSpec]}
-                onPress={() => setSelectedSpecialty(item)}
-              >
-                <Text style={[styles.filterTextSm, selectedSpecialty === item && styles.filterTextSmActive]}>{item}</Text>
-              </TouchableOpacity>
-            )}
-          />
-        )}
       </View>
 
       <FlatList
@@ -157,7 +148,7 @@ export default function DoctorsListScreen() {
                 </View>
               )}
               <View style={styles.doctorInfo}>
-                <Text style={styles.doctorName}>{item.doctorId}</Text>
+                <Text style={styles.doctorName}>{item.name}</Text>
                 <Text style={styles.doctorType}>{item.expertType}</Text>
                 {item.city && (
                   <View style={styles.locationRow}>
@@ -194,6 +185,76 @@ export default function DoctorsListScreen() {
           </View>
         }
       />
+
+      <Modal
+        visible={filterOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setFilterOpen(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setFilterOpen(false)}
+        >
+          <TouchableOpacity activeOpacity={1} style={styles.modalSheet} onPress={() => {}}>
+            <View style={styles.modalHandle} />
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Filters</Text>
+              <TouchableOpacity
+                onPress={() => {
+                  setSelectedMode("All Modes");
+                  setSelectedSpecialty("All Specialties");
+                }}
+              >
+                <Text style={styles.modalReset}>Reset</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16 }}>
+              <Text style={styles.sectionLabel}>Consultation Mode</Text>
+              <View style={styles.chipGroup}>
+                {MODE_FILTERS.map(item => (
+                  <TouchableOpacity
+                    key={item}
+                    style={[styles.modalChip, selectedMode === item && styles.modalChipActive]}
+                    onPress={() => setSelectedMode(item)}
+                  >
+                    <Text style={[styles.modalChipText, selectedMode === item && styles.modalChipTextActive]}>{item}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {allSpecialties.length > 1 && (
+                <>
+                  <Text style={[styles.sectionLabel, { marginTop: 18 }]}>Specialty</Text>
+                  <View style={styles.chipGroup}>
+                    {allSpecialties.map(item => (
+                      <TouchableOpacity
+                        key={item}
+                        style={[styles.modalChip, selectedSpecialty === item && styles.modalChipActive]}
+                        onPress={() => setSelectedSpecialty(item)}
+                      >
+                        <Text style={[styles.modalChipText, selectedSpecialty === item && styles.modalChipTextActive]}>{item}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </>
+              )}
+            </ScrollView>
+
+            <TouchableOpacity
+              style={[styles.applyBtn, { marginBottom: insets.bottom + 12 }]}
+              onPress={() => setFilterOpen(false)}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.applyBtnText}>
+                Show {filtered.length} {filtered.length === 1 ? "Expert" : "Experts"}
+              </Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -204,20 +265,29 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
   backBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   headerTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  searchContainer: { flexDirection: "row", alignItems: "center", backgroundColor: "#F5F0ED", borderRadius: 12, paddingHorizontal: 14, height: 44 },
+  searchRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  searchContainer: { flex: 1, flexDirection: "row", alignItems: "center", backgroundColor: "#F5F0ED", borderRadius: 12, paddingHorizontal: 14, height: 44 },
   searchIcon: { marginRight: 8 },
   searchInput: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, height: 44 },
-  filterRow: { paddingHorizontal: 20, paddingVertical: 10, gap: 8 },
+  filterBtn: {
+    width: 44, height: 44, borderRadius: 12,
+    backgroundColor: "#F5F0ED", alignItems: "center", justifyContent: "center",
+    borderWidth: 1.5, borderColor: "transparent",
+  },
+  filterBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  filterBadge: {
+    position: "absolute", top: -4, right: -4,
+    minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4,
+    backgroundColor: "#EF4444", alignItems: "center", justifyContent: "center",
+    borderWidth: 1.5, borderColor: "#fff",
+  },
+  filterBadgeText: { color: "#fff", fontSize: 10, fontFamily: "Inter_700Bold" },
+  catWrap: { paddingTop: 4, paddingBottom: 4 },
+  filterRow: { paddingHorizontal: 20, paddingVertical: 8, gap: 8 },
   filterChip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: "#F5F0ED" },
   filterChipActive: { backgroundColor: Colors.primary },
   filterText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   filterTextActive: { color: "#fff" },
-  filterRowSub: { paddingHorizontal: 20, paddingBottom: 8, gap: 6 },
-  filterChipSm: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: "#F5F0ED" },
-  filterChipSmActive: { backgroundColor: "#E3F2FD" },
-  filterChipSpec: { backgroundColor: "#F0EBFF" },
-  filterTextSm: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
-  filterTextSmActive: { color: Colors.primary },
   listContent: { padding: 20, paddingBottom: 40 },
   doctorCard: { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   doctorRow: { flexDirection: "row", alignItems: "center" },
@@ -238,4 +308,39 @@ const styles = StyleSheet.create({
   moreTag: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textLight, paddingVertical: 4 },
   emptyState: { alignItems: "center", justifyContent: "center", paddingVertical: 60 },
   emptyText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 12 },
+
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
+  modalSheet: {
+    backgroundColor: "#fff",
+    borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16,
+    maxHeight: "85%",
+  },
+  modalHandle: {
+    width: 40, height: 4, borderRadius: 2,
+    backgroundColor: Colors.borderLight,
+    alignSelf: "center", marginBottom: 12,
+  },
+  modalHeader: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    marginBottom: 16,
+  },
+  modalTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  modalReset: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  sectionLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 10 },
+  chipGroup: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  modalChip: {
+    paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18,
+    backgroundColor: "#F5F0ED", borderWidth: 1.5, borderColor: "transparent",
+  },
+  modalChipActive: { backgroundColor: "#FFF1E6", borderColor: Colors.primary },
+  modalChipText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  modalChipTextActive: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
+  applyBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: 14, paddingVertical: 14,
+    alignItems: "center", justifyContent: "center",
+    marginTop: 8,
+  },
+  applyBtnText: { color: "#fff", fontSize: 15, fontFamily: "Inter_700Bold" },
 });
