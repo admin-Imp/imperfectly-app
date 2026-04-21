@@ -370,7 +370,8 @@ export default function BookAppointmentScreen() {
         {step === 4 && (
           <View>
             <Text style={styles.stepTitle}>Confirm Appointment</Text>
-            <Text style={styles.stepHint}>Review your booking details below</Text>
+            <Text style={styles.stepHint}>Review details and choose how to pay</Text>
+
             <View style={styles.summaryCard}>
               {[
                 { icon: "person-outline" as const,   label: "Doctor",    value: doctor?.name || "-" },
@@ -378,9 +379,8 @@ export default function BookAppointmentScreen() {
                 { icon: "calendar-outline" as const, label: "Date",      value: selectedDate?.label || "-" },
                 { icon: "time-outline" as const,     label: "Time",      value: selectedTime || "-" },
                 { icon: "videocam-outline" as const, label: "Mode",      value: selectedMode || "Online" },
-                { icon: "cash-outline" as const,     label: "Fee",       value: `₹${doctor?.consultationFee || 0}` },
               ].map((row, i) => (
-                <View key={i} style={[styles.summaryRow, i === 5 && { borderBottomWidth: 0 }]}>
+                <View key={i} style={styles.summaryRow}>
                   <View style={styles.summaryIcon}>
                     <Ionicons name={row.icon} size={16} color={Colors.primary} />
                   </View>
@@ -389,7 +389,7 @@ export default function BookAppointmentScreen() {
                 </View>
               ))}
               {notes.trim() !== "" && (
-                <View style={[styles.summaryRow, { alignItems: "flex-start", borderBottomWidth: 0 }]}>
+                <View style={[styles.summaryRow, { alignItems: "flex-start" }]}>
                   <View style={styles.summaryIcon}>
                     <Ionicons name="document-text-outline" size={16} color={Colors.primary} />
                   </View>
@@ -397,11 +397,96 @@ export default function BookAppointmentScreen() {
                   <Text style={[styles.summaryValue, { flex: 1, textAlign: "right" }]}>{notes.trim()}</Text>
                 </View>
               )}
+              <View style={[styles.summaryRow, { borderBottomWidth: 0 }]}>
+                <View style={styles.summaryIcon}>
+                  <Ionicons name="cash-outline" size={16} color={Colors.primary} />
+                </View>
+                <Text style={styles.summaryLabel}>Consultation Fee</Text>
+                <Text style={[styles.summaryValue, { color: "#43A047" }]}>₹{fee}</Text>
+              </View>
             </View>
+
+            <View style={styles.couponCard}>
+              <Text style={styles.couponLabel}>Have a coupon code?</Text>
+              <View style={styles.couponRow}>
+                <TextInput
+                  style={styles.couponInput}
+                  placeholder="Enter code"
+                  placeholderTextColor={Colors.textLight}
+                  value={couponCode}
+                  onChangeText={(t) => { setCouponCode(t.toUpperCase()); setCouponResult(null); }}
+                  autoCapitalize="characters"
+                />
+                <TouchableOpacity
+                  style={[styles.couponApplyBtn, (!couponCode.trim() || validatingCoupon) && { opacity: 0.5 }]}
+                  onPress={validateCoupon}
+                  disabled={!couponCode.trim() || validatingCoupon}
+                >
+                  <Text style={styles.couponApplyText}>{validatingCoupon ? "…" : "Apply"}</Text>
+                </TouchableOpacity>
+              </View>
+              {couponResult && (
+                <View style={[styles.couponBadge, { backgroundColor: couponResult.valid ? "#E8F5E9" : "#FFEBEE" }]}>
+                  <Ionicons
+                    name={couponResult.valid ? "checkmark-circle" : "close-circle"}
+                    size={14}
+                    color={couponResult.valid ? "#2E7D32" : Colors.error}
+                  />
+                  <Text style={[styles.couponBadgeText, { color: couponResult.valid ? "#2E7D32" : Colors.error }]}>
+                    {couponResult.valid ? `${couponResult.discountPercent}% off applied` : couponResult.error}
+                  </Text>
+                </View>
+              )}
+              {couponResult?.valid && (
+                <View style={styles.priceBreakdown}>
+                  <View style={styles.priceRow}>
+                    <Text style={styles.priceRowLabel}>Original fee</Text>
+                    <Text style={styles.priceRowValue}>₹{fee}</Text>
+                  </View>
+                  <View style={styles.priceRow}>
+                    <Text style={[styles.priceRowLabel, { color: "#2E7D32" }]}>Discount ({couponResult.discountPercent}%)</Text>
+                    <Text style={[styles.priceRowValue, { color: "#2E7D32" }]}>- ₹{(discountPaise / 100).toFixed(0)}</Text>
+                  </View>
+                  <View style={[styles.priceRow, { borderTopWidth: 1, borderTopColor: "#F0EBE8", paddingTop: 8, marginTop: 4 }]}>
+                    <Text style={[styles.priceRowLabel, { fontFamily: "Inter_700Bold" }]}>You pay</Text>
+                    <Text style={[styles.priceRowValue, { fontFamily: "Inter_700Bold", color: Colors.primary }]}>₹{(finalPaise / 100).toFixed(0)}</Text>
+                  </View>
+                </View>
+              )}
+            </View>
+
+            <View style={styles.walletPayCard}>
+              <View style={styles.walletPayRow}>
+                <View style={styles.walletPayLeft}>
+                  <View style={styles.walletPayIcon}>
+                    <Ionicons name="wallet" size={18} color={Colors.primary} />
+                  </View>
+                  <View>
+                    <Text style={styles.walletPayTitle}>Pay from Wallet</Text>
+                    <Text style={styles.walletPayBalance}>
+                      Balance: ₹{(walletBalance / 100).toLocaleString("en-IN")}
+                    </Text>
+                  </View>
+                </View>
+                {canPayFromWallet ? (
+                  <View style={styles.walletPayBadge}>
+                    <Text style={styles.walletPayBadgeText}>Available</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.walletPayInsuff}>Insufficient</Text>
+                )}
+              </View>
+              {!canPayFromWallet && fee > 0 && (
+                <Text style={styles.walletPayHint}>
+                  Add ₹{((finalPaise - walletBalance) / 100).toFixed(0)} more to pay from wallet
+                </Text>
+              )}
+            </View>
+
             <View style={styles.waNote}>
               <Ionicons name="logo-whatsapp" size={18} color="#25D366" />
               <Text style={styles.waNoteText}>
-                After booking, you'll be prompted to send a WhatsApp message to confirm with the clinic.
+                After booking, you'll be prompted to send a WhatsApp confirmation message.
               </Text>
             </View>
           </View>
@@ -422,15 +507,35 @@ export default function BookAppointmentScreen() {
             <Ionicons name="arrow-forward" size={18} color="#fff" />
           </TouchableOpacity>
         ) : (
-          <TouchableOpacity
-            style={[styles.nextBtn, bookMutation.isPending && styles.nextBtnDisabled]}
-            onPress={() => bookMutation.mutate()}
-            disabled={bookMutation.isPending}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="checkmark-circle-outline" size={20} color="#fff" />
-            <Text style={styles.nextBtnText}>{bookMutation.isPending ? "Booking…" : "Confirm Booking"}</Text>
-          </TouchableOpacity>
+          <View style={styles.confirmBtns}>
+            {canPayFromWallet && (
+              <TouchableOpacity
+                style={[styles.nextBtn, bookAndPayMutation.isPending && styles.nextBtnDisabled]}
+                onPress={() => bookAndPayMutation.mutate()}
+                disabled={bookAndPayMutation.isPending || bookMutation.isPending}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="wallet" size={18} color="#fff" />
+                <Text style={styles.nextBtnText}>
+                  {bookAndPayMutation.isPending ? "Processing…" : `Pay ₹${(finalPaise / 100).toFixed(0)} from Wallet`}
+                </Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={[
+                canPayFromWallet ? styles.bookLaterBtn : styles.nextBtn,
+                bookMutation.isPending && styles.nextBtnDisabled,
+              ]}
+              onPress={() => bookMutation.mutate()}
+              disabled={bookMutation.isPending || bookAndPayMutation.isPending}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="checkmark-circle-outline" size={18} color={canPayFromWallet ? Colors.primary : "#fff"} />
+              <Text style={[styles.nextBtnText, canPayFromWallet && { color: Colors.primary }]}>
+                {bookMutation.isPending ? "Booking…" : canPayFromWallet ? "Book Now (Pay Later)" : "Confirm Booking"}
+              </Text>
+            </TouchableOpacity>
+          </View>
         )}
       </View>
     </View>
@@ -501,8 +606,34 @@ const styles = StyleSheet.create({
   waNote:             { flexDirection: "row", alignItems: "flex-start", gap: 10, backgroundColor: "#E8F5E9", borderRadius: 12, padding: 14 },
   waNoteText:         { flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", color: "#2E7D32", lineHeight: 20 },
 
+  couponCard:         { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 2 },
+  couponLabel:        { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginBottom: 10 },
+  couponRow:          { flexDirection: "row", gap: 8 },
+  couponInput:        { flex: 1, backgroundColor: "#FBF7F4", borderWidth: 1.5, borderColor: Colors.border, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+  couponApplyBtn:     { backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10, justifyContent: "center" as const },
+  couponApplyText:    { color: "#fff", fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  couponBadge:        { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, marginTop: 8 },
+  couponBadgeText:    { fontSize: 12, fontFamily: "Inter_500Medium" },
+  priceBreakdown:     { marginTop: 12, gap: 6 },
+  priceRow:           { flexDirection: "row", justifyContent: "space-between" },
+  priceRowLabel:      { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  priceRowValue:      { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+
+  walletPayCard:      { backgroundColor: "#FFF5F0", borderRadius: 16, padding: 16, borderWidth: 1.5, borderColor: Colors.primary + "25", marginBottom: 12 },
+  walletPayRow:       { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  walletPayLeft:      { flexDirection: "row", alignItems: "center", gap: 12 },
+  walletPayIcon:      { width: 38, height: 38, borderRadius: 10, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center" },
+  walletPayTitle:     { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  walletPayBalance:   { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  walletPayBadge:     { backgroundColor: "#E8F5E9", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4 },
+  walletPayBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#2E7D32" },
+  walletPayInsuff:    { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.error },
+  walletPayHint:      { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 8 },
+
   footer:             { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: "#fff", paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#F0EBE8" },
+  confirmBtns:        { gap: 8 },
   nextBtn:            { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: Colors.primary, borderRadius: 14, padding: 16 },
+  bookLaterBtn:       { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: "#FFF5F0", borderRadius: 14, padding: 14, borderWidth: 1.5, borderColor: Colors.primary + "40" },
   nextBtnDisabled:    { opacity: 0.45 },
   nextBtnText:        { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
 });

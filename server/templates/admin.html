@@ -96,6 +96,8 @@ table tr:hover{background:#fafafa}
 <a href="#" onclick="showSection('assessments')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg><span>Assessments</span></a>
 <a href="#" onclick="showSection('doctors')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="9" y1="13.5" x2="15" y2="13.5"/></svg><span>Doctors</span></a>
 <a href="#" onclick="showSection('appointments')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>Appointments</span></a>
+<a href="#" onclick="showSection('coupons')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg><span>Coupons</span></a>
+<a href="#" onclick="showSection('transactions')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Wallet</span></a>
 <a href="#" onclick="showSection('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span></a>
 </nav>
 <nav style="position:absolute;bottom:24px;left:0;right:0">
@@ -111,6 +113,8 @@ table tr:hover{background:#fafafa}
 <div id="section-assessments" style="display:none"></div>
 <div id="section-doctors" style="display:none"></div>
 <div id="section-appointments" style="display:none"></div>
+<div id="section-coupons" style="display:none"></div>
+<div id="section-transactions" style="display:none"></div>
 <div id="section-settings" style="display:none"></div>
 </div>
 </div>
@@ -159,7 +163,7 @@ async function showDashboard() {
 }
 
 async function showSection(name) {
-  ['overview','users','moods','journals','music','assessments','doctors','appointments','settings'].forEach(s => {
+  ['overview','users','moods','journals','music','assessments','doctors','appointments','coupons','transactions','settings'].forEach(s => {
     document.getElementById('section-'+s).style.display = s === name ? 'block' : 'none';
   });
   document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
@@ -173,6 +177,8 @@ async function showSection(name) {
   if (name === 'assessments') await loadAssessments();
   if (name === 'doctors') await loadDoctors();
   if (name === 'appointments') await loadAppointments();
+  if (name === 'coupons') await loadCoupons();
+  if (name === 'transactions') await loadTransactions();
   if (name === 'settings') await loadSettings();
 }
 
@@ -992,6 +998,176 @@ async function saveSettings() {
     msg.style.display = 'inline';
     setTimeout(() => { msg.style.display = 'none'; }, 3000);
   }
+}
+
+async function loadCoupons() {
+  const el = document.getElementById('section-coupons');
+  el.innerHTML = `<div class="header"><h2>Coupon Management</h2><button class="btn btn-primary" style="width:auto" onclick="openCreateCoupon()">+ New Coupon</button></div><div id="coupon-list"><p style="color:#6b6b6b">Loading…</p></div>`;
+  const coupons = await apiFetch(API+'/coupons');
+  if (!coupons) return;
+  const listEl = document.getElementById('coupon-list');
+  if (!coupons.length) { listEl.innerHTML = '<div class="card"><p style="color:#6b6b6b">No coupons yet. Create one above.</p></div>'; return; }
+  listEl.innerHTML = `<div class="card" style="padding:0;overflow:hidden">
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr style="background:#f9f9f9">
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Code</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Discount</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Expiry</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Uses</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Status</th>
+        <th style="padding:12px 16px;text-align:right;font-size:13px;color:#6b6b6b;font-weight:600">Actions</th>
+      </tr></thead>
+      <tbody>${coupons.map(c => `
+        <tr style="border-top:1px solid #f0f0f0">
+          <td style="padding:14px 16px;font-weight:700;font-size:15px;font-family:monospace;color:#FF6B2C">${c.code}</td>
+          <td style="padding:14px 16px;font-size:14px">${c.discountPercent}%</td>
+          <td style="padding:14px 16px;font-size:13px;color:#6b6b6b">${c.expiryDate ? new Date(c.expiryDate).toLocaleDateString() : '—'}</td>
+          <td style="padding:14px 16px;font-size:13px;color:#6b6b6b">${c.usedCount ?? 0}${c.maxUses ? ' / ' + c.maxUses : ''}</td>
+          <td style="padding:14px 16px">
+            <span style="display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600;background:${c.isActive ? '#E8F5E9' : '#FFEBEE'};color:${c.isActive ? '#2E7D32' : '#C62828'}">${c.isActive ? 'Active' : 'Inactive'}</span>
+          </td>
+          <td style="padding:14px 16px;text-align:right">
+            <button class="btn" style="width:auto;padding:6px 12px;font-size:12px;margin-right:6px;background:${c.isActive ? '#FFEBEE' : '#E8F5E9'};color:${c.isActive ? '#C62828' : '#2E7D32'}" onclick="toggleCoupon(${c.id},${!c.isActive})">${c.isActive ? 'Deactivate' : 'Activate'}</button>
+            <button class="btn btn-danger" style="width:auto;padding:6px 12px;font-size:12px" onclick="deleteCoupon(${c.id},'${c.code}')">Delete</button>
+          </td>
+        </tr>`).join('')}
+      </tbody>
+    </table></div>`;
+}
+
+function openCreateCoupon() {
+  const modal = document.getElementById('modal');
+  document.getElementById('modal-content').innerHTML = `
+    <h3 style="margin-top:0;margin-bottom:20px">New Coupon</h3>
+    <div class="form-group" style="margin-bottom:14px"><label style="font-size:12px;font-weight:600;color:#6b6b6b;display:block;margin-bottom:6px">Code (uppercase)</label><input id="nc-code" placeholder="e.g. SAVE20" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:15px;text-transform:uppercase"></div>
+    <div class="form-group" style="margin-bottom:14px"><label style="font-size:12px;font-weight:600;color:#6b6b6b;display:block;margin-bottom:6px">Discount %</label><input id="nc-disc" type="number" min="1" max="100" value="10" placeholder="10" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:15px"></div>
+    <div class="form-group" style="margin-bottom:14px"><label style="font-size:12px;font-weight:600;color:#6b6b6b;display:block;margin-bottom:6px">Max Uses (blank = unlimited)</label><input id="nc-max" type="number" min="1" placeholder="e.g. 100" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:15px"></div>
+    <div class="form-group" style="margin-bottom:20px"><label style="font-size:12px;font-weight:600;color:#6b6b6b;display:block;margin-bottom:6px">Expiry Date (blank = no expiry)</label><input id="nc-exp" type="date" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:15px"></div>
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-primary" style="flex:1" onclick="createCoupon()">Create</button>
+      <button class="btn" style="flex:1" onclick="closeModal()">Cancel</button>
+    </div>`;
+  modal.classList.add('show');
+}
+
+async function createCoupon() {
+  const code = document.getElementById('nc-code').value.trim().toUpperCase();
+  const discountPercent = parseInt(document.getElementById('nc-disc').value);
+  const maxUses = document.getElementById('nc-max').value ? parseInt(document.getElementById('nc-max').value) : null;
+  const expiryDate = document.getElementById('nc-exp').value || null;
+  if (!code || !discountPercent) { alert('Code and discount % are required'); return; }
+  const res = await apiFetch(API+'/coupons', { method:'POST', body: JSON.stringify({ code, discountPercent, maxUses, expiryDate, isActive: true }) });
+  if (res) { closeModal(); loadCoupons(); }
+}
+
+async function toggleCoupon(id, isActive) {
+  const res = await apiFetch(API+'/coupons/'+id, { method:'PUT', body: JSON.stringify({ isActive }) });
+  if (res) loadCoupons();
+}
+
+async function deleteCoupon(id, code) {
+  if (!confirm(`Delete coupon "${code}"? This cannot be undone.`)) return;
+  const res = await fetch(API+'/coupons/'+id, { method:'DELETE', headers: { 'Authorization': 'Bearer '+localStorage.getItem('admin_token') } });
+  if (res.ok) loadCoupons();
+}
+
+async function loadTransactions() {
+  const el = document.getElementById('section-transactions');
+  el.innerHTML = `<div class="header"><h2>Wallet & Transactions</h2></div>
+    <div style="display:flex;gap:12px;margin-bottom:16px">
+      <button class="btn" id="tab-txns" style="width:auto;background:#FF6B2C;color:#fff" onclick="switchWalletTab('txns')">Transactions</button>
+      <button class="btn" id="tab-invs" style="width:auto" onclick="switchWalletTab('invs')">Invoices</button>
+    </div>
+    <div id="wallet-tab-txns"></div>
+    <div id="wallet-tab-invs" style="display:none"></div>`;
+  loadWalletTransactions();
+}
+
+async function switchWalletTab(tab) {
+  ['txns','invs'].forEach(t => {
+    const btn = document.getElementById('tab-'+t);
+    const panel = document.getElementById('wallet-tab-'+t);
+    if (btn) btn.style.background = t === tab ? '#FF6B2C' : '';
+    if (btn) btn.style.color = t === tab ? '#fff' : '';
+    if (panel) panel.style.display = t === tab ? 'block' : 'none';
+  });
+  if (tab === 'txns') await loadWalletTransactions();
+  if (tab === 'invs') await loadWalletInvoices();
+}
+
+async function loadWalletTransactions() {
+  const el = document.getElementById('wallet-tab-txns');
+  if (!el) return;
+  const txns = await apiFetch(API+'/wallet/transactions');
+  if (!txns) return;
+  if (!txns.length) { el.innerHTML = '<div class="card"><p style="color:#6b6b6b">No transactions yet.</p></div>'; return; }
+  el.innerHTML = `<div class="card" style="padding:0;overflow:hidden">
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr style="background:#f9f9f9">
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">User ID</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Type</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Amount</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Description</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Date</th>
+      </tr></thead>
+      <tbody>${txns.map(t => {
+        const isCredit = t.type === 'credit';
+        const amtStr = '₹'+(t.amount/100).toLocaleString('en-IN');
+        const color = isCredit ? '#2E7D32' : t.type === 'refund' ? '#1565C0' : '#C62828';
+        const sign = isCredit ? '+' : t.type === 'refund' ? '+' : '-';
+        return `<tr style="border-top:1px solid #f0f0f0">
+          <td style="padding:12px 16px;font-size:12px;font-family:monospace;color:#6b6b6b">${t.userId?.substring(0,8)}…</td>
+          <td style="padding:12px 16px"><span style="padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600;background:${isCredit?'#E8F5E9':t.type==='refund'?'#E3F2FD':'#FFEBEE'};color:${color}">${t.type}</span></td>
+          <td style="padding:12px 16px;font-weight:700;color:${color}">${sign}${amtStr}</td>
+          <td style="padding:12px 16px;font-size:13px;color:#6b6b6b;max-width:200px">${t.description||'—'}</td>
+          <td style="padding:12px 16px;font-size:12px;color:#6b6b6b">${new Date(t.createdAt).toLocaleDateString()}</td>
+        </tr>`;
+      }).join('')}
+      </tbody>
+    </table></div>`;
+}
+
+async function loadWalletInvoices() {
+  const el = document.getElementById('wallet-tab-invs');
+  if (!el) return;
+  const invs = await apiFetch(API+'/wallet/invoices');
+  if (!invs) return;
+  if (!invs.length) { el.innerHTML = '<div class="card"><p style="color:#6b6b6b">No invoices yet.</p></div>'; return; }
+  el.innerHTML = `<div class="card" style="padding:0;overflow:hidden">
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr style="background:#f9f9f9">
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">#</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">User</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Fee</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Discount</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Paid</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Coupon</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Method</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Date</th>
+        <th style="padding:12px 16px;text-align:right;font-size:13px;color:#6b6b6b;font-weight:600">Refund</th>
+      </tr></thead>
+      <tbody>${invs.map(inv => `
+        <tr style="border-top:1px solid #f0f0f0">
+          <td style="padding:12px 16px;font-size:13px;color:#6b6b6b">#${inv.id}</td>
+          <td style="padding:12px 16px;font-size:12px;font-family:monospace;color:#6b6b6b">${inv.userId?.substring(0,8)}…</td>
+          <td style="padding:12px 16px;font-size:13px">₹${(inv.amount/100).toLocaleString('en-IN')}</td>
+          <td style="padding:12px 16px;font-size:13px;color:#2E7D32">${inv.discount>0?'-₹'+(inv.discount/100).toLocaleString('en-IN'):'—'}</td>
+          <td style="padding:12px 16px;font-weight:700;color:#FF6B2C">₹${(inv.finalAmount/100).toLocaleString('en-IN')}</td>
+          <td style="padding:12px 16px;font-size:13px;font-family:monospace;color:#1565C0">${inv.couponCode||'—'}</td>
+          <td style="padding:12px 16px;font-size:12px;color:#6b6b6b">${inv.paymentMethod||'—'}</td>
+          <td style="padding:12px 16px;font-size:12px;color:#6b6b6b">${new Date(inv.createdAt).toLocaleDateString()}</td>
+          <td style="padding:12px 16px;text-align:right">
+            <button class="btn" style="width:auto;padding:5px 10px;font-size:12px;background:#E3F2FD;color:#1565C0" onclick="adminRefund('${inv.userId}',${inv.finalAmount},${inv.appointmentId||0})">Refund</button>
+          </td>
+        </tr>`).join('')}
+      </tbody>
+    </table></div>`;
+}
+
+async function adminRefund(userId, amount, appointmentId) {
+  if (!confirm(`Refund ₹${(amount/100).toLocaleString('en-IN')} to this user's wallet?`)) return;
+  const res = await apiFetch(API+'/wallet/refund', { method:'POST', body: JSON.stringify({ userId, amount, description:'Admin-issued refund', appointmentId: appointmentId||undefined }) });
+  if (res) { alert('Refund issued successfully!'); loadWalletInvoices(); }
 }
 
 function closeModal() { document.getElementById('modal').classList.remove('show'); }

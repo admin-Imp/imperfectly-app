@@ -667,6 +667,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ error: "Forbidden: you can only cancel your own appointments" });
       }
       await storage.updateAppointment(id, { status: "Cancelled" });
+      if (existing.paymentStatus === "Paid" && existing.userId) {
+        const invoices = await storage.getInvoicesByUser(existing.userId);
+        const apptInvoice = invoices.find((inv: any) => inv.appointmentId === id);
+        if (apptInvoice && apptInvoice.finalAmount > 0) {
+          await storage.refundToWallet(
+            existing.userId,
+            apptInvoice.finalAmount,
+            `Refund for cancelled appointment #${id}`,
+            id,
+          );
+        }
+      }
       res.status(204).send();
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -740,17 +752,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/payment/verify", async (req: Request, res: Response) => {
     try {
-      const { userId, orderId, paymentId, signature, amount, mock } = req.body;
+      const { userId, orderId, paymentId, signature, amount } = req.body;
       if (!userId || !amount) return res.status(400).json({ error: "Missing fields" });
-      if (!mock) {
-        const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
-        if (rzpSecret) {
-          const { createHmac } = await import("crypto");
-          const expected = createHmac("sha256", rzpSecret).update(`${orderId}|${paymentId}`).digest("hex");
-          if (expected !== signature) return res.status(400).json({ error: "Payment verification failed" });
+      const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
+      if (rzpSecret) {
+        if (!orderId || !paymentId || !signature) {
+          return res.status(400).json({ error: "Missing payment credentials" });
+        }
+        const { createHmac } = await import("crypto");
+        const expected = createHmac("sha256", rzpSecret).update(`${orderId}|${paymentId}`).digest("hex");
+        if (expected !== signature) return res.status(400).json({ error: "Payment verification failed" });
+      } else {
+        if (orderId && !String(orderId).startsWith("mock_order_")) {
+          return res.status(400).json({ error: "Invalid order ID for demo mode" });
         }
       }
-      const tx = await storage.addToWallet(userId, amount, "Wallet top-up via Razorpay", { razorpayOrderId: orderId, razorpayPaymentId: paymentId });
+      const tx = await storage.addToWallet(userId, amount, "Wallet top-up", { razorpayOrderId: orderId, razorpayPaymentId: paymentId });
       const wallet = await storage.getOrCreateWallet(userId);
       res.json({ success: true, balance: wallet.balance, transaction: tx });
     } catch (error: any) {
