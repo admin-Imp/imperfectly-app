@@ -28,6 +28,8 @@ function RootLayoutNav() {
       <Stack.Screen name="doctors/index" options={{ headerShown: false }} />
       <Stack.Screen name="doctors/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="appointments/book" options={{ headerShown: false }} />
+      <Stack.Screen name="services/[id]" options={{ headerShown: true, title: "Service Details" }} />
+      <Stack.Screen name="packages/[id]" options={{ headerShown: true, title: "Package Details" }} />
     </Stack>
   );
 }

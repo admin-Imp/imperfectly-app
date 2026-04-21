@@ -1,6 +1,7 @@
 import React, { useState, useCallback } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView, Alert, Platform, Linking, Modal, ActivityIndicator, Image } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import * as DocumentPicker from "expo-document-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -166,16 +167,45 @@ export default function ProfileScreen() {
       setLoadingViewId(rec.id);
       const res = await apiRequest("GET", `/api/medical-records/${user?.id}/${rec.id}/download`);
       const data = await res.json();
+      const isImage = data.fileType?.startsWith("image/");
+      const dataUri = `data:${data.fileType};base64,${data.fileData}`;
       if (Platform.OS === "web") {
-        const url = `data:${data.fileType};base64,${data.fileData}`;
-        window.open(url, "_blank");
-      } else {
+        if (typeof window !== "undefined") window.open(dataUri, "_blank");
+      } else if (isImage) {
         setViewingRecord({ title: data.title, base64: data.fileData, fileType: data.fileType });
+      } else {
+        await Linking.openURL(dataUri);
       }
     } catch {
-      Alert.alert("Error", "Could not load this record.");
+      Alert.alert("Error", "Could not open this record.");
     } finally {
       setLoadingViewId(null);
+    }
+  }, [user?.id]);
+
+  const handlePickDocument = useCallback(async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ type: "*/*", copyToCacheDirectory: true });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      const uri = asset.uri;
+      const fileType = asset.mimeType || "application/octet-stream";
+      const title = asset.name || `Document ${new Date().toLocaleDateString()}`;
+      setUploadingMR(true);
+      const fetchRes = await fetch(uri);
+      const blob = await fetchRes.blob();
+      const base64: string = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve((reader.result as string).split(",")[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+      await apiRequest("POST", `/api/medical-records/${user?.id}`, { title, fileType, fileData: base64 });
+      queryClient.invalidateQueries({ queryKey: ["/api/medical-records", user?.id] });
+    } catch (e: any) {
+      if (!e?.message?.includes("cancel")) Alert.alert("Error", "Failed to upload document.");
+    } finally {
+      setUploadingMR(false);
     }
   }, [user?.id]);
 
@@ -786,12 +816,18 @@ export default function ProfileScreen() {
               {medicalRecords.length === 0 && (
                 <Text style={styles.emptyDetailText}>No records uploaded yet</Text>
               )}
-              <TouchableOpacity style={[styles.miniBtn, styles.miniBtnPrimary]} onPress={handlePickImage} disabled={uploadingMR}>
-                {uploadingMR
-                  ? <ActivityIndicator size="small" color="#fff" />
-                  : <><Ionicons name="cloud-upload-outline" size={14} color="#fff" /><Text style={[styles.miniBtnText, { color: "#fff" }]}>Upload Image</Text></>
-                }
-              </TouchableOpacity>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <TouchableOpacity style={[styles.miniBtn, styles.miniBtnPrimary, { flex: 1, justifyContent: "center" }]} onPress={handlePickImage} disabled={uploadingMR}>
+                  {uploadingMR
+                    ? <ActivityIndicator size="small" color="#fff" />
+                    : <><Ionicons name="image-outline" size={14} color="#fff" /><Text style={[styles.miniBtnText, { color: "#fff" }]}>Upload Image</Text></>
+                  }
+                </TouchableOpacity>
+                <TouchableOpacity style={[styles.miniBtn, { flex: 1, justifyContent: "center" }]} onPress={handlePickDocument} disabled={uploadingMR}>
+                  <Ionicons name="document-attach-outline" size={14} color={Colors.primary} />
+                  <Text style={styles.miniBtnText}>Upload Doc</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           )}
         </View>

@@ -664,7 +664,18 @@ export const storage = {
     if (feeMin !== undefined) all = all.filter(d => (d.consultationFee ?? 0) >= feeMin);
     if (feeMax !== undefined) all = all.filter(d => (d.consultationFee ?? 0) <= feeMax);
     if (rating !== undefined) all = all.filter(d => parseFloat(String(d.rating ?? 0)) >= rating);
-    if (mode) all = all.filter(d => Array.isArray(d.consultationModes) && (d.consultationModes as string[]).includes(mode));
+    if (mode) {
+      const onlineModes = ["Video Call", "Audio Call", "Chat"];
+      const offlineModes = ["In Clinic", "At Home"];
+      all = all.filter(d => {
+        const modes = (d.consultationModes as string[] | null) ?? [];
+        if (!Array.isArray(modes) || modes.length === 0) return true;
+        if (mode === "online" || mode === "Online") return modes.some(m => onlineModes.includes(m));
+        if (mode === "offline" || mode === "Offline") return modes.some(m => offlineModes.includes(m));
+        if (mode === "both" || mode === "Both") return modes.some(m => onlineModes.includes(m)) && modes.some(m => offlineModes.includes(m));
+        return modes.includes(mode);
+      });
+    }
     if (experience !== undefined) all = all.filter(d => (d.experienceYears ?? 0) >= experience);
     if (date) {
       const dayName = new Date(date).toLocaleDateString("en-US", { weekday: "long" });
@@ -723,6 +734,22 @@ export const storage = {
     if (feeMin !== undefined) results = results.filter(r => r.pkg.fee >= feeMin);
     if (feeMax !== undefined) results = results.filter(r => r.pkg.fee <= feeMax);
     return results;
+  },
+
+  async getService(id: number) {
+    const rows = await db.select({
+      service: doctorServices,
+      doctor: { id: doctors.id, name: doctors.name, expertType: doctors.expertType, city: doctors.city, area: doctors.area, rating: doctors.rating, photoUrl: doctors.photoUrl, consultationFee: doctors.consultationFee },
+    }).from(doctorServices).innerJoin(doctors, eq(doctorServices.doctorId, doctors.id)).where(eq(doctorServices.id, id));
+    return rows[0] || null;
+  },
+
+  async getPackage(id: number) {
+    const rows = await db.select({
+      pkg: doctorPackages,
+      doctor: { id: doctors.id, name: doctors.name, expertType: doctors.expertType, city: doctors.city, area: doctors.area, rating: doctors.rating, photoUrl: doctors.photoUrl, consultationFee: doctors.consultationFee },
+    }).from(doctorPackages).innerJoin(doctors, eq(doctorPackages.doctorId, doctors.id)).where(eq(doctorPackages.id, id));
+    return rows[0] || null;
   },
 
   async getDoctorServices(doctorId: number) {

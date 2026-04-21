@@ -17,7 +17,7 @@ function resolveUrl(url: string | null | undefined): string | null {
 }
 
 const EXPERT_TYPES = ["All", "Psychiatrist", "Psychologist", "Therapist", "Counselor", "Life Coach", "Neurologist"];
-const MODES = ["Any Mode", "In Clinic", "At Home", "Video Call", "Audio Call", "Chat"];
+const MODES = ["Any Mode", "Online", "Offline", "Both"];
 const SERVICE_CATS = ["All", "Therapy", "Consultation", "Assessment", "Coaching", "Wellness"];
 const EXP_OPTIONS: { label: string; value?: number }[] = [
   { label: "Any", value: undefined }, { label: "2+", value: 2 }, { label: "5+", value: 5 }, { label: "10+", value: 10 },
@@ -165,7 +165,7 @@ export default function SearchScreen() {
 
   function ServiceCard({ item }: { item: any }) {
     return (
-      <TouchableOpacity style={styles.rowCard} activeOpacity={0.75} onPress={() => router.push(`/doctors/${item.doctor.id}`)}>
+      <TouchableOpacity style={styles.rowCard} activeOpacity={0.75} onPress={() => router.push(`/services/${item.service.id}` as any)}>
         <View style={styles.rowCardIcon}>
           <Ionicons name="medical-outline" size={18} color="#0EA5E9" />
         </View>
@@ -180,7 +180,7 @@ export default function SearchScreen() {
         <View style={styles.rowCardRight}>
           <Text style={styles.feeText}>₹{item.service.fee}</Text>
           <View style={styles.bookBtnSm}>
-            <Text style={styles.bookBtnSmText}>Book</Text>
+            <Text style={styles.bookBtnSmText}>View</Text>
           </View>
         </View>
       </TouchableOpacity>
@@ -190,7 +190,7 @@ export default function SearchScreen() {
   function PackageCard({ item }: { item: any }) {
     const savings = item.pkg.originalFee ? item.pkg.originalFee - item.pkg.fee : 0;
     return (
-      <TouchableOpacity style={styles.rowCard} activeOpacity={0.75} onPress={() => router.push(`/doctors/${item.doctor.id}`)}>
+      <TouchableOpacity style={styles.rowCard} activeOpacity={0.75} onPress={() => router.push(`/packages/${item.pkg.id}` as any)}>
         <View style={[styles.rowCardIcon, { backgroundColor: "#F3E8FF" }]}>
           <Ionicons name="gift-outline" size={18} color="#8B5CF6" />
         </View>
@@ -203,7 +203,7 @@ export default function SearchScreen() {
           <Text style={styles.feeText}>₹{item.pkg.fee}</Text>
           {savings > 0 ? <Text style={styles.savingsText}>Save ₹{savings}</Text> : null}
           <View style={styles.bookBtnSm}>
-            <Text style={styles.bookBtnSmText}>Book</Text>
+            <Text style={styles.bookBtnSmText}>View</Text>
           </View>
         </View>
       </TouchableOpacity>

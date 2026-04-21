@@ -71,7 +71,7 @@ function setupRequestLogging(app: express.Application) {
     const path = req.path;
     let capturedJsonResponse: Record<string, unknown> | undefined = undefined;
 
-    const isSensitivePath = /\/download$|\/medical-records\//.test(path);
+    const isSensitivePath = /\/download$|\/medical-records\/|\/patient-notes\/|\/emergency-contact\//.test(path);
     const originalResJson = res.json;
     res.json = function (bodyJson, ...args) {
       if (!isSensitivePath) capturedJsonResponse = bodyJson;

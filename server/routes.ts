@@ -1292,6 +1292,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
+  // ── Service & Package Detail ─────────────────────────────────────────────
+  app.get("/api/services/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const result = await storage.getService(id);
+      if (!result) return res.status(404).json({ error: "Service not found" });
+      res.json(result);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.get("/api/packages/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const result = await storage.getPackage(id);
+      if (!result) return res.status(404).json({ error: "Package not found" });
+      res.json(result);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
   // ── Search ────────────────────────────────────────────────────────────────
   app.get("/api/search", async (req: Request, res: Response) => {
     try {
