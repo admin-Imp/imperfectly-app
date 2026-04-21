@@ -44,6 +44,7 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const [editing, setEditing] = useState(false);
   const [detailView, setDetailView] = useState<DetailView>(null);
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const [form, setForm] = useState({
     fullName: user?.fullName || "",
     phone: user?.phone || "",
@@ -337,6 +338,83 @@ export default function ProfileScreen() {
           </View>
         )}
 
+        {upcomingAppointments.length > 0 && (
+          <View style={styles.apptCard}>
+            <View style={styles.apptCardHeader}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Ionicons name="calendar" size={18} color={Colors.primary} />
+                <Text style={styles.apptCardTitle}>Upcoming Appointments</Text>
+              </View>
+              <View style={[styles.statusBadge, { backgroundColor: Colors.primary + "12" }]}>
+                <Text style={[styles.statusText, { color: Colors.primary }]}>{upcomingAppointments.length}</Text>
+              </View>
+            </View>
+            {upcomingAppointments.map((item: any) => {
+              const sc = STATUS_COLOR[item.status] || STATUS_COLOR["Pending"];
+              return (
+                <View key={item.id} style={styles.upcomingApptItem}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.upcomingApptDoctor}>{item.doctorName || "Doctor"}</Text>
+                    <Text style={styles.upcomingApptDetail}>{item.appointmentDate} · {item.appointmentTime} · {item.mode}</Text>
+                    <View style={[styles.statusBadge, { backgroundColor: sc.bg, alignSelf: "flex-start", marginTop: 4 }]}>
+                      <Text style={[styles.statusText, { color: sc.text }]}>{item.status}</Text>
+                    </View>
+                  </View>
+                  <View style={styles.apptBtns}>
+                    <TouchableOpacity
+                      style={styles.apptActionBtn}
+                      onPress={() => {
+                        if (Platform.OS === "web") {
+                          if (window.confirm("Cancel this appointment?")) cancelAppointment.mutate(item.id);
+                        } else {
+                          Alert.alert("Cancel Appointment", "Are you sure?", [
+                            { text: "No", style: "cancel" },
+                            { text: "Cancel", style: "destructive", onPress: () => cancelAppointment.mutate(item.id) },
+                          ]);
+                        }
+                      }}
+                    >
+                      <Ionicons name="close-circle-outline" size={16} color={Colors.error} />
+                      <Text style={[styles.apptActionText, { color: Colors.error }]}>Cancel</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        )}
+
+        {pastAppointments.length > 0 && (
+          <View style={styles.apptCard}>
+            <TouchableOpacity style={styles.apptCardHeader} onPress={() => setShowAllHistory((v) => !v)} activeOpacity={0.8}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Ionicons name="time-outline" size={18} color={Colors.textSecondary} />
+                <Text style={[styles.apptCardTitle, { color: Colors.textSecondary }]}>Appointment History</Text>
+              </View>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <View style={[styles.statusBadge, { backgroundColor: "#F0EBE8" }]}>
+                  <Text style={[styles.statusText, { color: Colors.textSecondary }]}>{pastAppointments.length}</Text>
+                </View>
+                <Ionicons name={showAllHistory ? "chevron-up" : "chevron-down"} size={18} color={Colors.textSecondary} />
+              </View>
+            </TouchableOpacity>
+            {showAllHistory && pastAppointments.slice(0, 8).map((item: any) => {
+              const sc = STATUS_COLOR[item.status] || STATUS_COLOR["Completed"];
+              return (
+                <View key={item.id} style={[styles.upcomingApptItem, { opacity: 0.75 }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.upcomingApptDoctor}>{item.doctorName || "Doctor"}</Text>
+                    <Text style={styles.upcomingApptDetail}>{item.appointmentDate} · {item.appointmentTime} · {item.mode}</Text>
+                  </View>
+                  <View style={[styles.statusBadge, { backgroundColor: sc.bg }]}>
+                    <Text style={[styles.statusText, { color: sc.text }]}>{item.status}</Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        )}
+
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Personal Information</Text>
           {editing ? (
@@ -432,10 +510,19 @@ const styles = StyleSheet.create({
   infoValue: { fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
   logoutBtn:        { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 16, marginTop: 8 },
   logoutText:       { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.error },
-  apptSectionLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
-  apptItem:         { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F5F0ED" },
-  apptRight:        { alignItems: "flex-end", gap: 4 },
-  statusBadge:      { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
-  statusText:       { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  cancelText:       { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.error },
+  apptSectionLabel:    { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
+  apptItem:            { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F5F0ED" },
+  apptRight:           { alignItems: "flex-end", gap: 4 },
+  statusBadge:         { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  statusText:          { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  cancelText:          { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.error },
+  apptCard:            { backgroundColor: "#fff", borderRadius: 20, padding: 16, marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  apptCardHeader:      { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
+  apptCardTitle:       { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  upcomingApptItem:    { flexDirection: "row", alignItems: "flex-start", paddingVertical: 12, borderTopWidth: 1, borderTopColor: "#F5F0ED" },
+  upcomingApptDoctor:  { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  upcomingApptDetail:  { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  apptBtns:            { gap: 6, alignItems: "flex-end" },
+  apptActionBtn:       { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderColor: Colors.error + "40", backgroundColor: Colors.error + "08" },
+  apptActionText:      { fontSize: 12, fontFamily: "Inter_500Medium" },
 });
