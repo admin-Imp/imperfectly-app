@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiRequest, getApiUrl } from "@/lib/query-client";
+import { setAuthToken } from "@/lib/auth-token";
 
 interface User {
   id: string;
@@ -40,6 +41,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
+        const storedToken = await AsyncStorage.getItem("authToken");
+        if (storedToken) setAuthToken(storedToken);
+
         const stored = await AsyncStorage.getItem("user");
         if (stored) {
           const parsed = JSON.parse(stored);
@@ -60,27 +64,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
-    const res = await apiRequest("POST", "/api/auth/login", { email, password });
+    const res  = await apiRequest("POST", "/api/auth/login", { email, password });
     const data = await res.json();
-    setUser(data);
-    await AsyncStorage.setItem("user", JSON.stringify(data));
+    const { token, ...userFields } = data;
+    if (token) {
+      setAuthToken(token);
+      await AsyncStorage.setItem("authToken", token);
+    }
+    setUser(userFields);
+    await AsyncStorage.setItem("user", JSON.stringify(userFields));
   }, []);
 
   const register = useCallback(async (formData: any) => {
-    const res = await apiRequest("POST", "/api/auth/register", formData);
+    const res  = await apiRequest("POST", "/api/auth/register", formData);
     const data = await res.json();
-    setUser(data);
-    await AsyncStorage.setItem("user", JSON.stringify(data));
+    const { token, ...userFields } = data;
+    if (token) {
+      setAuthToken(token);
+      await AsyncStorage.setItem("authToken", token);
+    }
+    setUser(userFields);
+    await AsyncStorage.setItem("user", JSON.stringify(userFields));
   }, []);
 
   const logout = useCallback(async () => {
+    setAuthToken(null);
     setUser(null);
+    await AsyncStorage.removeItem("authToken");
     await AsyncStorage.removeItem("user");
   }, []);
 
   const updateProfile = useCallback(async (data: Partial<User>) => {
     if (!user) return;
-    const res = await apiRequest("PUT", `/api/users/${user.id}`, data);
+    const res     = await apiRequest("PUT", `/api/users/${user.id}`, data);
     const updated = await res.json();
     setUser(updated);
     await AsyncStorage.setItem("user", JSON.stringify(updated));

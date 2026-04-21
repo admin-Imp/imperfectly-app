@@ -88,8 +88,7 @@ export default function ProfileScreen() {
     queryKey: ["/api/wallet", user?.id],
     queryFn: async () => {
       if (!user?.id) return { balance: 0 };
-      const url = new URL(`/api/wallet/${user.id}`, getApiUrl());
-      const res = await fetch(url.toString());
+      const res = await apiRequest("GET", `/api/wallet/${user.id}`);
       return res.json();
     },
     enabled: !!user?.id,

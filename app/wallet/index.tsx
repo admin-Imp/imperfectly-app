@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { format } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
+import { apiRequest, queryClient } from "@/lib/query-client";
 
 const TOPUP_AMOUNTS = [100, 200, 500, 1000, 2000];
 
@@ -60,8 +60,7 @@ export default function WalletScreen() {
   const { data: walletData, isLoading } = useQuery<{ balance: number; transactions: any[] }>({
     queryKey: ["/api/wallet", user?.id],
     queryFn: async () => {
-      const url = new URL(`/api/wallet/${user?.id}`, getApiUrl());
-      const res = await fetch(url.toString());
+      const res = await apiRequest("GET", `/api/wallet/${user?.id}`);
       return res.json();
     },
     enabled: !!user?.id,
@@ -70,8 +69,7 @@ export default function WalletScreen() {
   const { data: invoiceList = [] } = useQuery<any[]>({
     queryKey: ["/api/invoices", user?.id],
     queryFn: async () => {
-      const url = new URL(`/api/invoices/${user?.id}`, getApiUrl());
-      const res = await fetch(url.toString());
+      const res = await apiRequest("GET", `/api/invoices/${user?.id}`);
       return res.json();
     },
     enabled: !!user?.id,

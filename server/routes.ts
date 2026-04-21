@@ -1,7 +1,7 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "node:http";
 import { storage } from "./storage";
-import { createHash, randomBytes } from "crypto";
+import { createHash, createHmac, randomBytes } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import multer from "multer";
@@ -15,9 +15,46 @@ const upload = multer({
   },
 });
 
+const SESSION_SECRET = process.env.SESSION_SECRET || "default-secret";
+
 function generateToken(data: string): string {
-  const secret = process.env.SESSION_SECRET || "default-secret";
-  return createHash("sha256").update(data + secret + Date.now()).digest("hex");
+  return createHash("sha256").update(data + SESSION_SECRET + Date.now()).digest("hex");
+}
+
+function generateUserToken(userId: string): string {
+  const ts  = Date.now().toString(36);
+  const sig  = createHmac("sha256", SESSION_SECRET).update(`${userId}:${ts}`).digest("hex");
+  return Buffer.from(`${userId}:${ts}:${sig}`).toString("base64url");
+}
+
+function verifyUserToken(token: string): string | null {
+  try {
+    const decoded = Buffer.from(token, "base64url").toString("utf8");
+    const parts   = decoded.split(":");
+    if (parts.length < 3) return null;
+    const sig    = parts.pop()!;
+    const ts     = parts.pop()!;
+    const userId = parts.join(":");
+    const expected = createHmac("sha256", SESSION_SECRET).update(`${userId}:${ts}`).digest("hex");
+    return expected === sig ? userId : null;
+  } catch {
+    return null;
+  }
+}
+
+function userAuth(req: Request, res: Response, next: NextFunction): void {
+  const bearer = req.headers.authorization;
+  if (!bearer?.startsWith("Bearer ")) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+  const userId = verifyUserToken(bearer.slice(7));
+  if (!userId) {
+    res.status(401).json({ error: "Invalid or expired token" });
+    return;
+  }
+  (req as any).userId = userId;
+  next();
 }
 
 const adminTokens = new Set<string>();
@@ -50,7 +87,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const user = await storage.createUser({ fullName, email, phone, age, city, zipCode, bio, password });
       const { password: _, ...safeUser } = user;
-      res.status(201).json(safeUser);
+      const token = generateUserToken(String(safeUser.id));
+      res.status(201).json({ ...safeUser, token });
     } catch (error: any) {
       res.status(500).json({ error: error.message || "Registration failed" });
     }
@@ -64,7 +102,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ error: "Invalid email or password" });
       }
       const { password: _, ...safeUser } = user;
-      res.json(safeUser);
+      const token = generateUserToken(String(safeUser.id));
+      res.json({ ...safeUser, token });
     } catch (error: any) {
       res.status(500).json({ error: error.message || "Login failed" });
     }
@@ -717,9 +756,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/wallet/:userId", async (req: Request, res: Response) => {
+  app.get("/api/wallet/:userId", userAuth, async (req: Request, res: Response) => {
     try {
       const { userId } = req.params;
+      if ((req as any).userId !== userId) return res.status(403).json({ error: "Forbidden" });
       const wallet = await storage.getOrCreateWallet(userId);
       const transactions = await storage.getTransactions(userId);
       res.json({ balance: wallet.balance, transactions });
@@ -751,10 +791,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/payment/verify", async (req: Request, res: Response) => {
+  app.post("/api/payment/verify", userAuth, async (req: Request, res: Response) => {
     try {
-      const { userId, orderId, paymentId, signature, amount } = req.body;
-      if (!userId || !amount) return res.status(400).json({ error: "Missing fields" });
+      const userId = (req as any).userId as string;
+      const { orderId, paymentId, signature, amount } = req.body;
+      if (!amount) return res.status(400).json({ error: "Missing fields" });
       const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
       if (rzpSecret) {
         if (!orderId || !paymentId || !signature) {
@@ -776,10 +817,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/payment/appointment-pay", async (req: Request, res: Response) => {
+  app.post("/api/payment/appointment-pay", userAuth, async (req: Request, res: Response) => {
     try {
-      const { userId, appointmentId, orderId, paymentId, signature, amount, couponCode } = req.body;
-      if (!userId || !appointmentId || !amount) return res.status(400).json({ error: "Missing fields" });
+      const userId = (req as any).userId as string;
+      const { appointmentId, orderId, paymentId, signature, amount, couponCode } = req.body;
+      if (!appointmentId || !amount) return res.status(400).json({ error: "Missing fields" });
       const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
       if (rzpSecret) {
         if (!orderId || !paymentId || !signature) {
@@ -821,10 +863,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/wallet/pay", async (req: Request, res: Response) => {
+  app.post("/api/wallet/pay", userAuth, async (req: Request, res: Response) => {
     try {
-      const { userId, amount, description, appointmentId, couponCode } = req.body;
-      if (!userId || !amount) return res.status(400).json({ error: "Missing fields" });
+      const userId = (req as any).userId as string;
+      const { amount, description, appointmentId, couponCode } = req.body;
+      if (!amount) return res.status(400).json({ error: "Missing fields" });
       let discount = 0;
       let finalAmount = amount;
       let couponId: number | undefined;
@@ -855,7 +898,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/wallet/topup", async (req: Request, res: Response) => {
+  app.post("/api/wallet/topup", userAuth, async (req: Request, res: Response) => {
     try {
       const { amount } = req.body;
       if (!amount || amount < 1) return res.status(400).json({ error: "Invalid amount" });
@@ -893,9 +936,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/invoices/:userId", async (req: Request, res: Response) => {
+  app.get("/api/invoices/:userId", userAuth, async (req: Request, res: Response) => {
     try {
-      const invoiceList = await storage.getInvoicesByUser(req.params.userId);
+      const { userId } = req.params;
+      if ((req as any).userId !== userId) return res.status(403).json({ error: "Forbidden" });
+      const invoiceList = await storage.getInvoicesByUser(userId);
       res.json(invoiceList);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
