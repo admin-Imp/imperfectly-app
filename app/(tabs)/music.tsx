@@ -227,8 +227,8 @@ const styles = StyleSheet.create({
     borderWidth: 1.5, borderColor: Colors.border,
   },
   searchInput: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
-  catScroll: { maxHeight: 56, marginBottom: 14 },
-  catRow: { paddingHorizontal: 20, gap: 8, alignItems: "center" },
+  catScroll: { flexGrow: 0, marginBottom: 14 },
+  catRow: { paddingHorizontal: 20, gap: 8, alignItems: "center", paddingVertical: 4 },
   catChip: {
     flexDirection: "row", alignItems: "center",
     paddingHorizontal: 14, height: 36, borderRadius: 18,
