@@ -37,20 +37,17 @@ export default function ServicesScreen() {
   const [category, setCategory] = useState("All");
   const [tab, setTab] = useState<"services" | "packages">("services");
 
-  const searchUrl = (() => {
-    const base = new URL("/api/search", getApiUrl());
-    if (query.trim()) base.searchParams.set("q", query.trim());
-    if (category !== "All") base.searchParams.set("category", category);
-    return base.toString();
+  const searchPath = (() => {
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    if (category !== "All") params.set("category", category);
+    const qs = params.toString();
+    return `/api/search${qs ? "?" + qs : ""}`;
   })();
 
   const { data, isLoading } = useQuery<{ experts: any[]; services: any[]; packages: any[] }>({
-    queryKey: ["services-tab", searchUrl],
-    queryFn: async () => {
-      const res = await fetch(searchUrl);
-      if (!res.ok) throw new Error(`${res.status}`);
-      return res.json();
-    },
+    queryKey: [searchPath],
+    staleTime: 0,
   });
 
   const services = data?.services ?? [];
@@ -82,6 +79,7 @@ export default function ServicesScreen() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        style={styles.catScroll}
         contentContainerStyle={styles.catRow}
       >
         {SERVICE_CATS.map(c => (
@@ -229,7 +227,8 @@ const styles = StyleSheet.create({
     borderWidth: 1.5, borderColor: Colors.border,
   },
   searchInput: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
-  catRow: { paddingHorizontal: 16, paddingBottom: 12, gap: 8 },
+  catScroll: { height: 52 },
+  catRow: { paddingHorizontal: 16, paddingBottom: 4, gap: 8, alignItems: "center" },
   catChip: {
     flexDirection: "row", alignItems: "center",
     paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
