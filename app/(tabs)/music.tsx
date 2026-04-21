@@ -76,13 +76,13 @@ export default function ServicesScreen() {
         </View>
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.catScroll}
-        contentContainerStyle={styles.catRow}
-      >
-        {SERVICE_CATS.map(c => (
+      <View style={styles.catScrollWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.catRow}
+        >
+          {SERVICE_CATS.map(c => (
           <TouchableOpacity
             key={c}
             style={[styles.catChip, category === c && styles.catChipActive]}
@@ -97,7 +97,8 @@ export default function ServicesScreen() {
             <Text style={[styles.catChipText, category === c && styles.catChipTextActive]}>{c}</Text>
           </TouchableOpacity>
         ))}
-      </ScrollView>
+        </ScrollView>
+      </View>
 
       <View style={styles.tabRow}>
         <TouchableOpacity
@@ -227,8 +228,8 @@ const styles = StyleSheet.create({
     borderWidth: 1.5, borderColor: Colors.border,
   },
   searchInput: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
-  catScroll: { flexGrow: 0, marginBottom: 14 },
-  catRow: { paddingHorizontal: 20, gap: 8, alignItems: "center", paddingVertical: 4 },
+  catScrollWrap: { height: 48, marginBottom: 14 },
+  catRow: { paddingHorizontal: 20, gap: 8, alignItems: "center" },
   catChip: {
     flexDirection: "row", alignItems: "center",
     paddingHorizontal: 14, height: 36, borderRadius: 18,
