@@ -362,6 +362,15 @@ export default function ProfileScreen() {
                   </View>
                   <View style={styles.apptBtns}>
                     <TouchableOpacity
+                      style={[styles.apptActionBtn, { borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "08" }]}
+                      onPress={() => {
+                        router.push({ pathname: "/appointments/book", params: { doctorId: item.doctorId?.toString() } });
+                      }}
+                    >
+                      <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
+                      <Text style={[styles.apptActionText, { color: Colors.primary }]}>Reschedule</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
                       style={styles.apptActionBtn}
                       onPress={() => {
                         if (Platform.OS === "web") {

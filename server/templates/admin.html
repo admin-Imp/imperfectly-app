@@ -553,7 +553,16 @@ async function loadAppointments() {
   const statusBg    = { Pending:'#FFF8E1', Confirmed:'#E8F5E9', Cancelled:'#FFEBEE', Completed:'#E3F2FD' };
   document.getElementById('section-appointments').innerHTML = `
     <div class="header"><h2>Appointments (${data.length})</h2></div>
-    <div class="search-bar"><input type="text" id="appt-search" placeholder="Search by user, doctor, status..." oninput="filterAppointments()" /></div>
+    <div class="search-bar">
+      <input type="text" id="appt-search" placeholder="Search by user, doctor..." oninput="filterAppointments()" />
+      <select id="appt-status-filter" onchange="filterAppointments()" style="padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px;min-width:140px;cursor:pointer">
+        <option value="">All Statuses</option>
+        <option value="pending">Pending</option>
+        <option value="confirmed">Confirmed</option>
+        <option value="completed">Completed</option>
+        <option value="cancelled">Cancelled</option>
+      </select>
+    </div>
     <div class="card" id="appt-table-wrap" style="overflow-x:auto">
       <table id="appt-table">
         <thead><tr><th>#</th><th>User</th><th>Doctor</th><th>Date</th><th>Time</th><th>Mode</th><th>Status</th><th>Meeting Link</th><th>Notes</th><th>Actions</th></tr></thead>
@@ -581,8 +590,11 @@ async function loadAppointments() {
 
 function filterAppointments() {
   const q = document.getElementById('appt-search').value.toLowerCase();
+  const statusFilter = (document.getElementById('appt-status-filter')?.value || '').toLowerCase();
   document.querySelectorAll('#appt-table tbody tr[data-search]').forEach(row => {
-    row.style.display = row.dataset.search.includes(q) ? '' : 'none';
+    const matchesText = row.dataset.search.includes(q);
+    const matchesStatus = !statusFilter || row.dataset.search.includes(statusFilter);
+    row.style.display = (matchesText && matchesStatus) ? '' : 'none';
   });
 }
 
