@@ -41,9 +41,9 @@ export default function TabLayout() {
       <Tabs.Screen
         name="music"
         options={{
-          title: "Calm Music",
+          title: "Services",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="musical-notes-outline" size={size} color={color} />
+            <Ionicons name="grid-outline" size={size} color={color} />
           ),
         }}
       />

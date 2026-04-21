@@ -1,438 +1,220 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, Platform, Image } from "react-native";
+import React, { useState, ComponentProps } from "react";
+import {
+  View, Text, StyleSheet, TouchableOpacity, FlatList,
+  TextInput, Image, ActivityIndicator, ScrollView,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { Audio } from "expo-av";
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
-import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
+import { getApiUrl } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
+
+type IoniconsName = ComponentProps<typeof Ionicons>["name"];
+
+const SERVICE_CATS = ["All", "Therapy", "Consultation", "Assessment", "Coaching", "Wellness"];
+
+const CAT_ICONS: Record<string, IoniconsName> = {
+  All: "grid-outline",
+  Therapy: "heart-outline",
+  Consultation: "chatbubble-outline",
+  Assessment: "clipboard-outline",
+  Coaching: "trophy-outline",
+  Wellness: "leaf-outline",
+};
 
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) return url;
-  try {
-    return getApiUrl().replace(/\/$/, "") + url;
-  } catch {
-    return url;
-  }
+  if (url.startsWith("http") || url.startsWith("data:")) return url;
+  try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
 }
 
-const CATEGORIES = ["All", "Meditation", "Sleep", "Stress Relief", "Focus", "Nature Sounds", "Instrumental", "Healing Frequencies", "Soft Piano", "Rain Sounds", "Positive Energy"];
+export default function ServicesScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("All");
+  const [tab, setTab] = useState<"services" | "packages">("services");
 
-const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
-  "All": "grid-outline",
-  "Meditation": "leaf-outline",
-  "Sleep": "moon-outline",
-  "Stress Relief": "water-outline",
-  "Focus": "bulb-outline",
-  "Nature Sounds": "flower-outline",
-  "Instrumental": "musical-note-outline",
-  "Healing Frequencies": "pulse-outline",
-  "Soft Piano": "musical-notes-outline",
-  "Rain Sounds": "rainy-outline",
-  "Positive Energy": "sunny-outline",
-};
+  const searchUrl = (() => {
+    const base = new URL("/api/search", getApiUrl());
+    if (query.trim()) base.searchParams.set("q", query.trim());
+    if (category !== "All") base.searchParams.set("category", category);
+    return base.toString();
+  })();
 
-function TrackThumb({ coverUrl, isPlaying, hasAudio }: { coverUrl?: string | null; isPlaying: boolean; hasAudio: boolean }) {
-  const [imgError, setImgError] = useState(false);
-  const url = resolveUrl(coverUrl);
-  if (url && !imgError) {
-    return (
-      <View style={styles.trackThumbWrap}>
-        <Image source={{ uri: url }} style={styles.trackThumb} onError={() => setImgError(true)} />
-        <View style={styles.trackThumbOverlay}>
-          <Ionicons name={isPlaying ? "pause" : "play"} size={16} color="#fff" />
-        </View>
-      </View>
-    );
-  }
-  return (
-    <View style={[styles.trackIcon, isPlaying && styles.trackIconPlaying, !hasAudio && styles.trackIconDisabled]}>
-      <Ionicons
-        name={isPlaying ? "pause" : "play"}
-        size={20}
-        color={isPlaying ? "#fff" : hasAudio ? Colors.primary : Colors.textLight}
-      />
-    </View>
-  );
-}
-
-function PlayerThumb({ coverUrl }: { coverUrl?: string | null }) {
-  const [imgError, setImgError] = useState(false);
-  const url = resolveUrl(coverUrl);
-  if (url && !imgError) {
-    return <Image source={{ uri: url }} style={styles.playerThumb} onError={() => setImgError(true)} />;
-  }
-  return (
-    <View style={styles.playerThumbPlaceholder}>
-      <Ionicons name="musical-notes" size={18} color="#fff" />
-    </View>
-  );
-}
-
-export default function MusicScreen() {
-  const { user } = useAuth();
-  const [selectedCategory, setSelectedCategory] = useState("All");
-  const [playingId, setPlayingId] = useState<number | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [audioError, setAudioError] = useState<string | null>(null);
-  const soundRef = useRef<Audio.Sound | null>(null);
-  const webAudioRef = useRef<HTMLAudioElement | null>(null);
-  const progressTimer = useRef<any>(null);
-
-  useEffect(() => {
-    return () => {
-      if (soundRef.current) {
-        soundRef.current.unloadAsync();
-        soundRef.current = null;
-      }
-      if (Platform.OS === "web" && webAudioRef.current) {
-        webAudioRef.current.pause();
-        webAudioRef.current = null;
-      }
-      if (progressTimer.current) clearInterval(progressTimer.current);
-    };
-  }, []);
-
-  const { data: tracks = [] } = useQuery<any[]>({
-    queryKey: ["/api/music"],
-  });
-
-  const { data: favoriteIds = [] } = useQuery<number[]>({
-    queryKey: ["/api/favorites", user?.id],
-    enabled: !!user,
-  });
-
-  const toggleFav = useMutation({
-    mutationFn: async (trackId: number) => {
-      await apiRequest("POST", "/api/favorites/toggle", { userId: user?.id, trackId });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/favorites", user?.id] });
+  const { data, isLoading } = useQuery<{ experts: any[]; services: any[]; packages: any[] }>({
+    queryKey: ["services-tab", searchUrl],
+    queryFn: async () => {
+      const res = await fetch(searchUrl);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json();
     },
   });
 
-  const playTrackApi = useMutation({
-    mutationFn: async (trackId: number) => {
-      await apiRequest("POST", `/api/music/${trackId}/play`);
-    },
-  });
-
-  const filteredTracks = selectedCategory === "All"
-    ? tracks
-    : tracks.filter((t: any) => t.category === selectedCategory);
-
-  const stopAudio = useCallback(async () => {
-    if (progressTimer.current) {
-      clearInterval(progressTimer.current);
-      progressTimer.current = null;
-    }
-    if (Platform.OS === "web") {
-      if (webAudioRef.current) {
-        webAudioRef.current.pause();
-        webAudioRef.current.currentTime = 0;
-        webAudioRef.current = null;
-      }
-    } else {
-      if (soundRef.current) {
-        await soundRef.current.stopAsync();
-        await soundRef.current.unloadAsync();
-        soundRef.current = null;
-      }
-    }
-    setProgress(0);
-    setDuration(0);
-  }, []);
-
-  const startWebProgressTracking = useCallback(() => {
-    if (progressTimer.current) clearInterval(progressTimer.current);
-    progressTimer.current = setInterval(() => {
-      if (webAudioRef.current) {
-        setProgress(webAudioRef.current.currentTime);
-        setDuration(webAudioRef.current.duration || 0);
-      }
-    }, 500);
-  }, []);
-
-  const playAudio = useCallback(async (audioUrl: string) => {
-    setAudioError(null);
-    if (Platform.OS === "web") {
-      const audio = new window.Audio(audioUrl);
-      webAudioRef.current = audio;
-      audio.onended = () => {
-        setPlayingId(null);
-        setProgress(0);
-        setDuration(0);
-        webAudioRef.current = null;
-        if (progressTimer.current) clearInterval(progressTimer.current);
-      };
-      audio.onerror = () => {
-        setPlayingId(null);
-        setProgress(0);
-        webAudioRef.current = null;
-        if (progressTimer.current) clearInterval(progressTimer.current);
-        setAudioError("Could not load audio");
-        setTimeout(() => setAudioError(null), 3000);
-      };
-      audio.onloadedmetadata = () => {
-        setDuration(audio.duration || 0);
-      };
-      await audio.play();
-      startWebProgressTracking();
-    } else {
-      await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: audioUrl },
-        { shouldPlay: true }
-      );
-      soundRef.current = sound;
-      sound.setOnPlaybackStatusUpdate((status) => {
-        if (status.isLoaded) {
-          setProgress(status.positionMillis / 1000);
-          setDuration((status.durationMillis || 0) / 1000);
-          if (status.didJustFinish) {
-            setPlayingId(null);
-            setProgress(0);
-            setDuration(0);
-            sound.unloadAsync();
-            soundRef.current = null;
-          }
-        }
-      });
-    }
-  }, [startWebProgressTracking]);
-
-  const handlePlay = useCallback(async (track: any) => {
-    if (playingId === track.id) {
-      await stopAudio();
-      setPlayingId(null);
-      return;
-    }
-
-    if (!track.audioUrl) {
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      await stopAudio();
-      setPlayingId(track.id);
-      await playAudio(track.audioUrl);
-      playTrackApi.mutate(track.id);
-    } catch (e) {
-      setPlayingId(null);
-      setAudioError("Could not load audio");
-      setTimeout(() => setAudioError(null), 3000);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [playingId, stopAudio, playAudio, playTrackApi]);
-
-  const skipForward = useCallback(async () => {
-    if (!playingId) return;
-    const playableTracks = filteredTracks.filter((t: any) => !!t.audioUrl);
-    if (playableTracks.length === 0) return;
-    const currentIdx = playableTracks.findIndex((t: any) => t.id === playingId);
-    if (currentIdx < 0) return;
-    const nextIdx = (currentIdx + 1) % playableTracks.length;
-    const nextTrack = playableTracks[nextIdx];
-    if (nextTrack) {
-      await stopAudio();
-      setPlayingId(nextTrack.id);
-      setIsLoading(true);
-      try {
-        await playAudio(nextTrack.audioUrl);
-        playTrackApi.mutate(nextTrack.id);
-      } catch (e) {
-        setPlayingId(null);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-  }, [playingId, filteredTracks, stopAudio, playAudio, playTrackApi]);
-
-  const skipBackward = useCallback(async () => {
-    if (!playingId) return;
-    const playableTracks = filteredTracks.filter((t: any) => !!t.audioUrl);
-    if (playableTracks.length === 0) return;
-    const currentIdx = playableTracks.findIndex((t: any) => t.id === playingId);
-    if (currentIdx < 0) return;
-    const prevIdx = (currentIdx - 1 + playableTracks.length) % playableTracks.length;
-    const prevTrack = playableTracks[prevIdx];
-    if (prevTrack) {
-      await stopAudio();
-      setPlayingId(prevTrack.id);
-      setIsLoading(true);
-      try {
-        await playAudio(prevTrack.audioUrl);
-        playTrackApi.mutate(prevTrack.id);
-      } catch (e) {
-        setPlayingId(null);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-  }, [playingId, filteredTracks, stopAudio, playAudio, playTrackApi]);
-
-  const seekForward = useCallback(async () => {
-    const seekAmount = 15;
-    if (Platform.OS === "web") {
-      if (webAudioRef.current) {
-        webAudioRef.current.currentTime = Math.min(webAudioRef.current.currentTime + seekAmount, webAudioRef.current.duration || 0);
-      }
-    } else {
-      if (soundRef.current) {
-        const status = await soundRef.current.getStatusAsync();
-        if (status.isLoaded) {
-          const newPos = Math.min((status.positionMillis + seekAmount * 1000), (status.durationMillis || 0));
-          await soundRef.current.setPositionAsync(newPos);
-        }
-      }
-    }
-  }, []);
-
-  const seekBackward = useCallback(async () => {
-    const seekAmount = 15;
-    if (Platform.OS === "web") {
-      if (webAudioRef.current) {
-        webAudioRef.current.currentTime = Math.max(webAudioRef.current.currentTime - seekAmount, 0);
-      }
-    } else {
-      if (soundRef.current) {
-        const status = await soundRef.current.getStatusAsync();
-        if (status.isLoaded) {
-          const newPos = Math.max(status.positionMillis - seekAmount * 1000, 0);
-          await soundRef.current.setPositionAsync(newPos);
-        }
-      }
-    }
-  }, []);
-
-  const currentTrack = tracks.find((t: any) => t.id === playingId);
-
-  const formatTime = (secs: number) => {
-    const m = Math.floor(secs / 60);
-    const s = Math.floor(secs % 60);
-    return `${m}:${s < 10 ? "0" : ""}${s}`;
-  };
+  const services = data?.services ?? [];
+  const packages = data?.packages ?? [];
 
   return (
     <View style={styles.container}>
-      <TopBar title="Calm Music" />
+      <TopBar title="Services" />
 
-      {audioError && (
-        <View style={styles.errorBanner}>
-          <Ionicons name="alert-circle" size={16} color="#fff" />
-          <Text style={styles.errorText}>{audioError}</Text>
-        </View>
-      )}
-
-      <View style={styles.header}>
-        <Text style={styles.subtitle}>{tracks.length} tracks available</Text>
-      </View>
-
-      <View style={styles.categoryContainer}>
-        <FlatList
-          data={CATEGORIES}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyExtractor={(item) => item}
-          contentContainerStyle={styles.categoryList}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={[styles.categoryChip, selectedCategory === item && styles.categoryChipActive]}
-              onPress={() => setSelectedCategory(item)}
-            >
-              <Ionicons
-                name={CATEGORY_ICONS[item] || "ellipse-outline"}
-                size={14}
-                color={selectedCategory === item ? "#fff" : Colors.textSecondary}
-              />
-              <Text style={[styles.categoryText, selectedCategory === item && styles.categoryTextActive]}>
-                {item}
-              </Text>
+      <View style={[styles.searchRow, { paddingTop: 12 }]}>
+        <View style={styles.searchBox}>
+          <Ionicons name="search-outline" size={16} color={Colors.textLight} style={{ marginRight: 8 }} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search services or packages…"
+            placeholderTextColor={Colors.textLight}
+            value={query}
+            onChangeText={setQuery}
+            returnKeyType="search"
+          />
+          {query.length > 0 && (
+            <TouchableOpacity onPress={() => setQuery("")}>
+              <Ionicons name="close-circle" size={16} color={Colors.textLight} />
             </TouchableOpacity>
           )}
-        />
+        </View>
       </View>
 
-      <FlatList
-        data={filteredTracks}
-        keyExtractor={(item: any) => item.id.toString()}
-        contentContainerStyle={[styles.listContent, currentTrack ? { paddingBottom: 140 } : {}]}
-        showsVerticalScrollIndicator={false}
-        renderItem={({ item }: { item: any }) => {
-          const isPlaying = playingId === item.id;
-          const isFav = favoriteIds.includes(item.id);
-          const hasAudio = !!item.audioUrl;
-          return (
-            <TouchableOpacity
-              style={[styles.trackCard, isPlaying && styles.trackCardPlaying]}
-              onPress={() => handlePlay(item)}
-              activeOpacity={0.7}
-            >
-              <TrackThumb coverUrl={item.coverUrl} isPlaying={isPlaying} hasAudio={hasAudio} />
-              <View style={styles.trackInfo}>
-                <Text style={styles.trackTitle}>{item.title}</Text>
-                <Text style={styles.trackArtist}>
-                  {item.artist} · {item.duration}
-                  {!hasAudio ? " · No audio" : ""}
-                </Text>
-              </View>
-              <TouchableOpacity onPress={() => toggleFav.mutate(item.id)} style={styles.favBtn}>
-                <Ionicons
-                  name={isFav ? "heart" : "heart-outline"}
-                  size={22}
-                  color={isFav ? Colors.primary : Colors.textLight}
-                />
-              </TouchableOpacity>
-            </TouchableOpacity>
-          );
-        }}
-        ListEmptyComponent={
-          <View style={styles.emptyState}>
-            <Ionicons name="musical-notes-outline" size={40} color={Colors.textLight} />
-            <Text style={styles.emptyText}>No tracks in this category</Text>
-          </View>
-        }
-      />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.catRow}
+      >
+        {SERVICE_CATS.map(c => (
+          <TouchableOpacity
+            key={c}
+            style={[styles.catChip, category === c && styles.catChipActive]}
+            onPress={() => setCategory(c)}
+          >
+            <Ionicons
+              name={CAT_ICONS[c]}
+              size={13}
+              color={category === c ? "#fff" : Colors.textSecondary}
+              style={{ marginRight: 4 }}
+            />
+            <Text style={[styles.catChipText, category === c && styles.catChipTextActive]}>{c}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
 
-      {currentTrack && (
-        <View style={styles.playerBar}>
-          <View style={styles.playerProgress}>
-            <View style={[styles.playerProgressFill, { width: duration > 0 ? `${(progress / duration) * 100}%` : "0%" }]} />
-          </View>
-          <View style={styles.playerContent}>
-            <PlayerThumb coverUrl={currentTrack.coverUrl} />
-            <View style={styles.playerInfo}>
-              <Text style={styles.playerTitle} numberOfLines={1}>{currentTrack.title}</Text>
-              <Text style={styles.playerArtist} numberOfLines={1}>
-                {currentTrack.artist} · {formatTime(progress)} / {formatTime(duration)}
-              </Text>
-            </View>
-            <View style={styles.playerControls}>
-              <TouchableOpacity onPress={skipBackward} style={styles.controlBtn} testID="skip-back">
-                <Ionicons name="play-skip-back" size={20} color={Colors.textPrimary} />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={seekBackward} style={styles.controlBtn} testID="seek-back">
-                <Ionicons name="play-back" size={18} color={Colors.textSecondary} />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => handlePlay(currentTrack)} style={styles.playPauseBtn} testID="play-pause">
-                <Ionicons name={playingId ? "pause" : "play"} size={22} color="#fff" />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={seekForward} style={styles.controlBtn} testID="seek-forward">
-                <Ionicons name="play-forward" size={18} color={Colors.textSecondary} />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={skipForward} style={styles.controlBtn} testID="skip-forward">
-                <Ionicons name="play-skip-forward" size={20} color={Colors.textPrimary} />
-              </TouchableOpacity>
-            </View>
-          </View>
+      <View style={styles.tabRow}>
+        <TouchableOpacity
+          style={[styles.tabBtn, tab === "services" && styles.tabBtnActive]}
+          onPress={() => setTab("services")}
+        >
+          <Text style={[styles.tabBtnText, tab === "services" && styles.tabBtnTextActive]}>
+            Services {services.length > 0 ? `(${services.length})` : ""}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tabBtn, tab === "packages" && styles.tabBtnActive]}
+          onPress={() => setTab("packages")}
+        >
+          <Text style={[styles.tabBtnText, tab === "packages" && styles.tabBtnTextActive]}>
+            Packages {packages.length > 0 ? `(${packages.length})` : ""}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {isLoading ? (
+        <View style={styles.centered}>
+          <ActivityIndicator color={Colors.primary} />
         </View>
+      ) : tab === "services" ? (
+        <FlatList
+          data={services}
+          keyExtractor={(_, i) => `svc-${i}`}
+          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              style={styles.card}
+              activeOpacity={0.8}
+              onPress={() => router.push({ pathname: "/services/[id]", params: { id: item.service.id } })}
+            >
+              <View style={styles.cardIconWrap}>
+                <Ionicons name="medical-outline" size={22} color="#0EA5E9" />
+              </View>
+              <View style={styles.cardBody}>
+                <Text style={styles.cardName}>{item.service.name}</Text>
+                <Text style={styles.cardSub} numberOfLines={1}>
+                  by {item.doctor.name}
+                  {item.service.durationMins ? ` · ${item.service.durationMins} min` : ""}
+                </Text>
+                {item.service.category ? (
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>{item.service.category}</Text>
+                  </View>
+                ) : null}
+              </View>
+              <View style={styles.cardRight}>
+                <Text style={styles.fee}>₹{item.service.fee}</Text>
+                <View style={styles.bookBtn}>
+                  <Text style={styles.bookBtnText}>View</Text>
+                </View>
+              </View>
+            </TouchableOpacity>
+          )}
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Ionicons name="medical-outline" size={40} color={Colors.textLight} />
+              <Text style={styles.emptyTitle}>No services found</Text>
+              <Text style={styles.emptySub}>Try a different category or search term</Text>
+            </View>
+          }
+        />
+      ) : (
+        <FlatList
+          data={packages}
+          keyExtractor={(_, i) => `pkg-${i}`}
+          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item }) => {
+            const savings = item.pkg.originalFee ? item.pkg.originalFee - item.pkg.fee : 0;
+            return (
+              <TouchableOpacity
+                style={styles.card}
+                activeOpacity={0.8}
+                onPress={() => router.push({ pathname: "/packages/[id]", params: { id: item.pkg.id } })}
+              >
+                <View style={[styles.cardIconWrap, { backgroundColor: "#F3E8FF" }]}>
+                  <Ionicons name="gift-outline" size={22} color="#8B5CF6" />
+                </View>
+                <View style={styles.cardBody}>
+                  <Text style={styles.cardName}>{item.pkg.name}</Text>
+                  <Text style={styles.cardSub} numberOfLines={1}>
+                    by {item.doctor.name} · {item.pkg.sessions} sessions
+                  </Text>
+                  {savings > 0 && (
+                    <View style={[styles.badge, { backgroundColor: "#DCFCE7" }]}>
+                      <Text style={[styles.badgeText, { color: "#16A34A" }]}>Save ₹{savings}</Text>
+                    </View>
+                  )}
+                </View>
+                <View style={styles.cardRight}>
+                  <Text style={styles.fee}>₹{item.pkg.fee}</Text>
+                  {item.pkg.originalFee ? (
+                    <Text style={styles.originalFee}>₹{item.pkg.originalFee}</Text>
+                  ) : null}
+                  <View style={[styles.bookBtn, { backgroundColor: "#8B5CF6" }]}>
+                    <Text style={styles.bookBtnText}>View</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          }}
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Ionicons name="gift-outline" size={40} color={Colors.textLight} />
+              <Text style={styles.emptyTitle}>No packages found</Text>
+              <Text style={styles.emptySub}>Try a different search term</Text>
+            </View>
+          }
+        />
       )}
     </View>
   );
@@ -440,120 +222,59 @@ export default function MusicScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
-  header: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8 },
-  subtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  categoryContainer: { marginTop: 12 },
-  categoryList: { paddingHorizontal: 16, gap: 8 },
-  categoryChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: "#fff", borderWidth: 1, borderColor: Colors.border },
-  categoryChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  categoryText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
-  categoryTextActive: { color: "#fff" },
-  listContent: { padding: 20, paddingTop: 16 },
-  trackCard: { flexDirection: "row", alignItems: "center", backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  trackCardPlaying: { borderWidth: 2, borderColor: Colors.primary },
-  trackThumbWrap: { width: 48, height: 48, borderRadius: 12, overflow: "hidden", position: "relative" as const },
-  trackThumb: { width: 48, height: 48, borderRadius: 12 },
-  trackThumbOverlay: { position: "absolute" as const, top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.25)", alignItems: "center", justifyContent: "center", borderRadius: 12 },
-  trackIcon: { width: 48, height: 48, borderRadius: 12, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center" },
-  trackIconPlaying: { backgroundColor: Colors.primary },
-  trackIconDisabled: { backgroundColor: "#F0EDEA" },
-  trackInfo: { flex: 1, marginLeft: 14 },
-  trackTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
-  trackArtist: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
-  favBtn: { padding: 8 },
-  emptyState: { alignItems: "center", paddingVertical: 40 },
-  emptyText: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 12 },
-  playerBar: {
-    position: "absolute" as const,
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: "#fff",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 8,
-    paddingBottom: Platform.OS === "web" ? 34 : 0,
+  searchRow: { paddingHorizontal: 20, paddingBottom: 10 },
+  searchBox: {
+    flexDirection: "row", alignItems: "center",
+    backgroundColor: "#fff", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10,
+    borderWidth: 1.5, borderColor: Colors.border,
   },
-  playerProgress: {
-    height: 3,
-    backgroundColor: "#F0EDEA",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    overflow: "hidden" as const,
+  searchInput: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
+  catRow: { paddingHorizontal: 16, paddingBottom: 12, gap: 8 },
+  catChip: {
+    flexDirection: "row", alignItems: "center",
+    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
+    backgroundColor: "#F0EBE8", borderWidth: 1.5, borderColor: "transparent",
   },
-  playerProgressFill: {
-    height: 3,
-    backgroundColor: Colors.primary,
-    borderRadius: 2,
+  catChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  catChipText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  catChipTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
+  tabRow: {
+    flexDirection: "row", marginHorizontal: 20, marginBottom: 12,
+    backgroundColor: "#fff", borderRadius: 12, padding: 4,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1,
   },
-  playerContent: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+  tabBtn: { flex: 1, paddingVertical: 10, alignItems: "center", borderRadius: 10 },
+  tabBtnActive: { backgroundColor: Colors.primary },
+  tabBtnText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  tabBtnTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
+  list: { paddingHorizontal: 20, paddingBottom: 40 },
+  card: {
+    flexDirection: "row", alignItems: "center",
+    backgroundColor: "#fff", borderRadius: 16, padding: 14, marginBottom: 12,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
   },
-  playerThumb: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
+  cardIconWrap: {
+    width: 48, height: 48, borderRadius: 14,
+    backgroundColor: "#E0F2FE", alignItems: "center", justifyContent: "center", marginRight: 12,
   },
-  playerThumbPlaceholder: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: Colors.primary,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
+  cardBody: { flex: 1 },
+  cardName: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 3 },
+  cardSub: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 6 },
+  badge: {
+    alignSelf: "flex-start", backgroundColor: "#EFF6FF",
+    paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8,
   },
-  playerInfo: {
-    flex: 1,
-    marginLeft: 12,
+  badgeText: { fontSize: 11, fontFamily: "Inter_500Medium", color: "#2563EB" },
+  cardRight: { alignItems: "flex-end", gap: 6, marginLeft: 8 },
+  fee: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  originalFee: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, textDecorationLine: "line-through" },
+  bookBtn: {
+    backgroundColor: Colors.primary, borderRadius: 10,
+    paddingHorizontal: 14, paddingVertical: 6,
   },
-  playerTitle: {
-    fontSize: 14,
-    fontFamily: "Inter_600SemiBold",
-    color: Colors.textPrimary,
-  },
-  playerArtist: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  playerControls: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 4,
-  },
-  controlBtn: {
-    padding: 6,
-  },
-  playPauseBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.primary,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  errorBanner: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 8,
-    backgroundColor: "#E53935",
-    marginHorizontal: 20,
-    marginTop: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-  },
-  errorText: {
-    fontSize: 13,
-    fontFamily: "Inter_500Medium",
-    color: "#fff",
-  },
+  bookBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  centered: { flex: 1, alignItems: "center", justifyContent: "center" },
+  empty: { alignItems: "center", paddingTop: 60, paddingHorizontal: 40 },
+  emptyTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginTop: 16 },
+  emptySub: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", marginTop: 8 },
 });
