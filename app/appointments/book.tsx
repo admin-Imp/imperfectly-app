@@ -91,17 +91,22 @@ export default function BookAppointmentScreen() {
 
   const availability = useMemo(() => {
     if (!doctor?.availability || typeof doctor.availability !== "object") return {};
-    return doctor.availability as Record<string, { start: string; end: string }[]>;
+    return doctor.availability as Record<string, any>;
   }, [doctor]);
 
   const availableDates = useMemo(() => getAvailableDates(availability), [availability]);
 
   const timeSlots = useMemo(() => {
     if (!selectedDate) return [];
-    const slots = availability[selectedDate.weekday] || [];
+    const slots = availability[selectedDate.weekday];
+    if (!Array.isArray(slots)) return [];
     const all: string[] = [];
-    slots.forEach((s: { start: string; end: string }) => {
-      all.push(...generateTimeSlots(s.start, s.end));
+    slots.forEach((s: any) => {
+      if (typeof s === "string") {
+        all.push(s);
+      } else if (s && typeof s.start === "string" && typeof s.end === "string") {
+        all.push(...generateTimeSlots(s.start, s.end));
+      }
     });
     return all;
   }, [selectedDate, availability]);
