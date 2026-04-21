@@ -173,8 +173,8 @@ export default function BookAppointmentScreen() {
 
   const bookAndRazorpayMutation = useMutation({
     mutationFn: async () => {
-      // 1. Create payment order BEFORE booking the appointment
-      const orderRes = await apiRequest("POST", "/api/payment/create-order", { amount: finalPaise });
+      // 1. Create payment order BEFORE booking the appointment — use original fee (server applies discount)
+      const orderRes = await apiRequest("POST", "/api/payment/create-order", { amount: feePaise });
       const order = await orderRes.json();
       if (!order.orderId) throw new Error(order.error || "Failed to create payment order");
       // 2. Simulate Razorpay checkout (demo) — in production, native SDK provides real paymentId + signature
@@ -190,7 +190,7 @@ export default function BookAppointmentScreen() {
         paymentMethod: "razorpay",
         orderId: order.orderId,
         paymentId: mockPaymentId,
-        amount: finalPaise,
+        amount: feePaise,                                             // original fee — server computes discount
         couponCode: couponResult?.valid ? couponCode.trim() : undefined,
       });
       const data = await res.json();
@@ -209,7 +209,7 @@ export default function BookAppointmentScreen() {
 
   const bookAndPayMutation = useMutation({
     mutationFn: async () => {
-      // Book appointment + deduct wallet atomically — rolls back if wallet payment fails
+      // Book appointment + deduct wallet atomically — send original fee; server computes discount
       const res = await apiRequest("POST", "/api/appointments/book-and-pay", {
         doctorId: parseInt(doctorId),
         appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
@@ -217,7 +217,7 @@ export default function BookAppointmentScreen() {
         mode: selectedMode || "Online",
         notes: notes.trim() || undefined,
         paymentMethod: "wallet",
-        amount: finalPaise,
+        amount: feePaise,                                             // original fee — server applies coupon
         couponCode: couponResult?.valid ? couponCode.trim() : undefined,
       });
       const data = await res.json();

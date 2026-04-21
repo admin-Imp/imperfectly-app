@@ -941,6 +941,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(400).json({ error: "Invalid order ID for demo mode" });
         }
       }
+      // Ownership check — verify appointment belongs to authenticated user
+      if (appointmentId) {
+        const appt = await storage.getAppointmentById(Number(appointmentId));
+        if (!appt) return res.status(404).json({ error: "Appointment not found" });
+        if (String(appt.userId) !== String(userId)) return res.status(403).json({ error: "Forbidden" });
+      }
       let discount = 0;
       let finalAmount = amount;
       let couponId: number | undefined;
@@ -974,6 +980,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = (req as any).userId as string;
       const { amount, description, appointmentId, couponCode } = req.body;
       if (!amount) return res.status(400).json({ error: "Missing fields" });
+      // Ownership check — verify appointment belongs to authenticated user
+      if (appointmentId) {
+        const appt = await storage.getAppointmentById(Number(appointmentId));
+        if (!appt) return res.status(404).json({ error: "Appointment not found" });
+        if (String(appt.userId) !== String(userId)) return res.status(403).json({ error: "Forbidden" });
+      }
       let discount = 0;
       let finalAmount = amount;
       let couponId: number | undefined;
