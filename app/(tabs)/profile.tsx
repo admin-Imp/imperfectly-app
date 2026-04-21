@@ -662,7 +662,7 @@ export default function ProfileScreen() {
                   <Text style={styles.fieldLabel}>{field.label}</Text>
                   <TextInput
                     style={[styles.fieldInput, field.multiline && styles.fieldInputMultiline]}
-                    value={(form as any)[field.key]}
+                    value={form[field.key as keyof typeof form]}
                     onChangeText={(val) => setForm(prev => ({ ...prev, [field.key]: val }))}
                     multiline={!!field.multiline}
                     numberOfLines={field.multiline ? 3 : 1}
@@ -961,7 +961,7 @@ export default function ProfileScreen() {
                           </View>
                           <View style={{ alignItems: "flex-end", gap: 4 }}>
                             <Text style={styles.catItemFee}>₹{item.service.fee}</Text>
-                            <TouchableOpacity style={styles.catBookBtn} onPress={() => router.push(`/doctors/${item.doctor.id}` as any)}>
+                            <TouchableOpacity style={styles.catBookBtn} onPress={() => router.push({ pathname: "/doctors/[id]", params: { id: item.doctor.id } })}>
                               <Text style={styles.catBookBtnText}>Book</Text>
                             </TouchableOpacity>
                           </View>
@@ -983,7 +983,7 @@ export default function ProfileScreen() {
                           </View>
                           <View style={{ alignItems: "flex-end", gap: 4 }}>
                             <Text style={styles.catItemFee}>₹{item.pkg.fee}</Text>
-                            <TouchableOpacity style={styles.catBookBtn} onPress={() => router.push(`/doctors/${item.doctor.id}` as any)}>
+                            <TouchableOpacity style={styles.catBookBtn} onPress={() => router.push({ pathname: "/doctors/[id]", params: { id: item.doctor.id } })}>
                               <Text style={styles.catBookBtnText}>Book</Text>
                             </TouchableOpacity>
                           </View>
@@ -991,7 +991,7 @@ export default function ProfileScreen() {
                       ))}
                     </View>
                   )}
-                  <TouchableOpacity style={styles.browseAllBtn} onPress={() => router.push("/(tabs)/search" as any)}>
+                  <TouchableOpacity style={styles.browseAllBtn} onPress={() => router.push("/(tabs)/search")}>
                     <Ionicons name="search-outline" size={14} color={Colors.primary} />
                     <Text style={styles.browseAllText}>Browse All in Search</Text>
                   </TouchableOpacity>

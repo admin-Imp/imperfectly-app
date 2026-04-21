@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, ComponentProps } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
   ScrollView, Platform, ActivityIndicator, Image,
@@ -168,7 +168,7 @@ export default function SearchScreen() {
 
   function ServiceCard({ item }: { item: any }) {
     return (
-      <TouchableOpacity style={styles.rowCard} activeOpacity={0.75} onPress={() => router.push(`/services/${item.service.id}` as any)}>
+      <TouchableOpacity style={styles.rowCard} activeOpacity={0.75} onPress={() => router.push({ pathname: "/services/[id]", params: { id: item.service.id } })}>
         <View style={styles.rowCardIcon}>
           <Ionicons name="medical-outline" size={18} color="#0EA5E9" />
         </View>
@@ -193,7 +193,7 @@ export default function SearchScreen() {
   function PackageCard({ item }: { item: any }) {
     const savings = item.pkg.originalFee ? item.pkg.originalFee - item.pkg.fee : 0;
     return (
-      <TouchableOpacity style={styles.rowCard} activeOpacity={0.75} onPress={() => router.push(`/packages/${item.pkg.id}` as any)}>
+      <TouchableOpacity style={styles.rowCard} activeOpacity={0.75} onPress={() => router.push({ pathname: "/packages/[id]", params: { id: item.pkg.id } })}>
         <View style={[styles.rowCardIcon, { backgroundColor: "#F3E8FF" }]}>
           <Ionicons name="gift-outline" size={18} color="#8B5CF6" />
         </View>
@@ -408,10 +408,12 @@ export default function SearchScreen() {
   );
 }
 
-function SectionHeading({ icon, color, label }: { icon: string; color: string; label: string }) {
+type IoniconsName = ComponentProps<typeof Ionicons>["name"];
+
+function SectionHeading({ icon, color, label }: { icon: IoniconsName; color: string; label: string }) {
   return (
     <View style={styles.sectionHead}>
-      <Ionicons name={icon as any} size={16} color={color} />
+      <Ionicons name={icon} size={16} color={color} />
       <Text style={[styles.sectionTitle, { color }]}>{label}</Text>
     </View>
   );

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { ComponentProps } from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Platform } from "react-native";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -117,10 +117,10 @@ export default function PackageDetailScreen() {
   );
 }
 
-function DetailRow({ icon, label, value }: { icon: string; label: string; value: string }) {
+function DetailRow({ icon, label, value }: { icon: ComponentProps<typeof Ionicons>["name"]; label: string; value: string }) {
   return (
     <View style={styles.detailRow}>
-      <Ionicons name={icon as any} size={18} color={Colors.primary} style={styles.detailIcon} />
+      <Ionicons name={icon} size={18} color={Colors.primary} style={styles.detailIcon} />
       <Text style={styles.detailLabel}>{label}</Text>
       <Text style={styles.detailValue} numberOfLines={2}>{value}</Text>
     </View>
