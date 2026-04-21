@@ -1266,9 +1266,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = (req as any).userId as string;
       if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
+      const notes = await storage.getPatientNotes(userId);
+      const noteId = parseInt(req.params.id);
+      if (!notes.find(n => n.id === noteId)) return res.status(404).json({ error: "Not found" });
       const { content } = req.body;
       if (!content?.trim()) return res.status(400).json({ error: "content required" });
-      const note = await storage.updatePatientNote(parseInt(req.params.id), content.trim());
+      const note = await storage.updatePatientNote(noteId, content.trim());
       res.json(note);
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
@@ -1277,7 +1280,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = (req as any).userId as string;
       if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
-      await storage.deletePatientNote(parseInt(req.params.id));
+      const notes = await storage.getPatientNotes(userId);
+      const noteId = parseInt(req.params.id);
+      if (!notes.find(n => n.id === noteId)) return res.status(404).json({ error: "Not found" });
+      await storage.deletePatientNote(noteId);
       res.status(204).send();
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
@@ -1285,19 +1291,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ── Search ────────────────────────────────────────────────────────────────
   app.get("/api/search", async (req: Request, res: Response) => {
     try {
-      const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience } = req.query;
-      const experts = await storage.searchExperts({
-        q: q as string | undefined,
-        expertType: expertType as string | undefined,
-        city: city as string | undefined,
-        language: language as string | undefined,
-        feeMin: feeMin ? parseInt(feeMin as string) : undefined,
-        feeMax: feeMax ? parseInt(feeMax as string) : undefined,
-        rating: rating ? parseFloat(rating as string) : undefined,
-        mode: mode as string | undefined,
-        experience: experience ? parseInt(experience as string) : undefined,
-      });
-      res.json({ experts });
+      const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience, speciality, pinCode, category } = req.query;
+      const feeMinN = feeMin ? parseInt(feeMin as string) : undefined;
+      const feeMaxN = feeMax ? parseInt(feeMax as string) : undefined;
+      const [experts, services, packages] = await Promise.all([
+        storage.searchExperts({
+          q: q as string | undefined,
+          expertType: expertType as string | undefined,
+          city: city as string | undefined,
+          language: language as string | undefined,
+          feeMin: feeMinN,
+          feeMax: feeMaxN,
+          rating: rating ? parseFloat(rating as string) : undefined,
+          mode: mode as string | undefined,
+          experience: experience ? parseInt(experience as string) : undefined,
+          speciality: speciality as string | undefined,
+          pinCode: pinCode as string | undefined,
+        }),
+        storage.searchServices({ q: q as string | undefined, category: category as string | undefined, mode: mode as string | undefined, feeMin: feeMinN, feeMax: feeMaxN }),
+        storage.searchPackages({ q: q as string | undefined, feeMin: feeMinN, feeMax: feeMaxN }),
+      ]);
+      res.json({ experts, services, packages });
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 

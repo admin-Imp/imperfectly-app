@@ -1,5 +1,6 @@
-import React, { useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView, Alert, Platform, Linking } from "react-native";
+import React, { useState, useCallback } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView, Alert, Platform, Linking, Modal, ActivityIndicator } from "react-native";
+import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -101,6 +102,129 @@ export default function ProfileScreen() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
     },
+  });
+
+  // ── Medical Records ──────────────────────────────────────────────────────
+  const [mrExpanded, setMrExpanded] = useState(false);
+  const [uploadingMR, setUploadingMR] = useState(false);
+
+  const { data: medicalRecords = [] } = useQuery<any[]>({
+    queryKey: ["/api/medical-records", user?.id],
+    queryFn: async () => {
+      if (!user?.id) return [];
+      const res = await apiRequest("GET", `/api/medical-records/${user.id}`);
+      return res.json();
+    },
+    enabled: !!user?.id,
+  });
+
+  const deleteMR = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/medical-records/${user?.id}/${id}`);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/medical-records", user?.id] }),
+  });
+
+  const handlePickImage = useCallback(async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert("Permission needed", "Please allow access to your photos.");
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        base64: true,
+        quality: 0.7,
+        allowsEditing: false,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      if (!asset.base64) return Alert.alert("Error", "Could not read image data.");
+      setUploadingMR(true);
+      const ext = (asset.uri.split(".").pop() || "jpg").toLowerCase();
+      const fileType = ext === "png" ? "image/png" : ext === "gif" ? "image/gif" : "image/jpeg";
+      const title = `Image ${new Date().toLocaleDateString()}`;
+      await apiRequest("POST", `/api/medical-records/${user?.id}`, {
+        title,
+        fileType,
+        fileData: asset.base64,
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/medical-records", user?.id] });
+    } catch {
+      Alert.alert("Error", "Failed to upload image.");
+    } finally {
+      setUploadingMR(false);
+    }
+  }, [user?.id]);
+
+  // ── Emergency Contact ─────────────────────────────────────────────────────
+  const [ecExpanded, setEcExpanded] = useState(false);
+  const [ecEditing, setEcEditing] = useState(false);
+  const [ecForm, setEcForm] = useState({ name: "", phone: "", relation: "" });
+
+  const { data: emergencyContact } = useQuery<any>({
+    queryKey: ["/api/emergency-contact", user?.id],
+    queryFn: async () => {
+      if (!user?.id) return null;
+      const res = await apiRequest("GET", `/api/emergency-contact/${user.id}`);
+      return res.json();
+    },
+    enabled: !!user?.id,
+  });
+
+  const saveEC = useMutation({
+    mutationFn: async () => {
+      await apiRequest("PUT", `/api/emergency-contact/${user?.id}`, ecForm);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/emergency-contact", user?.id] });
+      setEcEditing(false);
+    },
+  });
+
+  // ── Patient Notes ─────────────────────────────────────────────────────────
+  const [notesExpanded, setNotesExpanded] = useState(false);
+  const [newNote, setNewNote] = useState("");
+  const [editNoteId, setEditNoteId] = useState<number | null>(null);
+  const [editNoteText, setEditNoteText] = useState("");
+
+  const { data: patientNotes = [] } = useQuery<any[]>({
+    queryKey: ["/api/patient-notes", user?.id],
+    queryFn: async () => {
+      if (!user?.id) return [];
+      const res = await apiRequest("GET", `/api/patient-notes/${user.id}`);
+      return res.json();
+    },
+    enabled: !!user?.id,
+  });
+
+  const addNote = useMutation({
+    mutationFn: async () => {
+      await apiRequest("POST", `/api/patient-notes/${user?.id}`, { content: newNote.trim() });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/patient-notes", user?.id] });
+      setNewNote("");
+    },
+  });
+
+  const updateNote = useMutation({
+    mutationFn: async ({ id, content }: { id: number; content: string }) => {
+      await apiRequest("PUT", `/api/patient-notes/${user?.id}/${id}`, { content });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/patient-notes", user?.id] });
+      setEditNoteId(null);
+      setEditNoteText("");
+    },
+  });
+
+  const deleteNote = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/patient-notes/${user?.id}/${id}`);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/patient-notes", user?.id] }),
   });
 
   const upcomingAppointments = appointments.filter((a: any) => {
@@ -502,6 +626,211 @@ export default function ProfileScreen() {
           )}
         </View>
 
+        {/* ── Emergency Contact ──────────────────────────────────── */}
+        <View style={styles.section}>
+          <TouchableOpacity style={styles.detailHeader} onPress={() => { setEcExpanded(!ecExpanded); if (emergencyContact && !ecEditing) setEcForm({ name: emergencyContact.name, phone: emergencyContact.phone, relation: emergencyContact.relation }); }}>
+            <Text style={styles.detailTitle}>Emergency Contact</Text>
+            <Ionicons name={ecExpanded ? "chevron-up" : "chevron-down"} size={18} color={Colors.textSecondary} />
+          </TouchableOpacity>
+          {ecExpanded && (
+            <View style={{ gap: 14 }}>
+              {!ecEditing && emergencyContact ? (
+                <View style={{ gap: 10 }}>
+                  <View style={styles.infoItem}>
+                    <Ionicons name="person-outline" size={18} color={Colors.textSecondary} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.infoLabel}>Name</Text>
+                      <Text style={styles.infoValue}>{emergencyContact.name}</Text>
+                    </View>
+                  </View>
+                  <View style={styles.infoItem}>
+                    <Ionicons name="call-outline" size={18} color={Colors.textSecondary} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.infoLabel}>Phone</Text>
+                      <Text style={styles.infoValue}>{emergencyContact.phone}</Text>
+                    </View>
+                  </View>
+                  <View style={styles.infoItem}>
+                    <Ionicons name="heart-outline" size={18} color={Colors.textSecondary} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.infoLabel}>Relation</Text>
+                      <Text style={styles.infoValue}>{emergencyContact.relation}</Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity style={styles.miniBtn} onPress={() => { setEcEditing(true); setEcForm({ name: emergencyContact.name, phone: emergencyContact.phone, relation: emergencyContact.relation }); }}>
+                    <Ionicons name="pencil-outline" size={14} color={Colors.primary} />
+                    <Text style={styles.miniBtnText}>Edit</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View style={{ gap: 10 }}>
+                  {[
+                    { field: "name" as const, label: "Full Name", placeholder: "e.g. Priya Sharma", keyboard: "default" as const },
+                    { field: "phone" as const, label: "Phone Number", placeholder: "e.g. +91 98765 43210", keyboard: "phone-pad" as const },
+                    { field: "relation" as const, label: "Relation", placeholder: "e.g. Spouse, Parent, Sibling", keyboard: "default" as const },
+                  ].map(({ field, label, placeholder, keyboard }) => (
+                    <View key={field} style={styles.fieldGroup}>
+                      <Text style={styles.fieldLabel}>{label}</Text>
+                      <TextInput
+                        style={styles.fieldInput}
+                        value={ecForm[field]}
+                        onChangeText={v => setEcForm(f => ({ ...f, [field]: v }))}
+                        placeholder={placeholder}
+                        placeholderTextColor={Colors.textLight}
+                        keyboardType={keyboard}
+                      />
+                    </View>
+                  ))}
+                  <View style={{ flexDirection: "row", gap: 10 }}>
+                    {emergencyContact && (
+                      <TouchableOpacity style={[styles.miniBtn, { flex: 1, justifyContent: "center" }]} onPress={() => setEcEditing(false)}>
+                        <Text style={styles.miniBtnText}>Cancel</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity
+                      style={[styles.miniBtn, styles.miniBtnPrimary, { flex: 2, justifyContent: "center" }]}
+                      onPress={() => {
+                        if (!ecForm.name.trim() || !ecForm.phone.trim() || !ecForm.relation.trim()) {
+                          Alert.alert("Required", "Please fill in all fields.");
+                          return;
+                        }
+                        saveEC.mutate();
+                      }}
+                      disabled={saveEC.isPending}
+                    >
+                      {saveEC.isPending ? <ActivityIndicator size="small" color="#fff" /> : <Text style={[styles.miniBtnText, { color: "#fff" }]}>Save Contact</Text>}
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+              {!emergencyContact && !ecEditing && (
+                <TouchableOpacity style={styles.miniBtn} onPress={() => setEcEditing(true)}>
+                  <Ionicons name="add-outline" size={14} color={Colors.primary} />
+                  <Text style={styles.miniBtnText}>Add Emergency Contact</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+        </View>
+
+        {/* ── Medical Records ────────────────────────────────────── */}
+        <View style={styles.section}>
+          <TouchableOpacity style={styles.detailHeader} onPress={() => setMrExpanded(!mrExpanded)}>
+            <Text style={styles.detailTitle}>Medical Records</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Text style={styles.countBadge}>{medicalRecords.length}</Text>
+              <Ionicons name={mrExpanded ? "chevron-up" : "chevron-down"} size={18} color={Colors.textSecondary} />
+            </View>
+          </TouchableOpacity>
+          {mrExpanded && (
+            <View style={{ gap: 10 }}>
+              {medicalRecords.map((rec: any) => (
+                <View key={rec.id} style={styles.recordItem}>
+                  <View style={styles.recordIcon}>
+                    <Ionicons name="document-outline" size={18} color={Colors.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.recordTitle}>{rec.title}</Text>
+                    <Text style={styles.recordDate}>{format(new Date(rec.createdAt), "MMM d, yyyy")}</Text>
+                  </View>
+                  <TouchableOpacity onPress={() => Alert.alert("Delete", "Remove this record?", [
+                    { text: "Cancel", style: "cancel" },
+                    { text: "Delete", style: "destructive", onPress: () => deleteMR.mutate(rec.id) },
+                  ])}>
+                    <Ionicons name="trash-outline" size={18} color={Colors.error} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+              {medicalRecords.length === 0 && (
+                <Text style={styles.emptyDetailText}>No records uploaded yet</Text>
+              )}
+              <TouchableOpacity style={[styles.miniBtn, styles.miniBtnPrimary]} onPress={handlePickImage} disabled={uploadingMR}>
+                {uploadingMR
+                  ? <ActivityIndicator size="small" color="#fff" />
+                  : <><Ionicons name="cloud-upload-outline" size={14} color="#fff" /><Text style={[styles.miniBtnText, { color: "#fff" }]}>Upload Image</Text></>
+                }
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+
+        {/* ── Patient Notes ──────────────────────────────────────── */}
+        <View style={styles.section}>
+          <TouchableOpacity style={styles.detailHeader} onPress={() => setNotesExpanded(!notesExpanded)}>
+            <Text style={styles.detailTitle}>My Notes</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Text style={styles.countBadge}>{patientNotes.length}</Text>
+              <Ionicons name={notesExpanded ? "chevron-up" : "chevron-down"} size={18} color={Colors.textSecondary} />
+            </View>
+          </TouchableOpacity>
+          {notesExpanded && (
+            <View style={{ gap: 12 }}>
+              {patientNotes.map((note: any) => (
+                <View key={note.id} style={styles.noteCard}>
+                  {editNoteId === note.id ? (
+                    <View style={{ gap: 8 }}>
+                      <TextInput
+                        style={[styles.fieldInput, styles.fieldInputMultiline]}
+                        value={editNoteText}
+                        onChangeText={setEditNoteText}
+                        multiline
+                        numberOfLines={3}
+                        autoFocus
+                      />
+                      <View style={{ flexDirection: "row", gap: 8 }}>
+                        <TouchableOpacity style={styles.miniBtn} onPress={() => { setEditNoteId(null); setEditNoteText(""); }}>
+                          <Text style={styles.miniBtnText}>Cancel</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.miniBtn, styles.miniBtnPrimary, { flex: 1 }]}
+                          onPress={() => updateNote.mutate({ id: note.id, content: editNoteText })}
+                          disabled={updateNote.isPending}
+                        >
+                          <Text style={[styles.miniBtnText, { color: "#fff" }]}>{updateNote.isPending ? "Saving..." : "Save"}</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ) : (
+                    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+                      <Text style={styles.noteText}>{note.content}</Text>
+                      <View style={{ gap: 6 }}>
+                        <TouchableOpacity onPress={() => { setEditNoteId(note.id); setEditNoteText(note.content); }}>
+                          <Ionicons name="pencil-outline" size={16} color={Colors.textSecondary} />
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => deleteNote.mutate(note.id)}>
+                          <Ionicons name="trash-outline" size={16} color={Colors.error} />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+                  <Text style={styles.noteDate}>{format(new Date(note.createdAt), "MMM d, yyyy")}</Text>
+                </View>
+              ))}
+              <View style={{ gap: 8 }}>
+                <TextInput
+                  style={[styles.fieldInput, styles.fieldInputMultiline]}
+                  placeholder="Add a note for yourself..."
+                  placeholderTextColor={Colors.textLight}
+                  value={newNote}
+                  onChangeText={setNewNote}
+                  multiline
+                  numberOfLines={3}
+                />
+                <TouchableOpacity
+                  style={[styles.miniBtn, styles.miniBtnPrimary, { opacity: newNote.trim() ? 1 : 0.4 }]}
+                  onPress={() => addNote.mutate()}
+                  disabled={!newNote.trim() || addNote.isPending}
+                >
+                  {addNote.isPending
+                    ? <ActivityIndicator size="small" color="#fff" />
+                    : <><Ionicons name="add-outline" size={14} color="#fff" /><Text style={[styles.miniBtnText, { color: "#fff" }]}>Add Note</Text></>
+                  }
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        </View>
+
         <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
           <Ionicons name="log-out-outline" size={20} color={Colors.error} />
           <Text style={styles.logoutText}>Sign Out</Text>
@@ -574,4 +903,17 @@ const styles = StyleSheet.create({
   walletBalance:       { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginTop: 2 },
   walletCardRight:     { flexDirection: "row", alignItems: "center", gap: 4 },
   walletTopUpText:     { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+
+  miniBtn:          { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1.5, borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "08", alignSelf: "flex-start" },
+  miniBtnPrimary:   { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  miniBtnText:      { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  countBadge:       { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, backgroundColor: "#F5F0ED", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
+  recordItem:       { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F5F0ED" },
+  recordIcon:       { width: 36, height: 36, borderRadius: 10, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center" },
+  recordTitle:      { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+  recordDate:       { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 2 },
+  noteCard:         { backgroundColor: "#FBF7F4", borderRadius: 12, padding: 12, gap: 6, borderWidth: 1, borderColor: "#EDE8E4" },
+  noteText:         { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 21 },
+  noteDate:         { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight },
+  emptyDetailText:  { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", paddingVertical: 12 },
 });

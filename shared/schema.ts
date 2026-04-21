@@ -182,6 +182,32 @@ export const coupons = pgTable("coupons", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+export const doctorServices = pgTable("doctor_services", {
+  id: serial("id").primaryKey(),
+  doctorId: integer("doctor_id").notNull().references(() => doctors.id),
+  name: text("name").notNull(),
+  description: text("description"),
+  category: text("category"),
+  durationMins: integer("duration_mins").notNull().default(60),
+  fee: integer("fee").notNull().default(0),
+  consultationMode: text("consultation_mode"),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const doctorPackages = pgTable("doctor_packages", {
+  id: serial("id").primaryKey(),
+  doctorId: integer("doctor_id").notNull().references(() => doctors.id),
+  name: text("name").notNull(),
+  description: text("description"),
+  sessions: integer("sessions").notNull().default(4),
+  validityDays: integer("validity_days").notNull().default(30),
+  fee: integer("fee").notNull().default(0),
+  originalFee: integer("original_fee"),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export const medicalRecords = pgTable("medical_records", {
   id: serial("id").primaryKey(),
   userId: varchar("user_id").notNull().references(() => users.id),

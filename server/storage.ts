@@ -4,6 +4,7 @@ import {
   assessments, assessmentSubmissions, adminUsers, doctors, appointments,
   wallets, walletTransactions, invoices, coupons,
   medicalRecords, emergencyContacts, patientNotes,
+  doctorServices, doctorPackages,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
 } from "@shared/schema";
@@ -640,10 +641,11 @@ export const storage = {
 
   async searchExperts(opts: {
     q?: string; expertType?: string; city?: string; language?: string;
-    feeMin?: number; feeMax?: number; rating?: number; mode?: string; experience?: number;
+    feeMin?: number; feeMax?: number; rating?: number; mode?: string;
+    experience?: number; speciality?: string; pinCode?: string;
   }) {
     let all = await db.select().from(doctors).where(eq(doctors.status, "active"));
-    const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience } = opts;
+    const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience, speciality, pinCode } = opts;
     if (q) {
       const lq = q.toLowerCase();
       all = all.filter(d =>
@@ -656,12 +658,69 @@ export const storage = {
     }
     if (expertType) all = all.filter(d => d.expertType === expertType);
     if (city) all = all.filter(d => d.city && d.city.toLowerCase().includes(city.toLowerCase()));
+    if (pinCode) all = all.filter(d => d.pincode && d.pincode.includes(pinCode));
     if (language) all = all.filter(d => Array.isArray(d.languages) && (d.languages as string[]).some(l => l.toLowerCase().includes(language.toLowerCase())));
+    if (speciality) all = all.filter(d => Array.isArray(d.specialties) && (d.specialties as string[]).some(s => s.toLowerCase().includes(speciality.toLowerCase())));
     if (feeMin !== undefined) all = all.filter(d => (d.consultationFee ?? 0) >= feeMin);
     if (feeMax !== undefined) all = all.filter(d => (d.consultationFee ?? 0) <= feeMax);
     if (rating !== undefined) all = all.filter(d => parseFloat(String(d.rating ?? 0)) >= rating);
     if (mode) all = all.filter(d => Array.isArray(d.consultationModes) && (d.consultationModes as string[]).includes(mode));
     if (experience !== undefined) all = all.filter(d => (d.experienceYears ?? 0) >= experience);
     return all;
+  },
+
+  async searchServices(opts: { q?: string; category?: string; mode?: string; feeMin?: number; feeMax?: number }) {
+    const rows = await db.select({
+      service: doctorServices,
+      doctor: { id: doctors.id, name: doctors.name, expertType: doctors.expertType, city: doctors.city, rating: doctors.rating, photoUrl: doctors.photoUrl },
+    }).from(doctorServices).innerJoin(doctors, eq(doctorServices.doctorId, doctors.id))
+      .where(and(eq(doctorServices.isActive, true), eq(doctors.status, "active")));
+
+    let results = rows;
+    const { q, category, mode, feeMin, feeMax } = opts;
+    if (q) {
+      const lq = q.toLowerCase();
+      results = results.filter(r =>
+        r.service.name.toLowerCase().includes(lq) ||
+        (r.service.description && r.service.description.toLowerCase().includes(lq)) ||
+        r.doctor.name.toLowerCase().includes(lq) ||
+        (r.service.category && r.service.category.toLowerCase().includes(lq))
+      );
+    }
+    if (category) results = results.filter(r => r.service.category && r.service.category.toLowerCase() === category.toLowerCase());
+    if (mode) results = results.filter(r => !r.service.consultationMode || r.service.consultationMode === mode);
+    if (feeMin !== undefined) results = results.filter(r => r.service.fee >= feeMin);
+    if (feeMax !== undefined) results = results.filter(r => r.service.fee <= feeMax);
+    return results;
+  },
+
+  async searchPackages(opts: { q?: string; feeMin?: number; feeMax?: number }) {
+    const rows = await db.select({
+      pkg: doctorPackages,
+      doctor: { id: doctors.id, name: doctors.name, expertType: doctors.expertType, city: doctors.city, rating: doctors.rating, photoUrl: doctors.photoUrl },
+    }).from(doctorPackages).innerJoin(doctors, eq(doctorPackages.doctorId, doctors.id))
+      .where(and(eq(doctorPackages.isActive, true), eq(doctors.status, "active")));
+
+    let results = rows;
+    const { q, feeMin, feeMax } = opts;
+    if (q) {
+      const lq = q.toLowerCase();
+      results = results.filter(r =>
+        r.pkg.name.toLowerCase().includes(lq) ||
+        (r.pkg.description && r.pkg.description.toLowerCase().includes(lq)) ||
+        r.doctor.name.toLowerCase().includes(lq)
+      );
+    }
+    if (feeMin !== undefined) results = results.filter(r => r.pkg.fee >= feeMin);
+    if (feeMax !== undefined) results = results.filter(r => r.pkg.fee <= feeMax);
+    return results;
+  },
+
+  async getDoctorServices(doctorId: number) {
+    return db.select().from(doctorServices).where(and(eq(doctorServices.doctorId, doctorId), eq(doctorServices.isActive, true)));
+  },
+
+  async getDoctorPackages(doctorId: number) {
+    return db.select().from(doctorPackages).where(and(eq(doctorPackages.doctorId, doctorId), eq(doctorPackages.isActive, true)));
   },
 };
