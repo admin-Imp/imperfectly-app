@@ -10,11 +10,11 @@ import { apiRequest, queryClient } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
 
 const MOODS = [
-  { key: "happy",    emoji: "\u{1F604}", label: "Very Happy", color: "#43A047" },
-  { key: "calm",     emoji: "\u{1F642}", label: "Happy",      color: "#66BB6A" },
-  { key: "stressed", emoji: "\u{1F610}", label: "Neutral",    color: "#42A5F5" },
-  { key: "sad",      emoji: "\u{1F61F}", label: "Sad",        color: "#FB8C00" },
-  { key: "angry",    emoji: "\u{1F621}", label: "Very Sad",   color: "#E53935" },
+  { key: "happy",    emoji: "😄", label: "Very Happy", color: "#43A047" },
+  { key: "calm",     emoji: "🙂", label: "Happy",      color: "#66BB6A" },
+  { key: "stressed", emoji: "😐", label: "Neutral",    color: "#42A5F5" },
+  { key: "sad",      emoji: "😟", label: "Sad",        color: "#FB8C00" },
+  { key: "angry",    emoji: "😡", label: "Very Sad",   color: "#E53935" },
 ];
 
 type TabView = "log" | "history" | "journal";
@@ -23,11 +23,11 @@ type ChartPeriod = "week" | "month" | "3months";
 const MOOD_VALUE: Record<string, number> = { happy: 5, calm: 4, stressed: 3, sad: 2, angry: 1 };
 
 const Y_AXIS_MOODS = [
-  { key: "happy",   emoji: "\u{1F604}", color: "#43A047", value: 5 },
-  { key: "calm",    emoji: "\u{1F642}", color: "#66BB6A", value: 4 },
-  { key: "neutral", emoji: "\u{1F610}", color: "#42A5F5", value: 3 },
-  { key: "sad",     emoji: "\u{1F61F}", color: "#FB8C00", value: 2 },
-  { key: "angry",   emoji: "\u{1F621}", color: "#E53935", value: 1 },
+  { key: "happy",   emoji: "😄", color: "#43A047", value: 5 },
+  { key: "calm",    emoji: "🙂", color: "#66BB6A", value: 4 },
+  { key: "neutral", emoji: "😐", color: "#42A5F5", value: 3 },
+  { key: "sad",     emoji: "😟", color: "#FB8C00", value: 2 },
+  { key: "angry",   emoji: "😡", color: "#E53935", value: 1 },
 ];
 
 const CHART_PERIODS: { key: ChartPeriod; label: string }[] = [
@@ -161,13 +161,13 @@ function MoodLineChart({
       <Svg width={w} height={CHART_H} viewBox={`0 0 ${w} ${CHART_H}`}>
         <Defs>
           <LinearGradient id="gradGreen" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%"   stopColor="#43A047" stopOpacity={0.32} />
-            <Stop offset="70%"  stopColor="#66BB6A" stopOpacity={0.10} />
+            <Stop offset="0%"   stopColor="#43A047" stopOpacity={0.28} />
+            <Stop offset="60%"  stopColor="#66BB6A" stopOpacity={0.10} />
             <Stop offset="100%" stopColor="#43A047" stopOpacity={0.0}  />
           </LinearGradient>
           <LinearGradient id="gradOrange" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%"   stopColor="#FB8C00" stopOpacity={0.30} />
-            <Stop offset="70%"  stopColor="#FB8C00" stopOpacity={0.09} />
+            <Stop offset="0%"   stopColor="#FB8C00" stopOpacity={0.26} />
+            <Stop offset="60%"  stopColor="#FB8C00" stopOpacity={0.08} />
             <Stop offset="100%" stopColor="#FB8C00" stopOpacity={0.0}  />
           </LinearGradient>
           <ClipPath id="chartClip">
@@ -178,12 +178,13 @@ function MoodLineChart({
         {gridYs.map((gy, i) => (
           <Line
             key={i}
-            x1={0}
+            x1={PAD_LEFT}
             y1={gy}
-            x2={w}
+            x2={w - PAD_RIGHT}
             y2={gy}
-            stroke="#E8E3DF"
-            strokeWidth={1}
+            stroke={i === 2 ? "#D0C9C4" : "#EAE5E1"}
+            strokeWidth={i === 2 ? 1.5 : 1}
+            strokeDasharray={i === 2 ? undefined : "4,3"}
           />
         ))}
 
@@ -202,7 +203,7 @@ function MoodLineChart({
             d={buildCurvePath(seg.pts, seg.cps)}
             fill="none"
             stroke={seg.positive ? "#43A047" : "#FB8C00"}
-            strokeWidth={2.8}
+            strokeWidth={2.5}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -212,8 +213,8 @@ function MoodLineChart({
           const color = getDotColor(pt.avg);
           return (
             <React.Fragment key={`dot-${pt.idx}`}>
-              <Circle cx={pt.x} cy={pt.y} r={10} fill={color} opacity={0.14} />
-              <Circle cx={pt.x} cy={pt.y} r={5.5} fill={color} stroke="#fff" strokeWidth={2.2} />
+              <Circle cx={pt.x} cy={pt.y} r={11} fill={color} opacity={0.16} />
+              <Circle cx={pt.x} cy={pt.y} r={6}   fill={color} stroke="#fff" strokeWidth={2.5} />
             </React.Fragment>
           );
         })}
@@ -383,7 +384,7 @@ export default function MoodScreen() {
             <View style={styles.chartCard}>
               <View style={styles.chartYAxis}>
                 {Y_AXIS_MOODS.map((m) => {
-                  const top = yPos(m.value) - 12;
+                  const top = yPos(m.value) - 10;
                   return (
                     <Text key={m.key} style={[styles.chartYEmoji, { position: "absolute", top }]}>
                       {m.emoji}
@@ -397,13 +398,18 @@ export default function MoodScreen() {
                   <MoodLineChart data={chartData} period={chartPeriod} containerWidth={chartWidth} />
                 </View>
 
+                {chartWidth > 0 && (
                 <View style={styles.xAxis}>
-                  {xLabels.map((label, i) => (
-                    <View key={i} style={[styles.xLabelWrap, { left: `${(i / (xLabels.length - 1)) * 100}%` as any }]}>
-                      <Text style={styles.xLabel}>{label}</Text>
-                    </View>
-                  ))}
+                  {xLabels.map((label, i) => {
+                    const px = xPos(i, xLabels.length, chartWidth);
+                    return (
+                      <View key={i} style={[styles.xLabelWrap, { left: px }]}>
+                        <Text style={styles.xLabel}>{label}</Text>
+                      </View>
+                    );
+                  })}
                 </View>
+              )}
               </View>
             </View>
 

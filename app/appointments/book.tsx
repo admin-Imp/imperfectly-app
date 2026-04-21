@@ -10,7 +10,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, addDays, getDay } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest, queryClient } from "@/lib/query-client";
+import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
 
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -57,9 +57,38 @@ export default function BookAppointmentScreen() {
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [selectedMode, setSelectedMode] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
+  const [couponCode, setCouponCode] = useState("");
+  const [couponResult, setCouponResult] = useState<{ valid: boolean; discountPercent?: number; error?: string } | null>(null);
+  const [validatingCoupon, setValidatingCoupon] = useState(false);
+  const [payFromWallet, setPayFromWallet] = useState(false);
 
   const { data: doctors = [] } = useQuery<any[]>({ queryKey: ["/api/doctors"] });
   const doctor = doctors.find((d: any) => d.id?.toString() === doctorId);
+
+  const { data: walletData } = useQuery<{ balance: number }>({
+    queryKey: ["/api/wallet", user?.id],
+    queryFn: async () => {
+      const url = new URL(`/api/wallet/${user?.id}`, getApiUrl());
+      const res = await fetch(url.toString());
+      return res.json();
+    },
+    enabled: !!user?.id,
+  });
+
+  const validateCoupon = async () => {
+    if (!couponCode.trim()) return;
+    setValidatingCoupon(true);
+    try {
+      const url = new URL(`/api/coupons/validate/${couponCode.trim()}`, getApiUrl());
+      const res = await fetch(url.toString());
+      const data = await res.json();
+      setCouponResult(data);
+    } catch {
+      setCouponResult({ valid: false, error: "Could not validate coupon" });
+    } finally {
+      setValidatingCoupon(false);
+    }
+  };
 
   const availability = useMemo(() => {
     if (!doctor?.availability || typeof doctor.availability !== "object") return {};
@@ -88,6 +117,43 @@ export default function BookAppointmentScreen() {
     return result;
   }, [doctor]);
 
+  const fee = doctor?.consultationFee ?? 0;
+  const feePaise = fee * 100;
+  const discountPaise = couponResult?.valid ? Math.floor(feePaise * (couponResult.discountPercent ?? 0) / 100) : 0;
+  const finalPaise = feePaise - discountPaise;
+  const walletBalance = walletData?.balance ?? 0;
+  const canPayFromWallet = walletBalance >= finalPaise && finalPaise > 0;
+
+  function buildSuccessActions(data: any, bookedId?: number) {
+    queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
+    queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
+    const waNumber = data?.bookingWhatsApp || "918448073838";
+    const msg = [
+      `Hello, I'd like to confirm my appointment booked via Imperfectly.`,
+      ``,
+      `Expert: ${doctor?.name ?? ""} (${doctor?.expertType ?? ""})`,
+      `Date: ${selectedDate?.label ?? ""}`,
+      `Time: ${selectedTime ?? ""}`,
+      `Mode: ${selectedMode ?? "Online"}`,
+      notes.trim() ? `Notes: ${notes.trim()}` : null,
+      bookedId ? `Booking ID: #${bookedId}` : null,
+      ``,
+      `Please confirm. Thank you!`,
+    ].filter((l) => l !== null).join("\n");
+    const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`;
+    const openWa = () => Linking.openURL(waUrl).catch(() => {});
+    if (Platform.OS === "web") {
+      const confirmed = window.confirm("Appointment booked! Open WhatsApp to send a confirmation message?");
+      if (confirmed) window.open(waUrl, "_blank");
+      router.back();
+    } else {
+      Alert.alert("Booked!", "Your appointment is confirmed.", [
+        { text: "Send WhatsApp", onPress: () => { openWa(); router.back(); } },
+        { text: "Done", style: "cancel", onPress: () => router.back() },
+      ]);
+    }
+  }
+
   const bookMutation = useMutation({
     mutationFn: async () => {
       const res = await apiRequest("POST", "/api/appointments", {
@@ -100,35 +166,37 @@ export default function BookAppointmentScreen() {
       });
       return res.json();
     },
-    onSuccess: (data: any) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
-      const waNumber = data?.bookingWhatsApp || "918448073838";
-      const msg = [
-        `Hello, I'd like to confirm my appointment booked via Imperfectly.`,
-        ``,
-        `Expert: ${doctor?.name ?? ""} (${doctor?.expertType ?? ""})`,
-        `Date: ${selectedDate?.label ?? ""}`,
-        `Time: ${selectedTime ?? ""}`,
-        `Mode: ${selectedMode ?? "Online"}`,
-        notes.trim() ? `Notes: ${notes.trim()}` : null,
-        ``,
-        `Please confirm. Thank you!`,
-      ].filter((l) => l !== null).join("\n");
-      const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`;
-      const openWa = () => Linking.openURL(waUrl).catch(() => {});
-      if (Platform.OS === "web") {
-        const confirmed = window.confirm("Appointment booked! Open WhatsApp to send a confirmation message?");
-        if (confirmed) window.open(waUrl, "_blank");
-        router.back();
-      } else {
-        Alert.alert("Booked!", "Your appointment is confirmed.", [
-          { text: "Send WhatsApp", onPress: () => { openWa(); router.back(); } },
-          { text: "Done", style: "cancel", onPress: () => router.back() },
-        ]);
-      }
-    },
+    onSuccess: (data: any) => buildSuccessActions(data, data?.id),
     onError: () => {
       Alert.alert("Error", "Failed to book appointment. Please try again.");
+    },
+  });
+
+  const bookAndPayMutation = useMutation({
+    mutationFn: async () => {
+      const bookRes = await apiRequest("POST", "/api/appointments", {
+        userId: user?.id,
+        doctorId: parseInt(doctorId),
+        appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
+        appointmentTime: selectedTime!,
+        mode: selectedMode || "Online",
+        notes: notes.trim() || undefined,
+      });
+      const bookData = await bookRes.json();
+      const appointmentId: number = bookData?.id;
+      const payRes = await apiRequest("POST", "/api/wallet/pay", {
+        userId: user?.id,
+        amount: finalPaise,
+        description: `Appointment with ${doctor?.name ?? ""}`,
+        appointmentId,
+        couponCode: couponResult?.valid ? couponCode.trim() : undefined,
+      });
+      const payData = await payRes.json();
+      return { bookData, payData };
+    },
+    onSuccess: ({ bookData }) => buildSuccessActions(bookData, bookData?.id),
+    onError: (e: any) => {
+      Alert.alert("Error", e?.message || "Payment failed. Please try again.");
     },
   });
 

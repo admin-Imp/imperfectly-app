@@ -4,9 +4,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { format, isPast, parseISO } from "date-fns";
+import { router } from "expo-router";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest, queryClient } from "@/lib/query-client";
+import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
 
 const BUILTIN_ASSESSMENT_NAMES: Record<string, string> = {
@@ -81,6 +82,17 @@ export default function ProfileScreen() {
       if (!res.ok) throw new Error(`${res.status}`);
       return res.json();
     },
+  });
+
+  const { data: walletData } = useQuery<{ balance: number }>({
+    queryKey: ["/api/wallet", user?.id],
+    queryFn: async () => {
+      if (!user?.id) return { balance: 0 };
+      const url = new URL(`/api/wallet/${user.id}`, getApiUrl());
+      const res = await fetch(url.toString());
+      return res.json();
+    },
+    enabled: !!user?.id,
   });
 
   const cancelAppointment = useMutation({
@@ -172,6 +184,28 @@ export default function ProfileScreen() {
             </TouchableOpacity>
           ))}
         </View>
+
+        <TouchableOpacity
+          style={styles.walletCard}
+          onPress={() => router.push("/wallet")}
+          activeOpacity={0.85}
+        >
+          <View style={styles.walletCardLeft}>
+            <View style={styles.walletIconWrap}>
+              <Ionicons name="wallet" size={20} color="#fff" />
+            </View>
+            <View>
+              <Text style={styles.walletLabel}>My Wallet</Text>
+              <Text style={styles.walletBalance}>
+                ₹{((walletData?.balance ?? 0) / 100).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.walletCardRight}>
+            <Text style={styles.walletTopUpText}>Add Money</Text>
+            <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
+          </View>
+        </TouchableOpacity>
 
         {detailView && (
           <View style={styles.detailSection}>
@@ -534,4 +568,11 @@ const styles = StyleSheet.create({
   apptBtns:            { gap: 6, alignItems: "flex-end" },
   apptActionBtn:       { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderColor: Colors.error + "40", backgroundColor: Colors.error + "08" },
   apptActionText:      { fontSize: 12, fontFamily: "Inter_500Medium" },
+  walletCard:          { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#fff", borderRadius: 18, padding: 16, marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2, borderWidth: 1.5, borderColor: Colors.primary + "20" },
+  walletCardLeft:      { flexDirection: "row", alignItems: "center", gap: 12 },
+  walletIconWrap:      { width: 40, height: 40, borderRadius: 12, backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center" },
+  walletLabel:         { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  walletBalance:       { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginTop: 2 },
+  walletCardRight:     { flexDirection: "row", alignItems: "center", gap: 4 },
+  walletTopUpText:     { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
 });

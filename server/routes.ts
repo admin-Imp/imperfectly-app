@@ -704,6 +704,193 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/wallet/:userId", async (req: Request, res: Response) => {
+    try {
+      const { userId } = req.params;
+      const wallet = await storage.getOrCreateWallet(userId);
+      const transactions = await storage.getTransactions(userId);
+      res.json({ balance: wallet.balance, transactions });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/payment/create-order", async (req: Request, res: Response) => {
+    try {
+      const { amount } = req.body;
+      if (!amount || amount <= 0) return res.status(400).json({ error: "Invalid amount" });
+      const rzpKey = process.env.RAZORPAY_KEY_ID;
+      const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
+      if (rzpKey && rzpSecret) {
+        const auth = Buffer.from(`${rzpKey}:${rzpSecret}`).toString("base64");
+        const rzpRes = await fetch("https://api.razorpay.com/v1/orders", {
+          method: "POST",
+          headers: { "Authorization": `Basic ${auth}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ amount, currency: "INR", receipt: "rcpt_" + Date.now() }),
+        });
+        const order = await rzpRes.json();
+        return res.json({ orderId: order.id, amount, currency: "INR", keyId: rzpKey });
+      }
+      const mockOrderId = "mock_order_" + Date.now().toString(36);
+      res.json({ orderId: mockOrderId, amount, currency: "INR", keyId: null, mock: true });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/payment/verify", async (req: Request, res: Response) => {
+    try {
+      const { userId, orderId, paymentId, signature, amount, mock } = req.body;
+      if (!userId || !amount) return res.status(400).json({ error: "Missing fields" });
+      if (!mock) {
+        const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
+        if (rzpSecret) {
+          const { createHmac } = await import("crypto");
+          const expected = createHmac("sha256", rzpSecret).update(`${orderId}|${paymentId}`).digest("hex");
+          if (expected !== signature) return res.status(400).json({ error: "Payment verification failed" });
+        }
+      }
+      const tx = await storage.addToWallet(userId, amount, "Wallet top-up via Razorpay", { razorpayOrderId: orderId, razorpayPaymentId: paymentId });
+      const wallet = await storage.getOrCreateWallet(userId);
+      res.json({ success: true, balance: wallet.balance, transaction: tx });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/wallet/pay", async (req: Request, res: Response) => {
+    try {
+      const { userId, amount, description, appointmentId, couponCode } = req.body;
+      if (!userId || !amount) return res.status(400).json({ error: "Missing fields" });
+      let discount = 0;
+      let finalAmount = amount;
+      let couponId: number | undefined;
+      if (couponCode) {
+        const coupon = await storage.getCouponByCode(couponCode);
+        if (coupon && coupon.isActive) {
+          const now = new Date();
+          const notExpired = !coupon.expiryDate || coupon.expiryDate > now;
+          const hasUses = !coupon.maxUses || (coupon.usedCount ?? 0) < coupon.maxUses;
+          if (notExpired && hasUses) {
+            discount = Math.floor(amount * coupon.discountPercent / 100);
+            finalAmount = amount - discount;
+            couponId = coupon.id;
+          }
+        }
+      }
+      await storage.deductFromWallet(userId, finalAmount, description || "Appointment payment", appointmentId);
+      const invoice = await storage.createInvoice({
+        userId, appointmentId, amount, discount, finalAmount,
+        couponCode: couponCode || undefined, paymentMethod: "wallet",
+      });
+      if (couponId) await storage.incrementCouponUse(couponId);
+      if (appointmentId) await storage.updateAppointment(appointmentId, { paymentStatus: "Paid" });
+      const wallet = await storage.getOrCreateWallet(userId);
+      res.json({ success: true, balance: wallet.balance, invoice, discount, finalAmount });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/wallet/refund", async (req: Request, res: Response) => {
+    try {
+      const { userId, amount, description, appointmentId } = req.body;
+      if (!userId || !amount) return res.status(400).json({ error: "Missing fields" });
+      const tx = await storage.refundToWallet(userId, amount, description || "Appointment refund", appointmentId);
+      const wallet = await storage.getOrCreateWallet(userId);
+      res.json({ success: true, balance: wallet.balance, transaction: tx });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/coupons/validate/:code", async (req: Request, res: Response) => {
+    try {
+      const coupon = await storage.getCouponByCode(req.params.code);
+      if (!coupon) return res.status(404).json({ valid: false, error: "Coupon not found" });
+      if (!coupon.isActive) return res.json({ valid: false, error: "Coupon is inactive" });
+      if (coupon.expiryDate && new Date(coupon.expiryDate) < new Date()) return res.json({ valid: false, error: "Coupon has expired" });
+      if (coupon.maxUses && (coupon.usedCount ?? 0) >= coupon.maxUses) return res.json({ valid: false, error: "Coupon usage limit reached" });
+      res.json({ valid: true, discountPercent: coupon.discountPercent, code: coupon.code });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/invoices/:userId", async (req: Request, res: Response) => {
+    try {
+      const invoiceList = await storage.getInvoicesByUser(req.params.userId);
+      res.json(invoiceList);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/wallet/transactions", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const txns = await storage.getAllTransactions();
+      res.json(txns);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/wallet/invoices", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const invs = await storage.getAllInvoices();
+      res.json(invs);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/admin/wallet/refund", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { userId, amount, description, appointmentId } = req.body;
+      if (!userId || !amount) return res.status(400).json({ error: "Missing fields" });
+      const tx = await storage.refundToWallet(userId, amount, description || "Admin manual refund", appointmentId);
+      const wallet = await storage.getOrCreateWallet(userId);
+      res.json({ success: true, balance: wallet.balance, transaction: tx });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/coupons", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      res.json(await storage.getAllCoupons());
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/admin/coupons", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const c = await storage.createCoupon(req.body);
+      res.json(c);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/admin/coupons/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const c = await storage.updateCoupon(parseInt(req.params.id), req.body);
+      res.json(c);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/admin/coupons/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      await storage.deleteCoupon(parseInt(req.params.id));
+      res.status(204).send();
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   const adminTemplatePath = path.resolve(process.cwd(), "server", "templates", "admin.html");
   if (fs.existsSync(adminTemplatePath)) {
     const adminHtml = fs.readFileSync(adminTemplatePath, "utf-8");

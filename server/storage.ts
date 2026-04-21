@@ -2,6 +2,7 @@ import { db } from "./db";
 import { 
   users, moodEntries, journalEntries, musicTracks, favorites, 
   assessments, assessmentSubmissions, adminUsers, doctors, appointments,
+  wallets, walletTransactions, invoices, coupons,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
 } from "@shared/schema";
@@ -425,5 +426,163 @@ export const storage = {
 
   async deleteAppointment(id: number): Promise<void> {
     await db.delete(appointments).where(eq(appointments.id, id));
+  },
+
+  async getOrCreateWallet(userId: string) {
+    let [wallet] = await db.select().from(wallets).where(eq(wallets.userId, userId));
+    if (!wallet) {
+      [wallet] = await db.insert(wallets).values({ userId, balance: 0 }).returning();
+    }
+    return wallet;
+  },
+
+  async addToWallet(userId: string, amount: number, description: string, opts: { razorpayOrderId?: string; razorpayPaymentId?: string } = {}) {
+    await this.getOrCreateWallet(userId);
+    await db.update(wallets).set({
+      balance: sql`${wallets.balance} + ${amount}`,
+      updatedAt: new Date(),
+    }).where(eq(wallets.userId, userId));
+    const [tx] = await db.insert(walletTransactions).values({
+      userId, type: "topup", amount, description,
+      razorpayOrderId: opts.razorpayOrderId ?? null,
+      razorpayPaymentId: opts.razorpayPaymentId ?? null,
+      status: "completed",
+    }).returning();
+    return tx;
+  },
+
+  async deductFromWallet(userId: string, amount: number, description: string, appointmentId?: number) {
+    const wallet = await this.getOrCreateWallet(userId);
+    if (wallet.balance < amount) throw new Error("Insufficient wallet balance");
+    await db.update(wallets).set({
+      balance: sql`${wallets.balance} - ${amount}`,
+      updatedAt: new Date(),
+    }).where(eq(wallets.userId, userId));
+    const [tx] = await db.insert(walletTransactions).values({
+      userId, type: "payment", amount, description,
+      appointmentId: appointmentId ?? null,
+      status: "completed",
+    }).returning();
+    return tx;
+  },
+
+  async refundToWallet(userId: string, amount: number, description: string, appointmentId?: number) {
+    await this.getOrCreateWallet(userId);
+    await db.update(wallets).set({
+      balance: sql`${wallets.balance} + ${amount}`,
+      updatedAt: new Date(),
+    }).where(eq(wallets.userId, userId));
+    const [tx] = await db.insert(walletTransactions).values({
+      userId, type: "refund", amount, description,
+      appointmentId: appointmentId ?? null,
+      status: "completed",
+    }).returning();
+    return tx;
+  },
+
+  async getTransactions(userId: string) {
+    return db.select().from(walletTransactions).where(eq(walletTransactions.userId, userId)).orderBy(desc(walletTransactions.createdAt));
+  },
+
+  async getAllTransactions() {
+    const rows = await db
+      .select({
+        id: walletTransactions.id,
+        userId: walletTransactions.userId,
+        type: walletTransactions.type,
+        amount: walletTransactions.amount,
+        description: walletTransactions.description,
+        appointmentId: walletTransactions.appointmentId,
+        razorpayOrderId: walletTransactions.razorpayOrderId,
+        razorpayPaymentId: walletTransactions.razorpayPaymentId,
+        status: walletTransactions.status,
+        createdAt: walletTransactions.createdAt,
+        userName: users.fullName,
+        userEmail: users.email,
+      })
+      .from(walletTransactions)
+      .leftJoin(users, eq(walletTransactions.userId, users.id))
+      .orderBy(desc(walletTransactions.createdAt));
+    return rows;
+  },
+
+  async createInvoice(data: { userId: string; appointmentId?: number; amount: number; discount?: number; finalAmount: number; couponCode?: string; paymentMethod: string }) {
+    const invoiceNumber = "INV-" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).substring(2, 5).toUpperCase();
+    const [inv] = await db.insert(invoices).values({
+      userId: data.userId,
+      appointmentId: data.appointmentId ?? null,
+      invoiceNumber,
+      amount: data.amount,
+      discount: data.discount ?? 0,
+      finalAmount: data.finalAmount,
+      couponCode: data.couponCode ?? null,
+      paymentMethod: data.paymentMethod,
+      status: "paid",
+    }).returning();
+    return inv;
+  },
+
+  async getInvoicesByUser(userId: string) {
+    return db.select().from(invoices).where(eq(invoices.userId, userId)).orderBy(desc(invoices.createdAt));
+  },
+
+  async getAllInvoices() {
+    const rows = await db
+      .select({
+        id: invoices.id,
+        userId: invoices.userId,
+        appointmentId: invoices.appointmentId,
+        invoiceNumber: invoices.invoiceNumber,
+        amount: invoices.amount,
+        discount: invoices.discount,
+        finalAmount: invoices.finalAmount,
+        couponCode: invoices.couponCode,
+        paymentMethod: invoices.paymentMethod,
+        status: invoices.status,
+        createdAt: invoices.createdAt,
+        userName: users.fullName,
+        userEmail: users.email,
+      })
+      .from(invoices)
+      .leftJoin(users, eq(invoices.userId, users.id))
+      .orderBy(desc(invoices.createdAt));
+    return rows;
+  },
+
+  async createCoupon(data: { code: string; discountPercent: number; maxUses?: number; expiryDate?: string | null }) {
+    const [c] = await db.insert(coupons).values({
+      code: data.code.toUpperCase(),
+      discountPercent: data.discountPercent,
+      maxUses: data.maxUses ?? 100,
+      expiryDate: data.expiryDate ? new Date(data.expiryDate) : null,
+      isActive: true,
+    }).returning();
+    return c;
+  },
+
+  async getAllCoupons() {
+    return db.select().from(coupons).orderBy(desc(coupons.createdAt));
+  },
+
+  async getCouponByCode(code: string) {
+    const [c] = await db.select().from(coupons).where(eq(coupons.code, code.toUpperCase()));
+    return c;
+  },
+
+  async updateCoupon(id: number, data: any) {
+    const clean: any = { ...data };
+    delete clean.id;
+    delete clean.createdAt;
+    if (clean.expiryDate) clean.expiryDate = new Date(clean.expiryDate);
+    const [c] = await db.update(coupons).set(clean).where(eq(coupons.id, id)).returning();
+    return c;
+  },
+
+  async deleteCoupon(id: number) {
+    await db.delete(coupons).where(eq(coupons.id, id));
+  },
+
+  async incrementCouponUse(id: number) {
+    await db.update(coupons).set({ usedCount: sql`${coupons.usedCount} + 1` }).where(eq(coupons.id, id));
   },
 };
