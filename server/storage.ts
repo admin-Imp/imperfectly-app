@@ -328,6 +328,206 @@ export const storage = {
     await db.insert(musicTracks).values(tracks);
   },
 
+  async seedDoctors(): Promise<void> {
+    const [existing] = await db.select({ count: count() }).from(doctors);
+    if (Number(existing.count) >= 5) return;
+
+    const demoDoctors = [
+      {
+        name: "Dr. Sarah Patel",
+        doctorId: "DOC-SARAH-001",
+        expertType: "Psychiatrist",
+        area: "Bandra West",
+        city: "Mumbai",
+        pincode: "400050",
+        experienceYears: 12,
+        availability: { Monday: ["9:00 AM", "10:00 AM", "11:00 AM", "2:00 PM", "3:00 PM"], Wednesday: ["9:00 AM", "10:00 AM", "11:00 AM", "2:00 PM"], Friday: ["10:00 AM", "11:00 AM", "3:00 PM", "4:00 PM"] },
+        skills: ["Anxiety Disorders", "Depression", "OCD", "PTSD", "Mood Disorders"],
+        consultationModes: ["Video Call", "Audio Call", "In Clinic"],
+        specialties: ["Adult Psychiatry", "Anxiety", "Depression", "Mood Disorders"],
+        languages: ["English", "Hindi", "Gujarati"],
+        rating: "4.8",
+        consultationFee: 2000,
+        status: "active",
+      },
+      {
+        name: "Dr. Arjun Mehta",
+        doctorId: "DOC-ARJUN-002",
+        expertType: "Psychologist",
+        area: "Koramangala",
+        city: "Bengaluru",
+        pincode: "560034",
+        experienceYears: 8,
+        availability: { Tuesday: ["10:00 AM", "11:00 AM", "12:00 PM", "4:00 PM"], Thursday: ["10:00 AM", "11:00 AM", "4:00 PM", "5:00 PM"], Saturday: ["9:00 AM", "10:00 AM", "11:00 AM"] },
+        skills: ["Cognitive Behavioral Therapy", "Mindfulness", "Relationship Issues", "Work Stress"],
+        consultationModes: ["Video Call", "Chat", "In Clinic"],
+        specialties: ["CBT", "Anxiety", "Relationship Issues", "Career Stress"],
+        languages: ["English", "Hindi", "Kannada"],
+        rating: "4.7",
+        consultationFee: 1800,
+        status: "active",
+      },
+      {
+        name: "Dr. Priya Sharma",
+        doctorId: "DOC-PRIYA-003",
+        expertType: "Therapist",
+        area: "Defence Colony",
+        city: "New Delhi",
+        pincode: "110024",
+        experienceYears: 15,
+        availability: { Monday: ["11:00 AM", "12:00 PM", "3:00 PM"], Tuesday: ["11:00 AM", "12:00 PM"], Wednesday: ["3:00 PM", "4:00 PM", "5:00 PM"], Friday: ["11:00 AM", "12:00 PM"] },
+        skills: ["Trauma Therapy", "EMDR", "Grief Counseling", "Family Therapy", "Child Psychology"],
+        consultationModes: ["Video Call", "In Clinic", "At Home"],
+        specialties: ["Trauma", "PTSD", "Grief", "Family Therapy"],
+        languages: ["English", "Hindi"],
+        rating: "4.9",
+        consultationFee: 2500,
+        status: "active",
+      },
+      {
+        name: "Dr. Kavita Reddy",
+        doctorId: "DOC-KAVITA-004",
+        expertType: "Counselor",
+        area: "Jubilee Hills",
+        city: "Hyderabad",
+        pincode: "500033",
+        experienceYears: 6,
+        availability: { Monday: ["9:00 AM", "10:00 AM", "2:00 PM", "3:00 PM"], Wednesday: ["9:00 AM", "10:00 AM", "2:00 PM"], Friday: ["9:00 AM", "11:00 AM", "3:00 PM"] },
+        skills: ["Career Counseling", "Stress Management", "Self-Esteem", "Personal Development"],
+        consultationModes: ["Video Call", "Audio Call", "Chat"],
+        specialties: ["Career Counseling", "Work Stress", "Personal Growth", "Self-Esteem"],
+        languages: ["English", "Hindi", "Telugu"],
+        rating: "4.6",
+        consultationFee: 1200,
+        status: "active",
+      },
+      {
+        name: "Dr. Rohit Nair",
+        doctorId: "DOC-ROHIT-005",
+        expertType: "Life Coach",
+        area: "Anna Nagar",
+        city: "Chennai",
+        pincode: "600040",
+        experienceYears: 10,
+        availability: { Tuesday: ["8:00 AM", "9:00 AM", "5:00 PM", "6:00 PM"], Thursday: ["8:00 AM", "9:00 AM", "5:00 PM"], Saturday: ["10:00 AM", "11:00 AM", "12:00 PM"] },
+        skills: ["Goal Setting", "Habit Building", "Mindset Coaching", "Executive Coaching", "Productivity"],
+        consultationModes: ["Video Call", "Audio Call", "Chat", "In Clinic"],
+        specialties: ["Goal Setting", "Productivity", "Mindset", "Leadership"],
+        languages: ["English", "Malayalam", "Tamil"],
+        rating: "4.7",
+        consultationFee: 1500,
+        status: "active",
+      },
+      {
+        name: "Dr. Meera Iyer",
+        doctorId: "DOC-MEERA-006",
+        expertType: "Neurologist",
+        area: "Aundh",
+        city: "Pune",
+        pincode: "411007",
+        experienceYears: 18,
+        availability: { Monday: ["10:00 AM", "11:00 AM", "3:00 PM"], Thursday: ["10:00 AM", "11:00 AM", "3:00 PM", "4:00 PM"], Saturday: ["9:00 AM", "10:00 AM", "11:00 AM"] },
+        skills: ["Cognitive Assessment", "Headache Management", "Sleep Disorders", "Memory Disorders", "Neurological Rehab"],
+        consultationModes: ["Video Call", "In Clinic"],
+        specialties: ["Cognitive Health", "Sleep Disorders", "Memory", "Headache"],
+        languages: ["English", "Hindi", "Marathi", "Tamil"],
+        rating: "4.9",
+        consultationFee: 3000,
+        status: "active",
+      },
+    ];
+
+    const existingIds = await db.select({ doctorId: doctors.doctorId }).from(doctors);
+    const existingSet = new Set(existingIds.map(d => d.doctorId));
+    const toInsert = demoDoctors.filter(d => !existingSet.has(d.doctorId));
+    if (toInsert.length > 0) await db.insert(doctors).values(toInsert);
+  },
+
+  async seedDoctorServicesAndPackages(): Promise<void> {
+    const [existingSvc] = await db.select({ count: count() }).from(doctorServices);
+    if (Number(existingSvc.count) > 0) return;
+
+    const allDoctors = await db.select().from(doctors).where(eq(doctors.status, "active"));
+
+    const servicesByType: Record<string, { name: string; description: string; category: string; durationMins: number; fee: number; consultationMode: string }[]> = {
+      Psychiatrist: [
+        { name: "Initial Psychiatric Evaluation", description: "Comprehensive first assessment covering mental health history, current symptoms, and personalised treatment planning.", category: "Consultation", durationMins: 60, fee: 2000, consultationMode: "Video Call" },
+        { name: "Medication Management", description: "Review and adjustment of psychiatric medications with progress tracking and side-effect monitoring.", category: "Follow-up", durationMins: 30, fee: 1200, consultationMode: "Video Call" },
+        { name: "Psychiatric Follow-up Session", description: "Regular follow-up to monitor treatment progress, adjust plans, and provide ongoing support.", category: "Follow-up", durationMins: 45, fee: 1500, consultationMode: "Audio Call" },
+      ],
+      Psychologist: [
+        { name: "Psychological Assessment", description: "Standardised tests and in-depth clinical interview to identify mental health patterns and strengths.", category: "Assessment", durationMins: 90, fee: 3000, consultationMode: "Video Call" },
+        { name: "Cognitive Behavioural Therapy (CBT)", description: "Evidence-based therapy targeting thought patterns and behaviours that contribute to emotional distress.", category: "Therapy", durationMins: 60, fee: 1800, consultationMode: "Video Call" },
+        { name: "Individual Psychotherapy", description: "One-on-one therapy to explore emotions, relationships, and personal challenges in a safe space.", category: "Therapy", durationMins: 60, fee: 2000, consultationMode: "In Clinic" },
+      ],
+      Therapist: [
+        { name: "Individual Therapy Session", description: "Personalised therapeutic support for managing emotions, relationships, and life transitions.", category: "Therapy", durationMins: 60, fee: 2500, consultationMode: "Video Call" },
+        { name: "Trauma-Focused Therapy (EMDR)", description: "Specialised EMDR sessions to process traumatic memories and reduce their emotional impact.", category: "Therapy", durationMins: 75, fee: 3000, consultationMode: "In Clinic" },
+        { name: "Grief & Loss Counselling", description: "Compassionate support for navigating grief, bereavement, and significant life losses.", category: "Counselling", durationMins: 60, fee: 2200, consultationMode: "Video Call" },
+      ],
+      Counselor: [
+        { name: "Career Counselling Session", description: "Explore career options, overcome work-related stress, and create actionable plans for professional growth.", category: "Counselling", durationMins: 60, fee: 1200, consultationMode: "Video Call" },
+        { name: "Stress & Anxiety Management", description: "Practical techniques and coping strategies to reduce stress, anxiety, and overwhelm in daily life.", category: "Counselling", durationMins: 45, fee: 1000, consultationMode: "Audio Call" },
+        { name: "Relationship & Communication Skills", description: "Build healthier communication patterns and strengthen personal and professional relationships.", category: "Counselling", durationMins: 60, fee: 1200, consultationMode: "Chat" },
+      ],
+      "Life Coach": [
+        { name: "Life Coaching Discovery Session", description: "Identify your goals, values, and limiting beliefs to build a clear and motivated life direction.", category: "Coaching", durationMins: 60, fee: 1500, consultationMode: "Video Call" },
+        { name: "Goal Setting & Accountability", description: "Set SMART goals, build action plans, and receive weekly accountability support for real results.", category: "Coaching", durationMins: 45, fee: 1200, consultationMode: "Video Call" },
+        { name: "Mindset & Habit Coaching", description: "Rewire thought patterns, build empowering habits, and unlock your highest potential.", category: "Coaching", durationMins: 60, fee: 1500, consultationMode: "Audio Call" },
+      ],
+      Neurologist: [
+        { name: "Neurological Consultation", description: "Expert consultation for headaches, memory issues, sleep disorders, and other neurological concerns.", category: "Consultation", durationMins: 45, fee: 3000, consultationMode: "In Clinic" },
+        { name: "Cognitive Health Assessment", description: "Detailed cognitive evaluation for memory, attention, and executive function using validated tools.", category: "Assessment", durationMins: 90, fee: 4000, consultationMode: "In Clinic" },
+        { name: "Sleep Disorder Evaluation", description: "Comprehensive assessment and management plan for insomnia, sleep apnea, and circadian disorders.", category: "Consultation", durationMins: 60, fee: 2500, consultationMode: "Video Call" },
+      ],
+    };
+
+    const packagesByType: Record<string, { name: string; description: string; sessions: number; validityDays: number; fee: number; originalFee: number }[]> = {
+      Psychiatrist: [
+        { name: "Monthly Wellness Plan", description: "4 sessions over 30 days for consistent psychiatric care, medication review, and mental health monitoring.", sessions: 4, validityDays: 30, fee: 6500, originalFee: 8000 },
+        { name: "Quarterly Mental Health Programme", description: "12 sessions over 90 days for deep, sustained psychiatric support and long-term wellness.", sessions: 12, validityDays: 90, fee: 18000, originalFee: 24000 },
+      ],
+      Psychologist: [
+        { name: "Therapy Starter Pack", description: "4 CBT or psychotherapy sessions to get started on your mental health journey with professional guidance.", sessions: 4, validityDays: 30, fee: 6500, originalFee: 8000 },
+        { name: "Transformation Programme", description: "8 sessions over 60 days for a comprehensive psychological transformation with measurable outcomes.", sessions: 8, validityDays: 60, fee: 12000, originalFee: 16000 },
+      ],
+      Therapist: [
+        { name: "Healing Foundations Pack", description: "4 therapy sessions designed to build foundational coping skills and a personalised healing roadmap.", sessions: 4, validityDays: 30, fee: 8500, originalFee: 10000 },
+        { name: "Deep Healing Journey", description: "10 intensive sessions over 90 days for profound emotional healing and lasting therapeutic change.", sessions: 10, validityDays: 90, fee: 20000, originalFee: 25000 },
+      ],
+      Counselor: [
+        { name: "Clarity Pack", description: "4 counselling sessions to gain clarity, set priorities, and overcome immediate life challenges.", sessions: 4, validityDays: 30, fee: 4000, originalFee: 4800 },
+        { name: "Growth & Resilience Programme", description: "8 sessions over 60 days to build resilience, improve wellbeing, and achieve personal growth goals.", sessions: 8, validityDays: 60, fee: 7500, originalFee: 9600 },
+      ],
+      "Life Coach": [
+        { name: "Momentum Starter", description: "4 coaching sessions to spark momentum, set clear goals, and build the habits that drive real results.", sessions: 4, validityDays: 30, fee: 5000, originalFee: 6000 },
+        { name: "90-Day Life Transformation", description: "12 coaching sessions over 90 days for a full mindset and lifestyle overhaul with ongoing accountability.", sessions: 12, validityDays: 90, fee: 14000, originalFee: 18000 },
+      ],
+      Neurologist: [
+        { name: "Neuro Care Follow-up Pack", description: "3 follow-up consultations to monitor neurological health, review investigations, and adjust management.", sessions: 3, validityDays: 60, fee: 7500, originalFee: 9000 },
+        { name: "Comprehensive Brain Health Programme", description: "6 sessions over 90 days including assessments, consultations, and a personalised brain health plan.", sessions: 6, validityDays: 90, fee: 16000, originalFee: 22000 },
+      ],
+    };
+
+    const fallbackServices = [
+      { name: "Initial Consultation", description: "A thorough first session to understand your concerns, history, and goals.", category: "Consultation", durationMins: 60, fee: 1500, consultationMode: "Video Call" },
+      { name: "Follow-up Session", description: "Regular check-in to track progress and refine your personalised plan.", category: "Follow-up", durationMins: 45, fee: 1200, consultationMode: "Video Call" },
+      { name: "Intensive Support Session", description: "Extended session for deeper exploration and targeted therapeutic work.", category: "Therapy", durationMins: 75, fee: 2000, consultationMode: "In Clinic" },
+    ];
+    const fallbackPackages = [
+      { name: "Starter Pack", description: "4 sessions over 30 days to begin your wellness journey.", sessions: 4, validityDays: 30, fee: 5000, originalFee: 6000 },
+      { name: "Growth Programme", description: "8 sessions over 60 days for sustained progress and lasting change.", sessions: 8, validityDays: 60, fee: 9000, originalFee: 12000 },
+    ];
+
+    for (const doctor of allDoctors) {
+      const svcs = servicesByType[doctor.expertType] ?? fallbackServices;
+      await db.insert(doctorServices).values(svcs.map(s => ({ ...s, doctorId: doctor.id, isActive: true })));
+
+      const pkgs = packagesByType[doctor.expertType] ?? fallbackPackages;
+      await db.insert(doctorPackages).values(pkgs.map(p => ({ ...p, doctorId: doctor.id, isActive: true })));
+    }
+  },
+
   async getActiveDoctors(): Promise<Doctor[]> {
     return db.select().from(doctors).where(eq(doctors.status, "active")).orderBy(desc(doctors.createdAt));
   },

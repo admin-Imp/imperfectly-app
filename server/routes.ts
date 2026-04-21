@@ -86,6 +86,8 @@ const builtinAssessmentOverride = builtinAssessmentOverrides["partner-compatibil
 export async function registerRoutes(app: Express): Promise<Server> {
   await storage.ensureDefaultAdmin();
   await storage.seedMusicTracks();
+  await storage.seedDoctors();
+  await storage.seedDoctorServicesAndPackages();
 
   app.post("/api/auth/register", async (req: Request, res: Response) => {
     try {
