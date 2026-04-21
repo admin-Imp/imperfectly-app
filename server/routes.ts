@@ -884,24 +884,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/payment/verify", userAuth, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId as string;
-      const { orderId, paymentId, signature, amount } = req.body;
-      if (!amount) return res.status(400).json({ error: "Missing fields" });
+      const { orderId, paymentId, signature, amount: clientAmount } = req.body;
+      if (!clientAmount || clientAmount <= 0) return res.status(400).json({ error: "Missing amount" });
+      const rzpKeyId  = process.env.RAZORPAY_KEY_ID;
       const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
-      if (rzpSecret) {
+      let verifiedAmount: number = clientAmount;
+
+      if (rzpSecret && rzpKeyId) {
         if (!orderId || !paymentId || !signature) {
-          return res.status(400).json({ error: "Missing payment credentials" });
+          return res.status(400).json({ error: "Missing Razorpay credentials" });
         }
-        const { createHmac } = await import("crypto");
-        const expected = createHmac("sha256", rzpSecret).update(`${orderId}|${paymentId}`).digest("hex");
-        if (expected !== signature) return res.status(400).json({ error: "Payment verification failed" });
+        // Step 1: Verify HMAC signature
+        const { createHmac: _hmac } = await import("crypto");
+        const expected = _hmac("sha256", rzpSecret).update(`${orderId}|${paymentId}`).digest("hex");
+        if (expected !== signature) return res.status(400).json({ error: "Payment signature verification failed" });
+        // Step 2: Fetch actual paid amount from Razorpay — do NOT trust client
+        const auth = Buffer.from(`${rzpKeyId}:${rzpSecret}`).toString("base64");
+        const rzpPayment = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}`, {
+          headers: { Authorization: `Basic ${auth}` },
+        });
+        const payData = await rzpPayment.json() as any;
+        if (!payData.id || payData.status !== "captured") {
+          return res.status(400).json({ error: "Payment not captured by Razorpay" });
+        }
+        verifiedAmount = payData.amount; // authoritative amount in paise from Razorpay
       } else {
+        // Demo mode — mock orderId required, amount trusted as-is (no real money)
         if (orderId && !String(orderId).startsWith("mock_order_")) {
           return res.status(400).json({ error: "Invalid order ID for demo mode" });
         }
       }
-      const tx = await storage.addToWallet(userId, amount, "Wallet top-up", { razorpayOrderId: orderId, razorpayPaymentId: paymentId });
+
+      const tx = await storage.addToWallet(userId, verifiedAmount, "Wallet top-up", { razorpayOrderId: orderId, razorpayPaymentId: paymentId });
       const wallet = await storage.getOrCreateWallet(userId);
-      res.json({ success: true, balance: wallet.balance, transaction: tx });
+      res.json({ success: true, balance: wallet.balance, transaction: tx, verifiedAmount });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -1011,26 +1027,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // POST /api/wallet/topup — verifies Razorpay payment and credits wallet
+  // (Order creation uses POST /api/payment/create-order before checkout)
   app.post("/api/wallet/topup", userAuth, async (req: Request, res: Response) => {
     try {
-      const { amount } = req.body;
-      if (!amount || amount < 1) return res.status(400).json({ error: "Invalid amount" });
-      const rzpKeyId     = process.env.RAZORPAY_KEY_ID;
-      const rzpKeySecret = process.env.RAZORPAY_KEY_SECRET;
-      if (rzpKeyId && rzpKeySecret) {
-        const receipt = `topup_${Date.now()}`;
-        const auth    = Buffer.from(`${rzpKeyId}:${rzpKeySecret}`).toString("base64");
-        const rzpRes  = await fetch("https://api.razorpay.com/v1/orders", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Basic ${auth}` },
-          body: JSON.stringify({ amount, currency: "INR", receipt }),
+      const userId = (req as any).userId as string;
+      const { orderId, paymentId, signature, amount: clientAmount } = req.body;
+      if (!clientAmount || clientAmount < 1) return res.status(400).json({ error: "Invalid amount" });
+      const rzpKeyId  = process.env.RAZORPAY_KEY_ID;
+      const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
+      let verifiedAmount: number = clientAmount;
+
+      if (rzpSecret && rzpKeyId) {
+        if (!orderId || !paymentId || !signature) {
+          return res.status(400).json({ error: "Missing Razorpay credentials (orderId, paymentId, signature)" });
+        }
+        // Verify HMAC signature
+        const { createHmac: _hmac } = await import("crypto");
+        const expected = _hmac("sha256", rzpSecret).update(`${orderId}|${paymentId}`).digest("hex");
+        if (expected !== signature) return res.status(400).json({ error: "Razorpay signature verification failed" });
+        // Fetch actual paid amount from Razorpay — do NOT trust client amount
+        const auth = Buffer.from(`${rzpKeyId}:${rzpSecret}`).toString("base64");
+        const rzpPayment = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}`, {
+          headers: { Authorization: `Basic ${auth}` },
         });
-        const order = await rzpRes.json() as any;
-        if (!order.id) throw new Error(order.error?.description || "Razorpay order creation failed");
-        res.json({ orderId: order.id, amount, currency: "INR", keyId: rzpKeyId, demo: false });
+        const payData = await rzpPayment.json() as any;
+        if (!payData.id || payData.status !== "captured") {
+          return res.status(400).json({ error: "Payment not captured by Razorpay" });
+        }
+        verifiedAmount = payData.amount; // authoritative paise amount from Razorpay
       } else {
-        res.json({ orderId: `mock_order_${Date.now()}${Math.random().toString(36).substr(2, 6)}`, amount, currency: "INR", demo: true });
+        // Demo mode — orderId must be mock_order_*; client amount is trusted
+        if (orderId && !String(orderId).startsWith("mock_order_")) {
+          return res.status(400).json({ error: "Invalid order ID for demo mode" });
+        }
       }
+
+      const tx = await storage.addToWallet(userId, verifiedAmount, "Wallet top-up", { razorpayOrderId: orderId, razorpayPaymentId: paymentId });
+      const wallet = await storage.getOrCreateWallet(userId);
+      res.json({ success: true, balance: wallet.balance, transaction: tx, verifiedAmount });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

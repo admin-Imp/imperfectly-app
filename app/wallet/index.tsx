@@ -78,10 +78,11 @@ export default function WalletScreen() {
   const createOrderMutation = useMutation({
     mutationFn: async (amountRs: number) => {
       const amountPaise = amountRs * 100;
-      const res   = await apiRequest("POST", "/api/wallet/topup", { amount: amountPaise });
+      // Create Razorpay order first — wallet credit happens after payment in /api/wallet/topup
+      const res   = await apiRequest("POST", "/api/payment/create-order", { amount: amountPaise });
       const order = await res.json();
       if (!order.orderId) throw new Error(order.error || "Failed to create order");
-      return { orderId: order.orderId, amountPaise, demo: order.demo ?? true };
+      return { orderId: order.orderId, amountPaise, demo: order.mock ?? true };
     },
     onSuccess: (order) => {
       setOrderInfo(order);
@@ -96,8 +97,9 @@ export default function WalletScreen() {
 
   const verifyMutation = useMutation({
     mutationFn: async ({ orderId, paymentId, amountPaise }: { orderId: string; paymentId: string; amountPaise: number }) => {
-      const res  = await apiRequest("POST", "/api/payment/verify", {
-        userId: user?.id, orderId, paymentId, amount: amountPaise,
+      // /api/wallet/topup verifies Razorpay payment and credits wallet atomically
+      const res  = await apiRequest("POST", "/api/wallet/topup", {
+        orderId, paymentId, amount: amountPaise,
       });
       const data = await res.json();
       if (!data.success) throw new Error(data.error || "Verification failed");
