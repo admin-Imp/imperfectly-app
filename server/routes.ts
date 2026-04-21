@@ -16,6 +16,9 @@ const upload = multer({
 });
 
 const SESSION_SECRET = process.env.SESSION_SECRET || "default-secret";
+if (!process.env.SESSION_SECRET) {
+  console.warn("[WARN] SESSION_SECRET env var is not set — using insecure default. Set it in production.");
+}
 
 function generateToken(data: string): string {
   return createHash("sha256").update(data + SESSION_SECRET + Date.now()).digest("hex");
@@ -664,6 +667,88 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/appointments/book-and-pay", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const { doctorId, appointmentDate, appointmentTime, mode, notes,
+              paymentMethod, orderId, paymentId, signature, amount, couponCode } = req.body;
+      if (!doctorId || !appointmentDate || !appointmentTime || !mode || !amount || !paymentMethod) {
+        return res.status(400).json({ error: "Missing required booking or payment fields" });
+      }
+
+      // ── 1. Pre-validate payment before touching DB ────────────────────────────
+      let discount = 0;
+      let finalAmount = amount;
+      let couponId: number | undefined;
+      if (couponCode) {
+        const coupon = await storage.getCouponByCode(couponCode);
+        if (coupon && coupon.isActive) {
+          const notExpired = !coupon.expiryDate || coupon.expiryDate > new Date();
+          const hasUses    = !coupon.maxUses    || (coupon.usedCount ?? 0) < coupon.maxUses;
+          if (notExpired && hasUses) {
+            discount    = Math.floor(amount * coupon.discountPercent / 100);
+            finalAmount = amount - discount;
+            couponId    = coupon.id;
+          }
+        }
+      }
+
+      if (paymentMethod === "wallet") {
+        const wallet = await storage.getOrCreateWallet(userId);
+        if ((wallet.balance ?? 0) < finalAmount) {
+          return res.status(400).json({ error: "Insufficient wallet balance" });
+        }
+      } else if (paymentMethod === "razorpay") {
+        const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
+        if (rzpSecret) {
+          if (!orderId || !paymentId || !signature) {
+            return res.status(400).json({ error: "Missing Razorpay payment credentials" });
+          }
+          const { createHmac: _hmac } = await import("crypto");
+          const expected = _hmac("sha256", rzpSecret).update(`${orderId}|${paymentId}`).digest("hex");
+          if (expected !== signature) return res.status(400).json({ error: "Razorpay signature mismatch" });
+        } else {
+          if (orderId && !String(orderId).startsWith("mock_order_")) {
+            return res.status(400).json({ error: "Invalid order for demo mode" });
+          }
+        }
+      } else {
+        return res.status(400).json({ error: "paymentMethod must be 'wallet' or 'razorpay'" });
+      }
+
+      // ── 2. Create appointment ─────────────────────────────────────────────────
+      const appt = await storage.createAppointment({
+        userId, doctorId: parseInt(doctorId), appointmentDate, appointmentTime,
+        mode, notes: notes || null, status: "Pending", paymentStatus: "Pending",
+      });
+
+      // ── 3. Process payment — rollback on failure ──────────────────────────────
+      try {
+        if (paymentMethod === "wallet") {
+          await storage.deductFromWallet(userId, finalAmount, `Appointment with Dr.`, appt.id);
+        }
+        const invoice = await storage.createInvoice({
+          userId, appointmentId: appt.id, amount, discount, finalAmount,
+          couponCode: couponCode || undefined,
+          paymentMethod: paymentMethod === "wallet" ? "wallet" : "razorpay",
+        });
+        if (couponId) await storage.incrementCouponUse(couponId);
+        await storage.updateAppointment(appt.id, { paymentStatus: "Paid" });
+        const wallet = paymentMethod === "wallet" ? await storage.getOrCreateWallet(userId) : null;
+        res.status(201).json({
+          success: true, appointment: appt, invoice, finalAmount, discount,
+          walletBalance: wallet?.balance,
+          bookingWhatsApp: appSettings.bookingWhatsApp,
+        });
+      } catch (payErr: any) {
+        await storage.updateAppointment(appt.id, { status: "Cancelled", paymentStatus: "Pending" });
+        res.status(500).json({ error: "Payment failed; appointment cancelled. " + payErr.message });
+      }
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.get("/api/appointments/user/:userId", async (req: Request, res: Response) => {
     try {
       const { userId } = req.params;
@@ -898,6 +983,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (appointmentId) await storage.updateAppointment(appointmentId, { paymentStatus: "Paid" });
       const wallet = await storage.getOrCreateWallet(userId);
       res.json({ success: true, balance: wallet.balance, invoice, discount, finalAmount });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/wallet/refund", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const { appointmentId } = req.body;
+      if (!appointmentId) return res.status(400).json({ error: "appointmentId is required" });
+      const appt = await storage.getAppointmentById(Number(appointmentId));
+      if (!appt) return res.status(404).json({ error: "Appointment not found" });
+      if (String(appt.userId) !== String(userId)) return res.status(403).json({ error: "Forbidden" });
+      if (appt.paymentStatus !== "Paid") return res.status(400).json({ error: "Appointment is not paid" });
+      if (appt.status !== "Cancelled") return res.status(400).json({ error: "Appointment must be cancelled first" });
+      const invoices = await storage.getInvoicesByUser(userId);
+      const invoice  = invoices.find((inv: any) => String(inv.appointmentId) === String(appointmentId));
+      const refundAmt = invoice?.finalAmount ?? 0;
+      if (refundAmt <= 0) return res.status(400).json({ error: "No refundable amount found" });
+      await storage.refundToWallet(userId, refundAmt, "Refund for cancelled appointment", Number(appointmentId));
+      await storage.updateAppointment(Number(appointmentId), { paymentStatus: "Refunded" });
+      const wallet = await storage.getOrCreateWallet(userId);
+      res.json({ success: true, refundAmount: refundAmt, walletBalance: wallet.balance });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

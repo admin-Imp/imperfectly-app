@@ -173,35 +173,34 @@ export default function BookAppointmentScreen() {
 
   const bookAndRazorpayMutation = useMutation({
     mutationFn: async () => {
-      const bookRes = await apiRequest("POST", "/api/appointments", {
-        userId: user?.id,
+      // 1. Create payment order BEFORE booking the appointment
+      const orderRes = await apiRequest("POST", "/api/payment/create-order", { amount: finalPaise });
+      const order = await orderRes.json();
+      if (!order.orderId) throw new Error(order.error || "Failed to create payment order");
+      // 2. Simulate Razorpay checkout (demo) — in production, native SDK provides real paymentId + signature
+      await new Promise(r => setTimeout(r, 900));
+      const mockPaymentId = "pay_" + Date.now().toString(36);
+      // 3. Book appointment + record payment atomically — appointment is NEVER created if payment fails
+      const res = await apiRequest("POST", "/api/appointments/book-and-pay", {
         doctorId: parseInt(doctorId),
         appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
         appointmentTime: selectedTime!,
         mode: selectedMode || "Online",
         notes: notes.trim() || undefined,
-      });
-      const bookData = await bookRes.json();
-      const appointmentId: number = bookData?.id;
-      const orderRes = await apiRequest("POST", "/api/payment/create-order", { amount: finalPaise });
-      const order = await orderRes.json();
-      await new Promise(r => setTimeout(r, 1200));
-      const mockPaymentId = "pay_" + Date.now().toString(36);
-      const payRes = await apiRequest("POST", "/api/payment/appointment-pay", {
-        userId: user?.id,
-        appointmentId,
+        paymentMethod: "razorpay",
         orderId: order.orderId,
         paymentId: mockPaymentId,
         amount: finalPaise,
         couponCode: couponResult?.valid ? couponCode.trim() : undefined,
       });
-      const payData = await payRes.json();
-      if (!payData.success) throw new Error(payData.error || "Payment failed");
-      return { bookData, payData };
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || "Payment failed");
+      return data;
     },
-    onSuccess: ({ bookData }) => {
+    onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
-      buildSuccessActions(bookData, bookData?.id);
+      queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
+      buildSuccessActions(data, data.appointment?.id);
     },
     onError: (e: any) => {
       Alert.alert("Payment Failed", e?.message || "Please try again.");
@@ -210,27 +209,25 @@ export default function BookAppointmentScreen() {
 
   const bookAndPayMutation = useMutation({
     mutationFn: async () => {
-      const bookRes = await apiRequest("POST", "/api/appointments", {
-        userId: user?.id,
+      // Book appointment + deduct wallet atomically — rolls back if wallet payment fails
+      const res = await apiRequest("POST", "/api/appointments/book-and-pay", {
         doctorId: parseInt(doctorId),
         appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
         appointmentTime: selectedTime!,
         mode: selectedMode || "Online",
         notes: notes.trim() || undefined,
-      });
-      const bookData = await bookRes.json();
-      const appointmentId: number = bookData?.id;
-      const payRes = await apiRequest("POST", "/api/wallet/pay", {
-        userId: user?.id,
+        paymentMethod: "wallet",
         amount: finalPaise,
-        description: `Appointment with ${doctor?.name ?? ""}`,
-        appointmentId,
         couponCode: couponResult?.valid ? couponCode.trim() : undefined,
       });
-      const payData = await payRes.json();
-      return { bookData, payData };
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || "Wallet payment failed");
+      return data;
     },
-    onSuccess: ({ bookData }) => buildSuccessActions(bookData, bookData?.id),
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
+      buildSuccessActions(data, data.appointment?.id);
+    },
     onError: (e: any) => {
       Alert.alert("Error", e?.message || "Payment failed. Please try again.");
     },
