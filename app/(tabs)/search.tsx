@@ -165,7 +165,7 @@ export default function SearchScreen() {
 
   function ServiceCard({ item }: { item: any }) {
     return (
-      <View style={styles.rowCard}>
+      <TouchableOpacity style={styles.rowCard} activeOpacity={0.75} onPress={() => router.push(`/doctors/${item.doctor.id}`)}>
         <View style={styles.rowCardIcon}>
           <Ionicons name="medical-outline" size={18} color="#0EA5E9" />
         </View>
@@ -179,18 +179,18 @@ export default function SearchScreen() {
         </View>
         <View style={styles.rowCardRight}>
           <Text style={styles.feeText}>₹{item.service.fee}</Text>
-          <TouchableOpacity style={styles.bookBtnSm} onPress={() => router.push(`/doctors/${item.doctor.id}`)}>
+          <View style={styles.bookBtnSm}>
             <Text style={styles.bookBtnSmText}>Book</Text>
-          </TouchableOpacity>
+          </View>
         </View>
-      </View>
+      </TouchableOpacity>
     );
   }
 
   function PackageCard({ item }: { item: any }) {
     const savings = item.pkg.originalFee ? item.pkg.originalFee - item.pkg.fee : 0;
     return (
-      <View style={styles.rowCard}>
+      <TouchableOpacity style={styles.rowCard} activeOpacity={0.75} onPress={() => router.push(`/doctors/${item.doctor.id}`)}>
         <View style={[styles.rowCardIcon, { backgroundColor: "#F3E8FF" }]}>
           <Ionicons name="gift-outline" size={18} color="#8B5CF6" />
         </View>
@@ -202,11 +202,11 @@ export default function SearchScreen() {
         <View style={styles.rowCardRight}>
           <Text style={styles.feeText}>₹{item.pkg.fee}</Text>
           {savings > 0 ? <Text style={styles.savingsText}>Save ₹{savings}</Text> : null}
-          <TouchableOpacity style={styles.bookBtnSm} onPress={() => router.push(`/doctors/${item.doctor.id}`)}>
+          <View style={styles.bookBtnSm}>
             <Text style={styles.bookBtnSmText}>Book</Text>
-          </TouchableOpacity>
+          </View>
         </View>
-      </View>
+      </TouchableOpacity>
     );
   }
 

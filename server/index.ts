@@ -55,13 +55,14 @@ function setupCors(app: express.Application) {
 function setupBodyParsing(app: express.Application) {
   app.use(
     express.json({
+      limit: "50mb",
       verify: (req, _res, buf) => {
         req.rawBody = buf;
       },
     }),
   );
 
-  app.use(express.urlencoded({ extended: false }));
+  app.use(express.urlencoded({ extended: false, limit: "50mb" }));
 }
 
 function setupRequestLogging(app: express.Application) {
@@ -70,9 +71,10 @@ function setupRequestLogging(app: express.Application) {
     const path = req.path;
     let capturedJsonResponse: Record<string, unknown> | undefined = undefined;
 
+    const isSensitivePath = /\/download$|\/medical-records\//.test(path);
     const originalResJson = res.json;
     res.json = function (bodyJson, ...args) {
-      capturedJsonResponse = bodyJson;
+      if (!isSensitivePath) capturedJsonResponse = bodyJson;
       return originalResJson.apply(res, [bodyJson, ...args]);
     };
 
