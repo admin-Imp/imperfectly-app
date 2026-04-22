@@ -154,7 +154,7 @@ export const walletTransactions = pgTable("wallet_transactions", {
   description: text("description"),
   appointmentId: integer("appointment_id"),
   razorpayOrderId: text("razorpay_order_id"),
-  razorpayPaymentId: text("razorpay_payment_id"),
+  razorpayPaymentId: text("razorpay_payment_id").unique(),
   status: text("status").default("completed").notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

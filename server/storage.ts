@@ -712,6 +712,12 @@ export const storage = {
     return wallet;
   },
 
+  async getWalletTransactionByPaymentId(razorpayPaymentId: string) {
+    if (!razorpayPaymentId) return undefined;
+    const [tx] = await db.select().from(walletTransactions).where(eq(walletTransactions.razorpayPaymentId, razorpayPaymentId)).limit(1);
+    return tx;
+  },
+
   async addToWallet(userId: string, amount: number, description: string, opts: { razorpayOrderId?: string; razorpayPaymentId?: string } = {}) {
     await this.getOrCreateWallet(userId);
     await db.update(wallets).set({

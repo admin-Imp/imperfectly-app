@@ -1137,7 +1137,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/payment/create-order", async (req: Request, res: Response) => {
+  app.post("/api/payment/create-order", userAuth, async (req: Request, res: Response) => {
     try {
       const { amount } = req.body;
       if (!amount || amount <= 0) return res.status(400).json({ error: "Invalid amount" });
@@ -1303,6 +1303,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (!payData.id || payData.status !== "captured") {
           return res.status(400).json({ error: "Payment not captured by Razorpay" });
         }
+        // Bind paymentId to the same order the client claims, blocking cross-order replay
+        if (payData.order_id !== orderId) {
+          return res.status(400).json({ error: "Payment does not belong to this order" });
+        }
         verifiedAmount = payData.amount; // authoritative paise amount from Razorpay
       } else {
         // Demo mode — orderId must be mock_order_*; client amount is trusted
@@ -1311,6 +1315,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
+      // Idempotency: reject if this Razorpay paymentId has already credited any wallet
+      if (paymentId) {
+        const existing = await storage.getWalletTransactionByPaymentId(paymentId);
+        if (existing) {
+          const wallet = await storage.getOrCreateWallet(userId);
+          return res.json({ success: true, balance: wallet.balance, transaction: existing, verifiedAmount, replay: true });
+        }
+      }
       const tx = await storage.addToWallet(userId, verifiedAmount, "Wallet top-up", { razorpayOrderId: orderId, razorpayPaymentId: paymentId });
       const wallet = await storage.getOrCreateWallet(userId);
       res.json({ success: true, balance: wallet.balance, transaction: tx, verifiedAmount });

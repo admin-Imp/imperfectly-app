@@ -38,6 +38,33 @@ function formatExpiry(raw: string) {
   return digits;
 }
 
+const RZP_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
+let rzpScriptPromise: Promise<void> | null = null;
+function loadRazorpayScript(): Promise<void> {
+  if (Platform.OS !== "web") return Promise.reject(new Error("Razorpay Web SDK is web-only"));
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return Promise.reject(new Error("No DOM available"));
+  }
+  if ((window as any).Razorpay) return Promise.resolve();
+  if (rzpScriptPromise) return rzpScriptPromise;
+  rzpScriptPromise = new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector(`script[src="${RZP_SCRIPT_URL}"]`) as HTMLScriptElement | null;
+    if (existing) {
+      existing.addEventListener("load", () => resolve());
+      existing.addEventListener("error", () => reject(new Error("Failed to load Razorpay")));
+      if ((window as any).Razorpay) resolve();
+      return;
+    }
+    const s = document.createElement("script");
+    s.src   = RZP_SCRIPT_URL;
+    s.async = true;
+    s.onload  = () => resolve();
+    s.onerror = () => { rzpScriptPromise = null; reject(new Error("Failed to load Razorpay")); };
+    document.head.appendChild(s);
+  });
+  return rzpScriptPromise;
+}
+
 export default function WalletScreen() {
   const { user } = useAuth();
   const insets   = useSafeAreaInsets();
@@ -82,10 +109,29 @@ export default function WalletScreen() {
       const res   = await apiRequest("POST", "/api/payment/create-order", { amount: amountPaise });
       const order = await res.json();
       if (!order.orderId) throw new Error(order.error || "Failed to create order");
-      return { orderId: order.orderId, amountPaise, demo: order.mock ?? true };
+      return {
+        orderId: order.orderId,
+        amountPaise,
+        demo: order.mock ?? true,
+        keyId: order.keyId as string | null,
+      };
     },
     onSuccess: (order) => {
       setOrderInfo(order);
+      // LIVE mode: open the real Razorpay Checkout immediately (web).
+      if (!order.demo && order.keyId) {
+        if (Platform.OS === "web") {
+          openRazorpayWeb(order.keyId, order.orderId, order.amountPaise);
+        } else {
+          Alert.alert(
+            "Use the web app to add money",
+            "Live Razorpay top-ups currently work in the web version. Open Imperfectly in your browser to add money to your wallet.",
+            [{ text: "OK", onPress: () => closeModal() }]
+          );
+        }
+        return;
+      }
+      // DEMO mode: keep the in-app mock checkout.
       setPaymentStep("checkout");
     },
     onError: (e: any) => {
@@ -96,10 +142,10 @@ export default function WalletScreen() {
   });
 
   const verifyMutation = useMutation({
-    mutationFn: async ({ orderId, paymentId, amountPaise }: { orderId: string; paymentId: string; amountPaise: number }) => {
+    mutationFn: async ({ orderId, paymentId, signature, amountPaise }: { orderId: string; paymentId: string; signature?: string; amountPaise: number }) => {
       // /api/wallet/topup verifies Razorpay payment and credits wallet atomically
       const res  = await apiRequest("POST", "/api/wallet/topup", {
-        orderId, paymentId, amount: amountPaise,
+        orderId, paymentId, signature, amount: amountPaise,
       });
       const data = await res.json();
       if (!data.success) throw new Error(data.error || "Verification failed");
@@ -111,7 +157,10 @@ export default function WalletScreen() {
       setTimeout(() => closeModal(), 2000);
     },
     onError: (e: any) => {
-      setPaymentStep("checkout");
+      // In live mode there is no in-app "checkout" step to return to — the Razorpay popup
+      // has already closed. Fall back to amount selection so the user can retry cleanly.
+      const liveMode = !!orderInfo && !orderInfo.demo;
+      setPaymentStep(liveMode ? "select" : "checkout");
       const msg = e?.message || "Payment failed. Please retry.";
       if (Platform.OS === "web") window.alert(msg);
       else Alert.alert("Payment Failed", msg);
@@ -125,6 +174,54 @@ export default function WalletScreen() {
     setCustomAmount("");
     setOrderInfo(null);
     setUpiId(""); setCardNum(""); setCardExp(""); setCardCvv(""); setCardName("");
+  }
+
+  async function openRazorpayWeb(keyId: string, orderId: string, amountPaise: number) {
+    try {
+      await loadRazorpayScript();
+    } catch {
+      window.alert("Could not load Razorpay. Check your connection and retry.");
+      return;
+    }
+    const RazorpayCtor = (window as any).Razorpay;
+    if (!RazorpayCtor) {
+      window.alert("Razorpay is not available right now. Please retry.");
+      return;
+    }
+    setPaymentStep("processing");
+    const rzp = new RazorpayCtor({
+      key:      keyId,
+      order_id: orderId,
+      amount:   amountPaise,
+      currency: "INR",
+      name:     "Imperfectly",
+      description: "Wallet top-up",
+      prefill: {
+        name:    user?.fullName || "",
+        email:   user?.email    || "",
+        contact: user?.phone    || "",
+      },
+      theme: { color: Colors.primary },
+      handler: (resp: any) => {
+        verifyMutation.mutate({
+          orderId:   resp.razorpay_order_id,
+          paymentId: resp.razorpay_payment_id,
+          signature: resp.razorpay_signature,
+          amountPaise,
+        });
+      },
+      modal: {
+        ondismiss: () => {
+          setPaymentStep("select");
+        },
+      },
+    });
+    rzp.on("payment.failed", (resp: any) => {
+      setPaymentStep("select");
+      const reason = resp?.error?.description || "Payment failed. Please retry.";
+      window.alert(reason);
+    });
+    rzp.open();
   }
 
   function handleProceed() {
