@@ -151,12 +151,15 @@ export default function WalletScreen() {
       });
       const data = await res.json();
       if (!data.success) throw new Error(data.error || "Verification failed");
-      return data;
+      return { ...data, paymentId };
     },
-    onSuccess: () => {
+    onSuccess: (data: any) => {
+      const credited = orderInfo?.amountPaise ?? data?.verifiedAmount ?? 0;
+      const paidId   = data?.paymentId ?? "";
       queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
-      setPaymentStep("done");
-      setTimeout(() => closeModal(), 2000);
+      // Close the top-up modal first so the user lands cleanly on the success page.
+      closeModal();
+      router.replace(`/wallet/success?amount=${credited}&paymentId=${encodeURIComponent(paidId)}`);
     },
     onError: (e: any) => {
       // In live mode there is no in-app "checkout" step to return to — the Razorpay popup
