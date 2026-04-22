@@ -45,8 +45,8 @@ function getAvailableDates(availability: Record<string, { start: string; end: st
   return results;
 }
 
-const DOCTOR_STEPS  = ["Date", "Time", "Mode", "Notes", "Confirm"];
-const CATALOG_STEPS = ["Date", "Time", "Notes", "Confirm"];
+const DOCTOR_STEPS  = ["Date", "Time", "Mode", "Confirm"];
+const CATALOG_STEPS = ["Date", "Time", "Confirm"];
 
 function getGenericDates(days = 14) {
   const out: { date: Date; label: string; weekday: string }[] = [];
@@ -439,24 +439,6 @@ export default function BookAppointmentScreen() {
           </View>
         )}
 
-        {currentStep === "Notes" && (
-          <View>
-            <Text style={styles.stepTitle}>Add Notes</Text>
-            <Text style={styles.stepHint}>
-              {bookingTarget === "doctor" ? "Any additional information for the doctor (optional)" : "Anything our team should know before assigning your expert (optional)"}
-            </Text>
-            <TextInput
-              style={styles.notesInput}
-              placeholder="E.g. symptoms, concerns, preferred language..."
-              placeholderTextColor={Colors.textLight}
-              value={notes}
-              onChangeText={setNotes}
-              multiline
-              numberOfLines={5}
-            />
-          </View>
-        )}
-
         {currentStep === "Confirm" && (
           <View>
             <Text style={styles.stepTitle}>Confirm Appointment</Text>
@@ -494,15 +476,6 @@ export default function BookAppointmentScreen() {
                   <Text style={styles.summaryValue}>{row.value}</Text>
                 </View>
               ))}
-              {notes.trim() !== "" && (
-                <View style={[styles.summaryRow, { alignItems: "flex-start" }]}>
-                  <View style={styles.summaryIcon}>
-                    <Ionicons name="document-text-outline" size={16} color={Colors.primary} />
-                  </View>
-                  <Text style={styles.summaryLabel}>Notes</Text>
-                  <Text style={[styles.summaryValue, { flex: 1, textAlign: "right" }]}>{notes.trim()}</Text>
-                </View>
-              )}
               <View style={[styles.summaryRow, { borderBottomWidth: 0 }]}>
                 <View style={styles.summaryIcon}>
                   <Ionicons name="cash-outline" size={16} color={Colors.primary} />
@@ -510,6 +483,25 @@ export default function BookAppointmentScreen() {
                 <Text style={styles.summaryLabel}>{bookingTarget === "package" ? "Package Fee" : bookingTarget === "service" ? "Service Fee" : "Consultation Fee"}</Text>
                 <Text style={[styles.summaryValue, { color: "#43A047" }]}>₹{fee}</Text>
               </View>
+            </View>
+
+            <View style={styles.notesCard}>
+              <Text style={styles.notesLabel}>
+                Notes <Text style={styles.notesOptional}>(optional)</Text>
+              </Text>
+              <TextInput
+                style={styles.notesInputInline}
+                placeholder={
+                  bookingTarget === "doctor"
+                    ? "Any details for the doctor (symptoms, concerns…)"
+                    : "Anything our team should know before assigning your expert"
+                }
+                placeholderTextColor={Colors.textLight}
+                value={notes}
+                onChangeText={setNotes}
+                multiline
+                numberOfLines={3}
+              />
             </View>
 
             <View style={styles.couponCard}>
@@ -723,6 +715,10 @@ const styles = StyleSheet.create({
   modeDetail:         { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
 
   notesInput:         { backgroundColor: "#fff", borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14, padding: 14, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, minHeight: 130, textAlignVertical: "top" },
+  notesCard:          { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 2 },
+  notesLabel:         { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 8 },
+  notesOptional:      { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight },
+  notesInputInline:   { backgroundColor: "#FAF7F4", borderWidth: 1, borderColor: Colors.border, borderRadius: 12, padding: 12, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, minHeight: 72, textAlignVertical: "top" },
 
   summaryCard:        { backgroundColor: "#fff", borderRadius: 18, padding: 20, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2, marginBottom: 16 },
   summaryRow:         { flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#F5F0ED" },
