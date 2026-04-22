@@ -43,7 +43,7 @@ export default function ServiceDetailScreen() {
         </View>
       )}
 
-      {service && doctor && (
+      {service && (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.heroCard}>
             <View style={styles.heroIcon}>
@@ -69,25 +69,11 @@ export default function ServiceDetailScreen() {
             )}
           </View>
 
-          <View style={styles.detailsCard}>
-            <Text style={styles.sectionLabel}>About the Expert</Text>
-            <TouchableOpacity style={styles.doctorRow} onPress={() => router.push(`/doctors/${doctor.id}`)}>
-              <View style={styles.doctorAvatar}>
-                <Ionicons name="person" size={22} color={Colors.primary} />
-              </View>
-              <View style={styles.doctorInfo}>
-                <Text style={styles.doctorName}>{doctor.name}</Text>
-                <Text style={styles.doctorType}>{doctor.expertType}</Text>
-                {doctor.city && <Text style={styles.doctorCity}>{doctor.area ? `${doctor.area}, ` : ""}{doctor.city}</Text>}
-              </View>
-              {parseFloat(doctor.rating) > 0 && (
-                <View style={styles.ratingBadge}>
-                  <Ionicons name="star" size={12} color="#F59E0B" />
-                  <Text style={styles.ratingText}>{parseFloat(doctor.rating).toFixed(1)}</Text>
-                </View>
-              )}
-              <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />
-            </TouchableOpacity>
+          <View style={styles.assignNote}>
+            <Ionicons name="information-circle" size={18} color="#0369A1" />
+            <Text style={styles.assignNoteText}>
+              Our team will assign the right expert for you after you book.
+            </Text>
           </View>
 
           <TouchableOpacity
@@ -140,6 +126,8 @@ const styles = StyleSheet.create({
   doctorCity: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
   ratingBadge: { flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "#FFF8E1", paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, marginRight: 4 },
   ratingText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#F59E0B" },
+  assignNote: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#E0F2FE", borderRadius: 14, padding: 14, marginBottom: 16 },
+  assignNoteText: { flex: 1, fontSize: 13, fontFamily: "Inter_500Medium", color: "#0369A1", lineHeight: 18 },
   bookBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 16, paddingVertical: 16, marginTop: 4 },
   bookBtnText: { fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" },
 });
