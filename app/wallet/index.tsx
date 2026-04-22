@@ -109,11 +109,13 @@ export default function WalletScreen() {
       const res   = await apiRequest("POST", "/api/payment/create-order", { amount: amountPaise });
       const order = await res.json();
       if (!order.orderId) throw new Error(order.error || "Failed to create order");
+      const keyId = (order.keyId as string | null) ?? null;
       return {
         orderId: order.orderId,
         amountPaise,
-        demo: order.mock ?? true,
-        keyId: order.keyId as string | null,
+        // Live mode = server returned a real Razorpay key. Server sets mock:true only in demo.
+        demo: order.mock === true || !keyId,
+        keyId,
       };
     },
     onSuccess: (order) => {

@@ -1150,8 +1150,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           headers: { "Authorization": `Basic ${auth}`, "Content-Type": "application/json" },
           body: JSON.stringify({ amount, currency: "INR", receipt: "rcpt_" + Date.now() }),
         });
-        const order = await rzpRes.json();
-        return res.json({ orderId: order.id, amount, currency: "INR", keyId: rzpKey });
+        const order = await rzpRes.json() as any;
+        if (!order.id) {
+          return res.status(502).json({ error: order?.error?.description || "Razorpay order creation failed" });
+        }
+        return res.json({ orderId: order.id, amount, currency: "INR", keyId: rzpKey, mock: false });
       }
       const mockOrderId = "mock_order_" + Date.now().toString(36);
       res.json({ orderId: mockOrderId, amount, currency: "INR", keyId: null, mock: true });
