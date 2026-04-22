@@ -111,9 +111,9 @@ export const doctors = pgTable("doctors", {
 export const appointments = pgTable("appointments", {
   id: serial("id").primaryKey(),
   userId: varchar("user_id").notNull().references(() => users.id),
-  doctorId: integer("doctor_id").notNull().references(() => doctors.id),
-  serviceId: integer("service_id"),
-  packageId: integer("package_id"),
+  doctorId: integer("doctor_id").references(() => doctors.id),
+  serviceId: integer("service_id").references(() => doctorServices.id),
+  packageId: integer("package_id").references(() => doctorPackages.id),
   appointmentDate: text("appointment_date").notNull(),
   appointmentTime: text("appointment_time").notNull(),
   mode: text("mode").notNull(),

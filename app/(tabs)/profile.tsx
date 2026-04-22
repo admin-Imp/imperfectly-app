@@ -507,8 +507,11 @@ export default function ProfileScreen() {
                           <Ionicons name="calendar" size={18} color={Colors.primary} />
                         </View>
                         <View style={{ flex: 1 }}>
-                          <Text style={styles.detailItemTitle}>{item.doctorName || "Doctor"}</Text>
-                          <Text style={styles.detailItemSub}>{item.appointmentDate} · {item.appointmentTime} · {item.mode}</Text>
+                          <Text style={styles.detailItemTitle}>{item.doctorName || item.serviceName || item.packageName || "Booking"}</Text>
+                          <Text style={styles.detailItemSub}>
+                            {item.appointmentDate} · {item.appointmentTime} · {item.mode}
+                            {!item.doctorName && (item.serviceName || item.packageName) ? "  ·  Expert TBA" : ""}
+                          </Text>
                         </View>
                         <View style={styles.apptRight}>
                           <View style={[styles.statusBadge, { backgroundColor: sc.bg }]}>
@@ -545,7 +548,7 @@ export default function ProfileScreen() {
                           <Ionicons name="calendar-outline" size={18} color={Colors.textSecondary} />
                         </View>
                         <View style={{ flex: 1 }}>
-                          <Text style={styles.detailItemTitle}>{item.doctorName || "Doctor"}</Text>
+                          <Text style={styles.detailItemTitle}>{item.doctorName || item.serviceName || item.packageName || "Booking"}</Text>
                           <Text style={styles.detailItemSub}>{item.appointmentDate} · {item.appointmentTime}</Text>
                         </View>
                         <View style={[styles.statusBadge, { backgroundColor: sc.bg }]}>
@@ -576,8 +579,11 @@ export default function ProfileScreen() {
               return (
                 <View key={item.id} style={styles.upcomingApptItem}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.upcomingApptDoctor}>{item.doctorName || "Doctor"}</Text>
-                    <Text style={styles.upcomingApptDetail}>{item.appointmentDate} · {item.appointmentTime} · {item.mode}</Text>
+                    <Text style={styles.upcomingApptDoctor}>{item.doctorName || item.serviceName || item.packageName || "Booking"}</Text>
+                    <Text style={styles.upcomingApptDetail}>
+                      {item.appointmentDate} · {item.appointmentTime} · {item.mode}
+                      {!item.doctorName && (item.serviceName || item.packageName) ? "  ·  Expert TBA" : ""}
+                    </Text>
                     <View style={[styles.statusBadge, { backgroundColor: sc.bg, alignSelf: "flex-start", marginTop: 4 }]}>
                       <Text style={[styles.statusText, { color: sc.text }]}>{item.status}</Text>
                     </View>
@@ -586,7 +592,12 @@ export default function ProfileScreen() {
                     <TouchableOpacity
                       style={[styles.apptActionBtn, { borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "08" }]}
                       onPress={() => {
-                        router.push({ pathname: "/appointments/book", params: { doctorId: item.doctorId?.toString() } });
+                        const params: Record<string, string> =
+                          item.doctorId  ? { doctorId:  String(item.doctorId)  }
+                        : item.serviceId ? { serviceId: String(item.serviceId) }
+                        : item.packageId ? { packageId: String(item.packageId) }
+                        : {};
+                        router.push({ pathname: "/appointments/book", params });
                       }}
                     >
                       <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
@@ -634,7 +645,7 @@ export default function ProfileScreen() {
               return (
                 <View key={item.id} style={[styles.upcomingApptItem, { opacity: 0.75 }]}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.upcomingApptDoctor}>{item.doctorName || "Doctor"}</Text>
+                    <Text style={styles.upcomingApptDoctor}>{item.doctorName || item.serviceName || item.packageName || "Booking"}</Text>
                     <Text style={styles.upcomingApptDetail}>{item.appointmentDate} · {item.appointmentTime} · {item.mode}</Text>
                   </View>
                   <View style={[styles.statusBadge, { backgroundColor: sc.bg }]}>

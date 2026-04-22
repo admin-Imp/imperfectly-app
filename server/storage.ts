@@ -644,9 +644,17 @@ export const storage = {
         doctorType: doctors.expertType,
         doctorFee: doctors.consultationFee,
         doctorPhoto: doctors.photoUrl,
+        serviceId: appointments.serviceId,
+        serviceName: doctorServices.name,
+        serviceFee: doctorServices.fee,
+        packageId: appointments.packageId,
+        packageName: doctorPackages.name,
+        packageFee: doctorPackages.fee,
       })
       .from(appointments)
       .leftJoin(doctors, eq(appointments.doctorId, doctors.id))
+      .leftJoin(doctorServices, eq(appointments.serviceId, doctorServices.id))
+      .leftJoin(doctorPackages, eq(appointments.packageId, doctorPackages.id))
       .where(eq(appointments.userId, userId))
       .orderBy(desc(appointments.createdAt));
     return rows;

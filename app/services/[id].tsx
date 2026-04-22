@@ -90,7 +90,10 @@ export default function ServiceDetailScreen() {
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity style={styles.bookBtn} onPress={() => router.push(`/doctors/${doctor.id}`)}>
+          <TouchableOpacity
+            style={styles.bookBtn}
+            onPress={() => router.push({ pathname: "/appointments/book", params: { serviceId: String(service.id) } })}
+          >
             <Ionicons name="calendar-outline" size={18} color="#fff" />
             <Text style={styles.bookBtnText}>Book This Service</Text>
           </TouchableOpacity>

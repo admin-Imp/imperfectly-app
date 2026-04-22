@@ -795,13 +795,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/appointments", async (req: Request, res: Response) => {
     try {
-      const { userId, doctorId, appointmentDate, appointmentTime, mode, notes } = req.body;
-      if (!userId || !doctorId || !appointmentDate || !appointmentTime || !mode) {
-        return res.status(400).json({ error: "userId, doctorId, appointmentDate, appointmentTime, and mode are required" });
+      const { userId, doctorId, serviceId, packageId, appointmentDate, appointmentTime, mode, notes } = req.body;
+      if (!userId || !appointmentDate || !appointmentTime || !mode) {
+        return res.status(400).json({ error: "userId, appointmentDate, appointmentTime, and mode are required" });
+      }
+      if (!doctorId && !serviceId && !packageId) {
+        return res.status(400).json({ error: "One of doctorId, serviceId, or packageId is required" });
       }
       const appt = await storage.createAppointment({
         userId,
-        doctorId: parseInt(doctorId),
+        doctorId: doctorId ? parseInt(doctorId) : null,
+        serviceId: serviceId ? parseInt(serviceId) : null,
+        packageId: packageId ? parseInt(packageId) : null,
         appointmentDate,
         appointmentTime,
         mode,
@@ -818,10 +823,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/appointments/book-and-pay", userAuth, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId as string;
-      const { doctorId, appointmentDate, appointmentTime, mode, notes,
+      const { doctorId, serviceId, packageId, appointmentDate, appointmentTime, mode, notes,
               paymentMethod, orderId, paymentId, signature, amount, couponCode } = req.body;
-      if (!doctorId || !appointmentDate || !appointmentTime || !mode || !amount || !paymentMethod) {
+      if (!appointmentDate || !appointmentTime || !mode || !amount || !paymentMethod) {
         return res.status(400).json({ error: "Missing required booking or payment fields" });
+      }
+      if (!doctorId && !serviceId && !packageId) {
+        return res.status(400).json({ error: "One of doctorId, serviceId, or packageId is required" });
       }
 
       // 1. Pre-validate payment before touching DB
@@ -866,7 +874,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // 2. Create appointment
       const appt = await storage.createAppointment({
-        userId, doctorId: parseInt(doctorId), appointmentDate, appointmentTime,
+        userId,
+        doctorId: doctorId ? parseInt(doctorId) : null,
+        serviceId: serviceId ? parseInt(serviceId) : null,
+        packageId: packageId ? parseInt(packageId) : null,
+        appointmentDate, appointmentTime,
         mode, notes: notes || null, status: "Pending", paymentStatus: "Pending",
       });
 

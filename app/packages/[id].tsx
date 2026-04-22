@@ -104,7 +104,10 @@ export default function PackageDetailScreen() {
                 {savings > 0 && <Text style={styles.originalPrice}>₹{pkg.originalFee}</Text>}
               </View>
             </View>
-            <TouchableOpacity style={styles.bookBtn} onPress={() => router.push(`/doctors/${doctor.id}`)}>
+            <TouchableOpacity
+              style={styles.bookBtn}
+              onPress={() => router.push({ pathname: "/appointments/book", params: { packageId: String(pkg.id) } })}
+            >
               <Ionicons name="gift-outline" size={16} color="#fff" />
               <Text style={styles.bookBtnText}>Book Package</Text>
             </TouchableOpacity>

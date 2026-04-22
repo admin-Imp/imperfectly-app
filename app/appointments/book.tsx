@@ -45,25 +45,80 @@ function getAvailableDates(availability: Record<string, { start: string; end: st
   return results;
 }
 
-const STEP_LABELS = ["Date", "Time", "Mode", "Notes", "Confirm"];
+const DOCTOR_STEPS  = ["Date", "Time", "Mode", "Notes", "Confirm"];
+const CATALOG_STEPS = ["Date", "Time", "Notes", "Confirm"];
+
+function getGenericDates(days = 14) {
+  const out: { date: Date; label: string; weekday: string }[] = [];
+  const today = new Date();
+  for (let i = 1; i <= days; i++) {
+    const d = addDays(today, i);
+    out.push({ date: d, label: format(d, "EEE, MMM d"), weekday: WEEKDAY_NAMES[getDay(d)] });
+  }
+  return out;
+}
+
+const GENERIC_TIME_SLOTS = generateTimeSlots("09:00", "19:00", 30);
 
 export default function BookAppointmentScreen() {
-  const { doctorId } = useLocalSearchParams<{ doctorId: string }>();
+  const params = useLocalSearchParams<{ doctorId?: string; serviceId?: string; packageId?: string }>();
+  const doctorId  = params.doctorId;
+  const serviceId = params.serviceId;
+  const packageId = params.packageId;
+  const bookingTarget: "doctor" | "service" | "package" =
+    serviceId ? "service" : packageId ? "package" : "doctor";
+  const STEP_LABELS = bookingTarget === "doctor" ? DOCTOR_STEPS : CATALOG_STEPS;
+
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
 
   const [step, setStep] = useState(0);
   const [selectedDate, setSelectedDate] = useState<{ date: Date; label: string; weekday: string } | null>(null);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
-  const [selectedMode, setSelectedMode] = useState<string | null>(null);
+  const [selectedMode, setSelectedMode] = useState<string | null>(bookingTarget === "doctor" ? null : "Online");
   const [notes, setNotes] = useState("");
   const [couponCode, setCouponCode] = useState("");
   const [couponResult, setCouponResult] = useState<{ valid: boolean; discountPercent?: number; error?: string } | null>(null);
   const [validatingCoupon, setValidatingCoupon] = useState(false);
   const [payFromWallet, setPayFromWallet] = useState(false);
 
-  const { data: doctors = [] } = useQuery<any[]>({ queryKey: ["/api/doctors"] });
+  const { data: doctors = [] } = useQuery<any[]>({ queryKey: ["/api/doctors"], enabled: bookingTarget === "doctor" });
   const doctor = doctors.find((d: any) => d.id?.toString() === doctorId);
+
+  const { data: serviceData } = useQuery<any>({
+    queryKey: ["/api/services", serviceId],
+    queryFn: async () => {
+      const url = new URL(`/api/services/${serviceId}`, getApiUrl());
+      const res = await fetch(url.toString());
+      if (!res.ok) throw new Error("Service not found");
+      return res.json();
+    },
+    enabled: bookingTarget === "service" && !!serviceId,
+  });
+  const service = serviceData?.service;
+
+  const { data: packageData } = useQuery<any>({
+    queryKey: ["/api/packages", packageId],
+    queryFn: async () => {
+      const url = new URL(`/api/packages/${packageId}`, getApiUrl());
+      const res = await fetch(url.toString());
+      if (!res.ok) throw new Error("Package not found");
+      return res.json();
+    },
+    enabled: bookingTarget === "package" && !!packageId,
+  });
+  const pkg = packageData?.pkg;
+
+  const subjectTitle =
+    bookingTarget === "doctor"  ? (doctor?.name ?? "Doctor")
+  : bookingTarget === "service" ? (service?.name ?? "Service")
+  :                                (pkg?.name ?? "Package");
+  const subjectSubtitle =
+    bookingTarget === "doctor"  ? (doctor?.expertType ?? "")
+  : bookingTarget === "service" ? `${service?.durationMins ?? ""} min · Expert assigned by admin`
+  :                                `${pkg?.sessions ?? ""} sessions · Expert assigned by admin`;
+  const subjectIcon: keyof typeof Ionicons.glyphMap =
+    bookingTarget === "doctor" ? "person" : bookingTarget === "service" ? "medical-outline" : "gift-outline";
 
   const { data: walletData } = useQuery<{ balance: number }>({
     queryKey: ["/api/wallet", user?.id],
@@ -94,10 +149,14 @@ export default function BookAppointmentScreen() {
     return doctor.availability as Record<string, any>;
   }, [doctor]);
 
-  const availableDates = useMemo(() => getAvailableDates(availability), [availability]);
+  const availableDates = useMemo(() => {
+    if (bookingTarget !== "doctor") return getGenericDates(14);
+    return getAvailableDates(availability);
+  }, [availability, bookingTarget]);
 
   const timeSlots = useMemo(() => {
     if (!selectedDate) return [];
+    if (bookingTarget !== "doctor") return GENERIC_TIME_SLOTS;
     const slots = availability[selectedDate.weekday];
     if (!Array.isArray(slots)) return [];
     const all: string[] = [];
@@ -109,9 +168,10 @@ export default function BookAppointmentScreen() {
       }
     });
     return all;
-  }, [selectedDate, availability]);
+  }, [selectedDate, availability, bookingTarget]);
 
   const consultationModes = useMemo(() => {
+    if (bookingTarget !== "doctor") return [];
     const modes: string[] = Array.isArray(doctor?.consultationModes) ? doctor.consultationModes : [];
     const online = modes.filter((m: string) => ["Video Call", "Audio Call", "Chat"].includes(m));
     const offline = modes.filter((m: string) => ["In Clinic", "At Home"].includes(m));
@@ -119,9 +179,12 @@ export default function BookAppointmentScreen() {
     if (online.length > 0) result.push({ label: `${online.join(" / ")}`, icon: "videocam-outline", value: "Online" });
     if (offline.length > 0) result.push({ label: `${offline.join(" / ")}`, icon: "business-outline", value: "Offline" });
     return result;
-  }, [doctor]);
+  }, [doctor, bookingTarget]);
 
-  const fee = doctor?.consultationFee ?? 0;
+  const fee =
+    bookingTarget === "doctor"  ? (doctor?.consultationFee ?? 0)
+  : bookingTarget === "service" ? (service?.fee ?? 0)
+  :                                (pkg?.fee ?? 0);
   const feePaise = fee * 100;
   const discountPaise = couponResult?.valid ? Math.floor(feePaise * (couponResult.discountPercent ?? 0) / 100) : 0;
   const finalPaise = feePaise - discountPaise;
@@ -132,10 +195,14 @@ export default function BookAppointmentScreen() {
     queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
     queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
     const waNumber = data?.bookingWhatsApp || "918448073838";
+    const subjectLine =
+      bookingTarget === "doctor"  ? `Expert: ${doctor?.name ?? ""} (${doctor?.expertType ?? ""})`
+    : bookingTarget === "service" ? `Service: ${service?.name ?? ""} (Expert to be assigned)`
+    :                                `Package: ${pkg?.name ?? ""} (Expert to be assigned)`;
     const msg = [
-      `Hello, I'd like to confirm my appointment booked via Imperfectly.`,
+      `Hello, I'd like to confirm my booking via Imperfectly.`,
       ``,
-      `Expert: ${doctor?.name ?? ""} (${doctor?.expertType ?? ""})`,
+      subjectLine,
       `Date: ${selectedDate?.label ?? ""}`,
       `Time: ${selectedTime ?? ""}`,
       `Mode: ${selectedMode ?? "Online"}`,
@@ -159,11 +226,17 @@ export default function BookAppointmentScreen() {
     }
   }
 
+  const targetIds = {
+    doctorId:  bookingTarget === "doctor"  ? parseInt(doctorId!)  : undefined,
+    serviceId: bookingTarget === "service" ? parseInt(serviceId!) : undefined,
+    packageId: bookingTarget === "package" ? parseInt(packageId!) : undefined,
+  };
+
   const bookMutation = useMutation({
     mutationFn: async () => {
       const res = await apiRequest("POST", "/api/appointments", {
         userId: user?.id,
-        doctorId: parseInt(doctorId),
+        ...targetIds,
         appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
         appointmentTime: selectedTime!,
         mode: selectedMode || "Online",
@@ -188,7 +261,7 @@ export default function BookAppointmentScreen() {
       const mockPaymentId = "pay_" + Date.now().toString(36);
       // 3. Book appointment + record payment atomically — appointment is NEVER created if payment fails
       const res = await apiRequest("POST", "/api/appointments/book-and-pay", {
-        doctorId: parseInt(doctorId),
+        ...targetIds,
         appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
         appointmentTime: selectedTime!,
         mode: selectedMode || "Online",
@@ -217,7 +290,7 @@ export default function BookAppointmentScreen() {
     mutationFn: async () => {
       // Book appointment + deduct wallet atomically — send original fee; server computes discount
       const res = await apiRequest("POST", "/api/appointments/book-and-pay", {
-        doctorId: parseInt(doctorId),
+        ...targetIds,
         appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
         appointmentTime: selectedTime!,
         mode: selectedMode || "Online",
@@ -239,15 +312,17 @@ export default function BookAppointmentScreen() {
     },
   });
 
+  const currentStep = STEP_LABELS[step];
+
   const canNext = () => {
-    if (step === 0) return !!selectedDate;
-    if (step === 1) return !!selectedTime;
-    if (step === 2) return !!selectedMode || consultationModes.length === 0;
+    if (currentStep === "Date") return !!selectedDate;
+    if (currentStep === "Time") return !!selectedTime;
+    if (currentStep === "Mode") return !!selectedMode || consultationModes.length === 0;
     return true;
   };
 
   const goNext = () => {
-    if (step === 2 && consultationModes.length === 0) setSelectedMode("Online");
+    if (currentStep === "Mode" && consultationModes.length === 0) setSelectedMode("Online");
     if (step < STEP_LABELS.length - 1) setStep((s) => s + 1);
   };
 
@@ -278,27 +353,38 @@ export default function BookAppointmentScreen() {
         ))}
       </View>
 
-      {doctor && (
+      {(bookingTarget === "doctor" ? !!doctor : bookingTarget === "service" ? !!service : !!pkg) && (
         <View style={styles.doctorCard}>
           <View style={styles.doctorAvatar}>
-            <Ionicons name="person" size={22} color={Colors.textLight} />
+            <Ionicons name={subjectIcon} size={22} color={Colors.primary} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.doctorName}>{doctor.name}</Text>
-            <Text style={styles.doctorType}>{doctor.expertType}</Text>
+            <Text style={styles.doctorName} numberOfLines={1}>{subjectTitle}</Text>
+            <Text style={styles.doctorType} numberOfLines={1}>{subjectSubtitle}</Text>
           </View>
           <View style={styles.feeBox}>
             <Text style={styles.feeLabel}>Fee</Text>
-            <Text style={styles.feeAmount}>₹{doctor.consultationFee || 0}</Text>
+            <Text style={styles.feeAmount}>₹{fee}</Text>
           </View>
         </View>
       )}
 
+      {bookingTarget !== "doctor" && (
+        <View style={styles.assignBanner}>
+          <Ionicons name="information-circle" size={16} color="#0369A1" />
+          <Text style={styles.assignBannerText}>
+            An expert will be assigned to you by our team after this booking is confirmed.
+          </Text>
+        </View>
+      )}
+
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {step === 0 && (
+        {currentStep === "Date" && (
           <View>
             <Text style={styles.stepTitle}>Select a Date</Text>
-            <Text style={styles.stepHint}>Available days based on the doctor's schedule</Text>
+            <Text style={styles.stepHint}>
+              {bookingTarget === "doctor" ? "Available days based on the doctor's schedule" : "Pick your preferred date"}
+            </Text>
             {availableDates.length === 0 ? (
               <View style={styles.emptyBox}>
                 <Ionicons name="calendar-outline" size={32} color={Colors.textLight} />
@@ -329,7 +415,7 @@ export default function BookAppointmentScreen() {
           </View>
         )}
 
-        {step === 1 && (
+        {currentStep === "Time" && (
           <View>
             <Text style={styles.stepTitle}>Select a Time</Text>
             <Text style={styles.stepHint}>{selectedDate?.label}</Text>
@@ -356,7 +442,7 @@ export default function BookAppointmentScreen() {
           </View>
         )}
 
-        {step === 2 && (
+        {currentStep === "Mode" && (
           <View>
             <Text style={styles.stepTitle}>Select Mode</Text>
             <Text style={styles.stepHint}>How would you like to consult?</Text>
@@ -390,10 +476,12 @@ export default function BookAppointmentScreen() {
           </View>
         )}
 
-        {step === 3 && (
+        {currentStep === "Notes" && (
           <View>
             <Text style={styles.stepTitle}>Add Notes</Text>
-            <Text style={styles.stepHint}>Any additional information for the doctor (optional)</Text>
+            <Text style={styles.stepHint}>
+              {bookingTarget === "doctor" ? "Any additional information for the doctor (optional)" : "Anything our team should know before assigning your expert (optional)"}
+            </Text>
             <TextInput
               style={styles.notesInput}
               placeholder="E.g. symptoms, concerns, preferred language..."
@@ -406,19 +494,35 @@ export default function BookAppointmentScreen() {
           </View>
         )}
 
-        {step === 4 && (
+        {currentStep === "Confirm" && (
           <View>
             <Text style={styles.stepTitle}>Confirm Appointment</Text>
             <Text style={styles.stepHint}>Review details and choose how to pay</Text>
 
             <View style={styles.summaryCard}>
-              {[
-                { icon: "person-outline" as const,   label: "Doctor",    value: doctor?.name || "-" },
-                { icon: "medical-outline" as const,  label: "Specialty", value: doctor?.expertType || "-" },
-                { icon: "calendar-outline" as const, label: "Date",      value: selectedDate?.label || "-" },
-                { icon: "time-outline" as const,     label: "Time",      value: selectedTime || "-" },
-                { icon: "videocam-outline" as const, label: "Mode",      value: selectedMode || "Online" },
-              ].map((row, i) => (
+              {(bookingTarget === "doctor"
+                ? [
+                    { icon: "person-outline" as const,   label: "Doctor",    value: doctor?.name || "-" },
+                    { icon: "medical-outline" as const,  label: "Specialty", value: doctor?.expertType || "-" },
+                    { icon: "calendar-outline" as const, label: "Date",      value: selectedDate?.label || "-" },
+                    { icon: "time-outline" as const,     label: "Time",      value: selectedTime || "-" },
+                    { icon: "videocam-outline" as const, label: "Mode",      value: selectedMode || "Online" },
+                  ]
+                : bookingTarget === "service"
+                ? [
+                    { icon: "medical-outline" as const,  label: "Service",   value: service?.name || "-" },
+                    { icon: "person-outline" as const,   label: "Expert",    value: "Assigned by admin" },
+                    { icon: "calendar-outline" as const, label: "Preferred Date", value: selectedDate?.label || "-" },
+                    { icon: "time-outline" as const,     label: "Preferred Time", value: selectedTime || "-" },
+                  ]
+                : [
+                    { icon: "gift-outline" as const,     label: "Package",   value: pkg?.name || "-" },
+                    { icon: "person-outline" as const,   label: "Expert",    value: "Assigned by admin" },
+                    { icon: "calendar-outline" as const, label: "Preferred Date", value: selectedDate?.label || "-" },
+                    { icon: "time-outline" as const,     label: "Preferred Time", value: selectedTime || "-" },
+                    { icon: "layers-outline" as const,   label: "Sessions",  value: pkg?.sessions ? `${pkg.sessions}` : "-" },
+                  ]
+              ).map((row, i) => (
                 <View key={i} style={styles.summaryRow}>
                   <View style={styles.summaryIcon}>
                     <Ionicons name={row.icon} size={16} color={Colors.primary} />
@@ -440,7 +544,7 @@ export default function BookAppointmentScreen() {
                 <View style={styles.summaryIcon}>
                   <Ionicons name="cash-outline" size={16} color={Colors.primary} />
                 </View>
-                <Text style={styles.summaryLabel}>Consultation Fee</Text>
+                <Text style={styles.summaryLabel}>{bookingTarget === "package" ? "Package Fee" : bookingTarget === "service" ? "Service Fee" : "Consultation Fee"}</Text>
                 <Text style={[styles.summaryValue, { color: "#43A047" }]}>₹{fee}</Text>
               </View>
             </View>
@@ -611,6 +715,8 @@ const styles = StyleSheet.create({
   doctorAvatar:       { width: 44, height: 44, borderRadius: 22, backgroundColor: "#F5F0ED", alignItems: "center", justifyContent: "center" },
   doctorName:         { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   doctorType:         { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.primary, marginTop: 2 },
+  assignBanner:       { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 16, marginBottom: 10, padding: 12, backgroundColor: "#E0F2FE", borderRadius: 12 },
+  assignBannerText:   { flex: 1, fontSize: 12, fontFamily: "Inter_500Medium", color: "#0369A1", lineHeight: 17 },
   feeBox:             { alignItems: "flex-end" },
   feeLabel:           { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   feeAmount:          { fontSize: 15, fontFamily: "Inter_700Bold", color: "#43A047" },
