@@ -793,6 +793,121 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  function normalizeServicePayload(body: any) {
+    const out: any = {};
+    if (body.doctorId !== undefined) out.doctorId = parseInt(body.doctorId);
+    if (body.name !== undefined) out.name = String(body.name).trim();
+    if (body.description !== undefined) out.description = body.description ? String(body.description) : null;
+    if (body.category !== undefined) out.category = body.category ? String(body.category) : null;
+    if (body.durationMins !== undefined) out.durationMins = parseInt(body.durationMins) || 60;
+    if (body.fee !== undefined) out.fee = parseInt(body.fee) || 0;
+    if (body.consultationMode !== undefined) out.consultationMode = body.consultationMode ? String(body.consultationMode) : null;
+    if (body.isActive !== undefined) out.isActive = !!body.isActive;
+    return out;
+  }
+
+  app.get("/api/admin/services", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      res.json(await storage.getAllServices());
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/admin/services", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const data = normalizeServicePayload(req.body);
+      if (!data.doctorId || !data.name) return res.status(400).json({ error: "doctorId and name are required" });
+      const row = await storage.createService(data);
+      res.status(201).json(row);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/admin/services/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid service ID" });
+      const data = normalizeServicePayload(req.body);
+      delete data.id;
+      delete data.createdAt;
+      const row = await storage.updateService(id, data);
+      if (!row) return res.status(404).json({ error: "Service not found" });
+      res.json(row);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/admin/services/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      await storage.deleteService(parseInt(req.params.id));
+      res.status(204).send();
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  function normalizePackagePayload(body: any) {
+    const out: any = {};
+    if (body.doctorId !== undefined) out.doctorId = parseInt(body.doctorId);
+    if (body.name !== undefined) out.name = String(body.name).trim();
+    if (body.description !== undefined) out.description = body.description ? String(body.description) : null;
+    if (body.sessions !== undefined) out.sessions = parseInt(body.sessions) || 4;
+    if (body.validityDays !== undefined) out.validityDays = parseInt(body.validityDays) || 30;
+    if (body.fee !== undefined) out.fee = parseInt(body.fee) || 0;
+    if (body.originalFee !== undefined) {
+      if (body.originalFee === null || body.originalFee === "") out.originalFee = null;
+      else { const n = parseInt(body.originalFee); out.originalFee = isNaN(n) ? null : n; }
+    }
+    if (body.isActive !== undefined) out.isActive = !!body.isActive;
+    return out;
+  }
+
+  app.get("/api/admin/packages", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      res.json(await storage.getAllPackages());
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/admin/packages", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const data = normalizePackagePayload(req.body);
+      if (!data.doctorId || !data.name) return res.status(400).json({ error: "doctorId and name are required" });
+      const row = await storage.createPackage(data);
+      res.status(201).json(row);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/admin/packages/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid package ID" });
+      const data = normalizePackagePayload(req.body);
+      delete data.id;
+      delete data.createdAt;
+      const row = await storage.updatePackage(id, data);
+      if (!row) return res.status(404).json({ error: "Package not found" });
+      res.json(row);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/admin/packages/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      await storage.deletePackage(parseInt(req.params.id));
+      res.status(204).send();
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.post("/api/appointments", async (req: Request, res: Response) => {
     try {
       const { userId, doctorId, serviceId, packageId, appointmentDate, appointmentTime, mode, notes } = req.body;

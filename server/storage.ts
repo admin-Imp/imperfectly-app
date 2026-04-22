@@ -1049,4 +1049,48 @@ export const storage = {
   async getDoctorPackages(doctorId: number) {
     return db.select().from(doctorPackages).where(and(eq(doctorPackages.doctorId, doctorId), eq(doctorPackages.isActive, true)));
   },
+
+  async getAllServices() {
+    const rows = await db.select({
+      service: doctorServices,
+      doctor: { id: doctors.id, name: doctors.name, expertType: doctors.expertType },
+    }).from(doctorServices).leftJoin(doctors, eq(doctorServices.doctorId, doctors.id)).orderBy(desc(doctorServices.createdAt));
+    return rows.map(r => ({ ...r.service, doctor: r.doctor }));
+  },
+
+  async createService(data: any) {
+    const [row] = await db.insert(doctorServices).values(data).returning();
+    return row;
+  },
+
+  async updateService(id: number, data: any) {
+    const [row] = await db.update(doctorServices).set(data).where(eq(doctorServices.id, id)).returning();
+    return row;
+  },
+
+  async deleteService(id: number): Promise<void> {
+    await db.delete(doctorServices).where(eq(doctorServices.id, id));
+  },
+
+  async getAllPackages() {
+    const rows = await db.select({
+      pkg: doctorPackages,
+      doctor: { id: doctors.id, name: doctors.name, expertType: doctors.expertType },
+    }).from(doctorPackages).leftJoin(doctors, eq(doctorPackages.doctorId, doctors.id)).orderBy(desc(doctorPackages.createdAt));
+    return rows.map(r => ({ ...r.pkg, doctor: r.doctor }));
+  },
+
+  async createPackage(data: any) {
+    const [row] = await db.insert(doctorPackages).values(data).returning();
+    return row;
+  },
+
+  async updatePackage(id: number, data: any) {
+    const [row] = await db.update(doctorPackages).set(data).where(eq(doctorPackages.id, id)).returning();
+    return row;
+  },
+
+  async deletePackage(id: number): Promise<void> {
+    await db.delete(doctorPackages).where(eq(doctorPackages.id, id));
+  },
 };

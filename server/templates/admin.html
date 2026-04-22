@@ -94,7 +94,9 @@ table tr:hover{background:#fafafa}
 <a href="#" onclick="showSection('journals')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><span>Journals</span></a>
 <a href="#" onclick="showSection('music')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Music</span></a>
 <a href="#" onclick="showSection('assessments')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg><span>Assessments</span></a>
-<a href="#" onclick="showSection('doctors')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="9" y1="13.5" x2="15" y2="13.5"/></svg><span>Doctors</span></a>
+<a href="#" onclick="showSection('doctors')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="9" y1="13.5" x2="15" y2="13.5"/></svg><span>Experts</span></a>
+<a href="#" onclick="showSection('services')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>Services</span></a>
+<a href="#" onclick="showSection('packages')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg><span>Packages</span></a>
 <a href="#" onclick="showSection('appointments')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>Appointments</span></a>
 <a href="#" onclick="showSection('coupons')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg><span>Coupons</span></a>
 <a href="#" onclick="showSection('transactions')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Wallet</span></a>
@@ -112,6 +114,8 @@ table tr:hover{background:#fafafa}
 <div id="section-music" style="display:none"></div>
 <div id="section-assessments" style="display:none"></div>
 <div id="section-doctors" style="display:none"></div>
+<div id="section-services" style="display:none"></div>
+<div id="section-packages" style="display:none"></div>
 <div id="section-appointments" style="display:none"></div>
 <div id="section-coupons" style="display:none"></div>
 <div id="section-transactions" style="display:none"></div>
@@ -163,7 +167,7 @@ async function showDashboard() {
 }
 
 async function showSection(name) {
-  ['overview','users','moods','journals','music','assessments','doctors','appointments','coupons','transactions','settings'].forEach(s => {
+  ['overview','users','moods','journals','music','assessments','doctors','services','packages','appointments','coupons','transactions','settings'].forEach(s => {
     document.getElementById('section-'+s).style.display = s === name ? 'block' : 'none';
   });
   document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
@@ -176,6 +180,8 @@ async function showSection(name) {
   if (name === 'music') await loadMusic();
   if (name === 'assessments') await loadAssessments();
   if (name === 'doctors') await loadDoctors();
+  if (name === 'services') await loadServices();
+  if (name === 'packages') await loadPackages();
   if (name === 'appointments') await loadAppointments();
   if (name === 'coupons') await loadCoupons();
   if (name === 'transactions') await loadTransactions();
@@ -814,6 +820,183 @@ async function uploadDoctorPhoto() {
     } catch(e) { alert('Upload failed: ' + e.message); }
   };
   fileInput.click();
+}
+
+const SERVICE_MODES = ['In Clinic','At Home','Video Call','Audio Call','Chat','Home Visit'];
+const SERVICE_CATEGORIES = ['Consultation','Therapy','Assessment','Follow-up','Workshop','Other'];
+
+async function loadDoctorOptions() {
+  const docs = await apiFetch(API+'/doctors');
+  return Array.isArray(docs) ? docs : [];
+}
+
+async function loadServices() {
+  const data = await apiFetch(API+'/services');
+  if (!data) return;
+  document.getElementById('section-services').innerHTML = `
+    <div class="header"><h2>Services (${data.length})</h2><button class="btn btn-primary btn-sm" onclick="showServiceForm()">Add Service</button></div>
+    <div class="card"><table><thead><tr><th>Name</th><th>Expert</th><th>Category</th><th>Mode</th><th>Duration</th><th>Fee</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>${data.length ? data.map(s => `<tr>
+      <td><strong>${s.name||''}</strong>${s.description?`<div style="font-size:11px;color:#888;margin-top:2px">${s.description.substring(0,60)}${s.description.length>60?'...':''}</div>`:''}</td>
+      <td>${s.doctor?.name||'-'}<div style="font-size:11px;color:#888">${s.doctor?.expertType||''}</div></td>
+      <td>${s.category||'-'}</td>
+      <td>${s.consultationMode||'-'}</td>
+      <td>${s.durationMins||0} min</td>
+      <td>₹${s.fee||0}</td>
+      <td><span style="color:${s.isActive?'#43A047':'#E53935'}">${s.isActive?'active':'inactive'}</span></td>
+      <td class="actions"><button class="btn btn-outline btn-sm" onclick="editService(${s.id})">Edit</button> <button class="btn btn-danger btn-sm" onclick="deleteService(${s.id})">Delete</button></td>
+    </tr>`).join('') : '<tr><td colspan="8" class="empty-state">No services added yet</td></tr>'}</tbody></table></div>`;
+}
+
+async function showServiceForm(svc) {
+  const docs = await loadDoctorOptions();
+  const isEdit = !!svc;
+  const s = svc || {};
+  document.getElementById('modal-content').innerHTML = `<h3>${isEdit?'Edit':'Add'} Service</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div class="form-group"><label>Expert *</label><select id="s-doctor" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px">${docs.map(d=>`<option value="${d.id}"${d.id===s.doctorId?' selected':''}>${d.name} — ${d.expertType}</option>`).join('')}</select></div>
+      <div class="form-group"><label>Service Name *</label><input id="s-name" value="${(s.name||'').replace(/"/g,'&quot;')}"></div>
+      <div class="form-group"><label>Category</label><select id="s-cat" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px"><option value="">—</option>${SERVICE_CATEGORIES.map(c=>`<option${c===s.category?' selected':''}>${c}</option>`).join('')}</select></div>
+      <div class="form-group"><label>Consultation Mode</label><select id="s-mode" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px"><option value="">—</option>${SERVICE_MODES.map(m=>`<option${m===s.consultationMode?' selected':''}>${m}</option>`).join('')}</select></div>
+      <div class="form-group"><label>Duration (mins)</label><input id="s-dur" type="number" value="${s.durationMins||60}"></div>
+      <div class="form-group"><label>Fee (₹)</label><input id="s-fee" type="number" value="${s.fee||0}"></div>
+      <div class="form-group"><label>Status</label><select id="s-active" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px"><option value="true"${s.isActive!==false?' selected':''}>Active</option><option value="false"${s.isActive===false?' selected':''}>Inactive</option></select></div>
+    </div>
+    <div class="form-group"><label>Description</label><textarea id="s-desc" style="width:100%;min-height:80px;padding:12px;border:2px solid #eee;border-radius:12px;font-size:14px;font-family:inherit">${(s.description||'').replace(/</g,'&lt;')}</textarea></div>
+    <div style="display:flex;gap:12px;margin-top:24px">
+      <button class="btn btn-primary" onclick="${isEdit?`saveService(${svc.id})`:'createService()'}">Save</button>
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+    </div>`;
+  document.getElementById('modal').classList.add('show');
+}
+
+function collectServiceData() {
+  const doctorId = document.getElementById('s-doctor').value;
+  const name = document.getElementById('s-name').value.trim();
+  if (!doctorId) { alert('Expert is required'); return null; }
+  if (!name) { alert('Service name is required'); return null; }
+  return {
+    doctorId: parseInt(doctorId),
+    name,
+    description: document.getElementById('s-desc').value.trim() || null,
+    category: document.getElementById('s-cat').value || null,
+    consultationMode: document.getElementById('s-mode').value || null,
+    durationMins: parseInt(document.getElementById('s-dur').value) || 60,
+    fee: parseInt(document.getElementById('s-fee').value) || 0,
+    isActive: document.getElementById('s-active').value === 'true',
+  };
+}
+
+async function createService() {
+  const data = collectServiceData(); if (!data) return;
+  const res = await apiFetch(API+'/services', { method: 'POST', body: JSON.stringify(data) });
+  if (res?.error) { alert(res.error); return; }
+  closeModal(); loadServices();
+}
+
+async function saveService(id) {
+  const data = collectServiceData(); if (!data) return;
+  const res = await apiFetch(API+'/services/'+id, { method: 'PUT', body: JSON.stringify(data) });
+  if (res?.error) { alert(res.error); return; }
+  closeModal(); loadServices();
+}
+
+async function editService(id) {
+  const data = await apiFetch(API+'/services');
+  const svc = (data || []).find(s => s.id === id);
+  if (!svc) return;
+  showServiceForm(svc);
+}
+
+async function deleteService(id) {
+  if (!confirm('Delete this service?')) return;
+  await apiFetch(API+'/services/'+id, { method: 'DELETE' });
+  loadServices();
+}
+
+async function loadPackages() {
+  const data = await apiFetch(API+'/packages');
+  if (!data) return;
+  document.getElementById('section-packages').innerHTML = `
+    <div class="header"><h2>Packages (${data.length})</h2><button class="btn btn-primary btn-sm" onclick="showPackageForm()">Add Package</button></div>
+    <div class="card"><table><thead><tr><th>Name</th><th>Expert</th><th>Sessions</th><th>Validity</th><th>Fee</th><th>Original</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>${data.length ? data.map(p => `<tr>
+      <td><strong>${p.name||''}</strong>${p.description?`<div style="font-size:11px;color:#888;margin-top:2px">${p.description.substring(0,60)}${p.description.length>60?'...':''}</div>`:''}</td>
+      <td>${p.doctor?.name||'-'}<div style="font-size:11px;color:#888">${p.doctor?.expertType||''}</div></td>
+      <td>${p.sessions||0}</td>
+      <td>${p.validityDays||0} days</td>
+      <td>₹${p.fee||0}</td>
+      <td>${p.originalFee?`<span style="text-decoration:line-through;color:#888">₹${p.originalFee}</span>`:'-'}</td>
+      <td><span style="color:${p.isActive?'#43A047':'#E53935'}">${p.isActive?'active':'inactive'}</span></td>
+      <td class="actions"><button class="btn btn-outline btn-sm" onclick="editPackage(${p.id})">Edit</button> <button class="btn btn-danger btn-sm" onclick="deletePackage(${p.id})">Delete</button></td>
+    </tr>`).join('') : '<tr><td colspan="8" class="empty-state">No packages added yet</td></tr>'}</tbody></table></div>`;
+}
+
+async function showPackageForm(pkg) {
+  const docs = await loadDoctorOptions();
+  const isEdit = !!pkg;
+  const p = pkg || {};
+  document.getElementById('modal-content').innerHTML = `<h3>${isEdit?'Edit':'Add'} Package</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div class="form-group"><label>Expert *</label><select id="p-doctor" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px">${docs.map(d=>`<option value="${d.id}"${d.id===p.doctorId?' selected':''}>${d.name} — ${d.expertType}</option>`).join('')}</select></div>
+      <div class="form-group"><label>Package Name *</label><input id="p-name" value="${(p.name||'').replace(/"/g,'&quot;')}"></div>
+      <div class="form-group"><label>Sessions</label><input id="p-sess" type="number" value="${p.sessions||4}"></div>
+      <div class="form-group"><label>Validity (days)</label><input id="p-val" type="number" value="${p.validityDays||30}"></div>
+      <div class="form-group"><label>Fee (₹)</label><input id="p-fee" type="number" value="${p.fee||0}"></div>
+      <div class="form-group"><label>Original Fee (₹, optional)</label><input id="p-orig" type="number" value="${p.originalFee||''}"></div>
+      <div class="form-group"><label>Status</label><select id="p-active" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px"><option value="true"${p.isActive!==false?' selected':''}>Active</option><option value="false"${p.isActive===false?' selected':''}>Inactive</option></select></div>
+    </div>
+    <div class="form-group"><label>Description</label><textarea id="p-desc" style="width:100%;min-height:80px;padding:12px;border:2px solid #eee;border-radius:12px;font-size:14px;font-family:inherit">${(p.description||'').replace(/</g,'&lt;')}</textarea></div>
+    <div style="display:flex;gap:12px;margin-top:24px">
+      <button class="btn btn-primary" onclick="${isEdit?`savePackage(${pkg.id})`:'createPackage()'}">Save</button>
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+    </div>`;
+  document.getElementById('modal').classList.add('show');
+}
+
+function collectPackageData() {
+  const doctorId = document.getElementById('p-doctor').value;
+  const name = document.getElementById('p-name').value.trim();
+  if (!doctorId) { alert('Expert is required'); return null; }
+  if (!name) { alert('Package name is required'); return null; }
+  const origRaw = document.getElementById('p-orig').value.trim();
+  return {
+    doctorId: parseInt(doctorId),
+    name,
+    description: document.getElementById('p-desc').value.trim() || null,
+    sessions: parseInt(document.getElementById('p-sess').value) || 4,
+    validityDays: parseInt(document.getElementById('p-val').value) || 30,
+    fee: parseInt(document.getElementById('p-fee').value) || 0,
+    originalFee: origRaw === '' ? null : parseInt(origRaw),
+    isActive: document.getElementById('p-active').value === 'true',
+  };
+}
+
+async function createPackage() {
+  const data = collectPackageData(); if (!data) return;
+  const res = await apiFetch(API+'/packages', { method: 'POST', body: JSON.stringify(data) });
+  if (res?.error) { alert(res.error); return; }
+  closeModal(); loadPackages();
+}
+
+async function savePackage(id) {
+  const data = collectPackageData(); if (!data) return;
+  const res = await apiFetch(API+'/packages/'+id, { method: 'PUT', body: JSON.stringify(data) });
+  if (res?.error) { alert(res.error); return; }
+  closeModal(); loadPackages();
+}
+
+async function editPackage(id) {
+  const data = await apiFetch(API+'/packages');
+  const pkg = (data || []).find(p => p.id === id);
+  if (!pkg) return;
+  showPackageForm(pkg);
+}
+
+async function deletePackage(id) {
+  if (!confirm('Delete this package?')) return;
+  await apiFetch(API+'/packages/'+id, { method: 'DELETE' });
+  loadPackages();
 }
 
 const DEFAULT_PARTNER_QUESTIONS = [
