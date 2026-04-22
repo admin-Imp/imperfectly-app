@@ -1,0 +1,475 @@
+import React, { useState, useMemo } from "react";
+import {
+  View, Text, StyleSheet, TouchableOpacity, Image, ScrollView,
+  Modal, Alert, Platform, ActivityIndicator,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { format, addDays, getDay } from "date-fns";
+import Colors from "@/constants/colors";
+import { useAuth } from "@/contexts/AuthContext";
+import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
+
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+function generateTimeSlots(start: string, end: string, stepMins = 30): string[] {
+  const slots: string[] = [];
+  const [sh, sm] = start.split(":").map(Number);
+  const [eh, em] = end.split(":").map(Number);
+  let cur = sh * 60 + sm;
+  const endMin = eh * 60 + em;
+  while (cur + stepMins <= endMin) {
+    const h = Math.floor(cur / 60);
+    const m = cur % 60;
+    const ampm = h >= 12 ? "PM" : "AM";
+    const hh = h % 12 === 0 ? 12 : h % 12;
+    slots.push(`${hh}:${m.toString().padStart(2, "0")} ${ampm}`);
+    cur += stepMins;
+  }
+  return slots;
+}
+
+function resolveUrl(url?: string | null): string | null {
+  if (!url) return null;
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
+}
+
+export default function ExpertCard({ expert }: { expert: any }) {
+  const router = useRouter();
+  const { user } = useAuth();
+  const [expanded, setExpanded] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<{ date: Date; label: string; weekday: string } | null>(null);
+  const [selectedTime, setSelectedTime] = useState<string | null>(null);
+
+  const photo = resolveUrl(expert.photoUrl);
+  const fee = expert.consultationFee ?? 0;
+  const feePaise = fee * 100;
+
+  const availability = (expert.availability && typeof expert.availability === "object")
+    ? expert.availability as Record<string, any> : {};
+
+  const availableDates = useMemo(() => {
+    const out: { date: Date; label: string; weekday: string }[] = [];
+    const today = new Date();
+    for (let i = 1; i <= 21; i++) {
+      const d = addDays(today, i);
+      const wd = WEEKDAY_NAMES[getDay(d)];
+      if (Array.isArray(availability[wd]) && availability[wd].length > 0) {
+        out.push({ date: d, label: format(d, "EEE\nMMM d"), weekday: wd });
+      }
+    }
+    return out;
+  }, [availability]);
+
+  const timeSlots = useMemo(() => {
+    if (!selectedDate) return [];
+    const slots = availability[selectedDate.weekday];
+    if (!Array.isArray(slots)) return [];
+    const all: string[] = [];
+    slots.forEach((slot: any) => {
+      if (typeof slot === "string") all.push(slot);
+      else if (slot?.start && slot?.end) all.push(...generateTimeSlots(slot.start, slot.end));
+    });
+    return all;
+  }, [selectedDate, availability]);
+
+  const { data: walletData, isLoading: walletLoading, isFetching: walletFetching } = useQuery<{ balance: number }>({
+    queryKey: ["/api/wallet", user?.id],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/wallet/${user?.id}`);
+      return res.json();
+    },
+    enabled: !!user?.id && expanded,
+  });
+  const walletBalance = walletData?.balance ?? 0;
+  const walletReady = !!walletData && !walletLoading && !walletFetching;
+
+  const defaultMode = useMemo(() => {
+    const modes: string[] = Array.isArray(expert.consultationModes) ? expert.consultationModes : [];
+    if (modes.some((m) => ["Video Call", "Audio Call", "Chat"].includes(m))) return "Online";
+    if (modes.some((m) => ["In Clinic", "At Home", "Home Visit"].includes(m))) return "Offline";
+    return "Online";
+  }, [expert.consultationModes]);
+
+  const goWallet = () => router.push("/wallet" as any);
+
+  const bookMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/appointments/book-and-pay", {
+        doctorId: expert.id,
+        appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
+        appointmentTime: selectedTime!,
+        mode: defaultMode,
+        paymentMethod: "wallet",
+        amount: feePaise,
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || "Booking failed");
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
+      const reset = () => { setExpanded(false); setSelectedDate(null); setSelectedTime(null); };
+      if (Platform.OS === "web") {
+        window.alert("Appointment booked! Our team will confirm shortly.");
+        reset();
+      } else {
+        Alert.alert("Booked!", "Your appointment is confirmed.", [{ text: "OK", onPress: reset }]);
+      }
+    },
+    onError: (e: any) => {
+      const msg = e?.message || "Could not book appointment";
+      const low = /insufficient/i.test(msg);
+      if (low) promptLowBalance();
+      else Alert.alert("Error", msg);
+    },
+  });
+
+  const promptLowBalance = () => {
+    const need = fee;
+    const have = (walletBalance / 100).toFixed(0);
+    const txt = `Your wallet balance is ₹${have}, but this booking costs ₹${need}. Add money to your wallet to continue.`;
+    if (Platform.OS === "web") {
+      if (window.confirm(txt + "\n\nGo to wallet?")) goWallet();
+    } else {
+      Alert.alert("Low Wallet Balance", txt, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Add Money", onPress: goWallet },
+      ]);
+    }
+  };
+
+  const handleBookPress = () => {
+    if (!user) { router.push("/(auth)/login" as any); return; }
+    setExpanded((v) => !v);
+  };
+
+  const handleConfirm = () => {
+    if (!walletReady) return;
+    if (walletBalance < feePaise) { promptLowBalance(); return; }
+    bookMutation.mutate();
+  };
+
+  return (
+    <View style={s.card}>
+      <View style={s.row}>
+        {photo ? (
+          <Image source={{ uri: photo }} style={s.photo} />
+        ) : (
+          <View style={[s.photo, s.photoPh]}>
+            <Ionicons name="person" size={28} color={Colors.textLight} />
+          </View>
+        )}
+
+        <View style={s.info}>
+          <Text style={s.name} numberOfLines={1}>{expert.name}</Text>
+          <Text style={s.type} numberOfLines={1}>{expert.expertType}</Text>
+          {expert.city ? (
+            <View style={s.locRow}>
+              <Ionicons name="location-outline" size={12} color={Colors.textSecondary} />
+              <Text style={s.locText} numberOfLines={1}>
+                {expert.area ? `${expert.area}, ` : ""}{expert.city}
+              </Text>
+            </View>
+          ) : null}
+          <View style={s.metaRow}>
+            <Text style={s.metaText}>{expert.experienceYears || 0} yrs</Text>
+            <View style={s.metaDot} />
+            <Text style={s.fee}>₹{fee}</Text>
+          </View>
+        </View>
+
+        <View style={s.actions}>
+          <TouchableOpacity
+            onPress={() => setInfoOpen(true)}
+            style={s.iconBtn}
+            testID={`info-${expert.id}`}
+            accessibilityLabel="Expert details"
+          >
+            <Ionicons name="information-circle-outline" size={24} color={Colors.primary} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={handleBookPress}
+            style={[s.bookBtn, expanded && s.bookBtnActive]}
+            testID={`book-${expert.id}`}
+          >
+            <Text style={[s.bookText, expanded && s.bookTextActive]}>
+              {expanded ? "Close" : "Book"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {!expanded && Array.isArray(expert.specialties) && expert.specialties.length > 0 && (
+        <View style={s.tagsRow}>
+          {expert.specialties.slice(0, 3).map((sp: string, i: number) => (
+            <View key={i} style={s.tag}><Text style={s.tagText}>{sp}</Text></View>
+          ))}
+          {expert.specialties.length > 3 && (
+            <Text style={s.moreTag}>+{expert.specialties.length - 3}</Text>
+          )}
+        </View>
+      )}
+
+      {expanded && (
+        <View style={s.expand}>
+          <Text style={s.stepLabel}>Select Date</Text>
+          {availableDates.length === 0 ? (
+            <View style={s.emptyMini}>
+              <Ionicons name="calendar-outline" size={20} color={Colors.textLight} />
+              <Text style={s.emptyMiniText}>No dates available</Text>
+            </View>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={s.dateScroll}
+            >
+              {availableDates.map((d, i) => {
+                const active = selectedDate?.date.toDateString() === d.date.toDateString();
+                return (
+                  <TouchableOpacity
+                    key={i}
+                    style={[s.dateChip, active && s.dateChipActive]}
+                    onPress={() => { setSelectedDate(d); setSelectedTime(null); }}
+                    testID={`date-${expert.id}-${i}`}
+                  >
+                    <Text style={[s.dateChipText, active && s.dateChipTextActive]}>
+                      {d.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
+
+          {selectedDate && (
+            <>
+              <Text style={[s.stepLabel, { marginTop: 16 }]}>Select Time</Text>
+              {timeSlots.length === 0 ? (
+                <View style={s.emptyMini}>
+                  <Ionicons name="time-outline" size={20} color={Colors.textLight} />
+                  <Text style={s.emptyMiniText}>No time slots for this day</Text>
+                </View>
+              ) : (
+                <View style={s.timeWrap}>
+                  {timeSlots.map((t, i) => {
+                    const active = selectedTime === t;
+                    return (
+                      <TouchableOpacity
+                        key={i}
+                        style={[s.timeChip, active && s.timeChipActive]}
+                        onPress={() => setSelectedTime(t)}
+                        testID={`time-${expert.id}-${i}`}
+                      >
+                        <Text style={[s.timeChipText, active && s.timeChipTextActive]}>{t}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+            </>
+          )}
+
+          {selectedDate && selectedTime && (
+            <View style={s.payBox}>
+              <View style={s.payRow}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Ionicons name="wallet-outline" size={14} color={Colors.textSecondary} />
+                  <Text style={s.payLbl}>Wallet balance</Text>
+                </View>
+                <Text style={s.payVal}>₹{(walletBalance / 100).toFixed(0)}</Text>
+              </View>
+              <View style={s.payRow}>
+                <Text style={s.payLbl}>Total</Text>
+                <Text style={s.payTotal}>₹{fee}</Text>
+              </View>
+              <TouchableOpacity
+                style={[s.confirmBtn, (bookMutation.isPending || !walletReady) && { opacity: 0.7 }]}
+                disabled={bookMutation.isPending || !walletReady}
+                onPress={handleConfirm}
+                testID={`book-now-${expert.id}`}
+              >
+                {bookMutation.isPending || !walletReady ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <>
+                    <Ionicons name="wallet" size={16} color="#fff" />
+                    <Text style={s.confirmText}>Book Now</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+              <Text style={s.payHint}>
+                Pays from wallet. We&apos;ll assign the right expert after booking.
+              </Text>
+            </View>
+          )}
+        </View>
+      )}
+
+      <Modal
+        visible={infoOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setInfoOpen(false)}
+      >
+        <TouchableOpacity style={s.modalBg} activeOpacity={1} onPress={() => setInfoOpen(false)}>
+          <TouchableOpacity activeOpacity={1} style={s.modalSheet} onPress={() => {}}>
+            <View style={s.modalHandle} />
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+              <View style={s.modalHero}>
+                {photo ? (
+                  <Image source={{ uri: photo }} style={s.modalPhoto} />
+                ) : (
+                  <View style={[s.modalPhoto, s.photoPh]}>
+                    <Ionicons name="person" size={48} color={Colors.textLight} />
+                  </View>
+                )}
+                <Text style={s.modalName}>{expert.name}</Text>
+                <Text style={s.modalType}>{expert.expertType}</Text>
+                {parseFloat(expert.rating) > 0 && (
+                  <View style={s.modalRating}>
+                    <Ionicons name="star" size={14} color="#F59E0B" />
+                    <Text style={s.modalRatingText}>{parseFloat(expert.rating).toFixed(1)}</Text>
+                  </View>
+                )}
+              </View>
+
+              <View style={s.detailsBlock}>
+                {expert.city && (
+                  <DetailRow
+                    icon="location-outline"
+                    label="Location"
+                    value={`${expert.area ? expert.area + ", " : ""}${expert.city}`}
+                  />
+                )}
+                <DetailRow
+                  icon="briefcase-outline"
+                  label="Experience"
+                  value={`${expert.experienceYears || 0} years`}
+                />
+                <DetailRow icon="cash-outline" label="Consultation fee" value={`₹${fee}`} />
+                {expert.qualifications && (
+                  <DetailRow icon="school-outline" label="Qualifications" value={expert.qualifications} />
+                )}
+                {Array.isArray(expert.languages) && expert.languages.length > 0 && (
+                  <DetailRow icon="language-outline" label="Languages" value={expert.languages.join(", ")} />
+                )}
+                {Array.isArray(expert.consultationModes) && expert.consultationModes.length > 0 && (
+                  <DetailRow icon="videocam-outline" label="Modes" value={expert.consultationModes.join(", ")} />
+                )}
+              </View>
+
+              {Array.isArray(expert.specialties) && expert.specialties.length > 0 && (
+                <View style={{ marginTop: 18 }}>
+                  <Text style={s.sectionLbl}>Specialties</Text>
+                  <View style={s.tagsRowWrap}>
+                    {expert.specialties.map((sp: string, i: number) => (
+                      <View key={i} style={s.tag}><Text style={s.tagText}>{sp}</Text></View>
+                    ))}
+                  </View>
+                </View>
+              )}
+
+              {expert.about && (
+                <View style={{ marginTop: 18 }}>
+                  <Text style={s.sectionLbl}>About</Text>
+                  <Text style={s.aboutText}>{expert.about}</Text>
+                </View>
+              )}
+            </ScrollView>
+
+            <TouchableOpacity style={s.closeBtn} onPress={() => setInfoOpen(false)}>
+              <Text style={s.closeBtnText}>Close</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+    </View>
+  );
+}
+
+function DetailRow({ icon, label, value }: { icon: any; label: string; value: string }) {
+  return (
+    <View style={s.dRow}>
+      <Ionicons name={icon} size={18} color={Colors.primary} style={{ marginRight: 10 }} />
+      <Text style={s.dLbl}>{label}</Text>
+      <Text style={s.dVal} numberOfLines={2}>{value}</Text>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  card: { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  row: { flexDirection: "row", alignItems: "center" },
+  photo: { width: 56, height: 56, borderRadius: 28, marginRight: 12 },
+  photoPh: { backgroundColor: "#F5F0ED", alignItems: "center", justifyContent: "center" },
+  info: { flex: 1, minWidth: 0 },
+  name: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  type: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.primary, marginTop: 2 },
+  locRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3 },
+  locText: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary, flex: 1 },
+  metaRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
+  metaText: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  metaDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: Colors.textLight, marginHorizontal: 6 },
+  fee: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#43A047" },
+
+  actions: { alignItems: "center", gap: 6, marginLeft: 8 },
+  iconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: Colors.primary + "12" },
+  bookBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: Colors.primary, minWidth: 64, alignItems: "center" },
+  bookBtnActive: { backgroundColor: "#F5F0ED" },
+  bookText: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#fff" },
+  bookTextActive: { color: Colors.textPrimary },
+
+  tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: "#F5F0ED" },
+  tag: { backgroundColor: "#F0EBFF", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
+  tagText: { fontSize: 11, fontFamily: "Inter_500Medium", color: "#6A1B9A" },
+  moreTag: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textLight, paddingVertical: 4 },
+
+  expand: { marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: "#F5F0ED" },
+  stepLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
+  dateScroll: { gap: 8, paddingRight: 4 },
+  dateChip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: "#F5F0ED", minWidth: 64, alignItems: "center" },
+  dateChipActive: { backgroundColor: Colors.primary },
+  dateChipText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, textAlign: "center", lineHeight: 16 },
+  dateChipTextActive: { color: "#fff" },
+  timeWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  timeChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, backgroundColor: "#F5F0ED" },
+  timeChipActive: { backgroundColor: Colors.primary },
+  timeChipText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+  timeChipTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
+  emptyMini: { alignItems: "center", paddingVertical: 16, gap: 6 },
+  emptyMiniText: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight },
+
+  payBox: { marginTop: 16, padding: 14, backgroundColor: "#FBF7F4", borderRadius: 12 },
+  payRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
+  payLbl: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  payVal: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  payTotal: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.primary },
+  confirmBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 12, paddingVertical: 13, marginTop: 4 },
+  confirmText: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#fff" },
+  payHint: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", marginTop: 8 },
+
+  modalBg: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
+  modalSheet: { backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 20, maxHeight: "90%" },
+  modalHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: "#E5E7EB", alignSelf: "center", marginBottom: 12 },
+  modalHero: { alignItems: "center", paddingVertical: 12 },
+  modalPhoto: { width: 110, height: 110, borderRadius: 55, marginBottom: 12 },
+  modalName: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary, textAlign: "center" },
+  modalType: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 4 },
+  modalRating: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8, backgroundColor: "#FFF8E1", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
+  modalRatingText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#F59E0B" },
+  detailsBlock: { marginTop: 12 },
+  dRow: { flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#F5F0ED" },
+  dLbl: { flex: 1, fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  dVal: { flex: 1.4, fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, textAlign: "right" },
+  sectionLbl: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
+  tagsRowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  aboutText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 20 },
+  closeBtn: { backgroundColor: "#F5F0ED", borderRadius: 12, paddingVertical: 14, alignItems: "center", marginTop: 8 },
+  closeBtnText: { fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+});

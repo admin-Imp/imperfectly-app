@@ -1,17 +1,11 @@
 import React, { useState, useMemo } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, Image, TextInput, Platform, Modal, ScrollView } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, FlatList, TextInput, Platform, Modal, ScrollView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
-import { getApiUrl } from "@/lib/query-client";
-
-function resolveUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
-  try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
-}
+import ExpertCard from "@/components/ExpertCard";
 
 const EXPERT_TYPES = ["All", "Psychiatrist", "Psychologist", "Therapist", "Counselor", "Life Coach", "Neurologist"];
 const MODE_FILTERS = ["All Modes", "In Clinic", "At Home", "Video Call", "Audio Call", "Chat"];
@@ -133,51 +127,7 @@ export default function DoctorsListScreen() {
         keyExtractor={(item: any) => item.id.toString()}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
-        renderItem={({ item }: { item: any }) => (
-          <TouchableOpacity
-            style={styles.doctorCard}
-            onPress={() => router.push(`/doctors/${item.id}`)}
-            activeOpacity={0.7}
-          >
-            <View style={styles.doctorRow}>
-              {item.photoUrl ? (
-                <Image source={{ uri: resolveUrl(item.photoUrl) ?? "" }} style={styles.doctorPhoto} />
-              ) : (
-                <View style={[styles.doctorPhoto, styles.doctorPhotoPlaceholder]}>
-                  <Ionicons name="person" size={28} color={Colors.textLight} />
-                </View>
-              )}
-              <View style={styles.doctorInfo}>
-                <Text style={styles.doctorName}>{item.name}</Text>
-                <Text style={styles.doctorType}>{item.expertType}</Text>
-                {item.city && (
-                  <View style={styles.locationRow}>
-                    <Ionicons name="location-outline" size={13} color={Colors.textSecondary} />
-                    <Text style={styles.locationText}>{item.area ? `${item.area}, ` : ""}{item.city}</Text>
-                  </View>
-                )}
-                <View style={styles.doctorMeta}>
-                  <Text style={styles.metaText}>{item.experienceYears || 0} yrs exp</Text>
-                  <View style={styles.metaDot} />
-                  <Text style={styles.feeText}>₹{item.consultationFee || 0}</Text>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
-            </View>
-            {item.specialties && item.specialties.length > 0 && (
-              <View style={styles.tagsRow}>
-                {item.specialties.slice(0, 3).map((s: string, i: number) => (
-                  <View key={i} style={styles.tag}>
-                    <Text style={styles.tagText}>{s}</Text>
-                  </View>
-                ))}
-                {item.specialties.length > 3 && (
-                  <Text style={styles.moreTag}>+{item.specialties.length - 3}</Text>
-                )}
-              </View>
-            )}
-          </TouchableOpacity>
-        )}
+        renderItem={({ item }: { item: any }) => <ExpertCard expert={item} />}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <Ionicons name="medical-outline" size={40} color={Colors.textLight} />
@@ -289,23 +239,6 @@ const styles = StyleSheet.create({
   filterText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   filterTextActive: { color: "#fff" },
   listContent: { padding: 20, paddingBottom: 40 },
-  doctorCard: { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  doctorRow: { flexDirection: "row", alignItems: "center" },
-  doctorPhoto: { width: 56, height: 56, borderRadius: 28, marginRight: 14 },
-  doctorPhotoPlaceholder: { backgroundColor: "#F5F0ED", alignItems: "center", justifyContent: "center" },
-  doctorInfo: { flex: 1 },
-  doctorName: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
-  doctorType: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.primary, marginTop: 2 },
-  locationRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
-  locationText: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  doctorMeta: { flexDirection: "row", alignItems: "center", marginTop: 4 },
-  metaText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
-  metaDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: Colors.textLight, marginHorizontal: 8 },
-  feeText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#43A047" },
-  tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: Colors.borderLight },
-  tag: { backgroundColor: "#F0EBFF", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  tagText: { fontSize: 11, fontFamily: "Inter_500Medium", color: "#6A1B9A" },
-  moreTag: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textLight, paddingVertical: 4 },
   emptyState: { alignItems: "center", justifyContent: "center", paddingVertical: 60 },
   emptyText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 12 },
 
