@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Alert, Linking, FlatList, Image } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, FlatList, Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -101,45 +101,6 @@ export default function HomeScreen() {
     return "medical-outline";
   };
 
-  const openPortal = () => {
-    const url = "https://portal.imperfectly.co";
-    if (Platform.OS === "web") {
-      const confirmed = window.confirm("You are about to leave the app and visit the Imperfectly Patient Portal. Continue?");
-      if (confirmed) window.open(url, "_blank");
-    } else {
-      Alert.alert("Open Patient Portal", "You are about to leave the app and visit the Imperfectly Patient Portal.", [
-        { text: "Cancel", style: "cancel" },
-        { text: "Continue", onPress: () => Linking.openURL(url) },
-      ]);
-    }
-  };
-
-  const openServices = () => {
-    const url = "https://services.imperfectly.co/";
-    if (Platform.OS === "web") {
-      const confirmed = window.confirm("You are about to leave the app and visit Imperfectly Services. Continue?");
-      if (confirmed) window.open(url, "_blank");
-    } else {
-      Alert.alert("Our Services", "You are about to leave the app and visit Imperfectly Services.", [
-        { text: "Cancel", style: "cancel" },
-        { text: "Continue", onPress: () => Linking.openURL(url) },
-      ]);
-    }
-  };
-
-  const openExperts = () => {
-    const url = "https://experts.imperfectly.co/";
-    if (Platform.OS === "web") {
-      const confirmed = window.confirm("You are about to leave the app and visit Imperfectly Experts. Continue?");
-      if (confirmed) window.open(url, "_blank");
-    } else {
-      Alert.alert("Our Experts", "You are about to leave the app and visit Imperfectly Experts.", [
-        { text: "Cancel", style: "cancel" },
-        { text: "Continue", onPress: () => Linking.openURL(url) },
-      ]);
-    }
-  };
-
   const previewTracks = tracks.slice(0, 6);
 
   return (
@@ -237,48 +198,6 @@ export default function HomeScreen() {
               <Text style={styles.feelingBtnText}>Mood</Text>
             </TouchableOpacity>
           </View>
-        </LinearGradient>
-
-        <LinearGradient
-          colors={["#8B7BDB", "#7B6BC4", "#6A5ACD"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.portalCard}
-        >
-          <Text style={styles.portalTitle}>Portal Access</Text>
-          <Text style={styles.portalSubtitle}>Access your health records, messages, and appointment history.</Text>
-          <TouchableOpacity style={styles.portalBtn} onPress={openPortal}>
-            <Text style={styles.portalBtnText}>Login</Text>
-            <Ionicons name="arrow-forward" size={16} color={Colors.textPrimary} />
-          </TouchableOpacity>
-        </LinearGradient>
-
-        <LinearGradient
-          colors={["#2AA876", "#1D9467", "#0F7A52"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.portalCard}
-        >
-          <Text style={styles.portalTitle}>Our Services</Text>
-          <Text style={styles.portalSubtitle}>Explore our full range of wellness and mental health services.</Text>
-          <TouchableOpacity style={styles.portalBtn} onPress={openServices}>
-            <Text style={styles.portalBtnText}>Explore</Text>
-            <Ionicons name="arrow-forward" size={16} color={Colors.textPrimary} />
-          </TouchableOpacity>
-        </LinearGradient>
-
-        <LinearGradient
-          colors={["#0288D1", "#0277BD", "#01579B"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.portalCard}
-        >
-          <Text style={styles.portalTitle}>Our Experts</Text>
-          <Text style={styles.portalSubtitle}>Connect with certified mental health professionals and wellness experts.</Text>
-          <TouchableOpacity style={styles.portalBtn} onPress={openExperts}>
-            <Text style={styles.portalBtnText}>Book Expert</Text>
-            <Ionicons name="arrow-forward" size={16} color={Colors.textPrimary} />
-          </TouchableOpacity>
         </LinearGradient>
 
         <View style={styles.sectionHeader}>
