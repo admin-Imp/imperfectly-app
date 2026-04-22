@@ -291,11 +291,18 @@ export default function ExpertCard({ expert }: { expert: any }) {
               <TouchableOpacity
                 style={[s.confirmBtn, (bookMutation.isPending || !walletReady) && { opacity: 0.7 }]}
                 disabled={bookMutation.isPending || !walletReady}
-                onPress={handleConfirm}
+                onPress={walletReady && walletBalance < feePaise ? goWallet : handleConfirm}
                 testID={`book-now-${expert.id}`}
               >
                 {bookMutation.isPending || !walletReady ? (
                   <ActivityIndicator color="#fff" />
+                ) : walletBalance < feePaise ? (
+                  <>
+                    <Ionicons name="add-circle" size={16} color="#fff" />
+                    <Text style={s.confirmText}>
+                      Add ₹{Math.max(0, fee - Math.floor(walletBalance / 100))} to Wallet
+                    </Text>
+                  </>
                 ) : (
                   <>
                     <Ionicons name="wallet" size={16} color="#fff" />
@@ -304,7 +311,9 @@ export default function ExpertCard({ expert }: { expert: any }) {
                 )}
               </TouchableOpacity>
               <Text style={s.payHint}>
-                Pays from wallet. We&apos;ll assign the right expert after booking.
+                {walletReady && walletBalance < feePaise
+                  ? "Top up your wallet to confirm this booking."
+                  : "Pays from wallet. We'll assign the right expert after booking."}
               </Text>
             </View>
           )}

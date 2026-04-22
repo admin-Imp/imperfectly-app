@@ -80,7 +80,6 @@ export default function BookAppointmentScreen() {
   const [couponCode, setCouponCode] = useState("");
   const [couponResult, setCouponResult] = useState<{ valid: boolean; discountPercent?: number; error?: string } | null>(null);
   const [validatingCoupon, setValidatingCoupon] = useState(false);
-  const [payFromWallet, setPayFromWallet] = useState(false);
 
   const { data: doctors = [] } = useQuery<any[]>({ queryKey: ["/api/doctors"], enabled: bookingTarget === "doctor" });
   const doctor = doctors.find((d: any) => d.id?.toString() === doctorId);
@@ -189,7 +188,8 @@ export default function BookAppointmentScreen() {
   const discountPaise = couponResult?.valid ? Math.floor(feePaise * (couponResult.discountPercent ?? 0) / 100) : 0;
   const finalPaise = feePaise - discountPaise;
   const walletBalance = walletData?.balance ?? 0;
-  const canPayFromWallet = walletBalance >= finalPaise && finalPaise > 0;
+  const isFree = finalPaise <= 0;
+  const canPayFromWallet = !isFree && walletBalance >= finalPaise;
 
   function buildSuccessActions(data: any, bookedId?: number) {
     queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
@@ -235,7 +235,6 @@ export default function BookAppointmentScreen() {
   const bookMutation = useMutation({
     mutationFn: async () => {
       const res = await apiRequest("POST", "/api/appointments", {
-        userId: user?.id,
         ...targetIds,
         appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
         appointmentTime: selectedTime!,
@@ -247,42 +246,6 @@ export default function BookAppointmentScreen() {
     onSuccess: (data: any) => buildSuccessActions(data, data?.id),
     onError: () => {
       Alert.alert("Error", "Failed to book appointment. Please try again.");
-    },
-  });
-
-  const bookAndRazorpayMutation = useMutation({
-    mutationFn: async () => {
-      // 1. Create payment order BEFORE booking the appointment — use original fee (server applies discount)
-      const orderRes = await apiRequest("POST", "/api/payment/create-order", { amount: feePaise });
-      const order = await orderRes.json();
-      if (!order.orderId) throw new Error(order.error || "Failed to create payment order");
-      // 2. Simulate Razorpay checkout (demo) — in production, native SDK provides real paymentId + signature
-      await new Promise(r => setTimeout(r, 900));
-      const mockPaymentId = "pay_" + Date.now().toString(36);
-      // 3. Book appointment + record payment atomically — appointment is NEVER created if payment fails
-      const res = await apiRequest("POST", "/api/appointments/book-and-pay", {
-        ...targetIds,
-        appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
-        appointmentTime: selectedTime!,
-        mode: selectedMode || "Online",
-        notes: notes.trim() || undefined,
-        paymentMethod: "razorpay",
-        orderId: order.orderId,
-        paymentId: mockPaymentId,
-        amount: feePaise,                                             // original fee — server computes discount
-        couponCode: couponResult?.valid ? couponCode.trim() : undefined,
-      });
-      const data = await res.json();
-      if (!data.success) throw new Error(data.error || "Payment failed");
-      return data;
-    },
-    onSuccess: (data: any) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
-      queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
-      buildSuccessActions(data, data.appointment?.id);
-    },
-    onError: (e: any) => {
-      Alert.alert("Payment Failed", e?.message || "Please try again.");
     },
   });
 
@@ -620,9 +583,19 @@ export default function BookAppointmentScreen() {
                 )}
               </View>
               {!canPayFromWallet && fee > 0 && (
-                <Text style={styles.walletPayHint}>
-                  Add ₹{((finalPaise - walletBalance) / 100).toFixed(0)} more to pay from wallet
-                </Text>
+                <>
+                  <Text style={styles.walletPayHint}>
+                    Add ₹{((finalPaise - walletBalance) / 100).toFixed(0)} more to pay from wallet
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.addMoneyInlineBtn}
+                    onPress={() => router.push("/wallet")}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons name="add-circle" size={16} color="#fff" />
+                    <Text style={styles.addMoneyInlineText}>Add Money to Wallet</Text>
+                  </TouchableOpacity>
+                </>
               )}
             </View>
 
@@ -651,11 +624,23 @@ export default function BookAppointmentScreen() {
           </TouchableOpacity>
         ) : (
           <View style={styles.confirmBtns}>
-            {canPayFromWallet && (
+            {isFree ? (
+              <TouchableOpacity
+                style={[styles.nextBtn, bookMutation.isPending && styles.nextBtnDisabled]}
+                onPress={() => bookMutation.mutate()}
+                disabled={bookMutation.isPending}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="calendar" size={18} color="#fff" />
+                <Text style={styles.nextBtnText}>
+                  {bookMutation.isPending ? "Booking…" : "Confirm Booking"}
+                </Text>
+              </TouchableOpacity>
+            ) : canPayFromWallet ? (
               <TouchableOpacity
                 style={[styles.nextBtn, bookAndPayMutation.isPending && styles.nextBtnDisabled]}
                 onPress={() => bookAndPayMutation.mutate()}
-                disabled={bookAndPayMutation.isPending || bookAndRazorpayMutation.isPending || bookMutation.isPending}
+                disabled={bookAndPayMutation.isPending}
                 activeOpacity={0.8}
               >
                 <Ionicons name="wallet" size={18} color="#fff" />
@@ -663,31 +648,18 @@ export default function BookAppointmentScreen() {
                   {bookAndPayMutation.isPending ? "Processing…" : `Pay ₹${(finalPaise / 100).toFixed(0)} from Wallet`}
                 </Text>
               </TouchableOpacity>
-            )}
-            {fee > 0 && (
+            ) : (
               <TouchableOpacity
-                style={[styles.razorpayBtn, bookAndRazorpayMutation.isPending && styles.nextBtnDisabled]}
-                onPress={() => bookAndRazorpayMutation.mutate()}
-                disabled={bookAndRazorpayMutation.isPending || bookAndPayMutation.isPending || bookMutation.isPending}
-                activeOpacity={0.8}
+                style={styles.nextBtn}
+                onPress={() => router.push("/wallet")}
+                activeOpacity={0.85}
               >
-                <Ionicons name="card-outline" size={18} color="#fff" />
+                <Ionicons name="add-circle" size={18} color="#fff" />
                 <Text style={styles.nextBtnText}>
-                  {bookAndRazorpayMutation.isPending ? "Processing payment…" : `Pay ₹${(finalPaise / 100).toFixed(0)} via Razorpay`}
+                  Add ₹{((finalPaise - walletBalance) / 100).toFixed(0)} to Wallet
                 </Text>
               </TouchableOpacity>
             )}
-            <TouchableOpacity
-              style={[styles.bookLaterBtn, bookMutation.isPending && styles.nextBtnDisabled]}
-              onPress={() => bookMutation.mutate()}
-              disabled={bookMutation.isPending || bookAndPayMutation.isPending || bookAndRazorpayMutation.isPending}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="calendar-outline" size={18} color={Colors.primary} />
-              <Text style={[styles.nextBtnText, { color: Colors.primary }]}>
-                {bookMutation.isPending ? "Booking…" : "Book Now (Pay Later)"}
-              </Text>
-            </TouchableOpacity>
           </View>
         )}
       </View>
@@ -788,8 +760,8 @@ const styles = StyleSheet.create({
   footer:             { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: "#fff", paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#F0EBE8" },
   confirmBtns:        { gap: 8 },
   nextBtn:            { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: Colors.primary, borderRadius: 14, padding: 16 },
-  bookLaterBtn:       { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: "#FFF5F0", borderRadius: 14, padding: 14, borderWidth: 1.5, borderColor: Colors.primary + "40" },
-  razorpayBtn:        { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: "#3F51B5", borderRadius: 14, padding: 14, marginBottom: 10 },
+  addMoneyInlineBtn:  { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 16, marginTop: 10, alignSelf: "flex-start" },
+  addMoneyInlineText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
   nextBtnDisabled:    { opacity: 0.45 },
   nextBtnText:        { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
 });

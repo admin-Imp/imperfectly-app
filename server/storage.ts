@@ -1050,6 +1050,16 @@ export const storage = {
     return db.select().from(doctorPackages).where(and(eq(doctorPackages.doctorId, doctorId), eq(doctorPackages.isActive, true)));
   },
 
+  async getServiceById(id: number) {
+    const [row] = await db.select().from(doctorServices).where(eq(doctorServices.id, id));
+    return row;
+  },
+
+  async getPackageById(id: number) {
+    const [row] = await db.select().from(doctorPackages).where(eq(doctorPackages.id, id));
+    return row;
+  },
+
   async getAllServices() {
     const rows = await db.select({
       service: doctorServices,

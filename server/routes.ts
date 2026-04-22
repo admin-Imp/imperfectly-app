@@ -908,15 +908,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/appointments", async (req: Request, res: Response) => {
+  // Free-booking only. Any paid booking must go through /api/appointments/book-and-pay (wallet).
+  app.post("/api/appointments", userAuth, async (req: Request, res: Response) => {
     try {
-      const { userId, doctorId, serviceId, packageId, appointmentDate, appointmentTime, mode, notes } = req.body;
-      if (!userId || !appointmentDate || !appointmentTime || !mode) {
-        return res.status(400).json({ error: "userId, appointmentDate, appointmentTime, and mode are required" });
+      const userId = (req as any).userId as string;
+      const { doctorId, serviceId, packageId, appointmentDate, appointmentTime, mode, notes } = req.body;
+      if (!appointmentDate || !appointmentTime || !mode) {
+        return res.status(400).json({ error: "appointmentDate, appointmentTime, and mode are required" });
       }
       if (!doctorId && !serviceId && !packageId) {
         return res.status(400).json({ error: "One of doctorId, serviceId, or packageId is required" });
       }
+
+      // Enforce wallet-only payment: reject if the target has a non-zero fee.
+      let fee = 0;
+      if (doctorId) {
+        const doc = await storage.getDoctorById(parseInt(doctorId));
+        fee = doc?.consultationFee ?? 0;
+      } else if (serviceId) {
+        const svc = await storage.getServiceById(parseInt(serviceId));
+        fee = svc?.fee ?? 0;
+      } else if (packageId) {
+        const pk = await storage.getPackageById(parseInt(packageId));
+        fee = pk?.fee ?? 0;
+      }
+      if (fee > 0) {
+        return res.status(400).json({ error: "Paid bookings must be paid from your wallet. Please use the wallet checkout flow." });
+      }
+
       const appt = await storage.createAppointment({
         userId,
         doctorId: doctorId ? parseInt(doctorId) : null,
@@ -927,7 +946,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         mode,
         notes: notes || null,
         status: "Pending",
-        paymentStatus: "Pending",
+        paymentStatus: "Paid", // free booking — nothing to collect
       });
       res.status(201).json({ appointment: appt, bookingWhatsApp: appSettings.bookingWhatsApp });
     } catch (error: any) {
@@ -964,27 +983,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      if (paymentMethod === "wallet") {
-        const wallet = await storage.getOrCreateWallet(userId);
-        if ((wallet.balance ?? 0) < finalAmount) {
-          return res.status(400).json({ error: "Insufficient wallet balance" });
-        }
-      } else if (paymentMethod === "razorpay") {
-        const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
-        if (rzpSecret) {
-          if (!orderId || !paymentId || !signature) {
-            return res.status(400).json({ error: "Missing Razorpay payment credentials" });
-          }
-          const { createHmac: _hmac } = await import("crypto");
-          const expected = _hmac("sha256", rzpSecret).update(`${orderId}|${paymentId}`).digest("hex");
-          if (expected !== signature) return res.status(400).json({ error: "Razorpay signature mismatch" });
-        } else {
-          if (orderId && !String(orderId).startsWith("mock_order_")) {
-            return res.status(400).json({ error: "Invalid order for demo mode" });
-          }
-        }
-      } else {
-        return res.status(400).json({ error: "paymentMethod must be 'wallet' or 'razorpay'" });
+      if (paymentMethod !== "wallet") {
+        return res.status(400).json({ error: "Bookings can only be paid from your wallet. Please add money to your wallet first." });
+      }
+      const wallet = await storage.getOrCreateWallet(userId);
+      if ((wallet.balance ?? 0) < finalAmount) {
+        return res.status(400).json({ error: "Insufficient wallet balance" });
       }
 
       // 2. Create appointment
@@ -1198,56 +1202,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/payment/appointment-pay", userAuth, async (req: Request, res: Response) => {
-    try {
-      const userId = (req as any).userId as string;
-      const { appointmentId, orderId, paymentId, signature, amount, couponCode } = req.body;
-      if (!appointmentId || !amount) return res.status(400).json({ error: "Missing fields" });
-      const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
-      if (rzpSecret) {
-        if (!orderId || !paymentId || !signature) {
-          return res.status(400).json({ error: "Missing payment credentials" });
-        }
-        const { createHmac } = await import("crypto");
-        const expected = createHmac("sha256", rzpSecret).update(`${orderId}|${paymentId}`).digest("hex");
-        if (expected !== signature) return res.status(400).json({ error: "Payment verification failed" });
-      } else {
-        if (orderId && !String(orderId).startsWith("mock_order_")) {
-          return res.status(400).json({ error: "Invalid order ID for demo mode" });
-        }
-      }
-      // Ownership check — verify appointment belongs to authenticated user
-      if (appointmentId) {
-        const appt = await storage.getAppointmentById(Number(appointmentId));
-        if (!appt) return res.status(404).json({ error: "Appointment not found" });
-        if (String(appt.userId) !== String(userId)) return res.status(403).json({ error: "Forbidden" });
-      }
-      let discount = 0;
-      let finalAmount = amount;
-      let couponId: number | undefined;
-      if (couponCode) {
-        const coupon = await storage.getCouponByCode(couponCode);
-        if (coupon && coupon.isActive) {
-          const now = new Date();
-          const notExpired = !coupon.expiryDate || coupon.expiryDate > now;
-          const hasUses = !coupon.maxUses || (coupon.usedCount ?? 0) < coupon.maxUses;
-          if (notExpired && hasUses) {
-            discount = Math.floor(amount * coupon.discountPercent / 100);
-            finalAmount = amount - discount;
-            couponId = coupon.id;
-          }
-        }
-      }
-      const invoice = await storage.createInvoice({
-        userId, appointmentId, amount, discount, finalAmount,
-        couponCode: couponCode || undefined, paymentMethod: "razorpay",
-      });
-      if (couponId) await storage.incrementCouponUse(couponId);
-      await storage.updateAppointment(appointmentId, { paymentStatus: "Paid" });
-      res.json({ success: true, invoice, finalAmount });
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
+  // Removed: direct Razorpay-for-booking payment is no longer supported.
+  // Bookings are paid exclusively from the wallet via /api/appointments/book-and-pay.
+  // Razorpay is used only to top up the wallet (/api/wallet/topup).
+  app.post("/api/payment/appointment-pay", (_req: Request, res: Response) => {
+    res.status(410).json({
+      error: "This payment method has been removed. Please pay for bookings from your wallet. Add money to your wallet via Razorpay if needed.",
+    });
   });
 
   app.post("/api/wallet/pay", userAuth, async (req: Request, res: Response) => {
