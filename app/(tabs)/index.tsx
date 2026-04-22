@@ -18,6 +18,18 @@ function resolveUrl(url: string | null | undefined): string | null {
 
 const MUSIC_COLORS = ["#7B61FF", "#3B82F6", "#06B6D4", "#8B5CF6", "#EC4899", "#F59E0B"];
 const DOC_COLORS = ["#E3F2FD", "#FFF0E6", "#F0EBFF", "#E8F5E9", "#FCE4EC", "#FFF3E0"];
+const SVC_GRADIENTS: string[][] = [
+  ["#0EA5E9", "#0369A1"],
+  ["#22C55E", "#15803D"],
+  ["#F97316", "#C2410C"],
+  ["#06B6D4", "#0E7490"],
+];
+const PKG_GRADIENTS: string[][] = [
+  ["#8B5CF6", "#6D28D9"],
+  ["#EC4899", "#BE185D"],
+  ["#F59E0B", "#B45309"],
+  ["#14B8A6", "#0F766E"],
+];
 
 function MusicCover({ coverUrl, index, style }: { coverUrl?: string | null; index: number; style: any }) {
   const [imgError, setImgError] = useState(false);
@@ -49,6 +61,13 @@ export default function HomeScreen() {
   const { data: doctors = [] } = useQuery<any[]>({
     queryKey: ["/api/doctors"],
   });
+
+  const { data: catalogue } = useQuery<{ experts: any[]; services: any[]; packages: any[] }>({
+    queryKey: ["/api/search"],
+  });
+  const previewExperts = useMemo(() => (doctors ?? []).slice(0, 6), [doctors]);
+  const previewServices = useMemo(() => (catalogue?.services ?? []).slice(0, 6), [catalogue]);
+  const previewPackages = useMemo(() => (catalogue?.packages ?? []).slice(0, 6), [catalogue]);
 
   const { data: appointments = [] } = useQuery<any[]>({
     queryKey: ["/api/appointments/user", user?.id],
@@ -200,6 +219,165 @@ export default function HomeScreen() {
           </View>
         </LinearGradient>
 
+        {/* ---------- Experts ---------- */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Our Experts</Text>
+          <TouchableOpacity onPress={() => router.push("/doctors" as any)}>
+            <Text style={styles.seeAll}>View More  <Ionicons name="chevron-forward" size={13} color={Colors.primary} /></Text>
+          </TouchableOpacity>
+        </View>
+        {previewExperts.length > 0 ? (
+          <FlatList
+            data={previewExperts}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyExtractor={(item: any) => `exp-${item.id}`}
+            contentContainerStyle={styles.catList}
+            renderItem={({ item, index }: { item: any; index: number }) => {
+              const photo = resolveUrl(item.photoUrl);
+              return (
+                <TouchableOpacity
+                  style={styles.expertCard}
+                  onPress={() => router.push(`/doctors/${item.id}` as any)}
+                  activeOpacity={0.85}
+                >
+                  <View style={[styles.expertPhotoWrap, { backgroundColor: DOC_COLORS[index % DOC_COLORS.length] }]}>
+                    {photo ? (
+                      <Image source={{ uri: photo }} style={styles.expertPhoto} />
+                    ) : (
+                      <Ionicons name="person" size={36} color={Colors.primary} />
+                    )}
+                    {item.rating ? (
+                      <View style={styles.ratingBadge}>
+                        <Ionicons name="star" size={10} color="#FBBF24" />
+                        <Text style={styles.ratingBadgeText}>{Number(item.rating).toFixed(1)}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text style={styles.expertName} numberOfLines={1}>{item.name}</Text>
+                  <Text style={styles.expertType} numberOfLines={1}>{item.expertType}</Text>
+                  <View style={styles.cardFooter}>
+                    <Text style={styles.cardFee}>₹{item.consultationFee ?? 0}</Text>
+                    <Text style={styles.cardFeeLabel}> / session</Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            }}
+          />
+        ) : (
+          <View style={styles.emptyMini}>
+            <Text style={styles.emptyMiniText}>No experts available right now</Text>
+          </View>
+        )}
+
+        {/* ---------- Services ---------- */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Services</Text>
+          <TouchableOpacity onPress={() => router.push("/(tabs)/music" as any)}>
+            <Text style={styles.seeAll}>View More  <Ionicons name="chevron-forward" size={13} color={Colors.primary} /></Text>
+          </TouchableOpacity>
+        </View>
+        {previewServices.length > 0 ? (
+          <FlatList
+            data={previewServices}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyExtractor={(item: any, idx: number) => `svc-${item?.service?.id ?? idx}`}
+            contentContainerStyle={styles.catList}
+            renderItem={({ item, index }: { item: any; index: number }) => {
+              const svc = item.service ?? item;
+              const doctor = item.doctor;
+              return (
+                <TouchableOpacity
+                  style={styles.svcCard}
+                  onPress={() => router.push({ pathname: "/services/[id]", params: { id: svc.id } } as any)}
+                  activeOpacity={0.85}
+                >
+                  <LinearGradient
+                    colors={SVC_GRADIENTS[index % SVC_GRADIENTS.length] as any}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.svcHeader}
+                  >
+                    <Ionicons name="medical-outline" size={26} color="rgba(255,255,255,0.95)" />
+                    {svc.fee ? (
+                      <View style={styles.svcPricePill}>
+                        <Text style={styles.svcPriceText}>₹{svc.fee}</Text>
+                      </View>
+                    ) : null}
+                  </LinearGradient>
+                  <View style={styles.svcBody}>
+                    <Text style={styles.svcTitle} numberOfLines={2}>{svc.name ?? svc.title ?? "Service"}</Text>
+                    {doctor?.name ? (
+                      <Text style={styles.svcDoctor} numberOfLines={1}>by {doctor.name}</Text>
+                    ) : svc.duration ? (
+                      <Text style={styles.svcDoctor} numberOfLines={1}>{svc.duration} mins</Text>
+                    ) : null}
+                  </View>
+                </TouchableOpacity>
+              );
+            }}
+          />
+        ) : (
+          <View style={styles.emptyMini}>
+            <Text style={styles.emptyMiniText}>No services available right now</Text>
+          </View>
+        )}
+
+        {/* ---------- Packages ---------- */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Packages</Text>
+          <TouchableOpacity onPress={() => router.push("/(tabs)/music" as any)}>
+            <Text style={styles.seeAll}>View More  <Ionicons name="chevron-forward" size={13} color={Colors.primary} /></Text>
+          </TouchableOpacity>
+        </View>
+        {previewPackages.length > 0 ? (
+          <FlatList
+            data={previewPackages}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyExtractor={(item: any, idx: number) => `pkg-${item?.pkg?.id ?? idx}`}
+            contentContainerStyle={styles.catList}
+            renderItem={({ item, index }: { item: any; index: number }) => {
+              const pkg = item.pkg ?? item;
+              const doctor = item.doctor;
+              return (
+                <TouchableOpacity
+                  style={styles.svcCard}
+                  onPress={() => router.push({ pathname: "/packages/[id]", params: { id: pkg.id } } as any)}
+                  activeOpacity={0.85}
+                >
+                  <LinearGradient
+                    colors={PKG_GRADIENTS[index % PKG_GRADIENTS.length] as any}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.svcHeader}
+                  >
+                    <Ionicons name="gift-outline" size={26} color="rgba(255,255,255,0.95)" />
+                    {pkg.fee ? (
+                      <View style={styles.svcPricePill}>
+                        <Text style={styles.svcPriceText}>₹{pkg.fee}</Text>
+                      </View>
+                    ) : null}
+                  </LinearGradient>
+                  <View style={styles.svcBody}>
+                    <Text style={styles.svcTitle} numberOfLines={2}>{pkg.name ?? pkg.title ?? "Package"}</Text>
+                    {doctor?.name ? (
+                      <Text style={styles.svcDoctor} numberOfLines={1}>by {doctor.name}</Text>
+                    ) : pkg.sessionCount ? (
+                      <Text style={styles.svcDoctor} numberOfLines={1}>{pkg.sessionCount} sessions</Text>
+                    ) : null}
+                  </View>
+                </TouchableOpacity>
+              );
+            }}
+          />
+        ) : (
+          <View style={styles.emptyMini}>
+            <Text style={styles.emptyMiniText}>No packages available right now</Text>
+          </View>
+        )}
+
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Calm Music</Text>
           <TouchableOpacity onPress={() => router.push("/(tabs)/music")}>
@@ -284,6 +462,26 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   seeAll: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   musicList: { gap: 12, paddingRight: 4, marginBottom: 24 },
+  catList: { gap: 12, paddingRight: 4, marginBottom: 24 },
+  emptyMini: { backgroundColor: "#fff", borderRadius: 14, padding: 18, marginBottom: 24, alignItems: "center" },
+  emptyMiniText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  expertCard: { width: 160, backgroundColor: "#fff", borderRadius: 16, padding: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  expertPhotoWrap: { width: "100%", height: 110, borderRadius: 12, alignItems: "center", justifyContent: "center", marginBottom: 10, overflow: "hidden", position: "relative" },
+  expertPhoto: { width: "100%", height: "100%" },
+  ratingBadge: { position: "absolute", top: 8, right: 8, flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 6, paddingVertical: 3, borderRadius: 10 },
+  ratingBadgeText: { fontSize: 10, color: "#fff", fontFamily: "Inter_600SemiBold" },
+  expertName: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  expertType: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 2 },
+  cardFooter: { flexDirection: "row", alignItems: "baseline", marginTop: 8 },
+  cardFee: { fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  cardFeeLabel: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  svcCard: { width: 180, backgroundColor: "#fff", borderRadius: 16, overflow: "hidden", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  svcHeader: { height: 90, padding: 12, flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" },
+  svcPricePill: { backgroundColor: "rgba(255,255,255,0.95)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
+  svcPriceText: { fontSize: 12, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  svcBody: { padding: 12 },
+  svcTitle: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textPrimary, lineHeight: 18, minHeight: 36 },
+  svcDoctor: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 4 },
   musicCard: { width: 140 },
   musicCover: { width: 140, height: 140, borderRadius: 16, alignItems: "center", justifyContent: "center", marginBottom: 8 },
   musicTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
