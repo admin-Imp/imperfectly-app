@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  TextInput, Alert, Platform, Linking, ActivityIndicator,
+  TextInput, Alert, Platform, Linking, ActivityIndicator, Modal,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, router } from "expo-router";
@@ -104,8 +104,8 @@ export default function BookAppointmentScreen() {
   const [couponCode, setCouponCode] = useState("");
   const [couponResult, setCouponResult] = useState<{ valid: boolean; discountPercent?: number; error?: string } | null>(null);
   const [validatingCoupon, setValidatingCoupon] = useState(false);
-  const [selectedPayMethod, setSelectedPayMethod] = useState<"wallet" | "razorpay">("wallet");
   const [rzpLoading, setRzpLoading] = useState(false);
+  const [showPayOptions, setShowPayOptions] = useState(false);
 
   const { data: doctors = [] } = useQuery<any[]>({ queryKey: ["/api/doctors"], enabled: bookingTarget === "doctor" });
   const doctor = doctors.find((d: any) => d.id?.toString() === doctorId);
@@ -217,12 +217,6 @@ export default function BookAppointmentScreen() {
   const isFree = finalPaise <= 0;
   const canPayFromWallet = !isFree && walletBalance >= finalPaise;
 
-  // Auto-switch default payment method once wallet data loads
-  useEffect(() => {
-    if (walletData && !isFree) {
-      setSelectedPayMethod(canPayFromWallet ? "wallet" : "razorpay");
-    }
-  }, [walletData?.balance]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   function buildSuccessActions(data: any, bookedId?: number) {
     queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
@@ -652,63 +646,9 @@ export default function BookAppointmentScreen() {
             </View>
 
             {!isFree && (
-              <View style={styles.payMethodSection}>
-                <Text style={styles.payMethodSectionLabel}>Payment Method</Text>
-
-                {/* Wallet option */}
-                <TouchableOpacity
-                  style={[
-                    styles.payMethodCard,
-                    selectedPayMethod === "wallet" && styles.payMethodCardActive,
-                    !canPayFromWallet && styles.payMethodCardDim,
-                  ]}
-                  onPress={() => canPayFromWallet && setSelectedPayMethod("wallet")}
-                  activeOpacity={canPayFromWallet ? 0.8 : 1}
-                >
-                  <View style={[styles.pmIcon, selectedPayMethod === "wallet" && styles.pmIconActive]}>
-                    <Ionicons name="wallet" size={20} color={selectedPayMethod === "wallet" ? "#fff" : Colors.primary} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.pmTitle}>Pay from Wallet</Text>
-                    <Text style={styles.pmSub}>
-                      Balance: ₹{(walletBalance / 100).toLocaleString("en-IN")}
-                      {!canPayFromWallet ? `  ·  Need ₹${((finalPaise - walletBalance) / 100).toFixed(0)} more` : ""}
-                    </Text>
-                  </View>
-                  {selectedPayMethod === "wallet" ? (
-                    <Ionicons name="checkmark-circle" size={22} color={Colors.primary} />
-                  ) : !canPayFromWallet ? (
-                    <TouchableOpacity
-                      style={styles.addMoneyMiniBtn}
-                      onPress={() => router.push("/wallet")}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={styles.addMoneyMiniText}>Top up</Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <View style={styles.pmRadioEmpty} />
-                  )}
-                </TouchableOpacity>
-
-                {/* Razorpay option */}
-                <TouchableOpacity
-                  style={[styles.payMethodCard, selectedPayMethod === "razorpay" && styles.payMethodCardActive]}
-                  onPress={() => setSelectedPayMethod("razorpay")}
-                  activeOpacity={0.8}
-                >
-                  <View style={[styles.pmIcon, styles.pmIconRzp, selectedPayMethod === "razorpay" && styles.pmIconActive]}>
-                    <Ionicons name="card" size={20} color={selectedPayMethod === "razorpay" ? "#fff" : "#3395FF"} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.pmTitle}>Pay via Razorpay</Text>
-                    <Text style={styles.pmSub}>UPI · Cards · Net Banking</Text>
-                  </View>
-                  {selectedPayMethod === "razorpay" ? (
-                    <Ionicons name="checkmark-circle" size={22} color={Colors.primary} />
-                  ) : (
-                    <View style={styles.pmRadioEmpty} />
-                  )}
-                </TouchableOpacity>
+              <View style={styles.payAmountCard}>
+                <Text style={styles.payAmountLabel}>Amount to pay</Text>
+                <Text style={styles.payAmountValue}>₹{(finalPaise / 100).toLocaleString("en-IN")}</Text>
               </View>
             )}
 
@@ -749,38 +689,112 @@ export default function BookAppointmentScreen() {
                   {bookMutation.isPending ? "Booking…" : "Confirm Booking"}
                 </Text>
               </TouchableOpacity>
-            ) : selectedPayMethod === "wallet" ? (
-              <TouchableOpacity
-                style={[styles.nextBtn, (bookAndPayMutation.isPending || !canPayFromWallet) && styles.nextBtnDisabled]}
-                onPress={() => bookAndPayMutation.mutate({ method: "wallet" })}
-                disabled={bookAndPayMutation.isPending || !canPayFromWallet}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="wallet" size={18} color="#fff" />
-                <Text style={styles.nextBtnText}>
-                  {bookAndPayMutation.isPending ? "Processing…" : `Pay ₹${(finalPaise / 100).toFixed(0)} from Wallet`}
-                </Text>
-              </TouchableOpacity>
             ) : (
               <TouchableOpacity
                 style={[styles.nextBtn, (rzpLoading || bookAndPayMutation.isPending) && styles.nextBtnDisabled]}
-                onPress={handlePayViaRazorpay}
+                onPress={() => setShowPayOptions(true)}
                 disabled={rzpLoading || bookAndPayMutation.isPending}
                 activeOpacity={0.8}
               >
                 {(rzpLoading || bookAndPayMutation.isPending) ? (
                   <ActivityIndicator size="small" color="#fff" />
                 ) : (
-                  <Ionicons name="card" size={18} color="#fff" />
+                  <Ionicons name="calendar" size={18} color="#fff" />
                 )}
                 <Text style={styles.nextBtnText}>
-                  {(rzpLoading || bookAndPayMutation.isPending) ? "Processing…" : `Pay ₹${(finalPaise / 100).toFixed(0)} via Razorpay`}
+                  {(rzpLoading || bookAndPayMutation.isPending) ? "Processing…" : "Book Now"}
                 </Text>
               </TouchableOpacity>
             )}
           </View>
         )}
       </View>
+
+      {/* Payment Options Modal */}
+      <Modal
+        visible={showPayOptions}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowPayOptions(false)}
+      >
+        <TouchableOpacity
+          style={styles.payModalBackdrop}
+          activeOpacity={1}
+          onPress={() => setShowPayOptions(false)}
+        >
+          <TouchableOpacity
+            style={[styles.payModalSheet, { paddingBottom: (Platform.OS === "web" ? 24 : insets.bottom) + 16 }]}
+            activeOpacity={1}
+            onPress={() => {}}
+          >
+            <View style={styles.payModalHandle} />
+            <Text style={styles.payModalTitle}>Choose Payment Method</Text>
+            <Text style={styles.payModalSub}>
+              You'll be charged ₹{(finalPaise / 100).toLocaleString("en-IN")} for this booking
+            </Text>
+
+            {/* Wallet option */}
+            <TouchableOpacity
+              style={[styles.payMethodCard, !canPayFromWallet && styles.payMethodCardDim]}
+              onPress={() => {
+                if (!canPayFromWallet) return;
+                setShowPayOptions(false);
+                bookAndPayMutation.mutate({ method: "wallet" });
+              }}
+              activeOpacity={canPayFromWallet ? 0.8 : 1}
+            >
+              <View style={styles.pmIcon}>
+                <Ionicons name="wallet" size={22} color={Colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.pmTitle}>Pay Through Wallet</Text>
+                <Text style={styles.pmSub}>
+                  Balance: ₹{(walletBalance / 100).toLocaleString("en-IN")}
+                  {!canPayFromWallet ? `  ·  Need ₹${((finalPaise - walletBalance) / 100).toFixed(0)} more` : ""}
+                </Text>
+              </View>
+              {!canPayFromWallet ? (
+                <TouchableOpacity
+                  style={styles.addMoneyMiniBtn}
+                  onPress={() => { setShowPayOptions(false); router.push("/wallet"); }}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.addMoneyMiniText}>Top up</Text>
+                </TouchableOpacity>
+              ) : (
+                <Ionicons name="chevron-forward" size={20} color={Colors.textSecondary} />
+              )}
+            </TouchableOpacity>
+
+            {/* Razorpay option */}
+            <TouchableOpacity
+              style={styles.payMethodCard}
+              onPress={() => {
+                setShowPayOptions(false);
+                handlePayViaRazorpay();
+              }}
+              activeOpacity={0.8}
+            >
+              <View style={[styles.pmIcon, styles.pmIconRzp]}>
+                <Ionicons name="card" size={22} color="#3395FF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.pmTitle}>Pay via Razorpay</Text>
+                <Text style={styles.pmSub}>UPI · Cards · Net Banking</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={Colors.textSecondary} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.payModalCancel}
+              onPress={() => setShowPayOptions(false)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.payModalCancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -881,6 +895,18 @@ const styles = StyleSheet.create({
   pmRadioEmpty:         { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: Colors.border },
   addMoneyMiniBtn:      { backgroundColor: Colors.primary, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
   addMoneyMiniText:     { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#fff" },
+
+  payAmountCard:        { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#fff", borderRadius: 14, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: "#F0EBE8" },
+  payAmountLabel:       { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  payAmountValue:       { fontSize: 22, fontFamily: "Inter_700Bold", color: Colors.primary },
+
+  payModalBackdrop:     { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
+  payModalSheet:        { backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 10 },
+  payModalHandle:       { width: 40, height: 4, borderRadius: 2, backgroundColor: "#E0DAD6", alignSelf: "center", marginBottom: 14 },
+  payModalTitle:        { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 4 },
+  payModalSub:          { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 16 },
+  payModalCancel:       { alignItems: "center", paddingVertical: 14, marginTop: 4 },
+  payModalCancelText:   { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
 
   footer:             { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: "#fff", paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#F0EBE8" },
   confirmBtns:        { gap: 8 },
