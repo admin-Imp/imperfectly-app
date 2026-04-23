@@ -689,22 +689,38 @@ export default function BookAppointmentScreen() {
                   {bookMutation.isPending ? "Booking…" : "Confirm Booking"}
                 </Text>
               </TouchableOpacity>
+            ) : (rzpLoading || bookAndPayMutation.isPending) ? (
+              <View style={[styles.nextBtn, styles.nextBtnDisabled]}>
+                <ActivityIndicator size="small" color="#fff" />
+                <Text style={styles.nextBtnText}>Processing…</Text>
+              </View>
             ) : (
-              <TouchableOpacity
-                style={[styles.nextBtn, (rzpLoading || bookAndPayMutation.isPending) && styles.nextBtnDisabled]}
-                onPress={() => setShowPayOptions(true)}
-                disabled={rzpLoading || bookAndPayMutation.isPending}
-                activeOpacity={0.8}
-              >
-                {(rzpLoading || bookAndPayMutation.isPending) ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Ionicons name="calendar" size={18} color="#fff" />
-                )}
-                <Text style={styles.nextBtnText}>
-                  {(rzpLoading || bookAndPayMutation.isPending) ? "Processing…" : "Book Now"}
-                </Text>
-              </TouchableOpacity>
+              <View style={styles.payRow}>
+                <TouchableOpacity
+                  style={[styles.payBtnWallet, !canPayFromWallet && styles.payBtnDim]}
+                  onPress={() => {
+                    if (!canPayFromWallet) {
+                      router.push("/wallet");
+                      return;
+                    }
+                    bookAndPayMutation.mutate({ method: "wallet" });
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="wallet" size={18} color="#fff" />
+                  <Text style={styles.payBtnText} numberOfLines={1}>
+                    {canPayFromWallet ? "Pay through Wallet" : "Top up Wallet"}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.payBtnRzp}
+                  onPress={handlePayViaRazorpay}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="card" size={18} color="#fff" />
+                  <Text style={styles.payBtnText} numberOfLines={1}>Pay via Razorpay</Text>
+                </TouchableOpacity>
+              </View>
             )}
           </View>
         )}
@@ -895,6 +911,12 @@ const styles = StyleSheet.create({
   pmRadioEmpty:         { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: Colors.border },
   addMoneyMiniBtn:      { backgroundColor: Colors.primary, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
   addMoneyMiniText:     { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#fff" },
+
+  payRow:               { flexDirection: "row", gap: 10 },
+  payBtnWallet:         { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 10 },
+  payBtnRzp:            { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#3395FF", borderRadius: 14, paddingVertical: 14, paddingHorizontal: 10 },
+  payBtnDim:            { backgroundColor: "#B0A9A4" },
+  payBtnText:           { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
   payAmountCard:        { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#fff", borderRadius: 14, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: "#F0EBE8" },
   payAmountLabel:       { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
