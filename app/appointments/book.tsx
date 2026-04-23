@@ -1,7 +1,7 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  TextInput, Alert, Platform, Linking,
+  TextInput, Alert, Platform, Linking, ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, router } from "expo-router";
@@ -11,6 +11,30 @@ import { format, addDays, getDay } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
+
+const RZP_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
+let rzpScriptPromise: Promise<void> | null = null;
+function loadRazorpayScript(): Promise<void> {
+  if (Platform.OS !== "web") return Promise.reject(new Error("web-only"));
+  if (typeof window === "undefined") return Promise.reject(new Error("No DOM"));
+  if ((window as any).Razorpay) return Promise.resolve();
+  if (rzpScriptPromise) return rzpScriptPromise;
+  rzpScriptPromise = new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector(`script[src="${RZP_SCRIPT_URL}"]`) as HTMLScriptElement | null;
+    if (existing) {
+      if ((window as any).Razorpay) { resolve(); return; }
+      existing.addEventListener("load", () => resolve());
+      existing.addEventListener("error", () => reject(new Error("Failed to load Razorpay")));
+      return;
+    }
+    const s = document.createElement("script");
+    s.src = RZP_SCRIPT_URL; s.async = true;
+    s.onload  = () => resolve();
+    s.onerror = () => { rzpScriptPromise = null; reject(new Error("Failed to load Razorpay")); };
+    document.head.appendChild(s);
+  });
+  return rzpScriptPromise;
+}
 
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -80,6 +104,8 @@ export default function BookAppointmentScreen() {
   const [couponCode, setCouponCode] = useState("");
   const [couponResult, setCouponResult] = useState<{ valid: boolean; discountPercent?: number; error?: string } | null>(null);
   const [validatingCoupon, setValidatingCoupon] = useState(false);
+  const [selectedPayMethod, setSelectedPayMethod] = useState<"wallet" | "razorpay">("wallet");
+  const [rzpLoading, setRzpLoading] = useState(false);
 
   const { data: doctors = [] } = useQuery<any[]>({ queryKey: ["/api/doctors"], enabled: bookingTarget === "doctor" });
   const doctor = doctors.find((d: any) => d.id?.toString() === doctorId);
@@ -191,6 +217,13 @@ export default function BookAppointmentScreen() {
   const isFree = finalPaise <= 0;
   const canPayFromWallet = !isFree && walletBalance >= finalPaise;
 
+  // Auto-switch default payment method once wallet data loads
+  useEffect(() => {
+    if (walletData && !isFree) {
+      setSelectedPayMethod(canPayFromWallet ? "wallet" : "razorpay");
+    }
+  }, [walletData?.balance]);  // eslint-disable-line react-hooks/exhaustive-deps
+
   function buildSuccessActions(data: any, bookedId?: number) {
     queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
     queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
@@ -249,21 +282,30 @@ export default function BookAppointmentScreen() {
     },
   });
 
+  type PayOpts =
+    | { method: "wallet" }
+    | { method: "razorpay"; orderId: string; paymentId: string; signature?: string };
+
   const bookAndPayMutation = useMutation({
-    mutationFn: async () => {
-      // Book appointment + deduct wallet atomically — send original fee; server computes discount
-      const res = await apiRequest("POST", "/api/appointments/book-and-pay", {
+    mutationFn: async (payOpts: PayOpts = { method: "wallet" }) => {
+      const body: Record<string, any> = {
         ...targetIds,
         appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
         appointmentTime: selectedTime!,
         mode: selectedMode || "Online",
         notes: notes.trim() || undefined,
-        paymentMethod: "wallet",
-        amount: feePaise,                                             // original fee — server applies coupon
+        paymentMethod: payOpts.method,
+        amount: feePaise,
         couponCode: couponResult?.valid ? couponCode.trim() : undefined,
-      });
+      };
+      if (payOpts.method === "razorpay") {
+        body.orderId   = payOpts.orderId;
+        body.paymentId = payOpts.paymentId;
+        body.signature = payOpts.signature;
+      }
+      const res  = await apiRequest("POST", "/api/appointments/book-and-pay", body);
       const data = await res.json();
-      if (!data.success) throw new Error(data.error || "Wallet payment failed");
+      if (!data.success) throw new Error(data.error || "Payment failed");
       return data;
     },
     onSuccess: (data: any) => {
@@ -274,6 +316,62 @@ export default function BookAppointmentScreen() {
       Alert.alert("Error", e?.message || "Payment failed. Please try again.");
     },
   });
+
+  async function handlePayViaRazorpay() {
+    setRzpLoading(true);
+    try {
+      const res   = await apiRequest("POST", "/api/payment/create-order", { amount: finalPaise });
+      const order = await res.json();
+      if (!order.orderId) throw new Error(order.error || "Failed to create order");
+      const isDemo = order.mock === true || !order.keyId;
+
+      if (!isDemo) {
+        if (Platform.OS !== "web") {
+          Alert.alert("Use Web App", "Razorpay payment works in the web version. Please open Imperfectly in your browser to pay.");
+          setRzpLoading(false);
+          return;
+        }
+        await loadRazorpayScript();
+        const RazorpayCtor = (window as any).Razorpay;
+        if (!RazorpayCtor) throw new Error("Razorpay not available");
+        const rzp = new RazorpayCtor({
+          key:      order.keyId,
+          order_id: order.orderId,
+          amount:   finalPaise,
+          currency: "INR",
+          name:     "Imperfectly",
+          description: subjectTitle,
+          prefill: { name: user?.fullName || "", email: user?.email || "", contact: user?.phone || "" },
+          theme: { color: Colors.primary },
+          handler: (resp: any) => {
+            bookAndPayMutation.mutate({
+              method:    "razorpay",
+              orderId:   resp.razorpay_order_id,
+              paymentId: resp.razorpay_payment_id,
+              signature: resp.razorpay_signature,
+            });
+          },
+          modal: { ondismiss: () => setRzpLoading(false) },
+        });
+        rzp.open();
+        return; // rzpLoading stays true until handler/dismiss fires
+      }
+
+      // Demo mode — call directly with mock IDs
+      bookAndPayMutation.mutate({
+        method:    "razorpay",
+        orderId:   order.orderId,
+        paymentId: "mock_pay_" + Date.now(),
+        signature: undefined,
+      });
+    } catch (err: any) {
+      const msg = err?.message || "Could not initiate payment. Please try again.";
+      if (Platform.OS === "web") window.alert(msg);
+      else Alert.alert("Error", msg);
+    } finally {
+      setRzpLoading(false);
+    }
+  }
 
   const currentStep = STEP_LABELS[step];
 
@@ -553,43 +651,66 @@ export default function BookAppointmentScreen() {
               )}
             </View>
 
-            <View style={styles.walletPayCard}>
-              <View style={styles.walletPayRow}>
-                <View style={styles.walletPayLeft}>
-                  <View style={styles.walletPayIcon}>
-                    <Ionicons name="wallet" size={18} color={Colors.primary} />
+            {!isFree && (
+              <View style={styles.payMethodSection}>
+                <Text style={styles.payMethodSectionLabel}>Payment Method</Text>
+
+                {/* Wallet option */}
+                <TouchableOpacity
+                  style={[
+                    styles.payMethodCard,
+                    selectedPayMethod === "wallet" && styles.payMethodCardActive,
+                    !canPayFromWallet && styles.payMethodCardDim,
+                  ]}
+                  onPress={() => canPayFromWallet && setSelectedPayMethod("wallet")}
+                  activeOpacity={canPayFromWallet ? 0.8 : 1}
+                >
+                  <View style={[styles.pmIcon, selectedPayMethod === "wallet" && styles.pmIconActive]}>
+                    <Ionicons name="wallet" size={20} color={selectedPayMethod === "wallet" ? "#fff" : Colors.primary} />
                   </View>
-                  <View>
-                    <Text style={styles.walletPayTitle}>Pay from Wallet</Text>
-                    <Text style={styles.walletPayBalance}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pmTitle}>Pay from Wallet</Text>
+                    <Text style={styles.pmSub}>
                       Balance: ₹{(walletBalance / 100).toLocaleString("en-IN")}
+                      {!canPayFromWallet ? `  ·  Need ₹${((finalPaise - walletBalance) / 100).toFixed(0)} more` : ""}
                     </Text>
                   </View>
-                </View>
-                {canPayFromWallet ? (
-                  <View style={styles.walletPayBadge}>
-                    <Text style={styles.walletPayBadgeText}>Available</Text>
+                  {selectedPayMethod === "wallet" ? (
+                    <Ionicons name="checkmark-circle" size={22} color={Colors.primary} />
+                  ) : !canPayFromWallet ? (
+                    <TouchableOpacity
+                      style={styles.addMoneyMiniBtn}
+                      onPress={() => router.push("/wallet")}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.addMoneyMiniText}>Top up</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View style={styles.pmRadioEmpty} />
+                  )}
+                </TouchableOpacity>
+
+                {/* Razorpay option */}
+                <TouchableOpacity
+                  style={[styles.payMethodCard, selectedPayMethod === "razorpay" && styles.payMethodCardActive]}
+                  onPress={() => setSelectedPayMethod("razorpay")}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.pmIcon, styles.pmIconRzp, selectedPayMethod === "razorpay" && styles.pmIconActive]}>
+                    <Ionicons name="card" size={20} color={selectedPayMethod === "razorpay" ? "#fff" : "#3395FF"} />
                   </View>
-                ) : (
-                  <Text style={styles.walletPayInsuff}>Insufficient</Text>
-                )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pmTitle}>Pay via Razorpay</Text>
+                    <Text style={styles.pmSub}>UPI · Cards · Net Banking</Text>
+                  </View>
+                  {selectedPayMethod === "razorpay" ? (
+                    <Ionicons name="checkmark-circle" size={22} color={Colors.primary} />
+                  ) : (
+                    <View style={styles.pmRadioEmpty} />
+                  )}
+                </TouchableOpacity>
               </View>
-              {!canPayFromWallet && fee > 0 && (
-                <>
-                  <Text style={styles.walletPayHint}>
-                    Add ₹{((finalPaise - walletBalance) / 100).toFixed(0)} more to pay from wallet
-                  </Text>
-                  <TouchableOpacity
-                    style={styles.addMoneyInlineBtn}
-                    onPress={() => router.push("/wallet")}
-                    activeOpacity={0.85}
-                  >
-                    <Ionicons name="add-circle" size={16} color="#fff" />
-                    <Text style={styles.addMoneyInlineText}>Add Money to Wallet</Text>
-                  </TouchableOpacity>
-                </>
-              )}
-            </View>
+            )}
 
             <View style={styles.waNote}>
               <Ionicons name="logo-whatsapp" size={18} color="#25D366" />
@@ -628,11 +749,11 @@ export default function BookAppointmentScreen() {
                   {bookMutation.isPending ? "Booking…" : "Confirm Booking"}
                 </Text>
               </TouchableOpacity>
-            ) : canPayFromWallet ? (
+            ) : selectedPayMethod === "wallet" ? (
               <TouchableOpacity
-                style={[styles.nextBtn, bookAndPayMutation.isPending && styles.nextBtnDisabled]}
-                onPress={() => bookAndPayMutation.mutate()}
-                disabled={bookAndPayMutation.isPending}
+                style={[styles.nextBtn, (bookAndPayMutation.isPending || !canPayFromWallet) && styles.nextBtnDisabled]}
+                onPress={() => bookAndPayMutation.mutate({ method: "wallet" })}
+                disabled={bookAndPayMutation.isPending || !canPayFromWallet}
                 activeOpacity={0.8}
               >
                 <Ionicons name="wallet" size={18} color="#fff" />
@@ -642,13 +763,18 @@ export default function BookAppointmentScreen() {
               </TouchableOpacity>
             ) : (
               <TouchableOpacity
-                style={styles.nextBtn}
-                onPress={() => router.push("/wallet")}
-                activeOpacity={0.85}
+                style={[styles.nextBtn, (rzpLoading || bookAndPayMutation.isPending) && styles.nextBtnDisabled]}
+                onPress={handlePayViaRazorpay}
+                disabled={rzpLoading || bookAndPayMutation.isPending}
+                activeOpacity={0.8}
               >
-                <Ionicons name="add-circle" size={18} color="#fff" />
+                {(rzpLoading || bookAndPayMutation.isPending) ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Ionicons name="card" size={18} color="#fff" />
+                )}
                 <Text style={styles.nextBtnText}>
-                  Add ₹{((finalPaise - walletBalance) / 100).toFixed(0)} to Wallet
+                  {(rzpLoading || bookAndPayMutation.isPending) ? "Processing…" : `Pay ₹${(finalPaise / 100).toFixed(0)} via Razorpay`}
                 </Text>
               </TouchableOpacity>
             )}
@@ -742,16 +868,19 @@ const styles = StyleSheet.create({
   priceRowLabel:      { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   priceRowValue:      { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
 
-  walletPayCard:      { backgroundColor: "#FFF5F0", borderRadius: 16, padding: 16, borderWidth: 1.5, borderColor: Colors.primary + "25", marginBottom: 12 },
-  walletPayRow:       { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  walletPayLeft:      { flexDirection: "row", alignItems: "center", gap: 12 },
-  walletPayIcon:      { width: 38, height: 38, borderRadius: 10, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center" },
-  walletPayTitle:     { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
-  walletPayBalance:   { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
-  walletPayBadge:     { backgroundColor: "#E8F5E9", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4 },
-  walletPayBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#2E7D32" },
-  walletPayInsuff:    { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.error },
-  walletPayHint:      { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 8 },
+  payMethodSection:     { marginBottom: 12 },
+  payMethodSectionLabel:{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginBottom: 10 },
+  payMethodCard:        { flexDirection: "row", alignItems: "center", backgroundColor: "#fff", borderRadius: 14, padding: 14, marginBottom: 10, gap: 12, borderWidth: 2, borderColor: "transparent", shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 5, elevation: 2 },
+  payMethodCardActive:  { borderColor: Colors.primary, backgroundColor: Colors.primary + "06" },
+  payMethodCardDim:     { opacity: 0.75 },
+  pmIcon:               { width: 42, height: 42, borderRadius: 12, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center" },
+  pmIconRzp:            { backgroundColor: "#EBF3FF" },
+  pmIconActive:         { backgroundColor: Colors.primary },
+  pmTitle:              { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  pmSub:                { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  pmRadioEmpty:         { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: Colors.border },
+  addMoneyMiniBtn:      { backgroundColor: Colors.primary, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
+  addMoneyMiniText:     { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
   footer:             { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: "#fff", paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#F0EBE8" },
   confirmBtns:        { gap: 8 },

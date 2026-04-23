@@ -94,7 +94,7 @@ export default function HomeScreen() {
         } catch { return false; }
       })
       .sort((a: any, b: any) => a.appointmentDate.localeCompare(b.appointmentDate))
-      .slice(0, 3);
+      .slice(0, 2);
   }, [appointments]);
 
   const doctorById = useMemo(() => {
@@ -165,31 +165,42 @@ export default function HomeScreen() {
           <View style={styles.apptList}>
             {upcomingAppts.map((a: any) => {
               const doc = doctorById.get(a.doctorId);
+              const label =
+                a.doctorId && doc?.name ? doc.name
+                : a.serviceId ? "Service Appointment"
+                : a.packageId ? "Package Session"
+                : "Appointment";
+              const sub =
+                a.doctorId && doc?.expertType ? doc.expertType
+                : a.serviceId ? "Expert to be assigned"
+                : a.packageId ? "Expert to be assigned"
+                : "";
               return (
-                <TouchableOpacity
-                  key={a.id}
-                  style={styles.apptCard}
-                  activeOpacity={0.85}
-                  onPress={() => router.push("/(tabs)/profile" as any)}
-                >
-                  <View style={styles.apptDateBox}>
-                    <Text style={styles.apptDateLabel}>{formatApptDate(a.appointmentDate)}</Text>
-                    <Text style={styles.apptTimeLabel}>{a.appointmentTime}</Text>
-                  </View>
-                  <View style={styles.apptDivider} />
-                  <View style={styles.apptInfo}>
-                    <Text style={styles.apptDoctor} numberOfLines={1}>
-                      {doc?.name ?? `Doctor #${a.doctorId}`}
-                    </Text>
-                    {doc?.expertType ? (
-                      <Text style={styles.apptType} numberOfLines={1}>{doc.expertType}</Text>
-                    ) : null}
-                    <View style={styles.apptModeRow}>
-                      <Ionicons name={modeIcon(a.mode)} size={13} color={Colors.textSecondary} />
-                      <Text style={styles.apptMode}>{a.mode}</Text>
+                <View key={a.id} style={styles.apptCard}>
+                  <View style={styles.apptCardTop}>
+                    <View style={styles.apptDateBox}>
+                      <Text style={styles.apptDateLabel}>{formatApptDate(a.appointmentDate)}</Text>
+                      <Text style={styles.apptTimeLabel}>{a.appointmentTime}</Text>
+                    </View>
+                    <View style={styles.apptDivider} />
+                    <View style={styles.apptInfo}>
+                      <Text style={styles.apptDoctor} numberOfLines={1}>{label}</Text>
+                      {sub ? <Text style={styles.apptType} numberOfLines={1}>{sub}</Text> : null}
+                      <View style={styles.apptModeRow}>
+                        <Ionicons name={modeIcon(a.mode)} size={13} color={Colors.textSecondary} />
+                        <Text style={styles.apptMode}>{a.mode ?? "Online"}</Text>
+                      </View>
                     </View>
                   </View>
-                </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.viewDetailsBtn}
+                    onPress={() => router.push("/(tabs)/profile" as any)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.viewDetailsText}>View Details</Text>
+                    <Ionicons name="chevron-forward" size={13} color={Colors.primary} />
+                  </TouchableOpacity>
+                </View>
               );
             })}
           </View>
@@ -492,10 +503,12 @@ const styles = StyleSheet.create({
   quickText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, textAlign: "center" },
   apptList: { gap: 10, marginBottom: 24 },
   apptCard: {
-    flexDirection: "row", alignItems: "center",
-    backgroundColor: "#fff", borderRadius: 16, padding: 14,
+    backgroundColor: "#fff", borderRadius: 16, overflow: "hidden",
     shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
   },
+  apptCardTop: { flexDirection: "row", alignItems: "center", padding: 14 },
+  viewDetailsBtn: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderTopColor: "#F5F0ED", backgroundColor: Colors.primary + "06" },
+  viewDetailsText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   apptDateBox: { width: 88, alignItems: "center", justifyContent: "center" },
   apptDateLabel: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.primary },
   apptTimeLabel: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 3 },

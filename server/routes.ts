@@ -983,12 +983,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      if (paymentMethod !== "wallet") {
-        return res.status(400).json({ error: "Bookings can only be paid from your wallet. Please add money to your wallet first." });
+      if (paymentMethod !== "wallet" && paymentMethod !== "razorpay") {
+        return res.status(400).json({ error: "Invalid payment method. Use 'wallet' or 'razorpay'." });
       }
-      const wallet = await storage.getOrCreateWallet(userId);
-      if ((wallet.balance ?? 0) < finalAmount) {
-        return res.status(400).json({ error: "Insufficient wallet balance" });
+
+      // Wallet pre-check
+      if (paymentMethod === "wallet") {
+        const wlt = await storage.getOrCreateWallet(userId);
+        if ((wlt.balance ?? 0) < finalAmount) {
+          return res.status(400).json({ error: "Insufficient wallet balance" });
+        }
+      }
+
+      // Razorpay pre-check — verify signature + capture status before touching the DB
+      if (paymentMethod === "razorpay") {
+        const rzpKeyId  = process.env.RAZORPAY_KEY_ID;
+        const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
+        if (rzpKeyId && rzpSecret) {
+          if (!orderId || !paymentId || !signature) {
+            return res.status(400).json({ error: "Missing Razorpay payment fields (orderId, paymentId, signature)" });
+          }
+          const expected = createHmac("sha256", rzpSecret).update(`${orderId}|${paymentId}`).digest("hex");
+          if (expected !== signature) {
+            return res.status(400).json({ error: "Razorpay signature verification failed" });
+          }
+          const auth = Buffer.from(`${rzpKeyId}:${rzpSecret}`).toString("base64");
+          const rzpRes = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}`, {
+            headers: { Authorization: `Basic ${auth}` },
+          });
+          const payData = await rzpRes.json() as any;
+          if (!payData.id || payData.status !== "captured") {
+            return res.status(400).json({ error: "Payment not captured by Razorpay" });
+          }
+          if (payData.order_id !== orderId) {
+            return res.status(400).json({ error: "Payment does not belong to this order" });
+          }
+          if (payData.amount < finalAmount) {
+            return res.status(400).json({ error: "Payment amount insufficient" });
+          }
+        } else {
+          // Demo mode: only allow mock orders
+          if (orderId && !String(orderId).startsWith("mock_order_")) {
+            return res.status(400).json({ error: "Invalid order ID for demo mode" });
+          }
+        }
       }
 
       // 2. Create appointment
@@ -1004,19 +1042,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // 3. Process payment
       try {
         if (paymentMethod === "wallet") {
-          await storage.deductFromWallet(userId, finalAmount, `Appointment with Dr.`, appt.id);
+          await storage.deductFromWallet(userId, finalAmount, `Appointment #${appt.id}`, appt.id);
         }
+        // Razorpay: payment already captured upstream — no wallet deduction needed
         const invoice = await storage.createInvoice({
           userId, appointmentId: appt.id, amount, discount, finalAmount,
           couponCode: couponCode || undefined,
-          paymentMethod: paymentMethod === "wallet" ? "wallet" : "razorpay",
+          paymentMethod,
         });
         if (couponId) await storage.incrementCouponUse(couponId);
         await storage.updateAppointment(appt.id, { paymentStatus: "Paid" });
-        const wallet = paymentMethod === "wallet" ? await storage.getOrCreateWallet(userId) : null;
+        const updatedWallet = paymentMethod === "wallet" ? await storage.getOrCreateWallet(userId) : null;
         res.status(201).json({
           success: true, appointment: appt, invoice, finalAmount, discount,
-          walletBalance: wallet?.balance,
+          walletBalance: updatedWallet?.balance,
           bookingWhatsApp: appSettings.bookingWhatsApp,
         });
       } catch (payErr: any) {
