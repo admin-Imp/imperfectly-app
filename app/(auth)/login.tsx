@@ -73,33 +73,6 @@ export default function LoginScreen() {
           </Text>
         </View>
 
-        <View style={styles.tabRow}>
-          <TouchableOpacity
-            style={[styles.tab, mode === "patient" && styles.tabActive]}
-            onPress={() => switchMode("patient")}
-            activeOpacity={0.85}
-          >
-            <Ionicons
-              name="person-outline"
-              size={16}
-              color={mode === "patient" ? "#fff" : Colors.textSecondary}
-            />
-            <Text style={[styles.tabText, mode === "patient" && styles.tabTextActive]}>Patient</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tab, mode === "expert" && styles.tabActive]}
-            onPress={() => switchMode("expert")}
-            activeOpacity={0.85}
-          >
-            <Ionicons
-              name="medical-outline"
-              size={16}
-              color={mode === "expert" ? "#fff" : Colors.textSecondary}
-            />
-            <Text style={[styles.tabText, mode === "expert" && styles.tabTextActive]}>Expert</Text>
-          </TouchableOpacity>
-        </View>
-
         <View style={styles.form}>
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Email</Text>
