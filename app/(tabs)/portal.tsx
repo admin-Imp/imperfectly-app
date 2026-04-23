@@ -74,23 +74,6 @@ export default function PortalScreen() {
           ))}
         </View>
 
-        <Text style={styles.featuresLabel}>Our offerings</Text>
-        <View style={styles.featureGrid}>
-          {[
-            { icon: "heart-outline" as const, title: "Mental Wellness", desc: "Personalized care plans", color: "#E8F5E9", iconColor: "#2AA876" },
-            { icon: "people-outline" as const, title: "Group Sessions", desc: "Community support groups", color: "#E8F5E9", iconColor: "#2AA876" },
-            { icon: "ribbon-outline" as const, title: "Therapy", desc: "Licensed therapists", color: "#E8F5E9", iconColor: "#2AA876" },
-            { icon: "star-outline" as const, title: "Coaching", desc: "1-on-1 life coaching", color: "#E8F5E9", iconColor: "#2AA876" },
-          ].map((item, i) => (
-            <View key={i} style={styles.featureCard}>
-              <View style={[styles.featureIconWrap, { backgroundColor: item.color }]}>
-                <Ionicons name={item.icon} size={22} color={item.iconColor} />
-              </View>
-              <Text style={styles.featureTitle}>{item.title}</Text>
-              <Text style={styles.featureDesc}>{item.desc}</Text>
-            </View>
-          ))}
-        </View>
       </ScrollView>
     </View>
   );
