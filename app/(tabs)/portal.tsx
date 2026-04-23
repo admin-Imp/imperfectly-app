@@ -74,23 +74,6 @@ export default function PortalScreen() {
           ))}
         </View>
 
-        <LinearGradient
-          colors={["#2AA876", "#1D9467", "#0F7A52"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.heroCard, styles.servicesCard]}
-        >
-          <View style={[styles.heroIconWrap, styles.servicesIconWrap]}>
-            <Ionicons name="grid-outline" size={48} color="#fff" />
-          </View>
-          <Text style={styles.heroTitle}>Our Services</Text>
-          <Text style={styles.heroDesc}>Explore the full range of wellness and mental health services we offer to support your journey.</Text>
-          <TouchableOpacity style={styles.heroBtn} onPress={openServices}>
-            <Text style={styles.heroBtnText}>Explore</Text>
-            <Ionicons name="arrow-forward" size={16} color={Colors.textPrimary} />
-          </TouchableOpacity>
-        </LinearGradient>
-
         <Text style={styles.featuresLabel}>Our offerings</Text>
         <View style={styles.featureGrid}>
           {[
