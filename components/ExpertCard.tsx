@@ -13,6 +13,30 @@ import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
 
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
+const RZP_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
+let rzpScriptPromise: Promise<void> | null = null;
+function loadRazorpayScript(): Promise<void> {
+  if (Platform.OS !== "web") return Promise.reject(new Error("web-only"));
+  if (typeof window === "undefined") return Promise.reject(new Error("No DOM"));
+  if ((window as any).Razorpay) return Promise.resolve();
+  if (rzpScriptPromise) return rzpScriptPromise;
+  rzpScriptPromise = new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector(`script[src="${RZP_SCRIPT_URL}"]`) as HTMLScriptElement | null;
+    if (existing) {
+      if ((window as any).Razorpay) { resolve(); return; }
+      existing.addEventListener("load", () => resolve());
+      existing.addEventListener("error", () => reject(new Error("Failed to load Razorpay")));
+      return;
+    }
+    const s = document.createElement("script");
+    s.src = RZP_SCRIPT_URL; s.async = true;
+    s.onload  = () => resolve();
+    s.onerror = () => { rzpScriptPromise = null; reject(new Error("Failed to load Razorpay")); };
+    document.head.appendChild(s);
+  });
+  return rzpScriptPromise;
+}
+
 function generateTimeSlots(start: string, end: string, stepMins = 30): string[] {
   const slots: string[] = [];
   const [sh, sm] = start.split(":").map(Number);
@@ -96,6 +120,20 @@ export default function ExpertCard({ expert }: { expert: any }) {
 
   const goWallet = () => router.push("/wallet" as any);
 
+  const [rzpLoading, setRzpLoading] = useState(false);
+
+  const successAndReset = () => {
+    queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
+    queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
+    const reset = () => { setExpanded(false); setSelectedDate(null); setSelectedTime(null); };
+    if (Platform.OS === "web") {
+      window.alert("Appointment booked! Our team will confirm shortly.");
+      reset();
+    } else {
+      Alert.alert("Booked!", "Your appointment is confirmed.", [{ text: "OK", onPress: reset }]);
+    }
+  };
+
   const bookMutation = useMutation({
     mutationFn: async () => {
       const res = await apiRequest("POST", "/api/appointments/book-and-pay", {
@@ -110,17 +148,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
       if (!data.success) throw new Error(data.error || "Booking failed");
       return data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
-      queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
-      const reset = () => { setExpanded(false); setSelectedDate(null); setSelectedTime(null); };
-      if (Platform.OS === "web") {
-        window.alert("Appointment booked! Our team will confirm shortly.");
-        reset();
-      } else {
-        Alert.alert("Booked!", "Your appointment is confirmed.", [{ text: "OK", onPress: reset }]);
-      }
-    },
+    onSuccess: successAndReset,
     onError: (e: any) => {
       const msg = e?.message || "Could not book appointment";
       const low = /insufficient/i.test(msg);
@@ -128,6 +156,84 @@ export default function ExpertCard({ expert }: { expert: any }) {
       else Alert.alert("Error", msg);
     },
   });
+
+  const payRazorpay = async () => {
+    if (!selectedDate || !selectedTime) return;
+    setRzpLoading(true);
+    try {
+      // Create order
+      const orderRes = await apiRequest("POST", "/api/payments/razorpay/order", {
+        amount: feePaise,
+        notes: { doctorId: expert.id, kind: "appointment" },
+      });
+      const orderData = await orderRes.json();
+      if (!orderData.success) throw new Error(orderData.error || "Could not start payment");
+      const { orderId, keyId } = orderData;
+
+      const finalizeBooking = async (payment: { paymentId: string; orderId: string; signature: string }) => {
+        const res = await apiRequest("POST", "/api/appointments/book-and-pay", {
+          doctorId: expert.id,
+          appointmentDate: format(selectedDate.date, "yyyy-MM-dd"),
+          appointmentTime: selectedTime,
+          mode: defaultMode,
+          paymentMethod: "razorpay",
+          amount: feePaise,
+          razorpayOrderId: payment.orderId,
+          razorpayPaymentId: payment.paymentId,
+          razorpaySignature: payment.signature,
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || "Booking failed");
+        successAndReset();
+      };
+
+      if (Platform.OS === "web" && !String(orderId).startsWith("mock_order_")) {
+        await loadRazorpayScript();
+        const Rzp = (window as any).Razorpay;
+        const rzp = new Rzp({
+          key: keyId,
+          amount: feePaise,
+          currency: "INR",
+          name: "Imperfectly",
+          description: `Consultation with ${expert.name}`,
+          order_id: orderId,
+          prefill: { name: user?.name || "", email: user?.email || "" },
+          theme: { color: Colors.primary },
+          handler: async (resp: any) => {
+            try {
+              await finalizeBooking({
+                paymentId: resp.razorpay_payment_id,
+                orderId: resp.razorpay_order_id,
+                signature: resp.razorpay_signature,
+              });
+            } catch (err: any) {
+              window.alert(err?.message || "Booking failed after payment");
+            } finally {
+              setRzpLoading(false);
+            }
+          },
+          modal: { ondismiss: () => setRzpLoading(false) },
+        });
+        rzp.on("payment.failed", (resp: any) => {
+          setRzpLoading(false);
+          window.alert(resp?.error?.description || "Payment failed");
+        });
+        rzp.open();
+      } else {
+        // Demo / native fallback
+        await finalizeBooking({
+          paymentId: "mock_pay_" + Date.now(),
+          orderId,
+          signature: "mock_sig",
+        });
+        setRzpLoading(false);
+      }
+    } catch (e: any) {
+      setRzpLoading(false);
+      const msg = e?.message || "Payment failed";
+      if (Platform.OS === "web") window.alert(msg); else Alert.alert("Error", msg);
+    }
+  };
 
   const promptLowBalance = () => {
     const need = fee;
@@ -288,32 +394,48 @@ export default function ExpertCard({ expert }: { expert: any }) {
                 <Text style={s.payLbl}>Total</Text>
                 <Text style={s.payTotal}>₹{fee}</Text>
               </View>
-              <TouchableOpacity
-                style={[s.confirmBtn, (bookMutation.isPending || !walletReady) && { opacity: 0.7 }]}
-                disabled={bookMutation.isPending || !walletReady}
-                onPress={walletReady && walletBalance < feePaise ? goWallet : handleConfirm}
-                testID={`book-now-${expert.id}`}
-              >
-                {bookMutation.isPending || !walletReady ? (
-                  <ActivityIndicator color="#fff" />
-                ) : walletBalance < feePaise ? (
-                  <>
-                    <Ionicons name="add-circle" size={16} color="#fff" />
-                    <Text style={s.confirmText}>
-                      Add ₹{Math.max(0, fee - Math.floor(walletBalance / 100))} to Wallet
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <Ionicons name="wallet" size={16} color="#fff" />
-                    <Text style={s.confirmText}>Book Now</Text>
-                  </>
-                )}
-              </TouchableOpacity>
+              <View style={s.payBtnRow}>
+                <TouchableOpacity
+                  style={[s.payBtn, s.payBtnWallet, (bookMutation.isPending || !walletReady || rzpLoading) && { opacity: 0.7 }]}
+                  disabled={bookMutation.isPending || !walletReady || rzpLoading}
+                  onPress={walletReady && walletBalance < feePaise ? goWallet : handleConfirm}
+                  testID={`book-now-wallet-${expert.id}`}
+                >
+                  {bookMutation.isPending ? (
+                    <ActivityIndicator color="#fff" size="small" />
+                  ) : !walletReady ? (
+                    <ActivityIndicator color="#fff" size="small" />
+                  ) : walletBalance < feePaise ? (
+                    <>
+                      <Ionicons name="add-circle" size={14} color="#fff" />
+                      <Text style={s.payBtnText} numberOfLines={1}>Top up Wallet</Text>
+                    </>
+                  ) : (
+                    <>
+                      <Ionicons name="wallet" size={14} color="#fff" />
+                      <Text style={s.payBtnText} numberOfLines={1}>Pay through Wallet</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[s.payBtn, s.payBtnRzp, (rzpLoading || bookMutation.isPending) && { opacity: 0.7 }]}
+                  disabled={rzpLoading || bookMutation.isPending}
+                  onPress={payRazorpay}
+                  testID={`book-now-rzp-${expert.id}`}
+                >
+                  {rzpLoading ? (
+                    <ActivityIndicator color="#fff" size="small" />
+                  ) : (
+                    <>
+                      <Ionicons name="card" size={14} color="#fff" />
+                      <Text style={s.payBtnText} numberOfLines={1}>Pay via Razorpay</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </View>
               <Text style={s.payHint}>
-                {walletReady && walletBalance < feePaise
-                  ? "Top up your wallet to confirm this booking."
-                  : "Pays from wallet. We'll assign the right expert after booking."}
+                Choose Wallet or Razorpay. We'll assign the right expert after booking.
               </Text>
             </View>
           )}
@@ -461,6 +583,11 @@ const s = StyleSheet.create({
   payTotal: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.primary },
   confirmBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 12, paddingVertical: 13, marginTop: 4 },
   confirmText: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#fff" },
+  payBtnRow: { flexDirection: "row", gap: 8, marginTop: 4 },
+  payBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 8, minHeight: 44 },
+  payBtnWallet: { backgroundColor: Colors.primary },
+  payBtnRzp: { backgroundColor: "#2563EB" },
+  payBtnText: { fontSize: 12, fontFamily: "Inter_700Bold", color: "#fff" },
   payHint: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", marginTop: 8 },
 
   modalBg: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
