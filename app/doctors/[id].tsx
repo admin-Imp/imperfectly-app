@@ -6,6 +6,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { getApiUrl } from "@/lib/query-client";
+import { expertDisplayLabel } from "@/lib/expert";
 
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -72,7 +73,7 @@ export default function DoctorDetailScreen() {
               <Ionicons name="person" size={48} color={Colors.textLight} />
             </View>
           )}
-          <Text style={styles.name}>{doctor.name}</Text>
+          <Text style={styles.name}>{expertDisplayLabel(doctor)}</Text>
           <Text style={styles.expertType}>{doctor.expertType}</Text>
           {rating > 0 && (
             <View style={styles.ratingRow}>

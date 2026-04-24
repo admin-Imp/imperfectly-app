@@ -10,6 +10,7 @@ import { router } from "expo-router";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
+import { expertDisplayLabel } from "@/lib/expert";
 import TopBar from "@/components/TopBar";
 
 const BUILTIN_ASSESSMENT_NAMES: Record<string, string> = {
@@ -507,10 +508,10 @@ export default function ProfileScreen() {
                           <Ionicons name="calendar" size={18} color={Colors.primary} />
                         </View>
                         <View style={{ flex: 1 }}>
-                          <Text style={styles.detailItemTitle}>{item.doctorName || item.serviceName || item.packageName || "Booking"}</Text>
+                          <Text style={styles.detailItemTitle}>{item.doctorDisplayCode || item.doctorId || item.serviceName || item.packageName || "Booking"}</Text>
                           <Text style={styles.detailItemSub}>
                             {item.appointmentDate} · {item.appointmentTime} · {item.mode}
-                            {!item.doctorName && (item.serviceName || item.packageName) ? "  ·  Expert TBA" : ""}
+                            {!item.doctorDisplayCode && !item.doctorId && (item.serviceName || item.packageName) ? "  ·  Expert TBA" : ""}
                           </Text>
                         </View>
                         <View style={styles.apptRight}>
@@ -548,7 +549,7 @@ export default function ProfileScreen() {
                           <Ionicons name="calendar-outline" size={18} color={Colors.textSecondary} />
                         </View>
                         <View style={{ flex: 1 }}>
-                          <Text style={styles.detailItemTitle}>{item.doctorName || item.serviceName || item.packageName || "Booking"}</Text>
+                          <Text style={styles.detailItemTitle}>{item.doctorDisplayCode || item.doctorId || item.serviceName || item.packageName || "Booking"}</Text>
                           <Text style={styles.detailItemSub}>{item.appointmentDate} · {item.appointmentTime}</Text>
                         </View>
                         <View style={[styles.statusBadge, { backgroundColor: sc.bg }]}>
@@ -579,10 +580,10 @@ export default function ProfileScreen() {
               return (
                 <View key={item.id} style={styles.upcomingApptItem}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.upcomingApptDoctor}>{item.doctorName || item.serviceName || item.packageName || "Booking"}</Text>
+                    <Text style={styles.upcomingApptDoctor}>{item.doctorDisplayCode || item.doctorId || item.serviceName || item.packageName || "Booking"}</Text>
                     <Text style={styles.upcomingApptDetail}>
                       {item.appointmentDate} · {item.appointmentTime} · {item.mode}
-                      {!item.doctorName && (item.serviceName || item.packageName) ? "  ·  Expert TBA" : ""}
+                      {!item.doctorDisplayCode && !item.doctorId && (item.serviceName || item.packageName) ? "  ·  Expert TBA" : ""}
                     </Text>
                     <View style={[styles.statusBadge, { backgroundColor: sc.bg, alignSelf: "flex-start", marginTop: 4 }]}>
                       <Text style={[styles.statusText, { color: sc.text }]}>{item.status}</Text>
@@ -645,7 +646,7 @@ export default function ProfileScreen() {
               return (
                 <View key={item.id} style={[styles.upcomingApptItem, { opacity: 0.75 }]}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.upcomingApptDoctor}>{item.doctorName || item.serviceName || item.packageName || "Booking"}</Text>
+                    <Text style={styles.upcomingApptDoctor}>{item.doctorDisplayCode || item.doctorId || item.serviceName || item.packageName || "Booking"}</Text>
                     <Text style={styles.upcomingApptDetail}>{item.appointmentDate} · {item.appointmentTime} · {item.mode}</Text>
                   </View>
                   <View style={[styles.statusBadge, { backgroundColor: sc.bg }]}>
@@ -968,7 +969,7 @@ export default function ProfileScreen() {
                           </View>
                           <View style={{ flex: 1 }}>
                             <Text style={styles.catItemName}>{item.service.name}</Text>
-                            <Text style={styles.catItemSub}>by {item.doctor.name} · {item.service.durationMins} min</Text>
+                            <Text style={styles.catItemSub}>by {expertDisplayLabel(item.doctor)} · {item.service.durationMins} min</Text>
                           </View>
                           <View style={{ alignItems: "flex-end", gap: 4 }}>
                             <Text style={styles.catItemFee}>₹{item.service.fee}</Text>
@@ -990,7 +991,7 @@ export default function ProfileScreen() {
                           </View>
                           <View style={{ flex: 1 }}>
                             <Text style={styles.catItemName}>{item.pkg.name}</Text>
-                            <Text style={styles.catItemSub}>by {item.doctor.name} · {item.pkg.sessions} sessions</Text>
+                            <Text style={styles.catItemSub}>by {expertDisplayLabel(item.doctor)} · {item.pkg.sessions} sessions</Text>
                           </View>
                           <View style={{ alignItems: "flex-end", gap: 4 }}>
                             <Text style={styles.catItemFee}>₹{item.pkg.fee}</Text>

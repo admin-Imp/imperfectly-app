@@ -90,6 +90,11 @@ export const doctors = pgTable("doctors", {
   name: text("name").notNull(),
   photoUrl: text("photo_url"),
   doctorId: text("doctor_id").notNull().unique(),
+  // Public-facing anonymised identifier shown to users in place of the
+  // expert's real name (e.g. "IMPPY260099"). Format is documented in
+  // formatExpertDisplayCode below. Nullable so existing rows can be
+  // back-filled at boot, then is functionally always populated.
+  displayCode: text("display_code").unique(),
   email: text("email").unique(),
   password: text("password"),
   expertType: text("expert_type").notNull(),
@@ -109,6 +114,50 @@ export const doctors = pgTable("doctors", {
   passwordResetExpiry: timestamp("password_reset_expiry"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
+
+// 2-letter codes per expert type used inside the public displayCode.
+// Add a new row here when introducing a new expertType in the admin form
+// (server/templates/admin.html EXPERT_TYPES) so the generator stays in sync.
+export const EXPERT_TYPE_CODES: Record<string, string> = {
+  Psychiatrist: "PY",
+  Psychologist: "PG",
+  Therapist:    "TH",
+  Counselor:    "CN",
+  "Life Coach": "LC",
+  Neurologist:  "NL",
+};
+
+// Returns the 2-letter expert-type prefix used inside displayCode.
+// Falls back to the first two alphabetic characters of the expertType,
+// uppercased, so a future "Coach" type would map to "CO" without code
+// changes — and "XX" for the empty/unknown case.
+export function expertTypeCode(expertType: string | null | undefined): string {
+  if (!expertType) return "XX";
+  if (EXPERT_TYPE_CODES[expertType]) return EXPERT_TYPE_CODES[expertType];
+  const letters = expertType.replace(/[^A-Za-z]/g, "");
+  if (letters.length === 0) return "XX";
+  if (letters.length === 1) return (letters + "X").toUpperCase();
+  return (letters[0] + letters[1]).toUpperCase();
+}
+
+// Builds the full public expert ID, e.g. IMPPY260099 =
+//   IMP  – brand prefix ("Imperfectly")
+//   PY   – expert-type code from EXPERT_TYPE_CODES
+//   26   – last two digits of the joining year
+//   0099 – global serial (the doctors.id, zero-padded to at least 4)
+// Once generated for a row we never recompute it (changing expertType later
+// must NOT silently change the public ID), so callers should only generate
+// at row-creation time.
+export function formatExpertDisplayCode(opts: {
+  expertType: string | null | undefined;
+  year: number;
+  serial: number;
+}): string {
+  const tc = expertTypeCode(opts.expertType);
+  const yy = String(((opts.year % 100) + 100) % 100).padStart(2, "0");
+  const sn = String(Math.max(0, Math.floor(opts.serial))).padStart(4, "0");
+  return `IMP${tc}${yy}${sn}`;
+}
 
 export const appointments = pgTable("appointments", {
   id: serial("id").primaryKey(),

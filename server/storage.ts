@@ -5,6 +5,7 @@ import {
   wallets, walletTransactions, invoices, coupons,
   medicalRecords, emergencyContacts, patientNotes,
   doctorServices, doctorPackages,
+  formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
 } from "@shared/schema";
@@ -595,8 +596,43 @@ export const storage = {
   },
 
   async createDoctor(data: any): Promise<Doctor> {
-    const [doc] = await db.insert(doctors).values(data).returning();
+    // Insert first so we get the auto-incrementing id, then back-fill the
+    // public displayCode using id as the global serial. We deliberately
+    // don't trust a client-supplied displayCode because the format is
+    // derived from immutable facts (year + type + id) and must stay
+    // collision-free.
+    const { displayCode: _ignoredCode, ...clean } = data || {};
+    const [doc] = await db.insert(doctors).values(clean).returning();
+    if (!doc.displayCode) {
+      const code = formatExpertDisplayCode({
+        expertType: doc.expertType,
+        year: new Date(doc.createdAt).getFullYear(),
+        serial: doc.id,
+      });
+      const [updated] = await db.update(doctors)
+        .set({ displayCode: code })
+        .where(eq(doctors.id, doc.id))
+        .returning();
+      return updated;
+    }
     return doc;
+  },
+
+  // Run on server boot. Generates displayCode for any doctor that doesn't
+  // have one yet (e.g. seeded rows or rows created before this column
+  // existed). Idempotent: rows already carrying a code are left untouched
+  // so the public ID stays stable across restarts.
+  async backfillDoctorDisplayCodes(): Promise<void> {
+    const rows = await db.select().from(doctors).orderBy(doctors.id);
+    for (const d of rows) {
+      if (d.displayCode) continue;
+      const code = formatExpertDisplayCode({
+        expertType: d.expertType,
+        year: new Date(d.createdAt).getFullYear(),
+        serial: d.id,
+      });
+      await db.update(doctors).set({ displayCode: code }).where(eq(doctors.id, d.id));
+    }
   },
 
   async updateDoctor(id: number, data: any): Promise<Doctor> {
@@ -710,6 +746,7 @@ export const storage = {
         meetingLink: appointments.meetingLink,
         createdAt: appointments.createdAt,
         doctorName: doctors.name,
+        doctorDisplayCode: doctors.displayCode,
         doctorType: doctors.expertType,
         doctorFee: doctors.consultationFee,
         doctorPhoto: doctors.photoUrl,
@@ -747,6 +784,7 @@ export const storage = {
         userEmail: users.email,
         userPhone: users.phone,
         doctorName: doctors.name,
+        doctorDisplayCode: doctors.displayCode,
         doctorType: doctors.expertType,
       })
       .from(appointments)
@@ -1090,7 +1128,7 @@ export const storage = {
   async searchServices(opts: { q?: string; category?: string; mode?: string; feeMin?: number; feeMax?: number }) {
     const rows = await db.select({
       service: doctorServices,
-      doctor: { id: doctors.id, name: doctors.name, expertType: doctors.expertType, city: doctors.city, rating: doctors.rating, photoUrl: doctors.photoUrl },
+      doctor: { id: doctors.id, name: doctors.name, displayCode: doctors.displayCode, expertType: doctors.expertType, city: doctors.city, rating: doctors.rating, photoUrl: doctors.photoUrl },
     }).from(doctorServices).innerJoin(doctors, eq(doctorServices.doctorId, doctors.id))
       .where(and(eq(doctorServices.isActive, true), eq(doctors.status, "active")));
 
@@ -1126,7 +1164,7 @@ export const storage = {
   async searchPackages(opts: { q?: string; feeMin?: number; feeMax?: number }) {
     const rows = await db.select({
       pkg: doctorPackages,
-      doctor: { id: doctors.id, name: doctors.name, expertType: doctors.expertType, city: doctors.city, rating: doctors.rating, photoUrl: doctors.photoUrl },
+      doctor: { id: doctors.id, name: doctors.name, displayCode: doctors.displayCode, expertType: doctors.expertType, city: doctors.city, rating: doctors.rating, photoUrl: doctors.photoUrl },
     }).from(doctorPackages).innerJoin(doctors, eq(doctorPackages.doctorId, doctors.id))
       .where(and(eq(doctorPackages.isActive, true), eq(doctors.status, "active")));
 
@@ -1148,7 +1186,7 @@ export const storage = {
   async getService(id: number) {
     const rows = await db.select({
       service: doctorServices,
-      doctor: { id: doctors.id, name: doctors.name, expertType: doctors.expertType, city: doctors.city, area: doctors.area, rating: doctors.rating, photoUrl: doctors.photoUrl, consultationFee: doctors.consultationFee },
+      doctor: { id: doctors.id, name: doctors.name, displayCode: doctors.displayCode, expertType: doctors.expertType, city: doctors.city, area: doctors.area, rating: doctors.rating, photoUrl: doctors.photoUrl, consultationFee: doctors.consultationFee },
     }).from(doctorServices).innerJoin(doctors, eq(doctorServices.doctorId, doctors.id)).where(eq(doctorServices.id, id));
     return rows[0] || null;
   },
@@ -1156,7 +1194,7 @@ export const storage = {
   async getPackage(id: number) {
     const rows = await db.select({
       pkg: doctorPackages,
-      doctor: { id: doctors.id, name: doctors.name, expertType: doctors.expertType, city: doctors.city, area: doctors.area, rating: doctors.rating, photoUrl: doctors.photoUrl, consultationFee: doctors.consultationFee },
+      doctor: { id: doctors.id, name: doctors.name, displayCode: doctors.displayCode, expertType: doctors.expertType, city: doctors.city, area: doctors.area, rating: doctors.rating, photoUrl: doctors.photoUrl, consultationFee: doctors.consultationFee },
     }).from(doctorPackages).innerJoin(doctors, eq(doctorPackages.doctorId, doctors.id)).where(eq(doctorPackages.id, id));
     return rows[0] || null;
   },
@@ -1182,7 +1220,7 @@ export const storage = {
   async getAllServices() {
     const rows = await db.select({
       service: doctorServices,
-      doctor: { id: doctors.id, name: doctors.name, expertType: doctors.expertType },
+      doctor: { id: doctors.id, name: doctors.name, displayCode: doctors.displayCode, expertType: doctors.expertType },
     }).from(doctorServices).leftJoin(doctors, eq(doctorServices.doctorId, doctors.id)).orderBy(desc(doctorServices.createdAt));
     return rows.map(r => ({ ...r.service, doctor: r.doctor }));
   },
@@ -1204,7 +1242,7 @@ export const storage = {
   async getAllPackages() {
     const rows = await db.select({
       pkg: doctorPackages,
-      doctor: { id: doctors.id, name: doctors.name, expertType: doctors.expertType },
+      doctor: { id: doctors.id, name: doctors.name, displayCode: doctors.displayCode, expertType: doctors.expertType },
     }).from(doctorPackages).leftJoin(doctors, eq(doctorPackages.doctorId, doctors.id)).orderBy(desc(doctorPackages.createdAt));
     return rows.map(r => ({ ...r.pkg, doctor: r.doctor }));
   },

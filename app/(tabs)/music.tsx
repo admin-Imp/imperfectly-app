@@ -9,6 +9,7 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { getApiUrl } from "@/lib/query-client";
+import { expertDisplayLabel } from "@/lib/expert";
 import TopBar from "@/components/TopBar";
 
 type IoniconsName = ComponentProps<typeof Ionicons>["name"];
@@ -141,7 +142,7 @@ export default function ServicesScreen() {
               <View style={styles.cardBody}>
                 <Text style={styles.cardName}>{item.service.name}</Text>
                 <Text style={styles.cardSub} numberOfLines={1}>
-                  by {item.doctor.name}
+                  by {expertDisplayLabel(item.doctor)}
                   {item.service.durationMins ? ` · ${item.service.durationMins} min` : ""}
                 </Text>
                 {item.service.category ? (
@@ -186,7 +187,7 @@ export default function ServicesScreen() {
                 <View style={styles.cardBody}>
                   <Text style={styles.cardName}>{item.pkg.name}</Text>
                   <Text style={styles.cardSub} numberOfLines={1}>
-                    by {item.doctor.name} · {item.pkg.sessions} sessions
+                    by {expertDisplayLabel(item.doctor)} · {item.pkg.sessions} sessions
                   </Text>
                   {savings > 0 && (
                     <View style={[styles.badge, { backgroundColor: "#DCFCE7" }]}>

@@ -21,6 +21,7 @@ interface Expert {
   name: string;
   email: string;
   doctorId: string;
+  displayCode?: string | null;
   expertType: string;
   photoUrl?: string | null;
   area?: string | null;

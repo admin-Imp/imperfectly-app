@@ -8,6 +8,7 @@ import { parseISO, isToday, isTomorrow, format, isAfter, startOfDay } from "date
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { getApiUrl } from "@/lib/query-client";
+import { expertDisplayLabel } from "@/lib/expert";
 import TopBar from "@/components/TopBar";
 
 function resolveUrl(url: string | null | undefined): string | null {
@@ -166,7 +167,8 @@ export default function HomeScreen() {
             {upcomingAppts.map((a: any) => {
               const doc = doctorById.get(a.doctorId);
               const label =
-                a.doctorId && doc?.name ? doc.name
+                a.doctorId && doc ? expertDisplayLabel(doc)
+                : a.doctorDisplayCode ? a.doctorDisplayCode
                 : a.serviceId ? "Service Appointment"
                 : a.packageId ? "Package Session"
                 : "Appointment";
@@ -265,7 +267,7 @@ export default function HomeScreen() {
                       </View>
                     ) : null}
                   </View>
-                  <Text style={styles.expertName} numberOfLines={1}>{item.name}</Text>
+                  <Text style={styles.expertName} numberOfLines={1}>{expertDisplayLabel(item)}</Text>
                   <Text style={styles.expertType} numberOfLines={1}>{item.expertType}</Text>
                   <View style={styles.cardFooter}>
                     <Text style={styles.cardFee}>₹{item.consultationFee ?? 0}</Text>
@@ -319,8 +321,8 @@ export default function HomeScreen() {
                   </LinearGradient>
                   <View style={styles.svcBody}>
                     <Text style={styles.svcTitle} numberOfLines={2}>{svc.name ?? svc.title ?? "Service"}</Text>
-                    {doctor?.name ? (
-                      <Text style={styles.svcDoctor} numberOfLines={1}>by {doctor.name}</Text>
+                    {doctor ? (
+                      <Text style={styles.svcDoctor} numberOfLines={1}>by {expertDisplayLabel(doctor)}</Text>
                     ) : svc.duration ? (
                       <Text style={styles.svcDoctor} numberOfLines={1}>{svc.duration} mins</Text>
                     ) : null}
@@ -373,8 +375,8 @@ export default function HomeScreen() {
                   </LinearGradient>
                   <View style={styles.svcBody}>
                     <Text style={styles.svcTitle} numberOfLines={2}>{pkg.name ?? pkg.title ?? "Package"}</Text>
-                    {doctor?.name ? (
-                      <Text style={styles.svcDoctor} numberOfLines={1}>by {doctor.name}</Text>
+                    {doctor ? (
+                      <Text style={styles.svcDoctor} numberOfLines={1}>by {expertDisplayLabel(doctor)}</Text>
                     ) : pkg.sessionCount ? (
                       <Text style={styles.svcDoctor} numberOfLines={1}>{pkg.sessionCount} sessions</Text>
                     ) : null}

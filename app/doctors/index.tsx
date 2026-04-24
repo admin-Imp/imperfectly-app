@@ -45,7 +45,7 @@ export default function DoctorsListScreen() {
     if (search.trim()) {
       const q = search.toLowerCase();
       list = list.filter(d =>
-        d.name.toLowerCase().includes(q) ||
+        (d.displayCode && d.displayCode.toLowerCase().includes(q)) ||
         (d.city && d.city.toLowerCase().includes(q)) ||
         (Array.isArray(d.specialties) && d.specialties.some((s: string) => s.toLowerCase().includes(q)))
       );
@@ -74,7 +74,7 @@ export default function DoctorsListScreen() {
             <Ionicons name="search" size={18} color={Colors.textLight} style={styles.searchIcon} />
             <TextInput
               style={styles.searchInput}
-              placeholder="Search by name, city, specialty..."
+              placeholder="Search by ID, city, specialty..."
               placeholderTextColor={Colors.textLight}
               value={search}
               onChangeText={setSearch}

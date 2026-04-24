@@ -10,6 +10,7 @@ import { format, addDays, getDay } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
+import { expertDisplayLabel } from "@/lib/expert";
 
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -208,7 +209,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
           amount: feePaise,
           currency: "INR",
           name: "Imperfectly",
-          description: `Consultation with ${expert.name}`,
+          description: `Consultation with ${expertDisplayLabel(expert)}`,
           order_id: orderId,
           prefill: { name: user?.fullName || "", email: user?.email || "" },
           theme: { color: Colors.primary },
@@ -285,7 +286,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
         )}
 
         <View style={s.info}>
-          <Text style={s.name} numberOfLines={1}>{expert.name}</Text>
+          <Text style={s.name} numberOfLines={1}>{expertDisplayLabel(expert)}</Text>
           <Text style={s.type} numberOfLines={1}>{expert.expertType}</Text>
           {expert.city ? (
             <View style={s.locRow}>
@@ -473,7 +474,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
                     <Ionicons name="person" size={48} color={Colors.textLight} />
                   </View>
                 )}
-                <Text style={s.modalName}>{expert.name}</Text>
+                <Text style={s.modalName}>{expertDisplayLabel(expert)}</Text>
                 <Text style={s.modalType}>{expert.expertType}</Text>
                 {parseFloat(expert.rating) > 0 && (
                   <View style={s.modalRating}>

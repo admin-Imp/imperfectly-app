@@ -10,6 +10,7 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { getApiUrl } from "@/lib/query-client";
+import { expertDisplayLabel } from "@/lib/expert";
 
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -130,7 +131,7 @@ export default function SearchScreen() {
             </View>
           )}
           <View style={styles.cardInfo}>
-            <Text style={styles.cardName}>{item.name}</Text>
+            <Text style={styles.cardName}>{expertDisplayLabel(item)}</Text>
             <Text style={styles.cardSub}>{item.expertType}</Text>
             {item.city ? (
               <View style={styles.locRow}>
@@ -174,7 +175,7 @@ export default function SearchScreen() {
         </View>
         <View style={styles.rowCardInfo}>
           <Text style={styles.cardName}>{item.service.name}</Text>
-          <Text style={styles.cardSub}>by {item.doctor.name}</Text>
+          <Text style={styles.cardSub}>by {expertDisplayLabel(item.doctor)}</Text>
           <View style={styles.cardMeta}>
             {item.service.category ? <View style={styles.catChip}><Text style={styles.catText}>{item.service.category}</Text></View> : null}
             <Text style={styles.metaItem}>{item.service.durationMins} min</Text>
@@ -199,7 +200,7 @@ export default function SearchScreen() {
         </View>
         <View style={styles.rowCardInfo}>
           <Text style={styles.cardName}>{item.pkg.name}</Text>
-          <Text style={styles.cardSub}>by {item.doctor.name}</Text>
+          <Text style={styles.cardSub}>by {expertDisplayLabel(item.doctor)}</Text>
           <Text style={styles.metaItem}>{item.pkg.sessions} sessions · {item.pkg.validityDays}d validity</Text>
         </View>
         <View style={styles.rowCardRight}>

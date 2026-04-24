@@ -11,6 +11,7 @@ import { format, addDays, getDay } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
+import { expertDisplayLabel } from "@/lib/expert";
 
 const RZP_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
 let rzpScriptPromise: Promise<void> | null = null;
@@ -135,7 +136,7 @@ export default function BookAppointmentScreen() {
   const pkg = packageData?.pkg;
 
   const subjectTitle =
-    bookingTarget === "doctor"  ? (doctor?.name ?? "Doctor")
+    bookingTarget === "doctor"  ? expertDisplayLabel(doctor)
   : bookingTarget === "service" ? (service?.name ?? "Service")
   :                                (pkg?.name ?? "Package");
   const subjectSubtitle =
@@ -223,7 +224,7 @@ export default function BookAppointmentScreen() {
     queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
     const waNumber = data?.bookingWhatsApp || "918448073838";
     const subjectLine =
-      bookingTarget === "doctor"  ? `Expert: ${doctor?.name ?? ""} (${doctor?.expertType ?? ""})`
+      bookingTarget === "doctor"  ? `Expert: ${expertDisplayLabel(doctor)} (${doctor?.expertType ?? ""})`
     : bookingTarget === "service" ? `Service: ${service?.name ?? ""} (Expert to be assigned)`
     :                                `Package: ${pkg?.name ?? ""} (Expert to be assigned)`;
     const msg = [
@@ -539,7 +540,7 @@ export default function BookAppointmentScreen() {
             <View style={styles.summaryCard}>
               {(bookingTarget === "doctor"
                 ? [
-                    { icon: "person-outline" as const,   label: "Doctor",    value: doctor?.name || "-" },
+                    { icon: "person-outline" as const,   label: "Expert",    value: expertDisplayLabel(doctor) },
                     { icon: "medical-outline" as const,  label: "Specialty", value: doctor?.expertType || "-" },
                     { icon: "calendar-outline" as const, label: "Date",      value: selectedDate?.label || "-" },
                     { icon: "time-outline" as const,     label: "Time",      value: selectedTime || "-" },

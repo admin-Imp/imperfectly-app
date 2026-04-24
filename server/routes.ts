@@ -155,6 +155,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   await storage.ensureDefaultAdmin();
   await storage.seedMusicTracks();
   await storage.seedDoctors();
+  // Assign the public IMP… display code to any expert that doesn't have
+  // one yet (existing/seeded rows). Idempotent on subsequent boots.
+  await storage.backfillDoctorDisplayCodes();
   await storage.seedDoctorServicesAndPackages();
 
   app.post("/api/auth/register", async (req: Request, res: Response) => {

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { getApiUrl } from "@/lib/query-client";
+import { expertDisplayLabel } from "@/lib/expert";
 
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -71,7 +72,7 @@ export default function ExpertProfile() {
               <Text style={styles.avatarInitials}>{initials}</Text>
             </View>
           )}
-          <Text style={styles.name}>{expert?.name}</Text>
+          <Text style={styles.name}>{expertDisplayLabel(expert)}</Text>
           <Text style={styles.role}>{expert?.expertType}</Text>
           {expert?.email ? <Text style={styles.email}>{expert.email}</Text> : null}
           <TouchableOpacity
@@ -104,7 +105,8 @@ export default function ExpertProfile() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Profile</Text>
           <View style={styles.sectionCard}>
-            <InfoRow icon="card-outline" label="Expert ID" value={expert?.doctorId} />
+            <InfoRow icon="card-outline" label="Expert ID" value={expert?.displayCode || expert?.doctorId} />
+            <InfoRow icon="person-outline" label="Registered Name" value={expert?.name} />
             <InfoRow icon="location-outline" label="Location" value={[expert?.area, expert?.city].filter(Boolean).join(", ")} />
             <InfoRow icon="pin-outline" label="Pincode" value={expert?.pincode} />
           </View>

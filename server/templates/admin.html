@@ -632,13 +632,14 @@ async function loadDoctors() {
   if (!data) return;
   document.getElementById('section-doctors').innerHTML = `
     <div class="header"><h2>Doctors (${data.length})</h2><button class="btn btn-primary btn-sm" onclick="showAddDoctor()">Add Doctor</button></div>
-    <div class="card"><table><thead><tr><th>Photo</th><th>Name</th><th>ID</th><th>Expert Type</th><th>City</th><th>Experience</th><th>Fee</th><th>Status</th><th>Actions</th></tr></thead>
+    <div class="card"><div style="font-size:12px;color:#666;margin-bottom:8px">Users see experts only by their public Display Code (e.g. <code>IMPPY260099</code>). Names are admin-only.</div><table><thead><tr><th>Photo</th><th>Display Code</th><th>Name</th><th>Internal ID</th><th>Expert Type</th><th>City</th><th>Experience</th><th>Fee</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>${data.length ? data.map(d => {
       const photo = d.photoUrl ? `<img src="${d.photoUrl}" style="width:36px;height:36px;border-radius:50%;object-fit:cover">` : '<div style="width:36px;height:36px;border-radius:50%;background:#E8E3DF;display:flex;align-items:center;justify-content:center;font-size:16px">👤</div>';
       const skills = d.skills ? (typeof d.skills === 'string' ? JSON.parse(d.skills) : d.skills) : [];
       const modes = d.consultationModes ? (typeof d.consultationModes === 'string' ? JSON.parse(d.consultationModes) : d.consultationModes) : [];
-      return `<tr><td>${photo}</td><td><strong>${d.name}</strong></td><td>${d.doctorId}</td><td>${d.expertType}</td><td>${d.city||'-'}</td><td>${d.experienceYears||0} yrs</td><td>₹${d.consultationFee||0}</td><td><span style="color:${d.status==='active'?'#43A047':'#E53935'}">${d.status}</span></td><td class="actions"><button class="btn btn-outline btn-sm" onclick="editDoctor(${d.id})">Edit</button> <button class="btn btn-danger btn-sm" onclick="deleteDoctor(${d.id})">Delete</button></td></tr>`;
-    }).join('') : '<tr><td colspan="9" class="empty-state">No doctors added yet</td></tr>'}</tbody></table></div>`;
+      const code = d.displayCode ? `<code style="background:#f5f0ed;padding:2px 6px;border-radius:4px;font-size:12px">${d.displayCode}</code>` : '<span style="color:#aaa">—</span>';
+      return `<tr><td>${photo}</td><td>${code}</td><td><strong>${d.name}</strong></td><td>${d.doctorId}</td><td>${d.expertType}</td><td>${d.city||'-'}</td><td>${d.experienceYears||0} yrs</td><td>₹${d.consultationFee||0}</td><td><span style="color:${d.status==='active'?'#43A047':'#E53935'}">${d.status}</span></td><td class="actions"><button class="btn btn-outline btn-sm" onclick="editDoctor(${d.id})">Edit</button> <button class="btn btn-danger btn-sm" onclick="deleteDoctor(${d.id})">Delete</button></td></tr>`;
+    }).join('') : '<tr><td colspan="10" class="empty-state">No doctors added yet</td></tr>'}</tbody></table></div>`;
 }
 
 let doctorsList = [];
