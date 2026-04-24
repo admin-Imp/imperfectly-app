@@ -129,8 +129,30 @@ Files: `server/email/mailer.ts`, `server/email/templates/`, `server/email/notifi
 2. **SPF** (TXT record on `imperfectlytech.com`) — typically:
    `v=spf1 include:_spf.mail.hostinger.com ~all`
 3. **DKIM** (TXT record on `hostingermail._domainkey.imperfectlytech.com`) — copy the exact value Hostinger generates under `Emails → DNS Settings`.
-4. **DMARC** (TXT record on `_dmarc.imperfectlytech.com`) — start permissive then tighten:
-   `v=DMARC1; p=quarantine; rua=mailto:admin@imperfectly.co; pct=100; adkim=s; aspf=s`
+4. **DMARC** (TXT record on `_dmarc.imperfectlytech.com`) — roll out in three stages, **never jump straight to `p=reject`**. Each stage is a manual edit in Hostinger → DNS → TXT records.
+
+   **Stage 1 — Monitor only (current state, set 2026-04-24):**
+   ```
+   v=DMARC1; p=none; rua=mailto:notifications@imperfectlytech.com; fo=1
+   ```
+   `p=none` tells receivers to deliver mail normally but send aggregate reports. `fo=1` requests a report on any alignment failure (SPF *or* DKIM), not just both. Reports arrive as XML attachments at `notifications@imperfectlytech.com` from Gmail/Microsoft/Yahoo within ~24h and continue daily.
+
+   **Stage 2 — Quarantine (target: ~2 weeks of clean reports, no earlier than ~2026-05-08):**
+   ```
+   v=DMARC1; p=quarantine; rua=mailto:notifications@imperfectlytech.com; fo=1; adkim=s; aspf=s
+   ```
+   Before flipping to this:
+   - Open every XML report that arrived at `notifications@imperfectlytech.com` for the prior 2 weeks (Gmail's "show original" or a free parser like dmarcian/Postmark's DMARC digest).
+   - Confirm 100 % of mail from `imperfectlytech.com` is passing both SPF and DKIM alignment. Anything failing is either (a) a legitimate sender that needs SPF/DKIM fixed or explicitly added, or (b) a spoof — which is exactly what we want to block.
+   - If a legitimate stream is failing, fix it *first* (add the sender's IP to SPF, enable DKIM signing, etc.) and wait another week of clean reports before continuing.
+   - `adkim=s; aspf=s` switches alignment from relaxed to strict — only set this once you're sure no subdomain mail is being sent.
+
+   **Stage 3 — Reject (target: ~2 weeks of clean `p=quarantine` reports):**
+   ```
+   v=DMARC1; p=reject; rua=mailto:notifications@imperfectlytech.com; fo=1; adkim=s; aspf=s
+   ```
+   At this point unauthorized mail claiming to be from `imperfectlytech.com` is dropped at the receiving server. Verify by sending a test through https://www.mail-tester.com/ (should score 10/10) and by spoofing the From header from an unrelated SMTP — Gmail should bounce it or drop it silently.
+
 5. After publishing the records, Hostinger's `Emails → DNS Settings` page should show all three with green ✓ marks (propagation 5–30 min). Re-run `POST /api/admin/email/test` to a Gmail address and confirm it lands in the primary inbox with "signed by imperfectlytech.com" in the message details.
 
 **Operations — sending a test email**
