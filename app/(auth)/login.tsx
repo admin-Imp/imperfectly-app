@@ -14,8 +14,8 @@ export default function LoginScreen() {
   const { login, loginExpert } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ resetSuccess?: string }>();
-  const [mode, setMode] = useState<Mode>("patient");
+  const params = useLocalSearchParams<{ resetSuccess?: string; mode?: string }>();
+  const [mode, setMode] = useState<Mode>(params.mode === "expert" ? "expert" : "patient");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -146,13 +146,23 @@ export default function LoginScreen() {
               </TouchableOpacity>
             </>
           ) : (
-            <View style={styles.expertHint}>
-              <Ionicons name="information-circle-outline" size={16} color={Colors.textSecondary} />
-              <Text style={styles.expertHintText}>
-                Demo experts: sarah@imperfectly.co, arjun@imperfectly.co, priya@imperfectly.co — password{" "}
-                <Text style={styles.expertHintCode}>expert123</Text>
-              </Text>
-            </View>
+            <>
+              <TouchableOpacity
+                style={styles.forgotButton}
+                onPress={() => router.push({ pathname: "/(auth)/forgot-password", params: { mode: "expert" } })}
+                testID="expert-forgot-password-link"
+              >
+                <Text style={styles.forgotText}>Forgot Password?</Text>
+              </TouchableOpacity>
+
+              <View style={styles.expertHint}>
+                <Ionicons name="information-circle-outline" size={16} color={Colors.textSecondary} />
+                <Text style={styles.expertHintText}>
+                  Demo experts: sarah@imperfectly.co, arjun@imperfectly.co, priya@imperfectly.co — password{" "}
+                  <Text style={styles.expertHintCode}>expert123</Text>
+                </Text>
+              </View>
+            </>
           )}
         </View>
       </ScrollView>

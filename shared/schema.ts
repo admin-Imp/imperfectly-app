@@ -105,6 +105,8 @@ export const doctors = pgTable("doctors", {
   rating: numeric("rating", { precision: 2, scale: 1 }).default("0"),
   consultationFee: integer("consultation_fee").default(0),
   status: text("status").default("active").notNull(),
+  passwordResetToken: text("password_reset_token"),
+  passwordResetExpiry: timestamp("password_reset_expiry"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

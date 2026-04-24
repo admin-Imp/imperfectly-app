@@ -21,7 +21,11 @@ const logoImage = require("@/assets/logo.png");
 export default function ResetPasswordScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { token } = useLocalSearchParams<{ token?: string }>();
+  const { token, type } = useLocalSearchParams<{ token?: string; type?: string }>();
+  const isExpert = type === "expert";
+  const resetEndpoint = isExpert
+    ? "/api/expert/reset-password"
+    : "/api/auth/reset-password";
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -48,7 +52,7 @@ export default function ResetPasswordScreen() {
     setLoading(true);
     setError("");
     try {
-      await apiRequest("POST", "/api/auth/reset-password", {
+      await apiRequest("POST", resetEndpoint, {
         token,
         newPassword,
       });
@@ -56,7 +60,9 @@ export default function ResetPasswordScreen() {
       setTimeout(() => {
         router.replace({
           pathname: "/(auth)/login",
-          params: { resetSuccess: "1" },
+          params: isExpert
+            ? { resetSuccess: "1", mode: "expert" }
+            : { resetSuccess: "1" },
         });
       }, 1500);
     } catch (e: any) {
@@ -100,14 +106,24 @@ export default function ResetPasswordScreen() {
               </View>
               <TouchableOpacity
                 style={styles.button}
-                onPress={() => router.replace("/(auth)/forgot-password")}
+                onPress={() =>
+                  router.replace({
+                    pathname: "/(auth)/forgot-password",
+                    params: isExpert ? { mode: "expert" } : {},
+                  })
+                }
                 testID="reset-request-new"
               >
                 <Text style={styles.buttonText}>Request a new link</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.linkButton}
-                onPress={() => router.replace("/(auth)/login")}
+                onPress={() =>
+                  router.replace({
+                    pathname: "/(auth)/login",
+                    params: isExpert ? { mode: "expert" } : {},
+                  })
+                }
               >
                 <Text style={styles.linkText}>
                   Back to <Text style={styles.linkAccent}>Sign In</Text>
@@ -182,7 +198,12 @@ export default function ResetPasswordScreen() {
 
               <TouchableOpacity
                 style={styles.linkButton}
-                onPress={() => router.replace("/(auth)/login")}
+                onPress={() =>
+                  router.replace({
+                    pathname: "/(auth)/login",
+                    params: isExpert ? { mode: "expert" } : {},
+                  })
+                }
               >
                 <Text style={styles.linkText}>
                   Back to <Text style={styles.linkAccent}>Sign In</Text>

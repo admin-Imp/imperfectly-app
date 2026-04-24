@@ -626,6 +626,44 @@ export const storage = {
     await db.update(doctors).set({ password: hashed }).where(eq(doctors.id, id));
   },
 
+  async storeDoctorPasswordResetToken(email: string, hashedToken: string, expiry: Date): Promise<void> {
+    await db.update(doctors).set({
+      passwordResetToken: hashedToken,
+      passwordResetExpiry: expiry,
+    }).where(eq(doctors.email, email));
+  },
+
+  async getDoctorByPasswordResetToken(hashedToken: string): Promise<Doctor | null> {
+    const [doc] = await db.select().from(doctors).where(eq(doctors.passwordResetToken, hashedToken));
+    return doc || null;
+  },
+
+  // Atomic single-use reset for doctors: matches on hashed token AND non-expired
+  // in the WHERE clause and clears both fields in the same UPDATE. Two concurrent
+  // requests with the same token can't both succeed, and a token whose expiry
+  // just passed can't sneak through between a pre-check and the update.
+  async resetDoctorPasswordByToken(
+    hashedToken: string,
+    newPassword: string,
+  ): Promise<Doctor | null> {
+    const hashed = hashPassword(newPassword);
+    const [updated] = await db
+      .update(doctors)
+      .set({
+        password: hashed,
+        passwordResetToken: null,
+        passwordResetExpiry: null,
+      })
+      .where(
+        and(
+          eq(doctors.passwordResetToken, hashedToken),
+          gte(doctors.passwordResetExpiry, new Date()),
+        ),
+      )
+      .returning();
+    return updated || null;
+  },
+
   async getAppointmentsByDoctor(doctorId: number): Promise<any[]> {
     const rows = await db
       .select({

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Platform, ScrollView, Image } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
@@ -11,10 +11,20 @@ const logoImage = require("@/assets/logo.png");
 export default function ForgotPasswordScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const isExpert = params.mode === "expert";
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const endpoint = isExpert
+    ? "/api/expert/forgot-password"
+    : "/api/auth/forgot-password";
+  const fallbackSuccessMessage = isExpert
+    ? "If an expert account exists for that email, a password reset link has been sent."
+    : "If an account exists for that email, a password reset link has been sent.";
+  const loginPath = "/(auth)/login";
 
   const handleRequestReset = async () => {
     if (!email.trim() || !email.includes("@")) {
@@ -25,14 +35,11 @@ export default function ForgotPasswordScreen() {
     setError("");
     setSuccess("");
     try {
-      const res = await apiRequest("POST", "/api/auth/forgot-password", {
+      const res = await apiRequest("POST", endpoint, {
         email: email.trim().toLowerCase(),
       });
       const data = await res.json().catch(() => ({}));
-      setSuccess(
-        data?.message ||
-          "If an account exists for that email, a password reset link has been sent.",
-      );
+      setSuccess(data?.message || fallbackSuccessMessage);
     } catch (e: any) {
       // The endpoint always returns the same generic 200 to prevent account
       // enumeration, so any error here is a network or server-side fault.
@@ -53,7 +60,9 @@ export default function ForgotPasswordScreen() {
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => {
-            router.canGoBack() ? router.back() : router.replace("/(auth)/login");
+            router.canGoBack()
+              ? router.back()
+              : router.replace({ pathname: loginPath, params: isExpert ? { mode: "expert" } : {} });
           }}
           testID="forgot-back"
         >
@@ -62,9 +71,13 @@ export default function ForgotPasswordScreen() {
 
         <View style={styles.header}>
           <Image source={logoImage} style={styles.logo} resizeMode="contain" />
-          <Text style={styles.title}>Forgot Password</Text>
+          <Text style={styles.title}>
+            {isExpert ? "Expert Password Reset" : "Forgot Password"}
+          </Text>
           <Text style={styles.subtitle}>
-            Enter your email and we'll send you a secure link to reset your password.
+            {isExpert
+              ? "Enter the email tied to your expert account and we'll send you a secure link to reset your password."
+              : "Enter your email and we'll send you a secure link to reset your password."}
           </Text>
         </View>
 
@@ -109,7 +122,7 @@ export default function ForgotPasswordScreen() {
           ) : (
             <TouchableOpacity
               style={styles.button}
-              onPress={() => router.replace("/(auth)/login")}
+              onPress={() => router.replace({ pathname: loginPath, params: isExpert ? { mode: "expert" } : {} })}
               testID="forgot-back-to-login"
             >
               <Text style={styles.buttonText}>Back to Sign In</Text>
@@ -119,7 +132,11 @@ export default function ForgotPasswordScreen() {
           {!success ? (
             <TouchableOpacity
               style={styles.linkButton}
-              onPress={() => router.canGoBack() ? router.back() : router.replace("/(auth)/login")}
+              onPress={() =>
+                router.canGoBack()
+                  ? router.back()
+                  : router.replace({ pathname: loginPath, params: isExpert ? { mode: "expert" } : {} })
+              }
             >
               <Text style={styles.linkText}>
                 Back to <Text style={styles.linkAccent}>Sign In</Text>
