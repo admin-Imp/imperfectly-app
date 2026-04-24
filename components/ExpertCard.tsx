@@ -161,16 +161,17 @@ export default function ExpertCard({ expert }: { expert: any }) {
     if (!selectedDate || !selectedTime) return;
     setRzpLoading(true);
     try {
-      // Create order
-      const orderRes = await apiRequest("POST", "/api/payments/razorpay/order", {
+      // Create order — must match the actual backend route shape
+      // (POST /api/payment/create-order returns { orderId, keyId, mock, ... }
+      // with no `success` field).
+      const orderRes = await apiRequest("POST", "/api/payment/create-order", {
         amount: feePaise,
-        notes: { doctorId: expert.id, kind: "appointment" },
       });
       const orderData = await orderRes.json();
-      if (!orderData.success) throw new Error(orderData.error || "Could not start payment");
-      const { orderId, keyId } = orderData;
+      if (!orderData.orderId) throw new Error(orderData.error || "Could not start payment");
+      const { orderId, keyId, mock } = orderData;
 
-      const finalizeBooking = async (payment: { paymentId: string; orderId: string; signature: string }) => {
+      const finalizeBooking = async (payment: { paymentId: string; orderId: string; signature?: string }) => {
         const res = await apiRequest("POST", "/api/appointments/book-and-pay", {
           doctorId: expert.id,
           appointmentDate: format(selectedDate.date, "yyyy-MM-dd"),
@@ -178,16 +179,28 @@ export default function ExpertCard({ expert }: { expert: any }) {
           mode: defaultMode,
           paymentMethod: "razorpay",
           amount: feePaise,
-          razorpayOrderId: payment.orderId,
-          razorpayPaymentId: payment.paymentId,
-          razorpaySignature: payment.signature,
+          orderId: payment.orderId,
+          paymentId: payment.paymentId,
+          signature: payment.signature,
         });
         const data = await res.json();
         if (!data.success) throw new Error(data.error || "Booking failed");
         successAndReset();
       };
 
-      if (Platform.OS === "web" && !String(orderId).startsWith("mock_order_")) {
+      // Real (non-mock) Razorpay checkout requires the web SDK; on native we
+      // ask the user to open the web app, since react-native-razorpay isn't
+      // bundled in this Expo Go build.
+      if (!mock && Platform.OS !== "web") {
+        Alert.alert(
+          "Use Web App",
+          "Razorpay payment works in the web version. Please open Imperfectly in your browser to pay."
+        );
+        setRzpLoading(false);
+        return;
+      }
+
+      if (Platform.OS === "web" && !mock) {
         await loadRazorpayScript();
         const Rzp = (window as any).Razorpay;
         const rzp = new Rzp({
