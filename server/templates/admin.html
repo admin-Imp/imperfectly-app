@@ -100,6 +100,7 @@ table tr:hover{background:#fafafa}
 <a href="#" onclick="showSection('appointments')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>Appointments</span></a>
 <a href="#" onclick="showSection('coupons')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg><span>Coupons</span></a>
 <a href="#" onclick="showSection('transactions')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Wallet</span></a>
+<a href="#" onclick="showSection('email')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg><span>Email Health</span></a>
 <a href="#" onclick="showSection('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span></a>
 </nav>
 <nav style="position:absolute;bottom:24px;left:0;right:0">
@@ -119,6 +120,7 @@ table tr:hover{background:#fafafa}
 <div id="section-appointments" style="display:none"></div>
 <div id="section-coupons" style="display:none"></div>
 <div id="section-transactions" style="display:none"></div>
+<div id="section-email" style="display:none"></div>
 <div id="section-settings" style="display:none"></div>
 </div>
 </div>
@@ -167,7 +169,7 @@ async function showDashboard() {
 }
 
 async function showSection(name) {
-  ['overview','users','moods','journals','music','assessments','doctors','services','packages','appointments','coupons','transactions','settings'].forEach(s => {
+  ['overview','users','moods','journals','music','assessments','doctors','services','packages','appointments','coupons','transactions','email','settings'].forEach(s => {
     document.getElementById('section-'+s).style.display = s === name ? 'block' : 'none';
   });
   document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
@@ -185,6 +187,7 @@ async function showSection(name) {
   if (name === 'appointments') await loadAppointments();
   if (name === 'coupons') await loadCoupons();
   if (name === 'transactions') await loadTransactions();
+  if (name === 'email') await loadEmailHealth();
   if (name === 'settings') await loadSettings();
 }
 
@@ -1061,6 +1064,71 @@ const DEFAULT_OCD_BANDS = [
   { maxScore: 60, result: "Extreme", color: "#4A148C" }
 ];
 const DEFAULT_OCD_DESC = "Answer based on your experience over the last 7 days. Choose the option that best fits.";
+
+async function loadEmailHealth(opts) {
+  const force = opts && opts.refresh ? '?refresh=1' : '';
+  const container = document.getElementById('section-email');
+  container.innerHTML = `
+    <div class="header"><h2>Email DNS Health</h2></div>
+    <div class="card"><div class="empty-state">Checking DNS records...</div></div>`;
+  const data = await apiFetch(API+'/email/dns-health'+force);
+  if (!data) return;
+  if (data.error) {
+    container.innerHTML = `
+      <div class="header"><h2>Email DNS Health</h2></div>
+      <div class="card"><div class="empty-state" style="color:#E53935">Error: ${data.error}</div></div>`;
+    return;
+  }
+  const allOk = data.checks.every(c => c.ok);
+  const failing = data.checks.filter(c => !c.ok).length;
+  const summaryColor = allOk ? '#43A047' : '#E53935';
+  const summaryText = allOk
+    ? 'All records look healthy.'
+    : `${failing} record${failing === 1 ? '' : 's'} need attention.`;
+  const checkedAt = new Date(data.checkedAt).toLocaleString();
+  container.innerHTML = `
+    <div class="header">
+      <h2>Email DNS Health</h2>
+      <button class="btn btn-outline btn-sm" onclick="loadEmailHealth({refresh:true})">Refresh</button>
+    </div>
+    <div class="card" style="max-width:900px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+        <span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${summaryColor}"></span>
+        <strong>${summaryText}</strong>
+      </div>
+      <p style="color:#6b6b6b;font-size:13px;margin:0 0 4px">
+        Domain: <code>${data.domain}</code> &middot; Checked ${checkedAt}${data.cached ? ' (cached, up to 5 min old)' : ''}
+      </p>
+      <p style="color:#6b6b6b;font-size:12px;margin:0 0 16px">
+        These records live in your DNS provider (Hostinger). If any go red, fix them in the DNS panel — this app cannot change them.
+      </p>
+      <table>
+        <thead><tr><th style="width:40px">Status</th><th>Record</th><th>Lookup</th><th>Resolved value</th></tr></thead>
+        <tbody>
+        ${data.checks.map(c => {
+          const dot = c.ok
+            ? '<span title="OK" style="display:inline-block;width:14px;height:14px;border-radius:50%;background:#43A047;color:#fff;text-align:center;line-height:14px;font-size:10px">&#10003;</span>'
+            : '<span title="Failing" style="display:inline-block;width:14px;height:14px;border-radius:50%;background:#E53935;color:#fff;text-align:center;line-height:14px;font-size:10px">&#10007;</span>';
+          const detail = c.detail
+            ? `<div style="color:#E53935;font-size:12px;margin-top:4px">${escapeHtml(c.detail)}</div>`
+            : '';
+          return `<tr>
+            <td>${dot}</td>
+            <td><strong>${escapeHtml(c.label)}</strong><div style="color:#6b6b6b;font-size:12px">${escapeHtml(c.type)} &middot; <code>${escapeHtml(c.name)}</code></div></td>
+            <td style="font-size:12px;color:#6b6b6b">${escapeHtml(c.type)}</td>
+            <td style="word-break:break-all;font-family:monospace;font-size:12px">${escapeHtml(c.value)}${detail}</td>
+          </tr>`;
+        }).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
 
 async function loadSettings() {
   const settings = await fetch('/api/settings').then(r => r.json()).catch(() => ({}));

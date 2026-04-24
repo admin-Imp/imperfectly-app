@@ -40,7 +40,7 @@ Preferred communication style: Simple, everyday language.
 - **Entry Point:** `server/index.ts` → registers routes from `server/routes.ts`
 - **Data Layer:** `server/storage.ts` – abstraction layer over Drizzle ORM for all DB operations (users, moods, journals, music, favorites, assessments, admin)
 - **Auth:** Simple email/password auth with SHA-256 password hashing (salted with `SESSION_SECRET`). No JWT or session cookies — the user object is stored client-side in AsyncStorage.
-- **Admin Auth:** Admin tokens stored in an in-memory `Set` (not persisted). Admin panel is a server-rendered HTML page at `/admin`.
+- **Admin Auth:** Admin tokens stored in an in-memory `Set` (not persisted). Admin panel is a server-rendered HTML page at `/admin`. Includes an "Email Health" section that live-resolves MX, SPF, DKIM, and DMARC for the sending domain via Node's `dns/promises` (cached 5 min) so DNS drift is visible at a glance — see `GET /api/admin/email/dns-health` in `server/routes.ts`.
 - **CORS:** Dynamic CORS based on `REPLIT_DEV_DOMAIN` and `REPLIT_DOMAINS` environment variables, plus localhost origins for local Expo development.
 - **Static Serving:** In production, serves the Expo web build as static files.
 
