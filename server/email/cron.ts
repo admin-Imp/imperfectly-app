@@ -70,6 +70,21 @@ async function runReminderTick(): Promise<void> {
   }
 }
 
+// Sweeps expired password-reset tokens from `users` and `doctors`. Tokens past
+// their expiry can no longer be redeemed (the redeem path re-checks expiry in
+// the WHERE clause), so this is purely housekeeping — it stops stale hashed
+// tokens from accumulating in the table forever.
+async function runPasswordResetCleanupTick(): Promise<void> {
+  try {
+    const cleared = await storage.cleanupExpiredPasswordResetTokens();
+    if (cleared > 0) {
+      console.log(`[email:cleanup] cleared ${cleared} expired password reset token(s)`);
+    }
+  } catch (err: any) {
+    console.error("[email:cleanup] tick error:", err?.message || err);
+  }
+}
+
 export function startReminderCron(): void {
   // Run every 30 minutes, on the hour and half-hour, to keep the 23-25h window snug.
   cron.schedule("*/30 * * * *", () => {
@@ -80,4 +95,17 @@ export function startReminderCron(): void {
     void runReminderTick();
   }, 5_000);
   console.log("[email:reminder] cron scheduled (every 30 min)");
+
+  // Hourly housekeeping for expired password-reset tokens. Reset tokens live
+  // for 30 minutes, so hourly is plenty — the goal is just to keep the table
+  // tidy, not to enforce expiry (the redeem path already does that).
+  cron.schedule("17 * * * *", () => {
+    void runPasswordResetCleanupTick();
+  });
+  // Run a sweep shortly after boot too, so a freshly restarted server doesn't
+  // wait up to an hour to clean rows that were already stale at startup.
+  setTimeout(() => {
+    void runPasswordResetCleanupTick();
+  }, 10_000);
+  console.log("[email:cleanup] password-reset cleanup scheduled (hourly)");
 }

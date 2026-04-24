@@ -208,6 +208,10 @@ export type NotifyPasswordResetArgs = {
   to: string;
   fullName: string;
   resetUrl: string;
+  // Optional native app deep link variant (e.g. imperfectly://reset-password?token=...)
+  // surfaced as a secondary CTA so users with the app installed can open it directly
+  // instead of bouncing through the browser.
+  appResetUrl?: string;
   expiresInMinutes: number;
 };
 
@@ -220,6 +224,7 @@ export async function notifyPasswordReset(
   const tpl = passwordReset({
     fullName: args.fullName,
     resetUrl: args.resetUrl,
+    appResetUrl: args.appResetUrl,
     expiresInMinutes: args.expiresInMinutes,
   });
   return sendMail({

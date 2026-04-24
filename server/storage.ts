@@ -8,7 +8,7 @@ import {
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
 } from "@shared/schema";
-import { eq, desc, and, gte, lte, sql, count, ilike, or } from "drizzle-orm";
+import { eq, desc, and, gte, lte, lt, sql, count, ilike, or, isNotNull } from "drizzle-orm";
 import { createHash } from "crypto";
 
 function hashPassword(password: string): string {
@@ -1221,5 +1221,62 @@ export const storage = {
 
   async deletePackage(id: number): Promise<void> {
     await db.delete(doctorPackages).where(eq(doctorPackages.id, id));
+  },
+
+  // Clears expired password reset tokens from both `users` and `doctors`.
+  // Tokens past their expiry can no longer be redeemed (the redeem path
+  // double-checks expiry in the WHERE clause), but the rows linger forever
+  // otherwise. This is run periodically from the email cron to keep the
+  // table tidy and to remove stale hashed tokens at rest.
+  //
+  // Each table is swept independently inside its own try/catch so a failure
+  // sweeping doctors (e.g. the `password_reset_*` columns are missing on a
+  // particular environment) doesn't prevent the users sweep, and vice versa.
+  //
+  // Returns the total number of rows whose token+expiry were cleared so the
+  // caller can log it for observability.
+  async cleanupExpiredPasswordResetTokens(): Promise<number> {
+    const now = new Date();
+    let total = 0;
+
+    try {
+      const clearedUsers = await db
+        .update(users)
+        .set({ passwordResetToken: null, passwordResetExpiry: null })
+        .where(
+          and(
+            isNotNull(users.passwordResetExpiry),
+            lt(users.passwordResetExpiry, now),
+          ),
+        )
+        .returning({ id: users.id });
+      total += clearedUsers.length;
+    } catch (err: any) {
+      console.error(
+        "[storage] cleanupExpiredPasswordResetTokens(users) failed:",
+        err?.message || err,
+      );
+    }
+
+    try {
+      const clearedDoctors = await db
+        .update(doctors)
+        .set({ passwordResetToken: null, passwordResetExpiry: null })
+        .where(
+          and(
+            isNotNull(doctors.passwordResetExpiry),
+            lt(doctors.passwordResetExpiry, now),
+          ),
+        )
+        .returning({ id: doctors.id });
+      total += clearedDoctors.length;
+    } catch (err: any) {
+      console.error(
+        "[storage] cleanupExpiredPasswordResetTokens(doctors) failed:",
+        err?.message || err,
+      );
+    }
+
+    return total;
   },
 };
