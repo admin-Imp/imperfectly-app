@@ -10,6 +10,7 @@ import {
   walletRechargeAdmin,
   reminderPatient,
   reminderExpert,
+  passwordReset,
   type BookingKind,
   type BookingPayload,
 } from "./templates";
@@ -198,6 +199,36 @@ export function notifyWalletRecharge(args: {
     })(),
     "email:wallet-recharge",
   );
+}
+
+export type NotifyPasswordResetArgs = {
+  to: string;
+  fullName: string;
+  resetUrl: string;
+  expiresInMinutes: number;
+};
+
+// Awaitable so the calling route can decide what to do on SMTP failure (e.g.
+// log it server-side and still return a generic anti-enumeration response).
+// Returns the underlying SendResult — caller picks the policy.
+export async function notifyPasswordReset(
+  args: NotifyPasswordResetArgs,
+): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
+  const tpl = passwordReset({
+    fullName: args.fullName,
+    resetUrl: args.resetUrl,
+    expiresInMinutes: args.expiresInMinutes,
+  });
+  return sendMail({
+    to: args.to,
+    subject: tpl.subject,
+    html: tpl.html,
+    text: tpl.text,
+    // Critical: password reset emails carry a live single-use auth token.
+    // Never copy them to operational/admin BCC inboxes — anyone with access
+    // there could otherwise reset the user's password.
+    suppressAdminBcc: true,
+  });
 }
 
 // Returns true only if EVERY required send actually succeeded (or was a no-op

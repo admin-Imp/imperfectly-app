@@ -10,6 +10,11 @@ export type SendArgs = {
   text?: string;
   bcc?: string | string[];
   replyTo?: string;
+  // When true, the global ADMIN_BCC is NOT applied. Use for security-sensitive
+  // mail (password resets, anything containing one-time auth tokens) so the
+  // recipient is the only party who sees the link. Defaults to false to keep
+  // the existing operational BCC behavior for routine notifications.
+  suppressAdminBcc?: boolean;
 };
 
 export type SendResult = {
@@ -64,7 +69,10 @@ export async function sendMail(args: SendArgs): Promise<SendResult> {
       ? args.bcc
       : [args.bcc]
     : [];
-  const bcc = uniq([...ADMIN_BCC, ...bccExtra]);
+  // Sensitive mail (e.g. password reset) opts out of the global admin BCC so
+  // one-time auth links never land in shared operational inboxes.
+  const baseBcc = args.suppressAdminBcc ? [] : ADMIN_BCC;
+  const bcc = uniq([...baseBcc, ...bccExtra]);
   const to = uniq(toList);
 
   const transport = getTransport();

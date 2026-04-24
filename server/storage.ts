@@ -287,6 +287,37 @@ export const storage = {
     }).where(eq(users.email, email));
   },
 
+  async getUserByPasswordResetToken(hashedToken: string): Promise<User | null> {
+    const [user] = await db.select().from(users).where(eq(users.passwordResetToken, hashedToken));
+    return user || null;
+  },
+
+  // Atomic single-use reset: we match on hashed token AND non-expired in the
+  // WHERE clause and clear both fields in the same UPDATE. Two concurrent
+  // requests with the same token can't both succeed, and a token whose expiry
+  // just passed can't sneak through between a pre-check and the update.
+  async resetPasswordByToken(
+    hashedToken: string,
+    newPassword: string,
+  ): Promise<User | null> {
+    const hashed = hashPassword(newPassword);
+    const [updated] = await db
+      .update(users)
+      .set({
+        password: hashed,
+        passwordResetToken: null,
+        passwordResetExpiry: null,
+      })
+      .where(
+        and(
+          eq(users.passwordResetToken, hashedToken),
+          gte(users.passwordResetExpiry, new Date()),
+        ),
+      )
+      .returning();
+    return updated || null;
+  },
+
   async seedMusicTracks(): Promise<void> {
     const [existing] = await db.select({ count: count() }).from(musicTracks);
     if (Number(existing.count) > 0) return;

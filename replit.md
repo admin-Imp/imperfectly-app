@@ -96,6 +96,7 @@ Branded transactional emails are sent on the following events. All messages are 
 - **Appointment / Service / Package booking** (free or paid) → Patient receipt + Expert notice + Admin/Ops summary (the same template branches on `kind: "expert" | "service" | "package"`)
 - **Wallet recharge** (`/api/wallet/topup`) → Patient receipt with transaction ID + admin notice
 - **24-hour appointment reminder** → Patient + Expert reminder. A `reminderSent` boolean on `appointments` ensures we never double-send. A cron runs every 30 minutes (`server/email/cron.ts`) and only fires for appointments dated 23–25 hours in the future with status `Pending`/`Confirmed`.
+- **Password reset** (`POST /api/auth/forgot-password`) → Branded email with a one-time, 30-minute, single-use tokenized link (`/reset-password?token=<base64url>`). Token is stored as a SHA-256 hash on `users.password_reset_token`, cleared atomically on a successful reset (`storage.resetPasswordByToken`). The forgot-password endpoint always returns the same generic message regardless of whether the email exists, to prevent account enumeration. The reset link opens `app/reset-password.tsx` (Expo web fallback).
 
 Files: `server/email/mailer.ts`, `server/email/templates/`, `server/email/notifications.ts`, `server/email/cron.ts`. Templates use a shared `layout()` helper (orange `#FF6B2C` header with logo, max-width 600px body, footer with admin contact + unsubscribe note) and ship plain-text fallbacks for deliverability.
 

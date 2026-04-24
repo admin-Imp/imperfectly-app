@@ -9,8 +9,9 @@ import {
   notifyWelcome,
   notifyBookingCreated,
   notifyWalletRecharge,
+  notifyPasswordReset,
 } from "./email/notifications";
-import { sendMail } from "./email/mailer";
+import { sendMail, getAppBaseUrl } from "./email/mailer";
 import {
   welcomePatient,
   welcomeAdminNotice,
@@ -21,6 +22,7 @@ import {
   walletRechargeAdmin,
   reminderPatient,
   reminderExpert,
+  passwordReset,
   type BookingPayload,
 } from "./email/templates";
 
@@ -290,46 +292,140 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
   // ==============================================================
 
+  // How long a password-reset link stays valid. 30 minutes is long enough for
+  // a user to switch tabs / open their email on another device, short enough
+  // that a leaked link goes stale quickly.
+  const PASSWORD_RESET_TTL_MINUTES = 30;
+
   app.post("/api/auth/forgot-password", async (req: Request, res: Response) => {
     try {
-      const { email } = req.body;
-      if (!email) return res.status(400).json({ error: "Email is required" });
+      const { email } = req.body || {};
+      if (!email || typeof email !== "string") {
+        return res.status(400).json({ error: "Email is required" });
+      }
 
-      const user = await storage.getUserByEmail(email.trim().toLowerCase());
-      if (!user) return res.status(404).json({ error: "No account found with that email" });
+      const normalized = email.trim().toLowerCase();
+      const user = await storage.getUserByEmail(normalized);
 
-      const code = Math.floor(100000 + Math.random() * 900000).toString();
-      const hashedCode = createHash("sha256").update(code).digest("hex");
-      const expiry = new Date(Date.now() + 15 * 60 * 1000);
+      // Always respond with the same success shape — never confirm or deny
+      // whether an account exists. This blocks the endpoint from being used
+      // as an account-enumeration oracle.
+      const genericResponse = {
+        message:
+          "If an account exists for that email, a password reset link has been sent.",
+      };
 
-      await storage.storePasswordResetToken(user.email, hashedCode, expiry);
+      if (!user) {
+        return res.json(genericResponse);
+      }
 
-      res.json({ code, message: "Reset code generated. In production this would be sent to your email." });
+      // 32 random bytes → 256 bits of entropy, base64url so it's safe in URLs.
+      const rawToken = randomBytes(32).toString("base64url");
+      const hashedToken = createHash("sha256").update(rawToken).digest("hex");
+      const expiry = new Date(
+        Date.now() + PASSWORD_RESET_TTL_MINUTES * 60 * 1000,
+      );
+
+      await storage.storePasswordResetToken(user.email, hashedToken, expiry);
+
+      const resetUrl = `${getAppBaseUrl()}/reset-password?token=${rawToken}`;
+
+      const result = await notifyPasswordReset({
+        to: user.email,
+        fullName: user.fullName,
+        resetUrl,
+        expiresInMinutes: PASSWORD_RESET_TTL_MINUTES,
+      });
+
+      if (!result.ok && !result.skipped) {
+        // SMTP failed. We log it server-side, but we DO NOT change the response
+        // to the client — leaking "send failed" only for real accounts would
+        // turn this endpoint into an account-enumeration oracle during a mail
+        // outage. The user will simply not get the email and can re-request.
+        console.error(
+          `[auth] password reset email failed for ${user.email}: ${result.error}`,
+        );
+      }
+
+      res.json(genericResponse);
     } catch (error: any) {
-      res.status(500).json({ error: error.message || "Failed to generate reset code" });
+      console.error("[auth] forgot-password error:", error);
+      res
+        .status(500)
+        .json({ error: error.message || "Failed to send reset email" });
     }
   });
 
   app.post("/api/auth/reset-password", async (req: Request, res: Response) => {
     try {
-      const { email, code, newPassword } = req.body;
-      if (!email || !code || !newPassword) {
-        return res.status(400).json({ error: "Email, code, and new password are required" });
+      const { token, newPassword, email, code } = req.body || {};
+
+      if (!newPassword || typeof newPassword !== "string") {
+        return res.status(400).json({ error: "New password is required" });
       }
       if (newPassword.length < 6) {
-        return res.status(400).json({ error: "Password must be at least 6 characters" });
+        return res
+          .status(400)
+          .json({ error: "Password must be at least 6 characters" });
       }
 
-      const hashedCode = createHash("sha256").update(code).digest("hex");
-      const valid = await storage.validatePasswordResetToken(email.trim().toLowerCase(), hashedCode);
-      if (!valid) {
-        return res.status(400).json({ error: "Invalid or expired reset code" });
+      // New flow: { token, newPassword } — token came from the email link.
+      if (token && typeof token === "string") {
+        const hashedToken = createHash("sha256").update(token).digest("hex");
+        const owner = await storage.getUserByPasswordResetToken(hashedToken);
+
+        if (
+          !owner ||
+          !owner.passwordResetExpiry ||
+          new Date() > owner.passwordResetExpiry
+        ) {
+          return res
+            .status(400)
+            .json({ error: "This reset link is invalid or has expired" });
+        }
+
+        // Atomic single-use: matches on hashed token in the WHERE clause and
+        // clears it in the same UPDATE, so a second concurrent request loses.
+        const updated = await storage.resetPasswordByToken(
+          hashedToken,
+          newPassword,
+        );
+        if (!updated) {
+          return res
+            .status(400)
+            .json({ error: "This reset link is invalid or has expired" });
+        }
+
+        return res.json({ message: "Password reset successfully" });
       }
 
-      await storage.resetPassword(email.trim().toLowerCase(), newPassword);
-      res.json({ message: "Password reset successfully" });
+      // Legacy flow: { email, code, newPassword } — kept for older clients.
+      if (email && code) {
+        const hashedCode = createHash("sha256").update(String(code)).digest("hex");
+        const valid = await storage.validatePasswordResetToken(
+          String(email).trim().toLowerCase(),
+          hashedCode,
+        );
+        if (!valid) {
+          return res
+            .status(400)
+            .json({ error: "Invalid or expired reset code" });
+        }
+        await storage.resetPassword(
+          String(email).trim().toLowerCase(),
+          newPassword,
+        );
+        return res.json({ message: "Password reset successfully" });
+      }
+
+      return res
+        .status(400)
+        .json({ error: "A reset token (or email + code) is required" });
     } catch (error: any) {
-      res.status(500).json({ error: error.message || "Failed to reset password" });
+      console.error("[auth] reset-password error:", error);
+      res
+        .status(500)
+        .json({ error: error.message || "Failed to reset password" });
     }
   });
 
@@ -565,7 +661,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Send a test email using one of the templates with sample data.
-  // Body: { to: string, template: "welcome"|"booking-patient"|"booking-expert"|"booking-admin"|"wallet-patient"|"wallet-admin"|"reminder-patient"|"reminder-expert" }
+  // Body: { to: string, template: "welcome"|"welcome-admin"|"booking-patient"|"booking-expert"|"booking-admin"|"wallet-patient"|"wallet-admin"|"reminder-patient"|"reminder-expert"|"password-reset" }
   app.post("/api/admin/email/test", adminAuth, async (req: Request, res: Response) => {
     try {
       const { to, template } = req.body || {};
@@ -634,6 +730,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           break;
         case "reminder-expert":
           rendered = reminderExpert(baseBooking);
+          break;
+        case "password-reset":
+          rendered = passwordReset({
+            fullName: samplePatient,
+            resetUrl: `${getAppBaseUrl()}/reset-password?token=preview_token_for_admin_test_only_do_not_use`,
+            expiresInMinutes: 30,
+          });
           break;
         default:
           return res.status(400).json({ error: `Unknown template "${template}"` });
