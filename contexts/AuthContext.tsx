@@ -94,7 +94,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 const fresh = await res.json();
                 setExpert(fresh);
                 await AsyncStorage.setItem("expert", JSON.stringify(fresh));
-              } else if (res.status === 401) {
+              } else if (res.status === 401 || res.status === 403) {
+                // 401 = missing/expired token; 403 = token belongs to a
+                // different account. Both mean the cached session is no
+                // longer trustworthy — clear everything so the user is
+                // prompted to log in fresh instead of getting opaque
+                // 401s from wallet/payment endpoints later.
                 setAuthToken(null);
                 setExpert(null);
                 setRole(null);
@@ -116,7 +121,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 const fresh = await res.json();
                 setUser(fresh);
                 await AsyncStorage.setItem("user", JSON.stringify(fresh));
-              } else if (res.status === 401) {
+              } else if (res.status === 401 || res.status === 403) {
+                // Same handling as the expert branch above: 401 (no/expired
+                // token) or 403 (token belongs to a different account)
+                // both invalidate the cached session.
                 setAuthToken(null);
                 setUser(null);
                 setRole(null);

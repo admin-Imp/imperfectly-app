@@ -556,8 +556,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/users/:id", async (req: Request, res: Response) => {
+  // Both /api/users/:id endpoints require a valid bearer token AND the
+  // requester must own the record. Without this the AuthContext bootstrap
+  // (which probes /api/users/:id to validate the cached session) would
+  // silently accept missing / expired tokens, leaving the user in a "ghost
+  // logged-in" state where every auth-protected call (wallet, payment)
+  // returns 401. This was the root cause of the "Pay via Razorpay returns
+  // 401 Authentication required" report after publish.
+  app.get("/api/users/:id", userAuth, async (req: Request, res: Response) => {
     try {
+      const requesterId = (req as any).userId as string;
+      if (requesterId !== req.params.id) {
+        return res.status(403).json({ error: "Forbidden: you can only access your own profile" });
+      }
       const user = await storage.getUserById(req.params.id);
       if (!user) return res.status(404).json({ error: "User not found" });
       const { password: _, ...safeUser } = user;
@@ -567,9 +578,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/users/:id", async (req: Request, res: Response) => {
+  app.put("/api/users/:id", userAuth, async (req: Request, res: Response) => {
     try {
-      const user = await storage.updateUser(req.params.id, req.body);
+      const requesterId = (req as any).userId as string;
+      if (requesterId !== req.params.id) {
+        return res.status(403).json({ error: "Forbidden: you can only update your own profile" });
+      }
+      // Defensive: never let the client overwrite immutable / privileged
+      // fields by stuffing them into the request body.
+      const { id: _id, password: _pw, passwordResetToken: _t, passwordResetExpiry: _e, ...safeUpdates } = req.body || {};
+      const user = await storage.updateUser(req.params.id, safeUpdates);
       const { password: _, ...safeUser } = user;
       res.json(safeUser);
     } catch (error: any) {
