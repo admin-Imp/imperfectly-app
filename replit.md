@@ -99,19 +99,57 @@ Branded transactional emails are sent on the following events. All messages are 
 
 Files: `server/email/mailer.ts`, `server/email/templates/`, `server/email/notifications.ts`, `server/email/cron.ts`. Templates use a shared `layout()` helper (orange `#FF6B2C` header with logo, max-width 600px body, footer with admin contact + unsubscribe note) and ship plain-text fallbacks for deliverability.
 
-**Required env vars** (otherwise outgoing emails are logged but not actually sent — the app keeps working):
+**Required env vars** — these MUST be set in **Replit Secrets** (encrypted secret store), never in `.replit` or any tracked file. If missing, the app keeps running but `sendMail()` logs `[email:noop] would send …` instead of delivering:
 
 | Variable | Purpose |
 |---|---|
-| `SMTP_HOST` | SMTP server hostname (e.g. `smtp.sendgrid.net`, `smtp.resend.com`, or your provider) |
-| `SMTP_PORT` | SMTP port (typically `587` for TLS, `465` for SSL) |
-| `SMTP_USER` | SMTP username (e.g. `apikey` for SendGrid, `resend` for Resend) |
-| `SMTP_PASS` | SMTP password / API key |
-| `APP_BASE_URL` | (Optional) Public base URL used in email CTA buttons and the logo. Defaults to the first `REPLIT_DOMAINS` entry, then `REPLIT_DEV_DOMAIN`, then `https://imperfectly.co` |
+| `SMTP_HOST` | SMTP server hostname. ⚠️ Use the **outgoing** server, not IMAP/POP. |
+| `SMTP_PORT` | SMTP port. `465` = implicit SSL (mailer auto-sets `secure: true`); `587` = STARTTLS. |
+| `SMTP_USER` | SMTP username — for Hostinger this is the full mailbox address (e.g. `notifications@imperfectlytech.com`); for SendGrid it's `apikey`; for Resend it's `resend`. |
+| `SMTP_PASS` | SMTP password (mailbox password for Hostinger, API key for SendGrid/Resend). |
+| `APP_BASE_URL` | (Optional) Public base URL used in email CTA buttons and the logo. Defaults to the first `REPLIT_DOMAINS` entry, then `REPLIT_DEV_DOMAIN`, then `https://imperfectly.co`. |
 
-**One-time DNS setup (manual, by the user)** — before live sends will work and not land in spam, the domain `imperfectlytech.com` must be authenticated with the chosen email provider. In the domain registrar's DNS panel, add the SPF, DKIM, and DMARC records that your provider (SendGrid / Resend / SES / etc.) gives you, and verify the sender address `notifications@imperfectlytech.com` inside the provider's dashboard. This task assumes those records exist; otherwise, providers will reject the `From`.
+**Live configuration (as of 2026-04-24)** — outbound mail is delivered via Hostinger SMTP:
 
-**Admin test endpoint** — `POST /api/admin/email/test` (requires admin token) accepts `{ to, template }` and renders+sends one of: `welcome`, `welcome-admin`, `booking-patient`, `booking-expert`, `booking-admin`, `wallet-patient`, `wallet-admin`, `reminder-patient`, `reminder-expert`. Useful to verify SMTP credentials and inspect rendering across mail clients.
+| Setting | Value |
+|---|---|
+| Provider | Hostinger Email |
+| `SMTP_HOST` | `smtp.hostinger.com` |
+| `SMTP_PORT` | `465` (SSL) |
+| `SMTP_USER` | `notifications@imperfectlytech.com` |
+| Sender (`From`) | `Imperfectly <notifications@imperfectlytech.com>` (set in `server/email/mailer.ts`) |
+| Auto-BCC | `tisqhealth24@gmail.com`, `admin@imperfectly.co` |
+
+**Verification on 2026-04-24** — `POST /api/admin/email/test` with `{ to: "notifications@imperfectlytech.com", template: "welcome" }` returned `{"ok":true,"messageId":"<e03c811e-90e9-58fa-790e-c65676483321@imperfectlytech.com>"}` in `1717ms`. Server log line: `[email] sent "[TEST] Welcome to Imperfectly, Aanya!" id=<e03c811e-…>`. Hostinger accepted the message at the SMTP layer; the auto-BCC to the two admin addresses was applied by `sendMail()`.
+
+**Inbox-deliverability checklist (manual, must be completed in Hostinger + DNS panel)** — Hostinger will accept and queue mail without these, but Gmail/Outlook may junk it. None of this is in repo; it lives in your Hostinger dashboard and your registrar's DNS panel:
+
+1. **Verify the sender mailbox** — `Hostinger → Emails → notifications@imperfectlytech.com` should show as Active.
+2. **SPF** (TXT record on `imperfectlytech.com`) — typically:
+   `v=spf1 include:_spf.mail.hostinger.com ~all`
+3. **DKIM** (TXT record on `hostingermail._domainkey.imperfectlytech.com`) — copy the exact value Hostinger generates under `Emails → DNS Settings`.
+4. **DMARC** (TXT record on `_dmarc.imperfectlytech.com`) — start permissive then tighten:
+   `v=DMARC1; p=quarantine; rua=mailto:admin@imperfectly.co; pct=100; adkim=s; aspf=s`
+5. After publishing the records, Hostinger's `Emails → DNS Settings` page should show all three with green ✓ marks (propagation 5–30 min). Re-run `POST /api/admin/email/test` to a Gmail address and confirm it lands in the primary inbox with "signed by imperfectlytech.com" in the message details.
+
+**Operations — sending a test email**
+
+```bash
+# 1. Get an admin token (default credentials: admin / admin123 — change in production)
+TOKEN=$(curl -s -X POST $APP_BASE_URL/api/admin/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"admin123"}' | jq -r .token)
+
+# 2. Send any of the templates
+curl -X POST $APP_BASE_URL/api/admin/email/test \
+  -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"to":"you@example.com","template":"welcome"}'
+```
+
+`POST /api/admin/email/test` accepts `template` ∈ `welcome`, `welcome-admin`, `booking-patient`, `booking-expert`, `booking-admin`, `wallet-patient`, `wallet-admin`, `reminder-patient`, `reminder-expert`. The endpoint validates `to` as a single RFC-ish address so a leaked admin token can't be abused as an open relay. Successful sends return `{ok:true, messageId}`; failures return `{ok:false, error}` with the SMTP error.
+
+**Booking flow (no separate test required)** — every appointment/service/package booking calls the same `sendMail()` we just verified, fanning out three emails: patient receipt, expert notice, admin/ops summary (see `server/email/notifications.ts`). Once SMTP is live, the next real booking will deliver all three within a minute.
 
 ### AI/Voice Integrations (Partially Present)
 
