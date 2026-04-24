@@ -210,7 +210,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
           name: "Imperfectly",
           description: `Consultation with ${expert.name}`,
           order_id: orderId,
-          prefill: { name: user?.name || "", email: user?.email || "" },
+          prefill: { name: user?.fullName || "", email: user?.email || "" },
           theme: { color: Colors.primary },
           handler: async (resp: any) => {
             try {

@@ -4,18 +4,21 @@ import { getAppBaseUrl } from "../mailer";
 export type WalletRechargePayload = {
   patientName: string;
   patientEmail: string;
-  amount: number; // INR
-  newBalance: number; // INR
+  // Both monetary fields are in PAISE (1 INR = 100 paise) to match the
+  // wallet/Razorpay pipeline. formatINR converts for display.
+  amount: number; // in paise
+  newBalance: number; // in paise
   transactionId?: string; // razorpay payment id or internal tx id
   orderId?: string;
   paymentMethod?: "razorpay" | "wallet";
 };
 
-function formatINR(n: number): string {
+function formatINR(paise: number): string {
+  const inr = paise / 100;
   try {
-    return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(inr);
   } catch {
-    return `₹${n}`;
+    return `₹${inr.toFixed(0)}`;
   }
 }
 

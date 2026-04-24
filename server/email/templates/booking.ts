@@ -16,20 +16,22 @@ export type BookingPayload = {
   appointmentTime: string;
   mode: string;
   notes?: string | null;
-  // payment fields
+  // payment fields — all monetary values are in PAISE (1 INR = 100 paise),
+  // matching the booking/payment pipeline. formatINR converts for display.
   paymentMethod?: "wallet" | "razorpay" | "free";
-  amount?: number; // gross
-  discount?: number;
-  finalAmount?: number;
+  amount?: number; // gross, in paise
+  discount?: number; // in paise
+  finalAmount?: number; // in paise
   transactionId?: string; // razorpay payment id or wallet tx id
 };
 
-function formatINR(n?: number): string {
-  if (n === undefined || n === null) return "—";
+function formatINR(paise?: number): string {
+  if (paise === undefined || paise === null) return "—";
+  const inr = paise / 100;
   try {
-    return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(inr);
   } catch {
-    return `₹${n}`;
+    return `₹${inr.toFixed(0)}`;
   }
 }
 

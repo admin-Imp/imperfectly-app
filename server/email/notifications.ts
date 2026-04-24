@@ -18,7 +18,10 @@ import {
 export type NotifyBookingArgs = {
   appointmentId: number;
   paymentMethod?: "wallet" | "razorpay" | "free";
-  amount?: number; // in INR
+  // All monetary fields below are in PAISE (1 INR = 100 paise) to match the
+  // rest of the booking/payment pipeline (feePaise, Razorpay payData.amount,
+  // wallet balance arithmetic). Templates convert to INR for display.
+  amount?: number;
   discount?: number;
   finalAmount?: number;
   transactionId?: string;
@@ -40,14 +43,14 @@ export async function buildBookingPayload(
 
   if (appt.serviceId) {
     kind = "service";
-    const svc = await (storage as any).getServiceById?.(appt.serviceId);
+    const svc = await storage.getServiceById(appt.serviceId);
     if (svc) {
       itemName = svc.name || "Service";
       if (!doctorId && svc.doctorId) doctorId = svc.doctorId;
     }
   } else if (appt.packageId) {
     kind = "package";
-    const pk = await (storage as any).getPackageById?.(appt.packageId);
+    const pk = await storage.getPackageById(appt.packageId);
     if (pk) {
       itemName = pk.name || "Package";
       if (!doctorId && pk.doctorId) doctorId = pk.doctorId;
