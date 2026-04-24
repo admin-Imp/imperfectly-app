@@ -1,0 +1,177 @@
+import { layout, escapeHtml, textWrap, detailsTable, BRAND } from "./layout";
+import { getAppBaseUrl } from "../mailer";
+
+export type BookingKind = "expert" | "service" | "package";
+
+export type BookingPayload = {
+  kind: BookingKind;
+  bookingId: number | string;
+  patientName: string;
+  patientEmail: string;
+  patientPhone?: string;
+  expertName: string;
+  expertEmail?: string;
+  itemName: string; // e.g. doctor consultation type, service name, or package name
+  appointmentDate: string;
+  appointmentTime: string;
+  mode: string;
+  notes?: string | null;
+  // payment fields
+  paymentMethod?: "wallet" | "razorpay" | "free";
+  amount?: number; // gross
+  discount?: number;
+  finalAmount?: number;
+  transactionId?: string; // razorpay payment id or wallet tx id
+};
+
+function formatINR(n?: number): string {
+  if (n === undefined || n === null) return "—";
+  try {
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
+  } catch {
+    return `₹${n}`;
+  }
+}
+
+function kindLabel(k: BookingKind): string {
+  return k === "expert" ? "Expert Consultation" : k === "service" ? "Service Booking" : "Package Booking";
+}
+
+function commonRows(p: BookingPayload) {
+  const rows: { label: string; value: string }[] = [
+    { label: "Booking ID", value: `#${p.bookingId}` },
+    { label: "Type", value: kindLabel(p.kind) },
+    { label: p.kind === "expert" ? "Expert" : p.kind === "service" ? "Service" : "Package", value: p.itemName },
+    { label: "Date", value: p.appointmentDate },
+    { label: "Time", value: p.appointmentTime },
+    { label: "Mode", value: p.mode },
+  ];
+  if (p.kind !== "expert" || p.expertName) {
+    rows.splice(3, 0, { label: "With", value: p.expertName });
+  }
+  return rows;
+}
+
+function paymentRows(p: BookingPayload) {
+  if (p.paymentMethod === "free" || !p.paymentMethod) return [];
+  const rows: { label: string; value: string }[] = [];
+  rows.push({ label: "Payment Method", value: p.paymentMethod === "wallet" ? "Imperfectly Wallet" : "Razorpay" });
+  if (p.amount !== undefined) rows.push({ label: "Amount", value: formatINR(p.amount) });
+  if (p.discount && p.discount > 0) rows.push({ label: "Discount", value: `− ${formatINR(p.discount)}` });
+  if (p.finalAmount !== undefined) rows.push({ label: "Total Paid", value: formatINR(p.finalAmount) });
+  if (p.transactionId) rows.push({ label: "Transaction ID", value: p.transactionId });
+  return rows;
+}
+
+export function bookingPatient(p: BookingPayload) {
+  const cta = getAppBaseUrl();
+  const subject = `Your ${kindLabel(p.kind).toLowerCase()} is confirmed — #${p.bookingId}`;
+  const html = layout(
+    `
+    <h1 style="margin:0 0 8px;font-size:22px;font-weight:700;">Booking confirmed ✅</h1>
+    <p style="margin:0 0 12px;color:${BRAND.muted};">
+      Hi ${escapeHtml(p.patientName.split(" ")[0])}, your ${escapeHtml(kindLabel(p.kind).toLowerCase())} with
+      <strong style="color:${BRAND.text};">${escapeHtml(p.expertName)}</strong> is locked in.
+    </p>
+    ${detailsTable(commonRows(p))}
+    ${paymentRows(p).length ? `<h3 style="margin:20px 0 8px;font-size:15px;color:${BRAND.text};">Payment receipt</h3>${detailsTable(paymentRows(p))}` : ""}
+    ${p.notes ? `<p style="margin:8px 0 0;color:${BRAND.muted};font-size:13px;"><strong>Your notes:</strong> ${escapeHtml(p.notes)}</p>` : ""}
+    <p style="margin:16px 0 0;color:${BRAND.muted};font-size:13px;">
+      We'll send you a reminder 24 hours before your appointment. If you need to reschedule, please contact us at
+      <a href="mailto:${BRAND.contactEmail}" style="color:${BRAND.primary};">${BRAND.contactEmail}</a>.
+    </p>
+    `,
+    {
+      preheader: `${kindLabel(p.kind)} confirmed for ${p.appointmentDate} at ${p.appointmentTime}`,
+      ctaLabel: "View in App",
+      ctaHref: cta,
+    },
+  );
+  const text = textWrap([
+    `Booking confirmed (#${p.bookingId})`,
+    ``,
+    `Hi ${p.patientName}, your ${kindLabel(p.kind).toLowerCase()} with ${p.expertName} is confirmed.`,
+    ``,
+    ...commonRows(p).map((r) => `${r.label}: ${r.value}`),
+    ``,
+    ...(paymentRows(p).length ? ["Payment:", ...paymentRows(p).map((r) => `  ${r.label}: ${r.value}`), ""] : []),
+    p.notes ? `Notes: ${p.notes}` : "",
+    ``,
+    `Open app: ${cta}`,
+  ]);
+  return { subject, html, text };
+}
+
+export function bookingExpert(p: BookingPayload) {
+  const cta = getAppBaseUrl();
+  const subject = `New booking from ${p.patientName} — #${p.bookingId}`;
+  const html = layout(
+    `
+    <h1 style="margin:0 0 8px;font-size:22px;font-weight:700;">New patient booking 🩺</h1>
+    <p style="margin:0 0 12px;color:${BRAND.muted};">
+      Hi Dr. ${escapeHtml(p.expertName.replace(/^Dr\.?\s*/, ""))}, you have a new ${escapeHtml(kindLabel(p.kind).toLowerCase())} booking.
+    </p>
+    ${detailsTable([
+      { label: "Booking ID", value: `#${p.bookingId}` },
+      { label: "Patient", value: p.patientName },
+      { label: "Patient Email", value: p.patientEmail },
+      ...(p.patientPhone ? [{ label: "Patient Phone", value: p.patientPhone }] : []),
+      { label: "Type", value: kindLabel(p.kind) },
+      { label: p.kind === "service" ? "Service" : p.kind === "package" ? "Package" : "Consultation", value: p.itemName },
+      { label: "Date", value: p.appointmentDate },
+      { label: "Time", value: p.appointmentTime },
+      { label: "Mode", value: p.mode },
+    ])}
+    ${p.notes ? `<p style="margin:8px 0 0;color:${BRAND.muted};font-size:13px;"><strong>Patient notes:</strong> ${escapeHtml(p.notes)}</p>` : ""}
+    `,
+    {
+      preheader: `${p.patientName} booked you on ${p.appointmentDate} at ${p.appointmentTime}`,
+      ctaLabel: "Open Expert Dashboard",
+      ctaHref: cta,
+    },
+  );
+  const text = textWrap([
+    `New patient booking (#${p.bookingId})`,
+    `Patient: ${p.patientName} <${p.patientEmail}>`,
+    p.patientPhone ? `Phone: ${p.patientPhone}` : "",
+    `Type: ${kindLabel(p.kind)}`,
+    `Item: ${p.itemName}`,
+    `Date: ${p.appointmentDate} ${p.appointmentTime}`,
+    `Mode: ${p.mode}`,
+    p.notes ? `Notes: ${p.notes}` : "",
+  ]);
+  return { subject, html, text };
+}
+
+export function bookingAdmin(p: BookingPayload) {
+  const subject = `[Ops] ${kindLabel(p.kind)} booked — #${p.bookingId}`;
+  const html = layout(
+    `
+    <h2 style="margin:0 0 12px;font-size:20px;font-weight:700;">Booking summary</h2>
+    ${detailsTable([
+      { label: "Booking ID", value: `#${p.bookingId}` },
+      { label: "Type", value: kindLabel(p.kind) },
+      { label: "Item", value: p.itemName },
+      { label: "Patient", value: `${p.patientName} <${p.patientEmail}>` },
+      ...(p.patientPhone ? [{ label: "Patient Phone", value: p.patientPhone }] : []),
+      { label: "Expert", value: `${p.expertName}${p.expertEmail ? ` <${p.expertEmail}>` : ""}` },
+      { label: "Date", value: p.appointmentDate },
+      { label: "Time", value: p.appointmentTime },
+      { label: "Mode", value: p.mode },
+      ...paymentRows(p),
+    ])}
+    `,
+    { preheader: `${kindLabel(p.kind)} booked by ${p.patientName}` },
+  );
+  const text = textWrap([
+    `Booking summary (#${p.bookingId})`,
+    `Type: ${kindLabel(p.kind)}`,
+    `Item: ${p.itemName}`,
+    `Patient: ${p.patientName} <${p.patientEmail}>`,
+    `Expert: ${p.expertName}${p.expertEmail ? ` <${p.expertEmail}>` : ""}`,
+    `Date: ${p.appointmentDate} ${p.appointmentTime}`,
+    `Mode: ${p.mode}`,
+    ...paymentRows(p).map((r) => `${r.label}: ${r.value}`),
+  ]);
+  return { subject, html, text };
+}

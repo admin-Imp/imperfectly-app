@@ -704,6 +704,50 @@ export const storage = {
     await db.delete(appointments).where(eq(appointments.id, id));
   },
 
+  // Appointments needing a 24-hour reminder. We pull anything Pending/Confirmed,
+  // not yet reminded, and dated today/tomorrow; the cron does precise window filtering
+  // (since appointmentDate/Time are stored as separate text columns).
+  async getAppointmentsNeedingReminder(): Promise<any[]> {
+    const today = new Date();
+    const tomorrow = new Date(today.getTime() + 24 * 3600 * 1000);
+    const dayAfter = new Date(today.getTime() + 48 * 3600 * 1000);
+    const fmt = (d: Date) => d.toISOString().slice(0, 10);
+    const candidateDates = [fmt(today), fmt(tomorrow), fmt(dayAfter)];
+
+    const rows = await db
+      .select()
+      .from(appointments)
+      .where(
+        and(
+          eq(appointments.reminderSent, false),
+          or(eq(appointments.status, "Pending"), eq(appointments.status, "Confirmed")),
+        ),
+      );
+    return rows.filter((r) => candidateDates.includes(r.appointmentDate));
+  },
+
+  async markAppointmentReminded(id: number): Promise<void> {
+    await db.update(appointments).set({ reminderSent: true }).where(eq(appointments.id, id));
+  },
+
+  // Atomic claim: flip reminderSent to true ONLY if it's still false. Returns
+  // true if this tick "won" the claim (caller should send), false if another
+  // worker/tick already claimed it. Prevents duplicate sends under concurrent
+  // crons or restart-induced ticks. We claim BEFORE sending and revert on
+  // failure to avoid permanently suppressing a row whose send actually failed.
+  async claimAppointmentForReminder(id: number): Promise<boolean> {
+    const updated = await db
+      .update(appointments)
+      .set({ reminderSent: true })
+      .where(and(eq(appointments.id, id), eq(appointments.reminderSent, false)))
+      .returning({ id: appointments.id });
+    return updated.length > 0;
+  },
+
+  async releaseAppointmentReminderClaim(id: number): Promise<void> {
+    await db.update(appointments).set({ reminderSent: false }).where(eq(appointments.id, id));
+  },
+
   async getOrCreateWallet(userId: string) {
     let [wallet] = await db.select().from(wallets).where(eq(wallets.userId, userId));
     if (!wallet) {

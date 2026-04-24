@@ -88,6 +88,31 @@ RESTful JSON API served from the Express backend:
 - The base URL is set via `EXPO_PUBLIC_DOMAIN` environment variable, resolved in `lib/query-client.ts`
 - TanStack Query handles caching, refetching, and mutations; query keys follow the pattern `["/api/route", userId]`
 
+### Email Notifications
+
+Branded transactional emails are sent on the following events. All messages are sent from `Imperfectly <notifications@imperfectlytech.com>` and BCC'd to `tisqhealth24@gmail.com` and `admin@imperfectly.co`.
+
+- **User registration** → Patient welcome email + admin signup notice
+- **Appointment / Service / Package booking** (free or paid) → Patient receipt + Expert notice + Admin/Ops summary (the same template branches on `kind: "expert" | "service" | "package"`)
+- **Wallet recharge** (`/api/wallet/topup`) → Patient receipt with transaction ID + admin notice
+- **24-hour appointment reminder** → Patient + Expert reminder. A `reminderSent` boolean on `appointments` ensures we never double-send. A cron runs every 30 minutes (`server/email/cron.ts`) and only fires for appointments dated 23–25 hours in the future with status `Pending`/`Confirmed`.
+
+Files: `server/email/mailer.ts`, `server/email/templates/`, `server/email/notifications.ts`, `server/email/cron.ts`. Templates use a shared `layout()` helper (orange `#FF6B2C` header with logo, max-width 600px body, footer with admin contact + unsubscribe note) and ship plain-text fallbacks for deliverability.
+
+**Required env vars** (otherwise outgoing emails are logged but not actually sent — the app keeps working):
+
+| Variable | Purpose |
+|---|---|
+| `SMTP_HOST` | SMTP server hostname (e.g. `smtp.sendgrid.net`, `smtp.resend.com`, or your provider) |
+| `SMTP_PORT` | SMTP port (typically `587` for TLS, `465` for SSL) |
+| `SMTP_USER` | SMTP username (e.g. `apikey` for SendGrid, `resend` for Resend) |
+| `SMTP_PASS` | SMTP password / API key |
+| `APP_BASE_URL` | (Optional) Public base URL used in email CTA buttons and the logo. Defaults to the first `REPLIT_DOMAINS` entry, then `REPLIT_DEV_DOMAIN`, then `https://imperfectly.co` |
+
+**One-time DNS setup (manual, by the user)** — before live sends will work and not land in spam, the domain `imperfectlytech.com` must be authenticated with the chosen email provider. In the domain registrar's DNS panel, add the SPF, DKIM, and DMARC records that your provider (SendGrid / Resend / SES / etc.) gives you, and verify the sender address `notifications@imperfectlytech.com` inside the provider's dashboard. This task assumes those records exist; otherwise, providers will reject the `From`.
+
+**Admin test endpoint** — `POST /api/admin/email/test` (requires admin token) accepts `{ to, template }` and renders+sends one of: `welcome`, `welcome-admin`, `booking-patient`, `booking-expert`, `booking-admin`, `wallet-patient`, `wallet-admin`, `reminder-patient`, `reminder-expert`. Useful to verify SMTP credentials and inspect rendering across mail clients.
+
 ### AI/Voice Integrations (Partially Present)
 
 Replit AI integration stubs exist under `server/replit_integrations/`:
@@ -119,3 +144,4 @@ These are scaffolded but not fully wired into the main app routes.
 | **`date-fns`** | Date formatting and arithmetic in mood/journal views |
 | **`http-proxy-middleware`** | Dev proxy for routing requests |
 | **`patch-package`** | Applies local patches to node_modules after install |
+| **`nodemailer`** + **`node-cron`** | Transactional email delivery and the hourly reminder scheduler |

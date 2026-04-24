@@ -5,6 +5,24 @@ import { createHash, createHmac, randomBytes } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import multer from "multer";
+import {
+  notifyWelcome,
+  notifyBookingCreated,
+  notifyWalletRecharge,
+} from "./email/notifications";
+import { sendMail } from "./email/mailer";
+import {
+  welcomePatient,
+  welcomeAdminNotice,
+  bookingPatient,
+  bookingExpert,
+  bookingAdmin,
+  walletRechargePatient,
+  walletRechargeAdmin,
+  reminderPatient,
+  reminderExpert,
+  type BookingPayload,
+} from "./email/templates";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -141,6 +159,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const user = await storage.createUser({ fullName, email, phone, age, city, zipCode, bio, password });
       const { password: _, ...safeUser } = user;
       const token = generateUserToken(String(safeUser.id));
+      // Fire-and-forget welcome + admin notice
+      notifyWelcome({
+        fullName: user.fullName,
+        email: user.email,
+        phone: user.phone,
+        city: user.city || undefined,
+      });
       res.status(201).json({ ...safeUser, token });
     } catch (error: any) {
       res.status(500).json({ error: error.message || "Registration failed" });
@@ -537,6 +562,88 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const base64 = req.file.buffer.toString("base64");
     const url = `data:${req.file.mimetype};base64,${base64}`;
     res.json({ url });
+  });
+
+  // Send a test email using one of the templates with sample data.
+  // Body: { to: string, template: "welcome"|"booking-patient"|"booking-expert"|"booking-admin"|"wallet-patient"|"wallet-admin"|"reminder-patient"|"reminder-expert" }
+  app.post("/api/admin/email/test", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { to, template } = req.body || {};
+      if (!to || !template) return res.status(400).json({ error: "to and template are required" });
+      // Single recipient, simple RFC-ish email shape — keeps the test endpoint
+      // from being a generic outbound-mail relay if an admin token leaks.
+      if (typeof to !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || to.length > 254) {
+        return res.status(400).json({ error: "to must be a single valid email address" });
+      }
+
+      const samplePatient = "Aanya Sharma";
+      const sampleExpert = "Dr. Sarah Patel";
+      const baseBooking: BookingPayload = {
+        kind: "expert",
+        bookingId: 9999,
+        patientName: samplePatient,
+        patientEmail: to,
+        patientPhone: "+91 98765 43210",
+        expertName: sampleExpert,
+        expertEmail: "expert@example.com",
+        itemName: "Psychiatrist Consultation",
+        appointmentDate: new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 10),
+        appointmentTime: "10:00 AM",
+        mode: "Video Call",
+        notes: "Sample notes from the patient.",
+        paymentMethod: "wallet",
+        amount: 2000,
+        discount: 200,
+        finalAmount: 1800,
+        transactionId: "test_tx_123",
+      };
+
+      let rendered: { subject: string; html: string; text: string };
+      switch (template) {
+        case "welcome":
+          rendered = welcomePatient({ fullName: samplePatient, email: to });
+          break;
+        case "welcome-admin":
+          rendered = welcomeAdminNotice({ fullName: samplePatient, email: to, phone: "+91 98765 43210", city: "Mumbai" });
+          break;
+        case "booking-patient":
+          rendered = bookingPatient(baseBooking);
+          break;
+        case "booking-expert":
+          rendered = bookingExpert(baseBooking);
+          break;
+        case "booking-admin":
+          rendered = bookingAdmin(baseBooking);
+          break;
+        case "wallet-patient":
+          rendered = walletRechargePatient({
+            patientName: samplePatient, patientEmail: to,
+            amount: 1000, newBalance: 2500, transactionId: "pay_test123",
+            orderId: "order_test123", paymentMethod: "razorpay",
+          });
+          break;
+        case "wallet-admin":
+          rendered = walletRechargeAdmin({
+            patientName: samplePatient, patientEmail: to,
+            amount: 1000, newBalance: 2500, transactionId: "pay_test123",
+            orderId: "order_test123", paymentMethod: "razorpay",
+          });
+          break;
+        case "reminder-patient":
+          rendered = reminderPatient(baseBooking);
+          break;
+        case "reminder-expert":
+          rendered = reminderExpert(baseBooking);
+          break;
+        default:
+          return res.status(400).json({ error: `Unknown template "${template}"` });
+      }
+
+      const result = await sendMail({ to, subject: `[TEST] ${rendered.subject}`, html: rendered.html, text: rendered.text });
+      res.json(result);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
   });
 
   app.get("/api/admin/dashboard", adminAuth, async (_req: Request, res: Response) => {
@@ -948,6 +1055,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         status: "Pending",
         paymentStatus: "Paid", // free booking — nothing to collect
       });
+      notifyBookingCreated({ appointmentId: appt.id, paymentMethod: "free" });
       res.status(201).json({ appointment: appt, bookingWhatsApp: appSettings.bookingWhatsApp });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -1053,6 +1161,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (couponId) await storage.incrementCouponUse(couponId);
         await storage.updateAppointment(appt.id, { paymentStatus: "Paid" });
         const updatedWallet = paymentMethod === "wallet" ? await storage.getOrCreateWallet(userId) : null;
+        notifyBookingCreated({
+          appointmentId: appt.id,
+          paymentMethod: paymentMethod as "wallet" | "razorpay",
+          amount,
+          discount,
+          finalAmount,
+          transactionId: paymentMethod === "razorpay" ? paymentId : `wallet-tx-${appt.id}`,
+        });
         res.status(201).json({
           success: true, appointment: appt, invoice, finalAmount, discount,
           walletBalance: updatedWallet?.balance,
@@ -1367,6 +1483,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const tx = await storage.addToWallet(userId, verifiedAmount, "Wallet top-up", { razorpayOrderId: orderId, razorpayPaymentId: paymentId });
       const wallet = await storage.getOrCreateWallet(userId);
+      notifyWalletRecharge({
+        userId,
+        amount: verifiedAmount,
+        newBalance: wallet.balance,
+        transactionId: paymentId,
+        orderId,
+        paymentMethod: paymentId ? "razorpay" : "wallet",
+      });
       res.json({ success: true, balance: wallet.balance, transaction: tx, verifiedAmount });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
