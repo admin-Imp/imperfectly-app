@@ -64,6 +64,18 @@ table tr:hover{background:#fafafa}
 .modal{background:#fff;border-radius:20px;padding:32px;width:100%;max-width:500px;max-height:80vh;overflow-y:auto}
 .modal h3{font-size:20px;margin-bottom:24px}
 .actions{display:flex;gap:8px}
+.kebab-wrap{position:relative;display:inline-block}
+.kebab-btn{background:transparent;border:1px solid #eee;border-radius:8px;width:32px;height:32px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;color:#6b6b6b;padding:0;font-size:18px;line-height:1}
+.kebab-btn:hover{background:#f5f0ed;border-color:#FF6B2C;color:#FF6B2C}
+.kebab-menu{display:none;position:absolute;right:0;top:calc(100% + 4px);min-width:160px;background:#fff;border:1px solid #eee;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,0.12);padding:6px;z-index:50}
+.kebab-menu.show{display:block}
+.kebab-item{display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;background:transparent;border:0;border-radius:7px;font-size:13px;color:#3a3a3a;cursor:pointer;text-align:left;font-family:inherit;font-weight:500}
+.kebab-item:hover{background:#f5f0ed;color:#FF6B2C}
+.kebab-item.danger{color:#E53935}
+.kebab-item.danger:hover{background:#fff0f0;color:#c62828}
+.kebab-item .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.kebab-item .dot.active{background:#43A047}
+.kebab-item .dot.inactive{background:#FFB74D}
 .empty-state{text-align:center;padding:48px;color:#6b6b6b}
 .mood-dist{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
 .mood-item{display:flex;align-items:center;gap:6px;padding:8px 14px;background:#f8f8f8;border-radius:10px;font-size:13px;font-weight:500}
@@ -891,10 +903,9 @@ async function loadDoctors() {
       const placeholder = isSyntheticDoctorEmail(d.email) ? ' <span title="Placeholder email — expert can\'t receive password-reset links until updated" style="display:inline-block;background:#FFF4E5;color:#8A4B00;border:1px solid #FFB74D;padding:1px 6px;border-radius:6px;font-size:10px;font-weight:600;margin-left:4px">⚠ no email</span>' : '';
       const isActive = d.status === 'active';
       const toggleLabel = isActive ? 'Deactivate' : 'Activate';
-      const toggleStyle = isActive
-        ? 'background:#FFF4E5;color:#8A4B00;border:1px solid #FFB74D'
-        : 'background:#E8F5E9;color:#2E7D32;border:1px solid #66BB6A';
-      return `<tr><td>${photo}</td><td>${code}</td><td><strong>${d.name}</strong>${placeholder}</td><td>${d.doctorId}</td><td>${d.expertType}</td><td>${d.city||'-'}</td><td>${d.experienceYears||0} yrs</td><td>₹${d.consultationFee||0}</td><td><span style="color:${isActive?'#43A047':'#E53935'}">${d.status}</span></td><td class="actions"><button class="btn btn-outline btn-sm" onclick="editDoctor(${d.id})">Edit</button> <button class="btn btn-sm" style="${toggleStyle}" onclick="toggleDoctorStatus(${d.id}, '${d.status}')">${toggleLabel}</button> <button class="btn btn-outline btn-sm" onclick="duplicateDoctor(${d.id})">Copy</button> <button class="btn btn-danger btn-sm" onclick="deleteDoctor(${d.id})">Delete</button></td></tr>`;
+      const toggleDot = isActive ? 'inactive' : 'active';
+      const menuId = 'kebab-doc-' + d.id;
+      return `<tr><td>${photo}</td><td>${code}</td><td><strong>${d.name}</strong>${placeholder}</td><td>${d.doctorId}</td><td>${d.expertType}</td><td>${d.city||'-'}</td><td>${d.experienceYears||0} yrs</td><td>₹${d.consultationFee||0}</td><td><span style="color:${isActive?'#43A047':'#E53935'}">${d.status}</span></td><td><div class="kebab-wrap"><button class="kebab-btn" title="Actions" onclick="toggleKebab(event, '${menuId}')">⋮</button><div class="kebab-menu" id="${menuId}"><button class="kebab-item" onclick="closeKebabs(); editDoctor(${d.id})">✎ Edit</button><button class="kebab-item" onclick="closeKebabs(); toggleDoctorStatus(${d.id}, '${d.status}')"><span class="dot ${toggleDot}"></span>${toggleLabel}</button><button class="kebab-item" onclick="closeKebabs(); duplicateDoctor(${d.id})">⧉ Copy</button><button class="kebab-item danger" onclick="closeKebabs(); deleteDoctor(${d.id})">🗑 Delete</button></div></div></td></tr>`;
     }).join('') : '<tr><td colspan="10" class="empty-state">No doctors added yet</td></tr>'}</tbody></table></div>`;
 }
 
@@ -1073,6 +1084,30 @@ async function deleteDoctor(id) {
   await apiFetch(API+'/doctors/'+id, { method: 'DELETE' });
   loadDoctors();
 }
+
+// Close every open kebab menu. Called before opening a new one and before
+// running any kebab action so nothing is left dangling on screen.
+function closeKebabs() {
+  document.querySelectorAll('.kebab-menu.show').forEach(m => m.classList.remove('show'));
+}
+
+function toggleKebab(event, menuId) {
+  event.stopPropagation();
+  const menu = document.getElementById(menuId);
+  if (!menu) return;
+  const isOpen = menu.classList.contains('show');
+  closeKebabs();
+  if (!isOpen) menu.classList.add('show');
+}
+
+// One global click listener — closes any open kebab when the click lands
+// outside both the menu and its trigger button.
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.kebab-wrap')) closeKebabs();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeKebabs();
+});
 
 async function toggleDoctorStatus(id, currentStatus) {
   const next = currentStatus === 'active' ? 'inactive' : 'active';
