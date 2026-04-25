@@ -725,7 +725,7 @@ const s = StyleSheet.create({
   tagText: { fontSize: 11, fontFamily: "Inter_500Medium", color: "#6A1B9A" },
   moreTag: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textLight, paddingVertical: 4 },
 
-  expand: { marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: "#F5F0ED" },
+  expand: { marginTop: 0, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 14, borderTopWidth: 1, borderTopColor: "#F5F0ED" },
   stepLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
   dateScroll: { gap: 8, paddingRight: 4 },
   dateChip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: "#F5F0ED", minWidth: 64, alignItems: "center" },
