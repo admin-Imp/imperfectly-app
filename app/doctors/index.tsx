@@ -1,34 +1,124 @@
 import React, { useState, useMemo } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, TextInput, Platform, Modal, ScrollView } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, FlatList, TextInput, Platform, Modal, ScrollView, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Slider from "@react-native-community/slider";
 import Colors from "@/constants/colors";
 import ExpertCard from "@/components/ExpertCard";
 
+type IoniconsName = React.ComponentProps<typeof Ionicons>["name"];
+
 const EXPERT_TYPES = ["All", "Psychiatrist", "Psychologist", "Therapist", "Counselor", "Life Coach", "Neurologist"];
-const MODE_FILTERS = ["All Modes", "In Clinic", "At Home", "Video Call", "Audio Call", "Chat"];
+const MODE_OPTIONS = ["All Modes", "In Clinic", "At Home", "Video Call", "Audio Call", "Chat"];
+const EXPERIENCE_OPTIONS = ["Any", "2+ years", "5+ years", "10+ years", "15+ years"];
+const QUALIFICATION_OPTIONS = [
+  "All",
+  "MBBS",
+  "MD (Psychiatry)",
+  "DPM",
+  "MA Psychology",
+  "MSc Psychology",
+  "MPhil Clinical Psychology",
+  "PhD Psychology",
+  "Diploma in Counselling",
+  "Certified Life Coach",
+  "DM (Neurology)",
+];
+const FEE_MIN = 0;
+const FEE_MAX = 5000;
+const FEE_STEP = 100;
+
+function expYears(label: string): number {
+  if (label === "Any") return 0;
+  const n = parseInt(label, 10);
+  return isNaN(n) ? 0 : n;
+}
 
 export default function DoctorsListScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState("");
   const [selectedType, setSelectedType] = useState("All");
-  const [selectedMode, setSelectedMode] = useState("All Modes");
-  const [selectedSpecialty, setSelectedSpecialty] = useState("All Specialties");
   const [filterOpen, setFilterOpen] = useState(false);
+
+  // Applied filter state
+  const [mode, setMode] = useState("All Modes");
+  const [city, setCity] = useState("All");
+  const [language, setLanguage] = useState("All");
+  const [qualification, setQualification] = useState("All");
+  const [cityInput, setCityInput] = useState("");
+  const [experience, setExperience] = useState("Any");
+  const [maxFee, setMaxFee] = useState(FEE_MAX);
+
+  // Draft (in-modal) state — only committed on Apply
+  const [draft, setDraft] = useState({
+    type: "All",
+    mode: "All Modes",
+    city: "All",
+    language: "All",
+    qualification: "All",
+    cityInput: "",
+    experience: "Any",
+    maxFee: FEE_MAX,
+  });
+
+  const openFilters = () => {
+    setDraft({
+      type: selectedType,
+      mode,
+      city,
+      language,
+      qualification,
+      cityInput,
+      experience,
+      maxFee,
+    });
+    setFilterOpen(true);
+  };
+
+  const applyFilters = () => {
+    setSelectedType(draft.type);
+    setMode(draft.mode);
+    setCity(draft.city);
+    setLanguage(draft.language);
+    setQualification(draft.qualification);
+    setCityInput(draft.cityInput);
+    setExperience(draft.experience);
+    setMaxFee(draft.maxFee);
+    setFilterOpen(false);
+  };
+
+  const resetAll = () => {
+    setDraft({
+      type: "All",
+      mode: "All Modes",
+      city: "All",
+      language: "All",
+      qualification: "All",
+      cityInput: "",
+      experience: "Any",
+      maxFee: FEE_MAX,
+    });
+  };
 
   const { data: doctors = [], isLoading } = useQuery<any[]>({
     queryKey: ["/api/doctors"],
   });
 
-  const allSpecialties = useMemo(() => {
+  const cityOptions = useMemo(() => {
+    const set = new Set<string>();
+    doctors.forEach(d => { if (d.city) set.add(d.city); });
+    return ["All", ...Array.from(set).sort()];
+  }, [doctors]);
+
+  const languageOptions = useMemo(() => {
     const set = new Set<string>();
     doctors.forEach(d => {
-      if (Array.isArray(d.specialties)) d.specialties.forEach((s: string) => set.add(s));
+      if (Array.isArray(d.languages)) d.languages.forEach((l: string) => l && set.add(l));
     });
-    return ["All Specialties", ...Array.from(set)];
+    return ["All", ...Array.from(set).sort()];
   }, [doctors]);
 
   const filtered = useMemo(() => {
@@ -36,11 +126,31 @@ export default function DoctorsListScreen() {
     if (selectedType !== "All") {
       list = list.filter(d => d.expertType === selectedType);
     }
-    if (selectedMode !== "All Modes") {
-      list = list.filter(d => Array.isArray(d.consultationModes) && d.consultationModes.includes(selectedMode));
+    if (mode !== "All Modes") {
+      list = list.filter(d => Array.isArray(d.consultationModes) && d.consultationModes.includes(mode));
     }
-    if (selectedSpecialty !== "All Specialties") {
-      list = list.filter(d => Array.isArray(d.specialties) && d.specialties.includes(selectedSpecialty));
+    if (city !== "All") {
+      list = list.filter(d => (d.city || "").toLowerCase() === city.toLowerCase());
+    }
+    if (language !== "All") {
+      list = list.filter(d => Array.isArray(d.languages) && d.languages.includes(language));
+    }
+    if (qualification !== "All") {
+      list = list.filter(d => Array.isArray(d.qualifications) && d.qualifications.includes(qualification));
+    }
+    if (cityInput.trim()) {
+      const q = cityInput.trim().toLowerCase();
+      list = list.filter(d =>
+        (d.city && d.city.toLowerCase().includes(q)) ||
+        (d.pinCode && String(d.pinCode).includes(q))
+      );
+    }
+    const minExp = expYears(experience);
+    if (minExp > 0) {
+      list = list.filter(d => Number(d.experienceYears || 0) >= minExp);
+    }
+    if (maxFee < FEE_MAX) {
+      list = list.filter(d => Number(d.consultationFee || 0) <= maxFee);
     }
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -51,20 +161,17 @@ export default function DoctorsListScreen() {
       );
     }
     return list;
-  }, [doctors, selectedType, selectedMode, selectedSpecialty, search]);
+  }, [doctors, selectedType, mode, city, language, qualification, cityInput, experience, maxFee, search]);
 
   const activeFilterCount =
-    (selectedMode !== "All Modes" ? 1 : 0) +
-    (selectedSpecialty !== "All Specialties" ? 1 : 0);
+    (mode !== "All Modes" ? 1 : 0) +
+    (city !== "All" ? 1 : 0) +
+    (language !== "All" ? 1 : 0) +
+    (qualification !== "All" ? 1 : 0) +
+    (cityInput.trim() ? 1 : 0) +
+    (experience !== "Any" ? 1 : 0) +
+    (maxFee < FEE_MAX ? 1 : 0);
 
-  // Top inset that clears the status bar / notch on every platform.
-  // The other screens in this app hardcode 67px on web, but that produces a
-  // visibly oversized gap above the title in regular browser tabs and inside
-  // the Replit canvas preview (the preview shell already draws its own
-  // status bar). useSafeAreaInsets() returns the real value on iOS PWA
-  // standalone mode (the only web context where the OS status bar actually
-  // overlays the web view), so we use it directly with a small minimum for
-  // breathing room. Native still uses the measured device inset.
   const headerTopInset = Platform.OS === "web"
     ? Math.max(insets.top, 16)
     : Math.max(insets.top, 8);
@@ -97,7 +204,7 @@ export default function DoctorsListScreen() {
           </View>
           <TouchableOpacity
             style={[styles.filterBtn, activeFilterCount > 0 && styles.filterBtnActive]}
-            onPress={() => setFilterOpen(true)}
+            onPress={openFilters}
             activeOpacity={0.7}
           >
             <Ionicons
@@ -152,68 +259,131 @@ export default function DoctorsListScreen() {
         animationType="slide"
         onRequestClose={() => setFilterOpen(false)}
       >
-        <TouchableOpacity
-          style={styles.modalBackdrop}
-          activeOpacity={1}
-          onPress={() => setFilterOpen(false)}
-        >
-          <TouchableOpacity activeOpacity={1} style={styles.modalSheet} onPress={() => {}}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setFilterOpen(false)}>
+          <Pressable style={styles.modalSheet} onPress={(e) => e.stopPropagation()}>
             <View style={styles.modalHandle} />
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Filters</Text>
-              <TouchableOpacity
-                onPress={() => {
-                  setSelectedMode("All Modes");
-                  setSelectedSpecialty("All Specialties");
-                }}
-              >
-                <Text style={styles.modalReset}>Reset</Text>
-              </TouchableOpacity>
-            </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16 }}>
-              <Text style={styles.sectionLabel}>Consultation Mode</Text>
-              <View style={styles.chipGroup}>
-                {MODE_FILTERS.map(item => (
-                  <TouchableOpacity
-                    key={item}
-                    style={[styles.modalChip, selectedMode === item && styles.modalChipActive]}
-                    onPress={() => setSelectedMode(item)}
-                  >
-                    <Text style={[styles.modalChipText, selectedMode === item && styles.modalChipTextActive]}>{item}</Text>
-                  </TouchableOpacity>
-                ))}
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
+              <Dropdown
+                label="Expert Type"
+                value={draft.type}
+                options={EXPERT_TYPES}
+                onChange={(v) => setDraft(d => ({ ...d, type: v }))}
+              />
+              <Dropdown
+                icon="phone-portrait-outline"
+                label="Consultation Mode"
+                value={draft.mode}
+                options={MODE_OPTIONS}
+                onChange={(v) => setDraft(d => ({ ...d, mode: v }))}
+              />
+              <Dropdown
+                label="City"
+                value={draft.city}
+                options={cityOptions}
+                onChange={(v) => setDraft(d => ({ ...d, city: v }))}
+              />
+              <Dropdown
+                label="Language"
+                value={draft.language}
+                options={languageOptions}
+                onChange={(v) => setDraft(d => ({ ...d, language: v }))}
+              />
+              <Dropdown
+                label="Qualification"
+                value={draft.qualification}
+                options={QUALIFICATION_OPTIONS}
+                onChange={(v) => setDraft(d => ({ ...d, qualification: v }))}
+              />
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>City / Zip Code</Text>
+                <TextInput
+                  style={styles.fieldInput}
+                  placeholder="Enter city name"
+                  placeholderTextColor={Colors.textLight}
+                  value={draft.cityInput}
+                  onChangeText={(v) => setDraft(d => ({ ...d, cityInput: v }))}
+                />
               </View>
 
-              {allSpecialties.length > 1 && (
-                <>
-                  <Text style={[styles.sectionLabel, { marginTop: 18 }]}>Specialty</Text>
-                  <View style={styles.chipGroup}>
-                    {allSpecialties.map(item => (
-                      <TouchableOpacity
-                        key={item}
-                        style={[styles.modalChip, selectedSpecialty === item && styles.modalChipActive]}
-                        onPress={() => setSelectedSpecialty(item)}
-                      >
-                        <Text style={[styles.modalChipText, selectedSpecialty === item && styles.modalChipTextActive]}>{item}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </>
-              )}
+              <Dropdown
+                label="Experience (years)"
+                value={draft.experience}
+                options={EXPERIENCE_OPTIONS}
+                onChange={(v) => setDraft(d => ({ ...d, experience: v }))}
+              />
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Max Fee (₹)</Text>
+                <Slider
+                  style={{ width: "100%", height: 36 }}
+                  minimumValue={FEE_MIN}
+                  maximumValue={FEE_MAX}
+                  step={FEE_STEP}
+                  value={draft.maxFee}
+                  onValueChange={(v) => setDraft(d => ({ ...d, maxFee: Math.round(v) }))}
+                  minimumTrackTintColor={Colors.primary}
+                  maximumTrackTintColor="#F1E1D4"
+                  thumbTintColor={Colors.primary}
+                />
+                <View style={styles.feePill}>
+                  <Text style={styles.feePillText}>₹{draft.maxFee}</Text>
+                </View>
+              </View>
             </ScrollView>
 
-            <TouchableOpacity
-              style={[styles.applyBtn, { marginBottom: insets.bottom + 12 }]}
-              onPress={() => setFilterOpen(false)}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.applyBtnText}>
-                Show {filtered.length} {filtered.length === 1 ? "Expert" : "Experts"}
-              </Text>
-            </TouchableOpacity>
-          </TouchableOpacity>
-        </TouchableOpacity>
+            <View style={[styles.actionsRow, { marginBottom: insets.bottom + 8 }]}>
+              <TouchableOpacity style={styles.applyBtn} onPress={applyFilters} activeOpacity={0.85}>
+                <Text style={styles.applyBtnText}>Apply Filters</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.resetBtn} onPress={resetAll} activeOpacity={0.85}>
+                <Text style={styles.resetBtnText}>Reset All</Text>
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}
+
+function Dropdown({ icon, label, value, options, onChange }: {
+  icon?: IoniconsName;
+  label: string;
+  value: string;
+  options: string[];
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={styles.fieldGroup}>
+      <View style={styles.fieldLabelRow}>
+        {icon ? <Ionicons name={icon} size={14} color={Colors.primary} /> : null}
+        <Text style={styles.fieldLabel}>{label}</Text>
+      </View>
+      <TouchableOpacity style={styles.dropdownBtn} activeOpacity={0.75} onPress={() => setOpen(true)}>
+        <Text style={styles.dropdownValue} numberOfLines={1}>{value}</Text>
+        <Ionicons name="chevron-down" size={18} color={Colors.primary} />
+      </TouchableOpacity>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={styles.optionBackdrop} onPress={() => setOpen(false)}>
+          <Pressable style={styles.optionSheet} onPress={(e) => e.stopPropagation()}>
+            <Text style={styles.optionTitle}>{label}</Text>
+            <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator={false}>
+              {options.map((opt) => {
+                const active = value === opt;
+                return (
+                  <TouchableOpacity key={opt} style={[styles.optionRow, active && styles.optionRowActive]}
+                    onPress={() => { onChange(opt); setOpen(false); }}>
+                    <Text style={[styles.optionText, active && styles.optionTextActive]}>{opt}</Text>
+                    {active ? <Ionicons name="checkmark" size={18} color={Colors.primary} /> : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
       </Modal>
     </View>
   );
@@ -257,33 +427,67 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
     borderTopLeftRadius: 24, borderTopRightRadius: 24,
     paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16,
-    maxHeight: "85%",
+    maxHeight: "92%",
   },
   modalHandle: {
     width: 40, height: 4, borderRadius: 2,
     backgroundColor: Colors.borderLight,
     alignSelf: "center", marginBottom: 12,
   },
-  modalHeader: {
+
+  fieldGroup: { marginBottom: 16 },
+  fieldLabelRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 },
+  fieldLabel: { fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 8 },
+  fieldInput: {
+    backgroundColor: "#fff", borderRadius: 12,
+    paddingHorizontal: 14, paddingVertical: 12,
+    fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary,
+    borderWidth: 1, borderColor: "#E8E2DD",
+  },
+  dropdownBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
-    marginBottom: 16,
+    backgroundColor: "#fff", borderRadius: 12,
+    paddingHorizontal: 14, paddingVertical: 13,
+    borderWidth: 1, borderColor: "#E8E2DD",
   },
-  modalTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  modalReset: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
-  sectionLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 10 },
-  chipGroup: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  modalChip: {
-    paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18,
-    backgroundColor: "#F5F0ED", borderWidth: 1.5, borderColor: "transparent",
+  dropdownValue: { flex: 1, fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textPrimary, marginRight: 8 },
+
+  optionBackdrop: {
+    flex: 1, backgroundColor: "rgba(0,0,0,0.45)",
+    alignItems: "center", justifyContent: "center", padding: 24,
   },
-  modalChipActive: { backgroundColor: "#FFF1E6", borderColor: Colors.primary },
-  modalChipText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
-  modalChipTextActive: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
+  optionSheet: {
+    width: "100%", maxWidth: 380, backgroundColor: "#fff", borderRadius: 18,
+    padding: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18, shadowRadius: 18, elevation: 8,
+  },
+  optionTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 10, paddingHorizontal: 4 },
+  optionRow: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: 12, paddingVertical: 12, borderRadius: 10,
+  },
+  optionRowActive: { backgroundColor: "#FFF0E6" },
+  optionText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+  optionTextActive: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
+
+  feePill: {
+    alignSelf: "flex-start", marginTop: 6,
+    backgroundColor: "#FFE3CC", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999,
+  },
+  feePillText: { fontSize: 12, fontFamily: "Inter_700Bold", color: Colors.primaryDark },
+
+  actionsRow: { flexDirection: "row", gap: 12, marginTop: 4 },
   applyBtn: {
-    backgroundColor: Colors.primary,
+    flex: 1, backgroundColor: Colors.primary,
     borderRadius: 14, paddingVertical: 14,
     alignItems: "center", justifyContent: "center",
-    marginTop: 8,
   },
   applyBtnText: { color: "#fff", fontSize: 15, fontFamily: "Inter_700Bold" },
+  resetBtn: {
+    flex: 1, backgroundColor: "#FFFBF8",
+    borderRadius: 14, paddingVertical: 14,
+    alignItems: "center", justifyContent: "center",
+    borderWidth: 1.5, borderColor: "#F1E7DF",
+  },
+  resetBtnText: { color: Colors.primary, fontSize: 15, fontFamily: "Inter_600SemiBold" },
 });
