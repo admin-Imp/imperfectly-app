@@ -27,15 +27,6 @@ import {
   type BookingPayload,
 } from "./email/templates";
 
-import appJson from "../app.json";
-
-// Native app deep link scheme. Read directly from `app.json` (the same source
-// the Expo client uses to register `imperfectly://...` URLs with the OS) so
-// it can't drift between the two. Falls back to a sensible default if the
-// expo config ever omits it.
-const APP_DEEP_LINK_SCHEME: string =
-  (appJson as { expo?: { scheme?: string } }).expo?.scheme ?? "imperfectly";
-
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 2 * 1024 * 1024 },
@@ -341,17 +332,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await storage.storeDoctorPasswordResetToken(doc.email, hashedToken, expiry);
 
       // The `type=expert` query param tells the reset-password screen which
-      // API to hit and which login to redirect back to after success.
+      // API to hit and which login to redirect back to after success. This
+      // https:// URL is also claimed by the native app via Apple Universal
+      // Links / Android App Links (see `app.json` and `/.well-known/*`),
+      // so tapping it on a phone with the app installed opens the in-app
+      // reset screen directly; web is the fallback when the app is absent.
       const resetUrl = `${getAppBaseUrl()}/reset-password?token=${rawToken}&type=expert`;
-      // Native deep link variant: lets users with the app installed open
-      // the reset screen directly instead of bouncing through a browser tab.
-      const appResetUrl = `${APP_DEEP_LINK_SCHEME}://reset-password?token=${rawToken}&type=expert`;
 
       const result = await notifyPasswordReset({
         to: doc.email,
         fullName: doc.name,
         resetUrl,
-        appResetUrl,
         expiresInMinutes: PASSWORD_RESET_TTL_MINUTES,
       });
 
@@ -461,16 +452,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       await storage.storePasswordResetToken(user.email, hashedToken, expiry);
 
+      // This https:// URL is also claimed by the native app via Apple
+      // Universal Links / Android App Links (see `app.json` and the
+      // `/.well-known/*` endpoints), so on a phone with the app installed
+      // tapping it opens the in-app reset screen directly; the browser is
+      // the fallback when the app isn't installed.
       const resetUrl = `${getAppBaseUrl()}/reset-password?token=${rawToken}`;
-      // Native deep link variant: lets users with the app installed open
-      // the reset screen directly instead of bouncing through a browser tab.
-      const appResetUrl = `${APP_DEEP_LINK_SCHEME}://reset-password?token=${rawToken}`;
 
       const result = await notifyPasswordReset({
         to: user.email,
         fullName: user.fullName,
         resetUrl,
-        appResetUrl,
         expiresInMinutes: PASSWORD_RESET_TTL_MINUTES,
       });
 

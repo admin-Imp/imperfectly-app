@@ -1,6 +1,7 @@
 import express from "express";
 import type { Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
+import { setupWellKnown } from "./wellKnown";
 import { startReminderCron } from "./email/cron";
 import * as fs from "fs";
 import * as path from "path";
@@ -251,6 +252,11 @@ function setupErrorHandler(app: express.Application) {
   setupCors(app);
   setupBodyParsing(app);
   setupRequestLogging(app);
+
+  // Apple/Google fetch `/.well-known/...` JSON to verify Universal Links and
+  // App Links. Register before the SPA fallback so static handlers don't
+  // accidentally serve `index.html` for these paths.
+  setupWellKnown(app);
 
   configureExpoAndLanding(app);
 

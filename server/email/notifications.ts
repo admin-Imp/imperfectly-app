@@ -211,23 +211,24 @@ export type NotifyPasswordResetArgs = {
   to: string;
   fullName: string;
   resetUrl: string;
-  // Optional native app deep link variant (e.g. imperfectly://reset-password?token=...)
-  // surfaced as a secondary CTA so users with the app installed can open it directly
-  // instead of bouncing through the browser.
-  appResetUrl?: string;
   expiresInMinutes: number;
 };
 
 // Awaitable so the calling route can decide what to do on SMTP failure (e.g.
 // log it server-side and still return a generic anti-enumeration response).
 // Returns the underlying SendResult — caller picks the policy.
+//
+// The `resetUrl` is now an https:// URL that Apple Universal Links / Android
+// App Links will route directly into the installed native app (configured in
+// `app.json` and verified via `/.well-known/{apple-app-site-association,
+// assetlinks.json}`), with the same web URL serving as the fallback when the
+// app isn't installed. No secondary deep-link CTA is needed.
 export async function notifyPasswordReset(
   args: NotifyPasswordResetArgs,
 ): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
   const tpl = passwordReset({
     fullName: args.fullName,
     resetUrl: args.resetUrl,
-    appResetUrl: args.appResetUrl,
     expiresInMinutes: args.expiresInMinutes,
   });
   return sendMail({
