@@ -889,7 +889,12 @@ async function loadDoctors() {
       const modes = d.consultationModes ? (typeof d.consultationModes === 'string' ? JSON.parse(d.consultationModes) : d.consultationModes) : [];
       const code = d.displayCode ? `<code style="background:#f5f0ed;padding:2px 6px;border-radius:4px;font-size:12px">${d.displayCode}</code>` : '<span style="color:#aaa">—</span>';
       const placeholder = isSyntheticDoctorEmail(d.email) ? ' <span title="Placeholder email — expert can\'t receive password-reset links until updated" style="display:inline-block;background:#FFF4E5;color:#8A4B00;border:1px solid #FFB74D;padding:1px 6px;border-radius:6px;font-size:10px;font-weight:600;margin-left:4px">⚠ no email</span>' : '';
-      return `<tr><td>${photo}</td><td>${code}</td><td><strong>${d.name}</strong>${placeholder}</td><td>${d.doctorId}</td><td>${d.expertType}</td><td>${d.city||'-'}</td><td>${d.experienceYears||0} yrs</td><td>₹${d.consultationFee||0}</td><td><span style="color:${d.status==='active'?'#43A047':'#E53935'}">${d.status}</span></td><td class="actions"><button class="btn btn-outline btn-sm" onclick="editDoctor(${d.id})">Edit</button> <button class="btn btn-danger btn-sm" onclick="deleteDoctor(${d.id})">Delete</button></td></tr>`;
+      const isActive = d.status === 'active';
+      const toggleLabel = isActive ? 'Deactivate' : 'Activate';
+      const toggleStyle = isActive
+        ? 'background:#FFF4E5;color:#8A4B00;border:1px solid #FFB74D'
+        : 'background:#E8F5E9;color:#2E7D32;border:1px solid #66BB6A';
+      return `<tr><td>${photo}</td><td>${code}</td><td><strong>${d.name}</strong>${placeholder}</td><td>${d.doctorId}</td><td>${d.expertType}</td><td>${d.city||'-'}</td><td>${d.experienceYears||0} yrs</td><td>₹${d.consultationFee||0}</td><td><span style="color:${isActive?'#43A047':'#E53935'}">${d.status}</span></td><td class="actions"><button class="btn btn-outline btn-sm" onclick="editDoctor(${d.id})">Edit</button> <button class="btn btn-sm" style="${toggleStyle}" onclick="toggleDoctorStatus(${d.id}, '${d.status}')">${toggleLabel}</button> <button class="btn btn-outline btn-sm" onclick="duplicateDoctor(${d.id})">Copy</button> <button class="btn btn-danger btn-sm" onclick="deleteDoctor(${d.id})">Delete</button></td></tr>`;
     }).join('') : '<tr><td colspan="10" class="empty-state">No doctors added yet</td></tr>'}</tbody></table></div>`;
 }
 
@@ -1067,6 +1072,31 @@ async function deleteDoctor(id) {
   if (!confirm('Delete this doctor profile?')) return;
   await apiFetch(API+'/doctors/'+id, { method: 'DELETE' });
   loadDoctors();
+}
+
+async function toggleDoctorStatus(id, currentStatus) {
+  const next = currentStatus === 'active' ? 'inactive' : 'active';
+  const verb = next === 'active' ? 'activate' : 'deactivate';
+  if (!confirm('Are you sure you want to ' + verb + ' this expert?' + (next === 'inactive' ? '\n\nThey will no longer appear in user-facing search results, but their profile and history are preserved.' : ''))) return;
+  try {
+    await apiFetch(API+'/doctors/'+id+'/status', {
+      method: 'PATCH',
+      body: JSON.stringify({ status: next }),
+    });
+    loadDoctors();
+  } catch (e) {
+    alert('Failed to update status: ' + (e.message || e));
+  }
+}
+
+async function duplicateDoctor(id) {
+  if (!confirm('Create a copy of this expert?\n\nThe copy will have a new ID and "(Copy)" appended to the name. You can edit it after.')) return;
+  try {
+    await apiFetch(API+'/doctors/'+id+'/duplicate', { method: 'POST' });
+    loadDoctors();
+  } catch (e) {
+    alert('Failed to duplicate: ' + (e.message || e));
+  }
 }
 
 async function uploadDoctorPhoto() {

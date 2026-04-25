@@ -830,6 +830,54 @@ export const storage = {
     await db.delete(doctors).where(eq(doctors.id, id));
   },
 
+  async setDoctorStatus(id: number, status: "active" | "inactive"): Promise<Doctor> {
+    const [doc] = await db.update(doctors).set({ status }).where(eq(doctors.id, id)).returning();
+    return doc;
+  },
+
+  // Clone an existing expert into a new row with a unique doctorId, email,
+  // and displayCode. The copy starts as "active" so the admin can review it
+  // immediately. We deliberately strip the auto-managed columns (id,
+  // createdAt, displayCode) so the new row gets fresh values.
+  async duplicateDoctor(id: number): Promise<Doctor> {
+    const src = await this.getDoctorById(id);
+    if (!src) throw new Error("Source doctor not found");
+
+    // Build a unique doctorId by suffixing -COPY (then -COPY-2, -COPY-3, …)
+    const existing = await db.select({ doctorId: doctors.doctorId, email: doctors.email }).from(doctors);
+    const takenIds = new Set(existing.map(r => r.doctorId));
+    const takenEmails = new Set(existing.map(r => (r.email || "").toLowerCase()).filter(Boolean));
+
+    let newDoctorId = `${src.doctorId}-COPY`;
+    let suffix = 2;
+    while (takenIds.has(newDoctorId)) {
+      newDoctorId = `${src.doctorId}-COPY-${suffix}`;
+      suffix += 1;
+    }
+
+    // Build a unique email by injecting +copyN before the @
+    const srcEmail = (src.email || "").trim().toLowerCase();
+    const at = srcEmail.indexOf("@");
+    const local = at > 0 ? srcEmail.slice(0, at) : srcEmail;
+    const domain = at > 0 ? srcEmail.slice(at) : "@no-email.imperfectly.local";
+    let newEmail = `${local}+copy${domain}`;
+    let emailSuffix = 2;
+    while (takenEmails.has(newEmail)) {
+      newEmail = `${local}+copy${emailSuffix}${domain}`;
+      emailSuffix += 1;
+    }
+
+    const { id: _id, createdAt: _ca, displayCode: _dc, doctorId: _did, email: _em, ...rest } = src as any;
+    const payload = {
+      ...rest,
+      doctorId: newDoctorId,
+      email: newEmail,
+      name: `${src.name} (Copy)`,
+      status: "active",
+    };
+    return this.createDoctor(payload);
+  },
+
   async getDoctorByEmail(email: string): Promise<Doctor | undefined> {
     const [doc] = await db.select().from(doctors).where(eq(doctors.email, email));
     return doc;

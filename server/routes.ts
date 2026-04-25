@@ -1358,6 +1358,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Toggle the public visibility of an expert. "inactive" hides them from the
+  // /api/doctors and /api/search endpoints (those filter on status === active)
+  // without removing the row, so all historical appointments stay intact.
+  app.patch("/api/admin/doctors/:id/status", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid doctor ID" });
+      const status = req.body?.status;
+      if (status !== "active" && status !== "inactive") {
+        return res.status(400).json({ error: "Status must be 'active' or 'inactive'" });
+      }
+      const existing = await storage.getDoctorById(id);
+      if (!existing) return res.status(404).json({ error: "Doctor not found" });
+      const doc = await storage.setDoctorStatus(id, status);
+      res.json(doc);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Clone an expert. The new row gets a unique doctorId (-COPY suffix), a
+  // unique +copy email, and "(Copy)" appended to the name so it's obvious in
+  // the admin list and easy to find.
+  app.post("/api/admin/doctors/:id/duplicate", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid doctor ID" });
+      const existing = await storage.getDoctorById(id);
+      if (!existing) return res.status(404).json({ error: "Doctor not found" });
+      const copy = await storage.duplicateDoctor(id);
+      res.status(201).json(copy);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   function normalizeServicePayload(body: any) {
     const out: any = {};
     if (body.doctorId !== undefined) out.doctorId = parseInt(body.doctorId);
