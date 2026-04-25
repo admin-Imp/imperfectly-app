@@ -249,34 +249,52 @@ export default function HomeScreen() {
 
         {/* ---------- Browse Services CTA ---------- */}
         <TouchableOpacity
-          style={styles.browseServicesCard}
-          activeOpacity={0.85}
+          activeOpacity={0.9}
           onPress={() => router.push("/services" as any)}
+          style={styles.ctaShadow}
         >
-          <View style={styles.browseServicesIcon}>
-            <Ionicons name="grid" size={22} color={Colors.primary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.browseServicesTitle}>Browse Services</Text>
-            <Text style={styles.browseServicesSub}>Pick a category — we'll assign the right expert.</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
+          <LinearGradient
+            colors={["#FF8A4C", "#FF6B2C", "#E55A1B"] as any}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.ctaCard}
+          >
+            <View style={styles.ctaIconWrap}>
+              <Ionicons name="grid" size={24} color="#fff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.ctaTitle}>Browse Services</Text>
+              <Text style={styles.ctaSub}>Pick a category — we'll assign the right expert.</Text>
+            </View>
+            <View style={styles.ctaChevron}>
+              <Ionicons name="chevron-forward" size={18} color="#fff" />
+            </View>
+          </LinearGradient>
         </TouchableOpacity>
 
         {/* ---------- Visit Our Experts CTA ---------- */}
         <TouchableOpacity
-          style={styles.browseServicesCard}
-          activeOpacity={0.85}
+          activeOpacity={0.9}
           onPress={() => router.push("/doctors" as any)}
+          style={styles.ctaShadow}
         >
-          <View style={styles.browseServicesIcon}>
-            <Ionicons name="people" size={22} color={Colors.primary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.browseServicesTitle}>Visit Our Experts</Text>
-            <Text style={styles.browseServicesSub}>Browse therapists, coaches & doctors — book directly.</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
+          <LinearGradient
+            colors={["#7C3AED", "#6D28D9", "#4C1D95"] as any}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.ctaCard}
+          >
+            <View style={styles.ctaIconWrap}>
+              <Ionicons name="people" size={24} color="#fff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.ctaTitle}>Visit Our Experts</Text>
+              <Text style={styles.ctaSub}>Browse therapists, coaches & doctors — book directly.</Text>
+            </View>
+            <View style={styles.ctaChevron}>
+              <Ionicons name="chevron-forward" size={18} color="#fff" />
+            </View>
+          </LinearGradient>
         </TouchableOpacity>
 
         {/* ---------- Experts (hidden on home per request — kept for easy re-enable) ---------- */}
@@ -522,6 +540,28 @@ const styles = StyleSheet.create({
   },
   browseServicesTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   browseServicesSub: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  ctaShadow: {
+    marginBottom: 14, borderRadius: 20,
+    shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
+  ctaCard: {
+    flexDirection: "row", alignItems: "center", gap: 14,
+    borderRadius: 20, padding: 18,
+  },
+  ctaIconWrap: {
+    width: 52, height: 52, borderRadius: 16,
+    backgroundColor: "rgba(255,255,255,0.22)",
+    alignItems: "center", justifyContent: "center",
+    borderWidth: 1, borderColor: "rgba(255,255,255,0.35)",
+  },
+  ctaTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff", letterSpacing: 0.2 },
+  ctaSub: { fontSize: 12.5, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.92)", marginTop: 3, lineHeight: 17 },
+  ctaChevron: {
+    width: 32, height: 32, borderRadius: 16,
+    backgroundColor: "rgba(255,255,255,0.22)",
+    alignItems: "center", justifyContent: "center",
+  },
   portalCard: { borderRadius: 20, padding: 24, marginBottom: 24, overflow: "hidden" },
   portalTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff", marginBottom: 6 },
   portalSubtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", lineHeight: 20, marginBottom: 20 },
