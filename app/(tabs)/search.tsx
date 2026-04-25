@@ -1,4 +1,4 @@
-import React, { useState, useCallback, ComponentProps } from "react";
+import React, { useState, useCallback, useMemo, ComponentProps } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
   ScrollView, Platform, ActivityIndicator, Image,
