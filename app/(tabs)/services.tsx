@@ -51,7 +51,7 @@ export default function ServicesCategoryListScreen() {
   }, [data, search]);
 
   return (
-    <View style={[styles.root, { paddingTop: Platform.OS === "web" ? 67 : insets.top }]}>
+    <View style={[styles.root, { paddingTop: Platform.OS === "web" ? Math.max(insets.top, 16) : insets.top }]}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* ---- Custom Header ---- */}
