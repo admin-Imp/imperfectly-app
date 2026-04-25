@@ -29,6 +29,23 @@ export function isSyntheticDoctorEmail(email: string | null | undefined): boolea
   return email.toLowerCase().endsWith("@" + SYNTHETIC_DOCTOR_EMAIL_DOMAIN);
 }
 
+// Default qualification list per expert type, used when an expert
+// hasn't filled in their own qualifications array.
+const DEFAULT_QUALIFICATIONS: Record<string, string[]> = {
+  Psychiatrist: ["MBBS", "MD (Psychiatry)"],
+  Psychologist: ["MA Psychology", "MSc Psychology"],
+  Therapist: ["MA Counseling", "Diploma in Therapy"],
+  Counselor: ["MA Counseling", "Diploma in Counseling"],
+  "Life Coach": ["Certified Life Coach"],
+  Neurologist: ["MBBS", "MD (Neurology)"],
+  Nutritionist: ["MSc Nutrition"],
+  "Child Specialist": ["MBBS", "MD (Pediatrics)"],
+};
+export function defaultQualificationsForExpertType(t: string | null | undefined): string[] {
+  if (!t) return [];
+  return DEFAULT_QUALIFICATIONS[t] ?? [];
+}
+
 function syntheticDoctorEmail(doctorId: string): string {
   // Use the internal doctorId (already unique) so the synthetic address is
   // also unique and stable across boots.
@@ -1341,9 +1358,10 @@ export const storage = {
     q?: string; expertType?: string; city?: string; language?: string;
     feeMin?: number; feeMax?: number; rating?: number; mode?: string;
     experience?: number; speciality?: string; pinCode?: string; date?: string;
+    qualification?: string;
   }) {
     let all = await db.select().from(doctors).where(eq(doctors.status, "active"));
-    const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience, speciality, pinCode, date } = opts;
+    const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience, speciality, pinCode, date, qualification } = opts;
     if (q) {
       const lq = q.toLowerCase();
       all = all.filter(d =>
@@ -1359,6 +1377,14 @@ export const storage = {
     if (pinCode) all = all.filter(d => d.pincode && d.pincode.includes(pinCode));
     if (language) all = all.filter(d => Array.isArray(d.languages) && (d.languages as string[]).some(l => l.toLowerCase().includes(language.toLowerCase())));
     if (speciality) all = all.filter(d => Array.isArray(d.specialties) && (d.specialties as string[]).some(s => s.toLowerCase().includes(speciality.toLowerCase())));
+    if (qualification) {
+      const lq = qualification.toLowerCase();
+      all = all.filter(d => {
+        const stored = (Array.isArray((d as any).qualifications) ? (d as any).qualifications : []) as string[];
+        const effective = stored.length > 0 ? stored : defaultQualificationsForExpertType(d.expertType);
+        return effective.some(qq => qq.toLowerCase().includes(lq));
+      });
+    }
     if (feeMin !== undefined) all = all.filter(d => (d.consultationFee ?? 0) >= feeMin);
     if (feeMax !== undefined) all = all.filter(d => (d.consultationFee ?? 0) <= feeMax);
     if (rating !== undefined) all = all.filter(d => parseFloat(String(d.rating ?? 0)) >= rating);

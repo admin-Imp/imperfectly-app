@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo, ComponentProps } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
-  ScrollView, Platform, ActivityIndicator, Image,
+  ScrollView, Platform, ActivityIndicator, Image, Modal, Pressable,
 } from "react-native";
 import Slider from "@react-native-community/slider";
 import { Ionicons } from "@expo/vector-icons";
@@ -18,11 +18,20 @@ function resolveUrl(url: string | null | undefined): string | null {
   try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
 }
 
-const EXPERT_TYPES = ["All", "Psychiatrist", "Psychologist", "Therapist", "Counselor", "Life Coach", "Neurologist"];
-const MODES = ["Any Mode", "Online", "Offline", "Both"];
-const FALLBACK_SERVICE_CATS = ["All", "Therapy", "Consultation", "Assessment", "Coaching", "Wellness"];
+const EXPERT_TYPES = ["All", "Psychiatrist", "Psychologist", "Therapist", "Counselor", "Life Coach", "Neurologist", "Nutritionist", "Child Specialist"];
+const MODES = ["All Modes", "Online", "Offline", "Both"];
+const QUALIFICATIONS = [
+  "All", "MBBS", "MD (Psychiatry)", "MD (Neurology)", "MD (Pediatrics)",
+  "MA Psychology", "MSc Psychology", "PhD Psychology",
+  "MA Counseling", "Diploma in Counseling", "Diploma in Therapy",
+  "Certified Life Coach", "MSc Nutrition",
+];
 const EXP_OPTIONS: { label: string; value?: number }[] = [
-  { label: "Any", value: undefined }, { label: "2+", value: 2 }, { label: "5+", value: 5 }, { label: "10+", value: 10 },
+  { label: "Any", value: undefined },
+  { label: "2+ years", value: 2 },
+  { label: "5+ years", value: 5 },
+  { label: "10+ years", value: 10 },
+  { label: "15+ years", value: 15 },
 ];
 
 const FEE_MAX_BOUND = 5000;
@@ -31,55 +40,57 @@ const FEE_STEP = 100;
 type FilterState = {
   expertType: string;
   mode: string;
-  category: string;
-  feeMin?: number;
-  feeMax?: number;
-  rating?: number;
-  experience?: number;
   city: string;
   language: string;
-  speciality: string;
-  pinCode: string;
-  date: string;
+  qualification: string;
+  cityInput: string;
+  experience?: number;
+  feeMax?: number;
 };
 
 const DEFAULT_FILTERS: FilterState = {
-  expertType: "All", mode: "Any Mode", category: "All",
-  feeMin: undefined, feeMax: undefined, rating: undefined, experience: undefined,
-  city: "", language: "", speciality: "", pinCode: "", date: "",
+  expertType: "All",
+  mode: "All Modes",
+  city: "All",
+  language: "All",
+  qualification: "All",
+  cityInput: "",
+  experience: undefined,
+  feeMax: undefined,
 };
 
 function buildSearchUrl(q: string, f: FilterState): string {
   const base = new URL("/api/search", getApiUrl());
   if (q.trim()) base.searchParams.set("q", q.trim());
   if (f.expertType !== "All") base.searchParams.set("expertType", f.expertType);
-  if (f.mode !== "Any Mode") base.searchParams.set("mode", f.mode);
-  if (f.category !== "All") base.searchParams.set("category", f.category);
-  if (f.feeMin !== undefined) base.searchParams.set("feeMin", String(f.feeMin));
+  if (f.mode !== "All Modes") base.searchParams.set("mode", f.mode);
+  if (f.qualification !== "All") base.searchParams.set("qualification", f.qualification);
   if (f.feeMax !== undefined) base.searchParams.set("feeMax", String(f.feeMax));
-  if (f.rating !== undefined) base.searchParams.set("rating", String(f.rating));
   if (f.experience !== undefined) base.searchParams.set("experience", String(f.experience));
-  if (f.city.trim()) base.searchParams.set("city", f.city.trim());
-  if (f.language.trim()) base.searchParams.set("language", f.language.trim());
-  if (f.speciality.trim()) base.searchParams.set("speciality", f.speciality.trim());
-  if (f.pinCode.trim()) base.searchParams.set("pinCode", f.pinCode.trim());
-  if (f.date.trim()) base.searchParams.set("date", f.date.trim());
+  if (f.language !== "All") base.searchParams.set("language", f.language);
+
+  // City: prefer explicit text input (could be city or zip), fall back to dropdown
+  const cityInput = f.cityInput.trim();
+  if (cityInput) {
+    if (/^\d+$/.test(cityInput)) base.searchParams.set("pinCode", cityInput);
+    else base.searchParams.set("city", cityInput);
+  } else if (f.city !== "All") {
+    base.searchParams.set("city", f.city);
+  }
   return base.toString();
 }
 
 function isFilterActive(f: FilterState): boolean {
-  return f.expertType !== "All" || f.mode !== "Any Mode" || f.category !== "All" ||
-    f.city !== "" || f.language !== "" || f.speciality !== "" || f.pinCode !== "" ||
-    f.feeMin !== undefined || f.feeMax !== undefined || f.date !== "" ||
-    f.rating !== undefined || f.experience !== undefined;
+  return f.expertType !== "All" || f.mode !== "All Modes" || f.city !== "All" ||
+    f.language !== "All" || f.qualification !== "All" ||
+    f.cityInput.trim() !== "" || f.experience !== undefined || f.feeMax !== undefined;
 }
 
 function countActive(f: FilterState): number {
   return [
-    f.expertType !== "All", f.mode !== "Any Mode", f.category !== "All",
-    f.city !== "", f.language !== "", f.speciality !== "", f.pinCode !== "",
-    f.date !== "", f.feeMin !== undefined || f.feeMax !== undefined,
-    f.rating !== undefined, f.experience !== undefined,
+    f.expertType !== "All", f.mode !== "All Modes", f.city !== "All",
+    f.language !== "All", f.qualification !== "All",
+    f.cityInput.trim() !== "", f.experience !== undefined, f.feeMax !== undefined,
   ].filter(Boolean).length;
 }
 
@@ -120,9 +131,31 @@ export default function SearchScreen() {
       return res.json();
     },
   });
-  const SERVICE_CATS = liveCategories && liveCategories.length > 0
-    ? ["All", ...liveCategories.map((c: any) => c.name)]
-    : FALLBACK_SERVICE_CATS;
+  // Source of cities + languages for filter dropdowns
+  const { data: allDoctors = [] } = useQuery<any[]>({
+    queryKey: ["/api/doctors"],
+    queryFn: async () => {
+      const url = new URL("/api/doctors", getApiUrl());
+      const res = await fetch(url.toString());
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
+  const cityOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const d of allDoctors) if (d?.city) set.add(String(d.city).trim());
+    return ["All", ...Array.from(set).sort()];
+  }, [allDoctors]);
+
+  const languageOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const d of allDoctors) {
+      if (Array.isArray(d?.languages)) for (const l of d.languages) if (l) set.add(String(l).trim());
+    }
+    const arr = Array.from(set).sort();
+    return ["All", ...(arr.length > 0 ? arr : ["English", "Hindi", "Marathi", "Tamil", "Telugu", "Kannada", "Bengali", "Gujarati"])];
+  }, [allDoctors]);
 
   const subcategoryByName = useMemo(() => {
     const map = new Map<string, number>();
@@ -281,54 +314,44 @@ export default function SearchScreen() {
       {showFilters && (
         <ScrollView style={styles.filterPanel} showsVerticalScrollIndicator={false}>
           <View style={styles.filterInner}>
-            <ChipGroup label="Expert Type" options={EXPERT_TYPES} value={draft.expertType} onChange={v => setDraft(f => ({ ...f, expertType: v }))} />
-            <ChipGroup label="Consultation Mode" options={MODES} value={draft.mode} onChange={v => setDraft(f => ({ ...f, mode: v }))} />
-            <ChipGroup label="Service Category" options={SERVICE_CATS} value={draft.category} onChange={v => setDraft(f => ({ ...f, category: v }))} />
+            <Dropdown icon="person-outline" label="Expert Type" value={draft.expertType}
+              options={EXPERT_TYPES}
+              onChange={v => setDraft(f => ({ ...f, expertType: v }))} />
 
-            <View style={styles.filterGroup}>
-              <Text style={styles.filterLabel}>Minimum Rating</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-                {[undefined, 3, 3.5, 4, 4.5].map((r, i) => (
-                  <TouchableOpacity key={i} style={[styles.chip, draft.rating === r && styles.chipActive]} onPress={() => setDraft(f => ({ ...f, rating: r }))}>
-                    <Text style={[styles.chipText, draft.rating === r && styles.chipTextActive]}>{r === undefined ? "Any" : `${r}+ ★`}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
+            <Dropdown icon="phone-portrait-outline" label="Consultation Mode" value={draft.mode}
+              options={MODES}
+              onChange={v => setDraft(f => ({ ...f, mode: v }))} />
+
+            <Dropdown label="City" value={draft.city}
+              options={cityOptions}
+              onChange={v => setDraft(f => ({ ...f, city: v }))} />
+
+            <Dropdown label="Language" value={draft.language}
+              options={languageOptions}
+              onChange={v => setDraft(f => ({ ...f, language: v }))} />
+
+            <Dropdown label="Qualification" value={draft.qualification}
+              options={QUALIFICATIONS}
+              onChange={v => setDraft(f => ({ ...f, qualification: v }))} />
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>City / Zip Code</Text>
+              <TextInput style={styles.fieldInput} placeholder="Enter city name"
+                placeholderTextColor={Colors.textLight}
+                value={draft.cityInput}
+                onChangeText={v => setDraft(f => ({ ...f, cityInput: v }))} />
             </View>
 
-            <View style={styles.filterGroup}>
-              <Text style={styles.filterLabel}>Experience (years)</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-                {EXP_OPTIONS.map((e, i) => (
-                  <TouchableOpacity key={i} style={[styles.chip, draft.experience === e.value && styles.chipActive]} onPress={() => setDraft(f => ({ ...f, experience: e.value }))}>
-                    <Text style={[styles.chipText, draft.experience === e.value && styles.chipTextActive]}>{e.label}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
+            <Dropdown label="Experience (years)"
+              value={EXP_OPTIONS.find(e => e.value === draft.experience)?.label ?? "Any"}
+              options={EXP_OPTIONS.map(e => e.label)}
+              onChange={(label) => {
+                const opt = EXP_OPTIONS.find(e => e.label === label);
+                setDraft(f => ({ ...f, experience: opt?.value }));
+              }} />
 
-            <View style={styles.filterGroup}>
-              <View style={styles.feeHeaderRow}>
-                <Text style={styles.filterLabel}>Fee Range (₹)</Text>
-                <Text style={styles.feeRangeValue}>
-                  {draft.feeMin !== undefined || draft.feeMax !== undefined
-                    ? `₹${draft.feeMin ?? 0} – ₹${draft.feeMax ?? FEE_MAX_BOUND}`
-                    : "Any"}
-                </Text>
-              </View>
-              <Text style={styles.feeSubLabel}>Min: ₹{draft.feeMin ?? 0}</Text>
-              <Slider
-                style={{ width: "100%", height: 36 }}
-                minimumValue={0}
-                maximumValue={FEE_MAX_BOUND}
-                step={FEE_STEP}
-                value={draft.feeMin ?? 0}
-                minimumTrackTintColor={Colors.textLight}
-                maximumTrackTintColor={Colors.primary}
-                thumbTintColor={Colors.primary}
-                onValueChange={v => setDraft(f => ({ ...f, feeMin: v === 0 ? undefined : v }))}
-              />
-              <Text style={styles.feeSubLabel}>Max: {draft.feeMax !== undefined ? `₹${draft.feeMax}` : "Any"}</Text>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Max Fee (₹)</Text>
               <Slider
                 style={{ width: "100%", height: 36 }}
                 minimumValue={0}
@@ -336,55 +359,23 @@ export default function SearchScreen() {
                 step={FEE_STEP}
                 value={draft.feeMax ?? FEE_MAX_BOUND}
                 minimumTrackTintColor={Colors.primary}
-                maximumTrackTintColor={Colors.textLight}
+                maximumTrackTintColor="#F1E7DF"
                 thumbTintColor={Colors.primary}
                 onValueChange={v => setDraft(f => ({ ...f, feeMax: v === FEE_MAX_BOUND ? undefined : v }))}
               />
-            </View>
-
-            <View style={styles.filterGroup}>
-              <Text style={styles.filterLabel}>Availability Date</Text>
-              <TextInput
-                style={styles.filterInput}
-                placeholder="YYYY-MM-DD (e.g. 2026-05-01)"
-                placeholderTextColor={Colors.textLight}
-                value={draft.date}
-                onChangeText={v => setDraft(f => ({ ...f, date: v }))}
-                keyboardType={Platform.OS === "ios" ? "numbers-and-punctuation" : "default"}
-              />
-            </View>
-
-            <View style={styles.filterRow2}>
-              <View style={styles.filterHalf}>
-                <Text style={styles.filterLabel}>City</Text>
-                <TextInput style={styles.filterInput} placeholder="e.g. Mumbai" placeholderTextColor={Colors.textLight}
-                  value={draft.city} onChangeText={v => setDraft(f => ({ ...f, city: v }))} />
-              </View>
-              <View style={styles.filterHalf}>
-                <Text style={styles.filterLabel}>Pin Code</Text>
-                <TextInput style={styles.filterInput} placeholder="e.g. 400001" placeholderTextColor={Colors.textLight}
-                  value={draft.pinCode} onChangeText={v => setDraft(f => ({ ...f, pinCode: v }))} keyboardType="number-pad" />
-              </View>
-            </View>
-            <View style={styles.filterRow2}>
-              <View style={styles.filterHalf}>
-                <Text style={styles.filterLabel}>Language</Text>
-                <TextInput style={styles.filterInput} placeholder="e.g. Hindi" placeholderTextColor={Colors.textLight}
-                  value={draft.language} onChangeText={v => setDraft(f => ({ ...f, language: v }))} />
-              </View>
-              <View style={styles.filterHalf}>
-                <Text style={styles.filterLabel}>Speciality</Text>
-                <TextInput style={styles.filterInput} placeholder="e.g. Anxiety" placeholderTextColor={Colors.textLight}
-                  value={draft.speciality} onChangeText={v => setDraft(f => ({ ...f, speciality: v }))} />
+              <View style={styles.feePill}>
+                <Text style={styles.feePillText}>
+                  ₹{draft.feeMax !== undefined ? draft.feeMax : FEE_MAX_BOUND}
+                </Text>
               </View>
             </View>
 
             <View style={styles.filterActions}>
-              <TouchableOpacity style={styles.resetBtn} onPress={resetFilters}>
-                <Text style={styles.resetText}>Reset All</Text>
-              </TouchableOpacity>
               <TouchableOpacity style={styles.applyBtn} onPress={applyFilters}>
                 <Text style={styles.applyText}>Apply Filters</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.resetBtn} onPress={resetFilters}>
+                <Text style={styles.resetText}>Reset All</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -453,17 +444,43 @@ function SectionHeading({ icon, color, label }: { icon: IoniconsName; color: str
   );
 }
 
-function ChipGroup({ label, options, value, onChange }: { label: string; options: string[]; value: string; onChange: (v: string) => void }) {
+function Dropdown({ icon, label, value, options, onChange }: {
+  icon?: IoniconsName;
+  label: string;
+  value: string;
+  options: string[];
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
   return (
-    <View style={styles.filterGroup}>
-      <Text style={styles.filterLabel}>{label}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-        {options.map(o => (
-          <TouchableOpacity key={o} style={[styles.chip, value === o && styles.chipActive]} onPress={() => onChange(o)}>
-            <Text style={[styles.chipText, value === o && styles.chipTextActive]}>{o}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+    <View style={styles.fieldGroup}>
+      <View style={styles.fieldLabelRow}>
+        {icon ? <Ionicons name={icon} size={14} color={Colors.primary} /> : null}
+        <Text style={styles.fieldLabel}>{label}</Text>
+      </View>
+      <TouchableOpacity style={styles.dropdownBtn} activeOpacity={0.75} onPress={() => setOpen(true)}>
+        <Text style={styles.dropdownValue} numberOfLines={1}>{value}</Text>
+        <Ionicons name="chevron-down" size={18} color={Colors.primary} />
+      </TouchableOpacity>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setOpen(false)}>
+          <Pressable style={styles.modalSheet} onPress={(e) => e.stopPropagation()}>
+            <Text style={styles.modalTitle}>{label}</Text>
+            <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator={false}>
+              {options.map((opt) => {
+                const active = value === opt;
+                return (
+                  <TouchableOpacity key={opt} style={[styles.optionRow, active && styles.optionRowActive]}
+                    onPress={() => { onChange(opt); setOpen(false); }}>
+                    <Text style={[styles.optionText, active && styles.optionTextActive]}>{opt}</Text>
+                    {active ? <Ionicons name="checkmark" size={18} color={Colors.primary} /> : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -479,26 +496,55 @@ const styles = StyleSheet.create({
   filterBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   filterBadge: { position: "absolute", top: -4, right: -4, width: 18, height: 18, borderRadius: 9, backgroundColor: "#E53935", alignItems: "center", justifyContent: "center" },
   filterBadgeText: { fontSize: 10, fontFamily: "Inter_700Bold", color: "#fff" },
-  filterPanel: { backgroundColor: "#fff", maxHeight: 520, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
-  filterInner: { padding: 16 },
-  filterGroup: { marginBottom: 14 },
-  filterLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
-  chipRow: { gap: 8, paddingRight: 8 },
-  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: "#F5F0ED", borderWidth: 1.5, borderColor: "transparent" },
-  chipActive: { backgroundColor: Colors.primary + "12", borderColor: Colors.primary },
-  chipText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
-  chipTextActive: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
-  feeHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 },
-  feeRangeValue: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary },
-  feeSubLabel: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 2 },
-  filterRow2: { flexDirection: "row", gap: 12, marginBottom: 12 },
-  filterHalf: { flex: 1 },
-  filterInput: { backgroundColor: "#F5F0ED", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, borderWidth: 1, borderColor: "#E8E2DD" },
-  filterActions: { flexDirection: "row", gap: 12, marginTop: 4 },
-  resetBtn: { flex: 1, paddingVertical: 13, borderRadius: 12, borderWidth: 1.5, borderColor: "#E8E2DD", alignItems: "center" },
-  resetText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
-  applyBtn: { flex: 2, paddingVertical: 13, borderRadius: 12, backgroundColor: Colors.primary, alignItems: "center" },
-  applyText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  filterPanel: { backgroundColor: "#fff", maxHeight: 600, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
+  filterInner: { padding: 18 },
+
+  fieldGroup: { marginBottom: 16 },
+  fieldLabelRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 },
+  fieldLabel: { fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  fieldInput: {
+    backgroundColor: "#fff", borderRadius: 12,
+    paddingHorizontal: 14, paddingVertical: 12,
+    fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary,
+    borderWidth: 1, borderColor: "#E8E2DD",
+  },
+  dropdownBtn: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    backgroundColor: "#fff", borderRadius: 12,
+    paddingHorizontal: 14, paddingVertical: 13,
+    borderWidth: 1, borderColor: "#E8E2DD",
+  },
+  dropdownValue: { flex: 1, fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textPrimary, marginRight: 8 },
+
+  modalBackdrop: {
+    flex: 1, backgroundColor: "rgba(0,0,0,0.45)",
+    alignItems: "center", justifyContent: "center", padding: 24,
+  },
+  modalSheet: {
+    width: "100%", maxWidth: 380, backgroundColor: "#fff", borderRadius: 18,
+    padding: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18, shadowRadius: 18, elevation: 8,
+  },
+  modalTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 10, paddingHorizontal: 4 },
+  optionRow: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: 12, paddingVertical: 12, borderRadius: 10,
+  },
+  optionRowActive: { backgroundColor: "#FFF0E6" },
+  optionText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+  optionTextActive: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
+
+  feePill: {
+    alignSelf: "flex-start", marginTop: 4,
+    backgroundColor: "#FFE3CC", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999,
+  },
+  feePillText: { fontSize: 12, fontFamily: "Inter_700Bold", color: Colors.primaryDark },
+
+  filterActions: { flexDirection: "row", gap: 12, marginTop: 8 },
+  resetBtn: { flex: 1, paddingVertical: 14, borderRadius: 14, borderWidth: 1.5, borderColor: "#F1E7DF", alignItems: "center", backgroundColor: "#FFFBF8" },
+  resetText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  applyBtn: { flex: 1, paddingVertical: 14, borderRadius: 14, backgroundColor: Colors.primary, alignItems: "center" },
+  applyText: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#fff" },
   centered: { flex: 1, alignItems: "center", justifyContent: "center" },
   emptyState: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 40 },
   emptyTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginTop: 16 },

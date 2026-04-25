@@ -120,6 +120,7 @@ export const doctors = pgTable("doctors", {
   skills: jsonb("skills").default([]),
   consultationModes: jsonb("consultation_modes").default([]),
   specialties: jsonb("specialties").default([]),
+  qualifications: jsonb("qualifications").default([]),
   languages: jsonb("languages").default([]),
   rating: numeric("rating", { precision: 2, scale: 1 }).default("0"),
   consultationFee: integer("consultation_fee").default(0),

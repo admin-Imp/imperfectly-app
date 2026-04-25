@@ -2390,7 +2390,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Search
   app.get("/api/search", async (req: Request, res: Response) => {
     try {
-      const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience, speciality, pinCode, category, date } = req.query;
+      const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience, speciality, pinCode, category, date, qualification } = req.query;
       const feeMinN = feeMin ? parseInt(feeMin as string) : undefined;
       const dateStr = date as string | undefined;
       const validDate = dateStr && !isNaN(new Date(dateStr).getTime()) ? dateStr : undefined;
@@ -2409,6 +2409,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           speciality: speciality as string | undefined,
           pinCode: pinCode as string | undefined,
           date: validDate,
+          qualification: qualification as string | undefined,
         }),
         storage.searchServices({ q: q as string | undefined, category: category as string | undefined, mode: mode as string | undefined, feeMin: feeMinN, feeMax: feeMaxN }),
         storage.searchPackages({ q: q as string | undefined, feeMin: feeMinN, feeMax: feeMaxN }),
