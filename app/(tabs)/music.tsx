@@ -199,35 +199,42 @@ export default function CalmMusicScreen() {
         <FlatList
           data={filtered}
           keyExtractor={(item) => `track-${item.id}`}
-          numColumns={2}
-          columnWrapperStyle={{ gap: 14, paddingHorizontal: 16 }}
-          contentContainerStyle={{ paddingTop: 12, paddingBottom: 100, gap: 14 }}
+          contentContainerStyle={{ paddingTop: 12, paddingBottom: 100, paddingHorizontal: 16, gap: 10 }}
           renderItem={({ item, index }) => {
             const isPlaying = playingId === item.id;
-            const isLoading = loadingId === item.id;
+            const isItemLoading = loadingId === item.id;
             return (
               <TouchableOpacity
-                style={styles.card}
+                style={[styles.row, isPlaying && styles.rowActive]}
                 onPress={() => togglePlay(item)}
                 activeOpacity={0.85}
               >
-                <View>
-                  <Cover coverUrl={item.coverUrl} index={index} size={170} />
-                  <View style={styles.playBtn}>
-                    {isLoading ? (
-                      <ActivityIndicator size="small" color="#fff" />
-                    ) : (
-                      <Ionicons name={isPlaying ? "pause" : "play"} size={20} color="#fff" />
-                    )}
+                <Cover coverUrl={item.coverUrl} index={index} size={56} />
+                <View style={styles.rowBody}>
+                  <Text style={styles.rowTitle} numberOfLines={1}>{item.title}</Text>
+                  <View style={styles.rowMetaWrap}>
+                    <Text style={styles.rowArtist} numberOfLines={1}>
+                      {item.artist || item.category}
+                    </Text>
+                    {item.duration ? (
+                      <>
+                        <Text style={styles.rowDot}>·</Text>
+                        <Text style={styles.rowDuration}>{item.duration}</Text>
+                      </>
+                    ) : null}
                   </View>
-                  {item.duration ? (
-                    <View style={styles.durationBadge}>
-                      <Text style={styles.durationText}>{item.duration}</Text>
-                    </View>
-                  ) : null}
                 </View>
-                <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
-                <Text style={styles.artist} numberOfLines={1}>{item.artist || item.category}</Text>
+                <View style={[styles.rowPlayBtn, isPlaying && styles.rowPlayBtnActive]}>
+                  {isItemLoading ? (
+                    <ActivityIndicator size="small" color={isPlaying ? "#fff" : Colors.primary} />
+                  ) : (
+                    <Ionicons
+                      name={isPlaying ? "pause" : "play"}
+                      size={18}
+                      color={isPlaying ? "#fff" : Colors.primary}
+                    />
+                  )}
+                </View>
               </TouchableOpacity>
             );
           }}
@@ -267,20 +274,22 @@ const styles = StyleSheet.create({
   chipTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 12 },
   emptyText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center" },
-  card: { width: 170 },
-  playBtn: {
-    position: "absolute", right: 10, bottom: 10,
-    width: 38, height: 38, borderRadius: 19,
-    backgroundColor: "rgba(0,0,0,0.55)",
+  row: {
+    flexDirection: "row", alignItems: "center", gap: 12,
+    backgroundColor: "#fff", borderRadius: 14, padding: 10,
+    borderWidth: 1, borderColor: "#F0F0F0",
+  },
+  rowActive: { borderColor: "#7C3AED", backgroundColor: "#F5F3FF" },
+  rowBody: { flex: 1, minWidth: 0 },
+  rowTitle: { fontSize: 14.5, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  rowMetaWrap: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 },
+  rowArtist: { fontSize: 12.5, fontFamily: "Inter_400Regular", color: Colors.textSecondary, flexShrink: 1 },
+  rowDot: { fontSize: 12.5, color: Colors.textLight },
+  rowDuration: { fontSize: 12.5, fontFamily: "Inter_500Medium", color: Colors.textLight },
+  rowPlayBtn: {
+    width: 40, height: 40, borderRadius: 20,
+    backgroundColor: "#FFF0E6",
     alignItems: "center", justifyContent: "center",
   },
-  durationBadge: {
-    position: "absolute", left: 10, top: 10,
-    backgroundColor: "rgba(0,0,0,0.55)",
-    paddingHorizontal: 8, paddingVertical: 3,
-    borderRadius: 10,
-  },
-  durationText: { fontSize: 11, fontFamily: "Inter_500Medium", color: "#fff" },
-  title: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginTop: 8 },
-  artist: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  rowPlayBtnActive: { backgroundColor: "#7C3AED" },
 });
