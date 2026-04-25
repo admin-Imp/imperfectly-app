@@ -20,7 +20,7 @@ function resolveUrl(url: string | null | undefined): string | null {
 
 const EXPERT_TYPES = ["All", "Psychiatrist", "Psychologist", "Therapist", "Counselor", "Life Coach", "Neurologist"];
 const MODES = ["Any Mode", "Online", "Offline", "Both"];
-const SERVICE_CATS = ["All", "Therapy", "Consultation", "Assessment", "Coaching", "Wellness"];
+const FALLBACK_SERVICE_CATS = ["All", "Therapy", "Consultation", "Assessment", "Coaching", "Wellness"];
 const EXP_OPTIONS: { label: string; value?: number }[] = [
   { label: "Any", value: undefined }, { label: "2+", value: 2 }, { label: "5+", value: 5 }, { label: "10+", value: 10 },
 ];
@@ -110,6 +110,19 @@ export default function SearchScreen() {
   const services = data?.services ?? [];
   const packages = data?.packages ?? [];
   const total = experts.length + services.length + packages.length;
+
+  const { data: liveCategories } = useQuery<any[]>({
+    queryKey: ["/api/service-categories"],
+    queryFn: async () => {
+      const url = new URL("/api/service-categories", getApiUrl());
+      const res = await fetch(url.toString());
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+  const SERVICE_CATS = liveCategories && liveCategories.length > 0
+    ? ["All", ...liveCategories.map((c: any) => c.name)]
+    : FALLBACK_SERVICE_CATS;
 
   const applyFilters = useCallback(() => { setApplied({ ...draft }); setShowFilters(false); }, [draft]);
   const resetFilters = useCallback(() => { setDraft({ ...DEFAULT_FILTERS }); setApplied({ ...DEFAULT_FILTERS }); }, []);

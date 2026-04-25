@@ -66,8 +66,19 @@ export default function HomeScreen() {
   const { data: catalogue } = useQuery<{ experts: any[]; services: any[]; packages: any[] }>({
     queryKey: ["/api/search"],
   });
+  const { data: serviceCatalogue = [] } = useQuery<any[]>({
+    queryKey: ["/api/service-categories"],
+  });
   const previewExperts = useMemo(() => (doctors ?? []).slice(0, 6), [doctors]);
-  const previewServices = useMemo(() => (catalogue?.services ?? []).slice(0, 6), [catalogue]);
+  const previewSubcategories = useMemo(() => {
+    const flat: any[] = [];
+    for (const cat of serviceCatalogue) {
+      for (const sub of (cat.subcategories ?? [])) {
+        flat.push({ ...sub, categoryName: cat.name, categoryIcon: cat.icon });
+      }
+    }
+    return flat.slice(0, 6);
+  }, [serviceCatalogue]);
   const previewPackages = useMemo(() => (catalogue?.packages ?? []).slice(0, 6), [catalogue]);
 
   const { data: appointments = [] } = useQuery<any[]>({
@@ -303,53 +314,45 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {/* ---------- Services ---------- */}
+        {/* ---------- Services (live catalogue) ---------- */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Services</Text>
-          <TouchableOpacity onPress={() => router.push("/(tabs)/music" as any)}>
+          <TouchableOpacity onPress={() => router.push("/services" as any)}>
             <Text style={styles.seeAll}>View More  <Ionicons name="chevron-forward" size={13} color={Colors.primary} /></Text>
           </TouchableOpacity>
         </View>
-        {previewServices.length > 0 ? (
+        {previewSubcategories.length > 0 ? (
           <FlatList
-            data={previewServices}
+            data={previewSubcategories}
             horizontal
             showsHorizontalScrollIndicator={false}
-            keyExtractor={(item: any, idx: number) => `svc-${item?.service?.id ?? idx}`}
+            keyExtractor={(item: any, idx: number) => `sub-${item?.id ?? idx}`}
             contentContainerStyle={styles.catList}
-            renderItem={({ item, index }: { item: any; index: number }) => {
-              const svc = item.service ?? item;
-              const doctor = item.doctor;
-              return (
-                <TouchableOpacity
-                  style={styles.svcCard}
-                  onPress={() => router.push({ pathname: "/services/[id]", params: { id: svc.id } } as any)}
-                  activeOpacity={0.85}
+            renderItem={({ item, index }: { item: any; index: number }) => (
+              <TouchableOpacity
+                style={styles.svcCard}
+                onPress={() => router.push({ pathname: "/services/subcategory/[id]", params: { id: String(item.id) } } as any)}
+                activeOpacity={0.85}
+              >
+                <LinearGradient
+                  colors={SVC_GRADIENTS[index % SVC_GRADIENTS.length] as any}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.svcHeader}
                 >
-                  <LinearGradient
-                    colors={SVC_GRADIENTS[index % SVC_GRADIENTS.length] as any}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.svcHeader}
-                  >
-                    <Ionicons name="medical-outline" size={26} color="rgba(255,255,255,0.95)" />
-                    {svc.fee ? (
-                      <View style={styles.svcPricePill}>
-                        <Text style={styles.svcPriceText}>₹{svc.fee}</Text>
-                      </View>
-                    ) : null}
-                  </LinearGradient>
-                  <View style={styles.svcBody}>
-                    <Text style={styles.svcTitle} numberOfLines={2}>{svc.name ?? svc.title ?? "Service"}</Text>
-                    {doctor ? (
-                      <Text style={styles.svcDoctor} numberOfLines={1}>by {expertDisplayLabel(doctor)}</Text>
-                    ) : svc.duration ? (
-                      <Text style={styles.svcDoctor} numberOfLines={1}>{svc.duration} mins</Text>
-                    ) : null}
-                  </View>
-                </TouchableOpacity>
-              );
-            }}
+                  <Ionicons name={(item.categoryIcon as any) || "medical-outline"} size={26} color="rgba(255,255,255,0.95)" />
+                  {item.fee ? (
+                    <View style={styles.svcPricePill}>
+                      <Text style={styles.svcPriceText}>₹{item.fee}</Text>
+                    </View>
+                  ) : null}
+                </LinearGradient>
+                <View style={styles.svcBody}>
+                  <Text style={styles.svcTitle} numberOfLines={2}>{item.name ?? "Service"}</Text>
+                  <Text style={styles.svcDoctor} numberOfLines={1}>{item.categoryName} · {item.durationMins} mins</Text>
+                </View>
+              </TouchableOpacity>
+            )}
           />
         ) : (
           <View style={styles.emptyMini}>

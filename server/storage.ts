@@ -719,9 +719,22 @@ export const storage = {
         userEmail: users.email,
         userPhone: users.phone,
         userPhoto: users.profileImage,
+        serviceId: appointments.serviceId,
+        serviceName: doctorServices.name,
+        packageId: appointments.packageId,
+        packageName: doctorPackages.name,
+        subcategoryId: appointments.subcategoryId,
+        subcategoryName: serviceSubcategories.name,
+        subcategoryFee: serviceSubcategories.fee,
+        subcategoryCategoryName: serviceCategories.name,
+        subcategoryCategoryIcon: serviceCategories.icon,
       })
       .from(appointments)
       .leftJoin(users, eq(appointments.userId, users.id))
+      .leftJoin(doctorServices, eq(appointments.serviceId, doctorServices.id))
+      .leftJoin(doctorPackages, eq(appointments.packageId, doctorPackages.id))
+      .leftJoin(serviceSubcategories, eq(appointments.subcategoryId, serviceSubcategories.id))
+      .leftJoin(serviceCategories, eq(serviceSubcategories.categoryId, serviceCategories.id))
       .where(eq(appointments.doctorId, doctorId))
       .orderBy(desc(appointments.appointmentDate), desc(appointments.appointmentTime));
     return rows;
@@ -794,10 +807,23 @@ export const storage = {
         doctorName: doctors.name,
         doctorDisplayCode: doctors.displayCode,
         doctorType: doctors.expertType,
+        serviceId: appointments.serviceId,
+        serviceName: doctorServices.name,
+        packageId: appointments.packageId,
+        packageName: doctorPackages.name,
+        subcategoryId: appointments.subcategoryId,
+        subcategoryName: serviceSubcategories.name,
+        subcategoryFee: serviceSubcategories.fee,
+        subcategoryCategoryName: serviceCategories.name,
+        subcategoryCategoryIcon: serviceCategories.icon,
       })
       .from(appointments)
       .leftJoin(users, eq(appointments.userId, users.id))
       .leftJoin(doctors, eq(appointments.doctorId, doctors.id))
+      .leftJoin(doctorServices, eq(appointments.serviceId, doctorServices.id))
+      .leftJoin(doctorPackages, eq(appointments.packageId, doctorPackages.id))
+      .leftJoin(serviceSubcategories, eq(appointments.subcategoryId, serviceSubcategories.id))
+      .leftJoin(serviceCategories, eq(serviceSubcategories.categoryId, serviceCategories.id))
       .orderBy(desc(appointments.createdAt));
     return rows;
   },

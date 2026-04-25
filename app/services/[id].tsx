@@ -39,7 +39,16 @@ export default function ServiceDetailScreen() {
       {isError && (
         <View style={styles.centered}>
           <Ionicons name="alert-circle-outline" size={48} color={Colors.error} />
-          <Text style={styles.errorText}>Service not found</Text>
+          <Text style={styles.errorText}>This service is no longer available</Text>
+          <Text style={styles.errorHint}>Browse our updated catalogue instead.</Text>
+          <TouchableOpacity
+            style={styles.browseBtn}
+            onPress={() => router.replace("/services")}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="grid-outline" size={18} color="#fff" />
+            <Text style={styles.bookBtnText}>Browse Services</Text>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -104,7 +113,9 @@ function DetailRow({ icon, label, value }: { icon: ComponentProps<typeof Ionicon
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
   centered: { flex: 1, alignItems: "center", justifyContent: "center" },
-  errorText: { fontSize: 16, fontFamily: "Inter_500Medium", color: Colors.error, marginTop: 12 },
+  errorText: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginTop: 12, textAlign: "center" },
+  errorHint: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 6, marginBottom: 18, textAlign: "center" },
+  browseBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 20 },
   content: { padding: 20 },
   heroCard: { backgroundColor: "#fff", borderRadius: 20, padding: 24, alignItems: "center", marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 10, elevation: 3 },
   heroIcon: { width: 72, height: 72, borderRadius: 20, backgroundColor: "#E0F2FE", alignItems: "center", justifyContent: "center", marginBottom: 12 },
