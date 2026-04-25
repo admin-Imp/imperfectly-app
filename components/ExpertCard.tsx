@@ -306,70 +306,108 @@ export default function ExpertCard({ expert }: { expert: any }) {
     bookMutation.mutate();
   };
 
+  const primarySpecialty: string | null =
+    (Array.isArray(expert.specialties) && expert.specialties[0]) ||
+    expert.expertType ||
+    null;
+
+  const langs: string[] = Array.isArray(expert.languages)
+    ? expert.languages.slice(0, 4)
+    : [];
+
+  const locationText = expert.city
+    ? `${expert.area ? expert.area + ", " : ""}${expert.city}`
+    : null;
+
   return (
     <View style={s.card}>
-      <View style={s.row}>
-        {showPhoto ? (
-          <Image
-            source={{ uri: photo }}
-            style={s.photo}
-            onError={() => setPhotoFailed(true)}
-          />
-        ) : (
-          <View style={[s.photo, s.photoPh, { backgroundColor: avatarBg }]}>
-            <Text style={s.photoInitials}>{initials}</Text>
-          </View>
-        )}
+      <View style={s.accentBar} />
 
-        <View style={s.info}>
-          <Text style={s.name} numberOfLines={1}>{expertDisplayLabel(expert)}</Text>
-          <Text style={s.type} numberOfLines={1}>{expert.expertType}</Text>
-          {expert.city ? (
-            <View style={s.locRow}>
-              <Ionicons name="location-outline" size={12} color={Colors.textSecondary} />
-              <Text style={s.locText} numberOfLines={1}>
-                {expert.area ? `${expert.area}, ` : ""}{expert.city}
-              </Text>
+      <View style={s.cardBody}>
+        <View style={s.row}>
+          {showPhoto ? (
+            <Image
+              source={{ uri: photo }}
+              style={s.photo}
+              onError={() => setPhotoFailed(true)}
+            />
+          ) : (
+            <View style={[s.photo, s.photoPh, { backgroundColor: avatarBg }]}>
+              <Text style={s.photoInitials}>{initials}</Text>
             </View>
-          ) : null}
-          <View style={s.metaRow}>
-            <Text style={s.metaText}>{expert.experienceYears || 0} yrs</Text>
-            <View style={s.metaDot} />
-            <Text style={s.fee}>₹{fee}</Text>
-          </View>
-        </View>
+          )}
 
-        <View style={s.actions}>
-          <TouchableOpacity
-            onPress={() => setInfoOpen(true)}
-            style={s.iconBtn}
-            testID={`info-${expert.id}`}
-            accessibilityLabel="Expert details"
-          >
-            <Ionicons name="information-circle-outline" size={24} color={Colors.primary} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={handleBookPress}
-            style={[s.bookBtn, expanded && s.bookBtnActive]}
-            testID={`book-${expert.id}`}
-          >
-            <Text style={[s.bookText, expanded && s.bookTextActive]}>
-              {expanded ? "Close" : "Book"}
-            </Text>
-          </TouchableOpacity>
+          <View style={s.info}>
+            <View style={s.codeRow}>
+              <Text style={s.code} numberOfLines={1}>
+                {expertDisplayLabel(expert)}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setInfoOpen(true)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                testID={`info-${expert.id}`}
+                accessibilityLabel="Expert details"
+              >
+                <Ionicons
+                  name="information-circle"
+                  size={16}
+                  color={Colors.primary}
+                />
+              </TouchableOpacity>
+            </View>
+
+            {primarySpecialty && (
+              <View style={s.specPill}>
+                <Text style={s.specPillText} numberOfLines={1}>
+                  {primarySpecialty}
+                </Text>
+              </View>
+            )}
+
+            <View style={s.metaLine}>
+              {locationText && (
+                <View style={s.metaItem}>
+                  <Ionicons name="location-sharp" size={12} color={Colors.primary} />
+                  <Text style={s.metaItemText} numberOfLines={1}>
+                    {locationText}
+                  </Text>
+                </View>
+              )}
+              <View style={s.metaItem}>
+                <Ionicons name="briefcase" size={11} color={Colors.primary} />
+                <Text style={s.metaItemText}>
+                  {expert.experienceYears || 0} years
+                </Text>
+              </View>
+            </View>
+
+            {langs.length > 0 && (
+              <View style={s.langRow}>
+                {langs.map((l, i) => (
+                  <View key={i} style={s.langPill}>
+                    <Text style={s.langPillText}>
+                      {l.slice(0, 3).toUpperCase()}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+
+          <View style={s.right}>
+            <Text style={s.price}>₹{fee}</Text>
+            <TouchableOpacity
+              onPress={handleBookPress}
+              style={[s.bookBtn, expanded && s.bookBtnActive]}
+              testID={`book-${expert.id}`}
+            >
+              <Text style={[s.bookText, expanded && s.bookTextActive]}>
+                {expanded ? "Close" : "Book"}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
-
-      {!expanded && Array.isArray(expert.specialties) && expert.specialties.length > 0 && (
-        <View style={s.tagsRow}>
-          {expert.specialties.slice(0, 3).map((sp: string, i: number) => (
-            <View key={i} style={s.tag}><Text style={s.tagText}>{sp}</Text></View>
-          ))}
-          {expert.specialties.length > 3 && (
-            <Text style={s.moreTag}>+{expert.specialties.length - 3}</Text>
-          )}
-        </View>
-      )}
 
       {expanded && (
         <View style={s.expand}>
@@ -605,11 +643,46 @@ const s = StyleSheet.create({
   metaDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: Colors.textLight, marginHorizontal: 6 },
   fee: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#43A047" },
 
-  actions: { alignItems: "center", gap: 6, marginLeft: 8 },
-  iconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: Colors.primary + "12" },
-  bookBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: Colors.primary, minWidth: 64, alignItems: "center" },
+  accentBar: { height: 4, backgroundColor: Colors.primary, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  cardBody: { padding: 14, paddingTop: 12 },
+
+  codeRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  code: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary, letterSpacing: 0.3, flexShrink: 1 },
+
+  specPill: {
+    alignSelf: "flex-start",
+    marginTop: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: "#E8F4FB",
+    borderWidth: 1,
+    borderColor: "#BBDEFB",
+    maxWidth: "100%",
+  },
+  specPillText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#1976D2" },
+
+  metaLine: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 12, marginTop: 8 },
+  metaItem: { flexDirection: "row", alignItems: "center", gap: 4 },
+  metaItemText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+
+  langRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
+  langPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: "#F3F4F6",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  langPillText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#6B7280", letterSpacing: 0.4 },
+
+  right: { alignItems: "flex-end", justifyContent: "space-between", marginLeft: 10, alignSelf: "stretch", paddingVertical: 2 },
+  price: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.primary },
+
+  bookBtn: { paddingHorizontal: 22, paddingVertical: 9, borderRadius: 22, backgroundColor: Colors.primary, minWidth: 78, alignItems: "center" },
   bookBtnActive: { backgroundColor: "#F5F0ED" },
-  bookText: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#fff" },
+  bookText: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#fff" },
   bookTextActive: { color: Colors.textPrimary },
 
   tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: "#F5F0ED" },
