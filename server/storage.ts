@@ -10,11 +10,30 @@ import {
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
 } from "@shared/schema";
-import { eq, desc, and, gte, lte, lt, sql, count, ilike, or, isNotNull } from "drizzle-orm";
+import { eq, desc, and, gte, lte, lt, sql, count, ilike, or, isNotNull, isNull } from "drizzle-orm";
 import { createHash } from "crypto";
 
 function hashPassword(password: string): string {
   return createHash("sha256").update(password + process.env.SESSION_SECRET).digest("hex");
+}
+
+// Domain used for synthetic placeholder emails when an existing expert row
+// has no email on file. The domain is reserved (.local TLD never resolves on
+// the public internet) so a forgotten placeholder will bounce loudly rather
+// than accidentally route mail somewhere unexpected. Admins can spot these
+// rows in the experts table and update them with a real address.
+export const SYNTHETIC_DOCTOR_EMAIL_DOMAIN = "no-email.imperfectly.local";
+
+export function isSyntheticDoctorEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  return email.toLowerCase().endsWith("@" + SYNTHETIC_DOCTOR_EMAIL_DOMAIN);
+}
+
+function syntheticDoctorEmail(doctorId: string): string {
+  // Use the internal doctorId (already unique) so the synthetic address is
+  // also unique and stable across boots.
+  const slug = String(doctorId).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || "expert";
+  return `${slug}@${SYNTHETIC_DOCTOR_EMAIL_DOMAIN}`;
 }
 
 export const storage = {
@@ -577,13 +596,17 @@ export const storage = {
     }
 
     // Backfill default email/password/photoUrl for any seeded demo doctor
-    // missing them. We only fill in photoUrl when the row currently has
-    // none — admins who upload a real photo are never overwritten.
+    // missing them. Also replace any synthetic placeholder email
+    // (`<doctorId>@no-email.imperfectly.local`) that backfillDoctorEmails
+    // may have set on a legacy demo row, so the demo expert can actually
+    // receive password-reset links at the documented address. We only fill
+    // in photoUrl when the row currently has none — admins who upload a
+    // real photo are never overwritten.
     for (const demo of demoDoctors) {
       const existing = existingRows.find(r => r.doctorId === demo.doctorId);
       if (!existing) continue;
       const updates: Record<string, any> = {};
-      if (!existing.email) updates.email = demo.email;
+      if (!existing.email || isSyntheticDoctorEmail(existing.email)) updates.email = demo.email;
       if (!existing.password) updates.password = demo.password;
       if (!existing.photoUrl && demo.photoUrl) updates.photoUrl = demo.photoUrl;
       if (Object.keys(updates).length > 0) {
@@ -697,6 +720,16 @@ export const storage = {
     // derived from immutable facts (year + type + id) and must stay
     // collision-free.
     const { displayCode: _ignoredCode, ...clean } = data || {};
+    // Lowercase so storage matches the (already lowercased) lookup keys
+    // used by login + forgot-password.
+    const email = typeof clean.email === "string" ? clean.email.trim().toLowerCase() : "";
+    if (!email) {
+      // Email is required so the expert can receive password-reset links.
+      // Callers (admin route + seed) all pass one; this guards against any
+      // future caller forgetting and getting a confusing NOT NULL DB error.
+      throw new Error("Doctor email is required");
+    }
+    clean.email = email;
     const [doc] = await db.insert(doctors).values(clean).returning();
     if (!doc.displayCode) {
       const code = formatExpertDisplayCode({
@@ -711,6 +744,41 @@ export const storage = {
       return updated;
     }
     return doc;
+  },
+
+  // Run on server boot BEFORE any code path that depends on every expert
+  // having an email (and before drizzle pushes the NOT NULL constraint).
+  // Any expert row with a NULL or empty email gets a clearly-synthetic
+  // placeholder so:
+  //   * the column can safely flip to NOT NULL,
+  //   * the password-reset endpoint won't silently send into the void
+  //     (the synthetic .local domain bounces, which is the loud signal we
+  //     want admins to notice and replace with a real address),
+  //   * existing seeded demo experts already have real emails so this is
+  //     effectively a no-op for the standard dataset.
+  async backfillDoctorEmails(): Promise<void> {
+    const rows = await db.select({ id: doctors.id, doctorId: doctors.doctorId, email: doctors.email })
+      .from(doctors)
+      .where(or(isNull(doctors.email), eq(doctors.email, "")));
+    if (rows.length === 0) return;
+    // Pre-load existing emails so we can avoid colliding the synthetic
+    // address with any real one (extremely unlikely given the .local
+    // domain, but the unique index would reject it otherwise).
+    const taken = new Set(
+      (await db.select({ email: doctors.email }).from(doctors).where(isNotNull(doctors.email)))
+        .map(r => (r.email ?? "").toLowerCase())
+        .filter(e => e.length > 0),
+    );
+    for (const r of rows) {
+      let candidate = syntheticDoctorEmail(r.doctorId);
+      let suffix = 1;
+      while (taken.has(candidate.toLowerCase())) {
+        candidate = syntheticDoctorEmail(`${r.doctorId}-${suffix}`);
+        suffix += 1;
+      }
+      taken.add(candidate.toLowerCase());
+      await db.update(doctors).set({ email: candidate }).where(eq(doctors.id, r.id));
+    }
   },
 
   // Run on server boot. Generates displayCode for any doctor that doesn't
@@ -731,7 +799,13 @@ export const storage = {
   },
 
   async updateDoctor(id: number, data: any): Promise<Doctor> {
-    const [doc] = await db.update(doctors).set(data).where(eq(doctors.id, id)).returning();
+    const clean: any = { ...data };
+    if (clean.email !== undefined) {
+      const email = typeof clean.email === "string" ? clean.email.trim().toLowerCase() : "";
+      if (!email) throw new Error("Doctor email is required");
+      clean.email = email;
+    }
+    const [doc] = await db.update(doctors).set(clean).where(eq(doctors.id, id)).returning();
     return doc;
   },
 

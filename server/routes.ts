@@ -155,6 +155,11 @@ const builtinAssessmentOverride = builtinAssessmentOverrides["partner-compatibil
 export async function registerRoutes(app: Express): Promise<Server> {
   await storage.ensureDefaultAdmin();
   await storage.seedMusicTracks();
+  // Back-fill a synthetic placeholder email for any pre-existing expert
+  // row missing one BEFORE we touch the experts table further. The schema
+  // marks doctors.email as NOT NULL, so this guarantees subsequent inserts
+  // and a future `db:push` won't trip over legacy NULL rows. Idempotent.
+  await storage.backfillDoctorEmails();
   await storage.seedDoctors();
   // Assign the public IMP… display code to any expert that doesn't have
   // one yet (existing/seeded rows). Idempotent on subsequent boots.
@@ -1429,10 +1434,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/admin/doctors", adminAuth, async (req: Request, res: Response) => {
     try {
       const { name, doctorId, expertType } = req.body;
+      // Normalize to lowercase: the forgot-password / login / reset lookups
+      // all lowercase the input before comparing, so storing the canonical
+      // form here keeps every code path in agreement.
+      const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
       if (!name || !doctorId || !expertType) {
         return res.status(400).json({ error: "Name, Doctor ID, and Expert Type are required" });
       }
-      const data: any = { ...req.body };
+      // Email is required so the expert can recover their account via the
+      // password-reset flow. Without it the reset endpoint silently no-ops.
+      if (!email) {
+        return res.status(400).json({ error: "Email is required so the expert can receive password-reset links" });
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ error: "Please enter a valid email address" });
+      }
+      const data: any = { ...req.body, email };
       if (typeof data.availability === "string") try { data.availability = JSON.parse(data.availability); } catch { data.availability = {}; }
       if (typeof data.skills === "string") try { data.skills = JSON.parse(data.skills); } catch { data.skills = []; }
       if (typeof data.consultationModes === "string") try { data.consultationModes = JSON.parse(data.consultationModes); } catch { data.consultationModes = []; }
@@ -1441,7 +1458,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doc = await storage.createDoctor(data);
       res.status(201).json(doc);
     } catch (error: any) {
-      if (error.message?.includes("unique")) {
+      // Differentiate the two unique constraints so the admin gets an
+      // actionable message instead of a generic "Doctor ID already exists"
+      // when the real problem is a duplicate email.
+      const msg = String(error?.message || "");
+      if (/doctors_email_unique|doctors\.email|"email"/i.test(msg)) {
+        return res.status(409).json({ error: "Another expert is already using this email" });
+      }
+      if (msg.toLowerCase().includes("unique")) {
         return res.status(409).json({ error: "Doctor ID already exists" });
       }
       res.status(500).json({ error: error.message });
@@ -1457,6 +1481,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const data: any = { ...req.body };
       delete data.id;
       delete data.createdAt;
+      // If the admin is editing the email, enforce a non-empty, valid value.
+      // (Leaving the field absent keeps the existing email untouched.)
+      if (data.email !== undefined) {
+        // Same lowercase normalization as the create endpoint so the value
+        // we persist matches what the forgot-password lookup expects.
+        const email = typeof data.email === "string" ? data.email.trim().toLowerCase() : "";
+        if (!email) {
+          return res.status(400).json({ error: "Email is required so the expert can receive password-reset links" });
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return res.status(400).json({ error: "Please enter a valid email address" });
+        }
+        data.email = email;
+      }
       if (typeof data.availability === "string") try { data.availability = JSON.parse(data.availability); } catch { data.availability = {}; }
       if (typeof data.skills === "string") try { data.skills = JSON.parse(data.skills); } catch { data.skills = []; }
       if (typeof data.consultationModes === "string") try { data.consultationModes = JSON.parse(data.consultationModes); } catch { data.consultationModes = []; }
@@ -1465,7 +1503,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doc = await storage.updateDoctor(id, data);
       res.json(doc);
     } catch (error: any) {
-      if (error.message?.includes("unique")) {
+      const msg = String(error?.message || "");
+      if (/doctors_email_unique|doctors\.email|"email"/i.test(msg)) {
+        return res.status(409).json({ error: "Another expert is already using this email" });
+      }
+      if (msg.toLowerCase().includes("unique")) {
         return res.status(409).json({ error: "Doctor ID already exists" });
       }
       res.status(500).json({ error: error.message });

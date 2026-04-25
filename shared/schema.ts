@@ -104,7 +104,12 @@ export const doctors = pgTable("doctors", {
   // formatExpertDisplayCode below. Nullable so existing rows can be
   // back-filled at boot, then is functionally always populated.
   displayCode: text("display_code").unique(),
-  email: text("email").unique(),
+  // Required so the expert can receive password-reset links. Existing rows
+  // without an email are back-filled at boot with a clearly-synthetic
+  // placeholder (see backfillDoctorEmails) before this NOT NULL is enforced
+  // — synthetic addresses look like `expert-<doctorId>@no-email.imperfectly.local`
+  // so an admin can spot them and update with a real address.
+  email: text("email").notNull().unique(),
   password: text("password"),
   expertType: text("expert_type").notNull(),
   area: text("area"),

@@ -27,7 +27,7 @@ The system comprises a React Native (Expo) mobile frontend and a Node.js/Express
 
 - **Framework:** Express 5 (Node.js) written in TypeScript.
 - **Data Layer:** `server/storage.ts` provides an abstraction over Drizzle ORM for all database operations.
-- **Authentication:** Simple email/password authentication using SHA-256 hashing with salting. Admin panel uses token-based authentication. All three account kinds (patient, expert, admin) support a self-service "Forgot Password?" flow with hashed reset tokens, 30-minute TTL, single-use enforcement, and anti-enumeration responses.
+- **Authentication:** Simple email/password authentication using SHA-256 hashing with salting. Admin panel uses token-based authentication. All three account kinds (patient, expert, admin) support a self-service "Forgot Password?" flow with hashed reset tokens, 30-minute TTL, single-use enforcement, and anti-enumeration responses. Expert (`doctors`) records require a non-null email so the reset flow can always reach the account; legacy rows missing one are back-filled at boot with a clearly-synthetic `<doctorId>@no-email.imperfectly.local` placeholder that the admin UI flags with a "no email" badge.
 - **Admin Panel:** A server-rendered HTML page providing user management, content review, and analytics. Includes real-time DNS health checks for email sending. Login screen includes a "Forgot Password?" flow that emails a reset link (`/admin?reset_token=...`) which the same page picks up to render the new-password form.
 - **CORS:** Dynamically configured based on environment variables for development and production.
 - **Static Serving:** Serves the Expo web build as static files in production.
