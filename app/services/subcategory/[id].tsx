@@ -44,7 +44,7 @@ export default function SubcategoryDetailScreen() {
   const cat = data?.category;
 
   return (
-    <View style={[styles.container, { paddingTop: Platform.OS === "web" ? 67 : insets.top }]}>
+    <View style={styles.container}>
       <Stack.Screen
         options={{
           title: "Service",

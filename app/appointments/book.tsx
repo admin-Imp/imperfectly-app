@@ -102,7 +102,7 @@ export default function BookAppointmentScreen() {
   const [selectedDate, setSelectedDate] = useState<{ date: Date; label: string; weekday: string } | null>(null);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [selectedMode, setSelectedMode] = useState<string | null>(
-    bookingTarget === "doctor" ? null : "Online",
+    bookingTarget === "doctor" || bookingTarget === "subcategory" ? null : "Online",
   );
   const [notes, setNotes] = useState("");
   const [couponCode, setCouponCode] = useState("");
