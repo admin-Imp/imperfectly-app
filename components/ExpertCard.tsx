@@ -57,7 +57,13 @@ function generateTimeSlots(start: string, end: string, stepMins = 30): string[] 
 
 function resolveUrl(url?: string | null): string | null {
   if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  if (
+    url.startsWith("http://") ||
+    url.startsWith("https://") ||
+    url.startsWith("data:") ||
+    url.startsWith("blob:") ||
+    url.startsWith("file:")
+  ) return url;
   try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
 }
 

@@ -10,7 +10,7 @@ import { expertDisplayLabel } from "@/lib/expert";
 
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:") || url.startsWith("blob:")) return url;
   try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
 }
 
