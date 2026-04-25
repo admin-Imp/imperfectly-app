@@ -86,12 +86,13 @@ function getGenericDates(days = 14) {
 const GENERIC_TIME_SLOTS = generateTimeSlots("09:00", "19:00", 30);
 
 export default function BookAppointmentScreen() {
-  const params = useLocalSearchParams<{ doctorId?: string; serviceId?: string; packageId?: string }>();
-  const doctorId  = params.doctorId;
-  const serviceId = params.serviceId;
-  const packageId = params.packageId;
-  const bookingTarget: "doctor" | "service" | "package" =
-    serviceId ? "service" : packageId ? "package" : "doctor";
+  const params = useLocalSearchParams<{ doctorId?: string; serviceId?: string; packageId?: string; subcategoryId?: string }>();
+  const doctorId       = params.doctorId;
+  const serviceId      = params.serviceId;
+  const packageId      = params.packageId;
+  const subcategoryId  = params.subcategoryId;
+  const bookingTarget: "doctor" | "service" | "package" | "subcategory" =
+    subcategoryId ? "subcategory" : serviceId ? "service" : packageId ? "package" : "doctor";
   const STEP_LABELS = bookingTarget === "doctor" ? DOCTOR_STEPS : CATALOG_STEPS;
 
   const insets = useSafeAreaInsets();
@@ -135,16 +136,34 @@ export default function BookAppointmentScreen() {
   });
   const pkg = packageData?.pkg;
 
+  const { data: subcategoryData } = useQuery<any>({
+    queryKey: ["/api/service-subcategories", subcategoryId],
+    queryFn: async () => {
+      const url = new URL(`/api/service-subcategories/${subcategoryId}`, getApiUrl());
+      const res = await fetch(url.toString());
+      if (!res.ok) throw new Error("Subcategory not found");
+      return res.json();
+    },
+    enabled: bookingTarget === "subcategory" && !!subcategoryId,
+  });
+  const subcategory = subcategoryData?.subcategory;
+  const subcategoryCategory = subcategoryData?.category;
+
   const subjectTitle =
-    bookingTarget === "doctor"  ? expertDisplayLabel(doctor)
-  : bookingTarget === "service" ? (service?.name ?? "Service")
-  :                                (pkg?.name ?? "Package");
+    bookingTarget === "doctor"      ? expertDisplayLabel(doctor)
+  : bookingTarget === "service"     ? (service?.name ?? "Service")
+  : bookingTarget === "subcategory" ? (subcategory?.name ?? "Service")
+  :                                    (pkg?.name ?? "Package");
   const subjectSubtitle =
-    bookingTarget === "doctor"  ? (doctor?.expertType ?? "")
-  : bookingTarget === "service" ? `${service?.durationMins ?? ""} min · Expert assigned by admin`
-  :                                `${pkg?.sessions ?? ""} sessions · Expert assigned by admin`;
+    bookingTarget === "doctor"      ? (doctor?.expertType ?? "")
+  : bookingTarget === "service"     ? `${service?.durationMins ?? ""} min · Expert assigned by admin`
+  : bookingTarget === "subcategory" ? `${subcategoryCategory?.name ?? ""} · ${subcategory?.durationMins ?? ""} min · Expert assigned by admin`
+  :                                    `${pkg?.sessions ?? ""} sessions · Expert assigned by admin`;
   const subjectIcon: keyof typeof Ionicons.glyphMap =
-    bookingTarget === "doctor" ? "person" : bookingTarget === "service" ? "medical-outline" : "gift-outline";
+    bookingTarget === "doctor" ? "person"
+  : bookingTarget === "subcategory" ? ((subcategoryCategory?.icon as any) || "medkit-outline")
+  : bookingTarget === "service" ? "medical-outline"
+  : "gift-outline";
 
   const { data: walletData } = useQuery<{ balance: number }>({
     queryKey: ["/api/wallet", user?.id],
@@ -208,9 +227,10 @@ export default function BookAppointmentScreen() {
   }, [doctor, bookingTarget]);
 
   const fee =
-    bookingTarget === "doctor"  ? (doctor?.consultationFee ?? 0)
-  : bookingTarget === "service" ? (service?.fee ?? 0)
-  :                                (pkg?.fee ?? 0);
+    bookingTarget === "doctor"      ? (doctor?.consultationFee ?? 0)
+  : bookingTarget === "service"     ? (service?.fee ?? 0)
+  : bookingTarget === "subcategory" ? (subcategory?.fee ?? 0)
+  :                                    (pkg?.fee ?? 0);
   const feePaise = fee * 100;
   const discountPaise = couponResult?.valid ? Math.floor(feePaise * (couponResult.discountPercent ?? 0) / 100) : 0;
   const finalPaise = feePaise - discountPaise;
@@ -224,9 +244,10 @@ export default function BookAppointmentScreen() {
     queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
     const waNumber = data?.bookingWhatsApp || "918448073838";
     const subjectLine =
-      bookingTarget === "doctor"  ? `Expert: ${expertDisplayLabel(doctor)} (${doctor?.expertType ?? ""})`
-    : bookingTarget === "service" ? `Service: ${service?.name ?? ""} (Expert to be assigned)`
-    :                                `Package: ${pkg?.name ?? ""} (Expert to be assigned)`;
+      bookingTarget === "doctor"      ? `Expert: ${expertDisplayLabel(doctor)} (${doctor?.expertType ?? ""})`
+    : bookingTarget === "service"     ? `Service: ${service?.name ?? ""} (Expert to be assigned)`
+    : bookingTarget === "subcategory" ? `${subcategoryCategory?.name ?? ""}: ${subcategory?.name ?? ""} (Expert to be assigned)`
+    :                                    `Package: ${pkg?.name ?? ""} (Expert to be assigned)`;
     const msg = [
       `Hello, I'd like to confirm my booking via Imperfectly.`,
       ``,
@@ -255,9 +276,10 @@ export default function BookAppointmentScreen() {
   }
 
   const targetIds = {
-    doctorId:  bookingTarget === "doctor"  ? parseInt(doctorId!)  : undefined,
-    serviceId: bookingTarget === "service" ? parseInt(serviceId!) : undefined,
-    packageId: bookingTarget === "package" ? parseInt(packageId!) : undefined,
+    doctorId:        bookingTarget === "doctor"      ? parseInt(doctorId!)       : undefined,
+    serviceId:       bookingTarget === "service"     ? parseInt(serviceId!)      : undefined,
+    packageId:       bookingTarget === "package"     ? parseInt(packageId!)      : undefined,
+    subcategoryId:   bookingTarget === "subcategory" ? parseInt(subcategoryId!)  : undefined,
   };
 
   const bookMutation = useMutation({
@@ -409,7 +431,7 @@ export default function BookAppointmentScreen() {
         ))}
       </View>
 
-      {(bookingTarget === "doctor" ? !!doctor : bookingTarget === "service" ? !!service : !!pkg) && (
+      {(bookingTarget === "doctor" ? !!doctor : bookingTarget === "service" ? !!service : bookingTarget === "subcategory" ? !!subcategory : !!pkg) && (
         <View style={styles.doctorCard}>
           <View style={styles.doctorAvatar}>
             <Ionicons name={subjectIcon} size={22} color={Colors.primary} />
@@ -552,6 +574,15 @@ export default function BookAppointmentScreen() {
                     { icon: "person-outline" as const,   label: "Expert",    value: "Assigned by admin" },
                     { icon: "calendar-outline" as const, label: "Preferred Date", value: selectedDate?.label || "-" },
                     { icon: "time-outline" as const,     label: "Preferred Time", value: selectedTime || "-" },
+                  ]
+                : bookingTarget === "subcategory"
+                ? [
+                    { icon: "apps-outline" as const,     label: "Category",  value: subcategoryCategory?.name || "-" },
+                    { icon: "medical-outline" as const,  label: "Service",   value: subcategory?.name || "-" },
+                    { icon: "person-outline" as const,   label: "Expert",    value: "Assigned by admin" },
+                    { icon: "calendar-outline" as const, label: "Preferred Date", value: selectedDate?.label || "-" },
+                    { icon: "time-outline" as const,     label: "Preferred Time", value: selectedTime || "-" },
+                    { icon: "videocam-outline" as const, label: "Mode",      value: selectedMode || "Online" },
                   ]
                 : [
                     { icon: "gift-outline" as const,     label: "Package",   value: pkg?.name || "-" },

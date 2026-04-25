@@ -165,6 +165,7 @@ export const appointments = pgTable("appointments", {
   doctorId: integer("doctor_id").references(() => doctors.id),
   serviceId: integer("service_id").references(() => doctorServices.id),
   packageId: integer("package_id").references(() => doctorPackages.id),
+  subcategoryId: integer("subcategory_id"),
   appointmentDate: text("appointment_date").notNull(),
   appointmentTime: text("appointment_time").notNull(),
   mode: text("mode").notNull(),
@@ -174,6 +175,28 @@ export const appointments = pgTable("appointments", {
   notes: text("notes"),
   reminderSent: boolean("reminder_sent").default(false).notNull(),
   startingSoonReminderSent: boolean("starting_soon_reminder_sent").default(false).notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const serviceCategories = pgTable("service_categories", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  description: text("description"),
+  icon: text("icon"),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const serviceSubcategories = pgTable("service_subcategories", {
+  id: serial("id").primaryKey(),
+  categoryId: integer("category_id").notNull().references(() => serviceCategories.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description"),
+  fee: integer("fee").notNull().default(0),
+  durationMins: integer("duration_mins").notNull().default(60),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
@@ -299,6 +322,8 @@ export const insertAssessmentTemplateSchema = createInsertSchema(assessments).om
 export const insertAssessmentSchema = createInsertSchema(assessmentSubmissions).omit({ id: true, createdAt: true });
 export const insertDoctorSchema = createInsertSchema(doctors).omit({ id: true, createdAt: true });
 export const insertAppointmentSchema = createInsertSchema(appointments).omit({ id: true, createdAt: true });
+export const insertServiceCategorySchema = createInsertSchema(serviceCategories).omit({ id: true, createdAt: true });
+export const insertServiceSubcategorySchema = createInsertSchema(serviceSubcategories).omit({ id: true, createdAt: true });
 
 export type User = typeof users.$inferSelect;
 export type Appointment = typeof appointments.$inferSelect;

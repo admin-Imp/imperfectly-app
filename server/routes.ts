@@ -160,6 +160,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // one yet (existing/seeded rows). Idempotent on subsequent boots.
   await storage.backfillDoctorDisplayCodes();
   await storage.seedDoctorServicesAndPackages();
+  await storage.seedServiceCatalogueIfEmpty();
 
   app.post("/api/auth/register", async (req: Request, res: Response) => {
     try {
@@ -1456,16 +1457,126 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ===== Admin Service Catalogue (Categories & Subcategories) =====
+
+  app.get("/api/admin/service-categories", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const cats = await storage.getServiceCategories(true);
+      const withCounts = await Promise.all(cats.map(async (c: any) => {
+        const subs = await storage.getSubcategoriesForCategory(c.id, true);
+        return { ...c, subcategoryCount: subs.length };
+      }));
+      res.json(withCounts);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.post("/api/admin/service-categories", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { name, description, icon, sortOrder, isActive } = req.body;
+      if (!name || !String(name).trim()) return res.status(400).json({ error: "Category name is required" });
+      const row = await storage.createServiceCategory({
+        name: String(name).trim(),
+        description: description ? String(description) : null,
+        icon: icon ? String(icon) : null,
+        sortOrder: sortOrder !== undefined ? parseInt(sortOrder) || 0 : 0,
+        isActive: isActive === undefined ? true : !!isActive,
+      });
+      res.status(201).json(row);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.put("/api/admin/service-categories/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid category id" });
+      const { name, description, icon, sortOrder, isActive } = req.body;
+      const updates: Record<string, any> = {};
+      if (name !== undefined) updates.name = String(name).trim();
+      if (description !== undefined) updates.description = description ? String(description) : null;
+      if (icon !== undefined) updates.icon = icon ? String(icon) : null;
+      if (sortOrder !== undefined) updates.sortOrder = parseInt(sortOrder) || 0;
+      if (isActive !== undefined) updates.isActive = !!isActive;
+      const row = await storage.updateServiceCategory(id, updates);
+      if (!row) return res.status(404).json({ error: "Category not found" });
+      res.json(row);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.delete("/api/admin/service-categories/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid category id" });
+      const result = await storage.deleteServiceCategory(id);
+      if (!result.ok) return res.status(409).json({ error: result.reason || "Cannot delete" });
+      res.status(204).send();
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.get("/api/admin/service-categories/:id/subcategories", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid category id" });
+      const subs = await storage.getSubcategoriesForCategory(id, true);
+      res.json(subs);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.post("/api/admin/service-subcategories", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { categoryId, name, description, fee, durationMins, sortOrder, isActive } = req.body;
+      if (!categoryId) return res.status(400).json({ error: "categoryId is required" });
+      if (!name || !String(name).trim()) return res.status(400).json({ error: "Subcategory name is required" });
+      const row = await storage.createServiceSubcategory({
+        categoryId: parseInt(categoryId),
+        name: String(name).trim(),
+        description: description ? String(description) : null,
+        fee: fee !== undefined ? parseInt(fee) || 0 : 0,
+        durationMins: durationMins !== undefined ? parseInt(durationMins) || 60 : 60,
+        sortOrder: sortOrder !== undefined ? parseInt(sortOrder) || 0 : 0,
+        isActive: isActive === undefined ? true : !!isActive,
+      });
+      res.status(201).json(row);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.put("/api/admin/service-subcategories/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid subcategory id" });
+      const { categoryId, name, description, fee, durationMins, sortOrder, isActive } = req.body;
+      const updates: Record<string, any> = {};
+      if (categoryId !== undefined) updates.categoryId = parseInt(categoryId);
+      if (name !== undefined) updates.name = String(name).trim();
+      if (description !== undefined) updates.description = description ? String(description) : null;
+      if (fee !== undefined) updates.fee = parseInt(fee) || 0;
+      if (durationMins !== undefined) updates.durationMins = parseInt(durationMins) || 60;
+      if (sortOrder !== undefined) updates.sortOrder = parseInt(sortOrder) || 0;
+      if (isActive !== undefined) updates.isActive = !!isActive;
+      const row = await storage.updateServiceSubcategory(id, updates);
+      if (!row) return res.status(404).json({ error: "Subcategory not found" });
+      res.json(row);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.delete("/api/admin/service-subcategories/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid subcategory id" });
+      const result = await storage.deleteServiceSubcategory(id);
+      res.json({ ok: true, soft: result.soft, message: result.reason });
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
   // Free-booking only. Any paid booking must go through /api/appointments/book-and-pay (wallet).
   app.post("/api/appointments", userAuth, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId as string;
-      const { doctorId, serviceId, packageId, appointmentDate, appointmentTime, mode, notes } = req.body;
+      const { doctorId, serviceId, packageId, subcategoryId, appointmentDate, appointmentTime, mode, notes } = req.body;
       if (!appointmentDate || !appointmentTime || !mode) {
         return res.status(400).json({ error: "appointmentDate, appointmentTime, and mode are required" });
       }
-      if (!doctorId && !serviceId && !packageId) {
-        return res.status(400).json({ error: "One of doctorId, serviceId, or packageId is required" });
+      if (!doctorId && !serviceId && !packageId && !subcategoryId) {
+        return res.status(400).json({ error: "One of doctorId, serviceId, packageId, or subcategoryId is required" });
       }
 
       // Enforce wallet-only payment: reject if the target has a non-zero fee.
@@ -1479,6 +1590,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       } else if (packageId) {
         const pk = await storage.getPackageById(parseInt(packageId));
         fee = pk?.fee ?? 0;
+      } else if (subcategoryId) {
+        const sc = await storage.getServiceSubcategoryById(parseInt(subcategoryId));
+        if (!sc || !sc.isActive) {
+          return res.status(404).json({ error: "Subcategory not found or inactive" });
+        }
+        fee = sc.fee ?? 0;
       }
       if (fee > 0) {
         return res.status(400).json({ error: "Paid bookings must be paid from your wallet. Please use the wallet checkout flow." });
@@ -1489,6 +1606,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         doctorId: doctorId ? parseInt(doctorId) : null,
         serviceId: serviceId ? parseInt(serviceId) : null,
         packageId: packageId ? parseInt(packageId) : null,
+        subcategoryId: subcategoryId ? parseInt(subcategoryId) : null,
         appointmentDate,
         appointmentTime,
         mode,
@@ -1506,13 +1624,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/appointments/book-and-pay", userAuth, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId as string;
-      const { doctorId, serviceId, packageId, appointmentDate, appointmentTime, mode, notes,
+      const { doctorId, serviceId, packageId, subcategoryId, appointmentDate, appointmentTime, mode, notes,
               paymentMethod, orderId, paymentId, signature, amount, couponCode } = req.body;
       if (!appointmentDate || !appointmentTime || !mode || !amount || !paymentMethod) {
         return res.status(400).json({ error: "Missing required booking or payment fields" });
       }
-      if (!doctorId && !serviceId && !packageId) {
-        return res.status(400).json({ error: "One of doctorId, serviceId, or packageId is required" });
+      if (!doctorId && !serviceId && !packageId && !subcategoryId) {
+        return res.status(400).json({ error: "One of doctorId, serviceId, packageId, or subcategoryId is required" });
+      }
+      if (subcategoryId) {
+        const sc = await storage.getServiceSubcategoryById(parseInt(subcategoryId));
+        if (!sc || !sc.isActive) {
+          return res.status(404).json({ error: "Subcategory not found or inactive" });
+        }
       }
 
       // 1. Pre-validate payment before touching DB
@@ -1584,6 +1708,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         doctorId: doctorId ? parseInt(doctorId) : null,
         serviceId: serviceId ? parseInt(serviceId) : null,
         packageId: packageId ? parseInt(packageId) : null,
+        subcategoryId: subcategoryId ? parseInt(subcategoryId) : null,
         appointmentDate, appointmentTime,
         mode, notes: notes || null, status: "Pending", paymentStatus: "Pending",
       });
@@ -2154,6 +2279,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (found.type !== "patient") return res.status(403).json({ error: "Doctor notes are read-only" });
       await storage.deletePatientNote(noteId);
       res.status(204).send();
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  // ===== Public Service Catalogue (Categories & Subcategories) =====
+
+  app.get("/api/service-catalogue", async (_req: Request, res: Response) => {
+    try {
+      const data = await storage.getServiceCatalogueWithSubcategories();
+      res.json(data);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.get("/api/service-categories", async (_req: Request, res: Response) => {
+    try { res.json(await storage.getServiceCategories(false)); }
+    catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.get("/api/service-categories/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const cat = await storage.getServiceCategoryById(id);
+      if (!cat || !cat.isActive) return res.status(404).json({ error: "Category not found" });
+      const subs = await storage.getSubcategoriesForCategory(id, false);
+      res.json({ category: cat, subcategories: subs });
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.get("/api/service-subcategories/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const row = await storage.getServiceSubcategoryWithCategory(id);
+      if (!row || !row.subcategory.isActive) return res.status(404).json({ error: "Subcategory not found" });
+      res.json(row);
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 

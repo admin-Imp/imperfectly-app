@@ -95,7 +95,8 @@ table tr:hover{background:#fafafa}
 <a href="#" onclick="showSection('music')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Music</span></a>
 <a href="#" onclick="showSection('assessments')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg><span>Assessments</span></a>
 <a href="#" onclick="showSection('doctors')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="9" y1="13.5" x2="15" y2="13.5"/></svg><span>Experts</span></a>
-<a href="#" onclick="showSection('services')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>Services</span></a>
+<a href="#" onclick="showSection('catalogue')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg><span>Service Catalogue</span></a>
+<a href="#" onclick="showSection('services')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>Per-Expert Services</span></a>
 <a href="#" onclick="showSection('packages')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg><span>Packages</span></a>
 <a href="#" onclick="showSection('appointments')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>Appointments</span></a>
 <a href="#" onclick="showSection('coupons')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg><span>Coupons</span></a>
@@ -115,6 +116,7 @@ table tr:hover{background:#fafafa}
 <div id="section-music" style="display:none"></div>
 <div id="section-assessments" style="display:none"></div>
 <div id="section-doctors" style="display:none"></div>
+<div id="section-catalogue" style="display:none"></div>
 <div id="section-services" style="display:none"></div>
 <div id="section-packages" style="display:none"></div>
 <div id="section-appointments" style="display:none"></div>
@@ -169,7 +171,7 @@ async function showDashboard() {
 }
 
 async function showSection(name) {
-  ['overview','users','moods','journals','music','assessments','doctors','services','packages','appointments','coupons','transactions','email','settings'].forEach(s => {
+  ['overview','users','moods','journals','music','assessments','doctors','catalogue','services','packages','appointments','coupons','transactions','email','settings'].forEach(s => {
     document.getElementById('section-'+s).style.display = s === name ? 'block' : 'none';
   });
   document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
@@ -182,6 +184,7 @@ async function showSection(name) {
   if (name === 'music') await loadMusic();
   if (name === 'assessments') await loadAssessments();
   if (name === 'doctors') await loadDoctors();
+  if (name === 'catalogue') await loadCatalogue();
   if (name === 'services') await loadServices();
   if (name === 'packages') await loadPackages();
   if (name === 'appointments') await loadAppointments();
@@ -834,11 +837,157 @@ async function loadDoctorOptions() {
   return Array.isArray(docs) ? docs : [];
 }
 
+function escAttr(s) { return String(s ?? '').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+
+async function loadCatalogue() {
+  const data = await apiFetch(API+'/service-categories');
+  if (!data) return;
+  const cats = Array.isArray(data) ? data : [];
+  const sections = await Promise.all(cats.map(async c => {
+    const subs = await apiFetch(API+'/service-categories/'+c.id+'/subcategories') || [];
+    const subRows = subs.length ? subs.map(s => `
+      <tr style="${s.isActive ? '' : 'opacity:0.5'}">
+        <td><strong>${s.name}</strong>${s.description ? '<br><small style="color:#666">'+s.description+'</small>' : ''}</td>
+        <td>₹${s.fee}</td>
+        <td>${s.durationMins} min</td>
+        <td>${s.isActive ? '<span class="badge badge-Happy">Active</span>' : '<span class="badge">Inactive</span>'}</td>
+        <td class="actions">
+          <button class="btn btn-outline btn-sm" onclick="editSubcategory(${s.id})">Edit</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteSubcategory(${s.id})">Delete</button>
+        </td>
+      </tr>`).join('') : '<tr><td colspan="5" class="empty-state">No services in this category yet</td></tr>';
+    return `
+      <div class="card" style="margin-bottom:18px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px">
+          <div>
+            <h3 style="margin:0">${c.name} ${c.isActive ? '' : '<span class="badge" style="margin-left:8px">Hidden</span>'}</h3>
+            ${c.description ? '<p style="color:#666;margin:4px 0 0">'+c.description+'</p>' : ''}
+            <small style="color:#999">Icon: ${c.icon || '-'} · Sort: ${c.sortOrder}</small>
+          </div>
+          <div class="actions">
+            <button class="btn btn-primary btn-sm" onclick="showSubcategoryForm(null, ${c.id})">+ Add Service</button>
+            <button class="btn btn-outline btn-sm" onclick="editCategory(${c.id})">Edit Category</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteCategory(${c.id})">Delete</button>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Service</th><th>Fee</th><th>Duration</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>${subRows}</tbody>
+        </table>
+      </div>`;
+  }));
+  document.getElementById('section-catalogue').innerHTML = `
+    <div class="header">
+      <h2>Service Catalogue (${cats.length} categories)</h2>
+      <button class="btn btn-primary btn-sm" onclick="showCategoryForm()">+ Add Category</button>
+    </div>
+    ${sections.join('') || '<div class="card empty-state">No categories yet. Add one to get started.</div>'}`;
+}
+
+function showCategoryForm(cat) {
+  const isEdit = !!cat;
+  document.getElementById('modal-content').innerHTML = `
+    <h3>${isEdit ? 'Edit' : 'New'} Category</h3>
+    <div class="form-group"><label>Name</label><input id="cat-name" value="${escAttr(cat?.name)}"></div>
+    <div class="form-group"><label>Description</label><input id="cat-desc" value="${escAttr(cat?.description)}"></div>
+    <div class="form-group"><label>Icon (Ionicons name, e.g. chatbubbles-outline)</label><input id="cat-icon" value="${escAttr(cat?.icon || 'apps-outline')}"></div>
+    <div class="form-group"><label>Sort Order</label><input id="cat-sort" type="number" value="${cat?.sortOrder ?? 0}"></div>
+    <div class="form-group"><label><input id="cat-active" type="checkbox" ${cat?.isActive !== false ? 'checked' : ''}> Active</label></div>
+    <div style="display:flex;gap:12px;margin-top:24px">
+      <button class="btn btn-primary" onclick="saveCategory(${cat?.id ?? 'null'})">${isEdit ? 'Save' : 'Create'}</button>
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+    </div>`;
+  document.getElementById('modal').classList.add('show');
+}
+
+async function editCategory(id) {
+  const cats = await apiFetch(API+'/service-categories');
+  const cat = (cats || []).find(c => c.id === id);
+  if (cat) showCategoryForm(cat);
+}
+
+async function saveCategory(id) {
+  const body = {
+    name: document.getElementById('cat-name').value.trim(),
+    description: document.getElementById('cat-desc').value.trim() || null,
+    icon: document.getElementById('cat-icon').value.trim() || null,
+    sortOrder: parseInt(document.getElementById('cat-sort').value) || 0,
+    isActive: document.getElementById('cat-active').checked,
+  };
+  if (!body.name) { alert('Name is required'); return; }
+  if (id) await apiFetch(API+'/service-categories/'+id, { method: 'PUT', body: JSON.stringify(body) });
+  else await apiFetch(API+'/service-categories', { method: 'POST', body: JSON.stringify(body) });
+  closeModal();
+  loadCatalogue();
+}
+
+async function deleteCategory(id) {
+  if (!confirm('Delete this category? It must have no subcategories.')) return;
+  const res = await fetch(API+'/service-categories/'+id, { method: 'DELETE', headers: { 'Authorization': 'Bearer '+token } });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    alert(err.error || 'Could not delete category. Make sure all subcategories are removed first.');
+    return;
+  }
+  loadCatalogue();
+}
+
+function showSubcategoryForm(sub, defaultCategoryId) {
+  const isEdit = !!sub;
+  apiFetch(API+'/service-categories').then(cats => {
+    const opts = (cats || []).map(c => `<option value="${c.id}" ${(sub?.categoryId ?? defaultCategoryId) === c.id ? 'selected' : ''}>${c.name}</option>`).join('');
+    document.getElementById('modal-content').innerHTML = `
+      <h3>${isEdit ? 'Edit' : 'New'} Service</h3>
+      <div class="form-group"><label>Category</label><select id="sub-cat" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px">${opts}</select></div>
+      <div class="form-group"><label>Name</label><input id="sub-name" value="${escAttr(sub?.name)}"></div>
+      <div class="form-group"><label>Description</label><input id="sub-desc" value="${escAttr(sub?.description)}"></div>
+      <div class="form-group"><label>Fee (₹)</label><input id="sub-fee" type="number" value="${sub?.fee ?? 0}"></div>
+      <div class="form-group"><label>Duration (minutes)</label><input id="sub-duration" type="number" value="${sub?.durationMins ?? 60}"></div>
+      <div class="form-group"><label>Sort Order</label><input id="sub-sort" type="number" value="${sub?.sortOrder ?? 0}"></div>
+      <div class="form-group"><label><input id="sub-active" type="checkbox" ${sub?.isActive !== false ? 'checked' : ''}> Active</label></div>
+      <div style="display:flex;gap:12px;margin-top:24px">
+        <button class="btn btn-primary" onclick="saveSubcategory(${sub?.id ?? 'null'})">${isEdit ? 'Save' : 'Create'}</button>
+        <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      </div>`;
+    document.getElementById('modal').classList.add('show');
+  });
+}
+
+async function editSubcategory(id) {
+  const data = await apiFetch(API+'/service-subcategories/'+id);
+  if (data?.subcategory) showSubcategoryForm(data.subcategory);
+}
+
+async function saveSubcategory(id) {
+  const body = {
+    categoryId: parseInt(document.getElementById('sub-cat').value),
+    name: document.getElementById('sub-name').value.trim(),
+    description: document.getElementById('sub-desc').value.trim() || null,
+    fee: parseInt(document.getElementById('sub-fee').value) || 0,
+    durationMins: parseInt(document.getElementById('sub-duration').value) || 60,
+    sortOrder: parseInt(document.getElementById('sub-sort').value) || 0,
+    isActive: document.getElementById('sub-active').checked,
+  };
+  if (!body.name) { alert('Name is required'); return; }
+  if (!body.categoryId) { alert('Category is required'); return; }
+  if (id) await apiFetch(API+'/service-subcategories/'+id, { method: 'PUT', body: JSON.stringify(body) });
+  else await apiFetch(API+'/service-subcategories', { method: 'POST', body: JSON.stringify(body) });
+  closeModal();
+  loadCatalogue();
+}
+
+async function deleteSubcategory(id) {
+  if (!confirm('Delete this service? If existing appointments reference it, it will be hidden instead of deleted.')) return;
+  const res = await apiFetch(API+'/service-subcategories/'+id, { method: 'DELETE' });
+  if (res?.soft) alert('Service had existing bookings, so it was hidden (deactivated) instead of fully deleted.');
+  loadCatalogue();
+}
+
 async function loadServices() {
   const data = await apiFetch(API+'/services');
   if (!data) return;
   document.getElementById('section-services').innerHTML = `
-    <div class="header"><h2>Services (${data.length})</h2><button class="btn btn-primary btn-sm" onclick="showServiceForm()">Add Service</button></div>
+    <div class="header"><h2>Per-Expert Services <span style="font-size:12px;color:#999">(legacy)</span> (${data.length})</h2><button class="btn btn-primary btn-sm" onclick="showServiceForm()">Add Service</button></div>
     <div class="card"><table><thead><tr><th>Name</th><th>Expert</th><th>Category</th><th>Mode</th><th>Duration</th><th>Fee</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>${data.length ? data.map(s => `<tr>
       <td><strong>${s.name||''}</strong>${s.description?`<div style="font-size:11px;color:#888;margin-top:2px">${s.description.substring(0,60)}${s.description.length>60?'...':''}</div>`:''}</td>

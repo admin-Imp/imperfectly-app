@@ -169,11 +169,15 @@ export default function HomeScreen() {
               const label =
                 a.doctorId && doc ? expertDisplayLabel(doc)
                 : a.doctorDisplayCode ? a.doctorDisplayCode
+                : a.subcategoryId && a.subcategoryName ? a.subcategoryName
+                : a.serviceId && a.serviceName ? a.serviceName
                 : a.serviceId ? "Service Appointment"
+                : a.packageId && a.packageName ? a.packageName
                 : a.packageId ? "Package Session"
                 : "Appointment";
               const sub =
                 a.doctorId && doc?.expertType ? doc.expertType
+                : a.subcategoryId ? `${a.subcategoryCategoryName ?? "Service"} · Expert to be assigned`
                 : a.serviceId ? "Expert to be assigned"
                 : a.packageId ? "Expert to be assigned"
                 : "";
@@ -231,6 +235,22 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
         </LinearGradient>
+
+        {/* ---------- Browse Services CTA ---------- */}
+        <TouchableOpacity
+          style={styles.browseServicesCard}
+          activeOpacity={0.85}
+          onPress={() => router.push("/services" as any)}
+        >
+          <View style={styles.browseServicesIcon}>
+            <Ionicons name="grid" size={22} color={Colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.browseServicesTitle}>Browse Services</Text>
+            <Text style={styles.browseServicesSub}>Pick a category — we'll assign the right expert.</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
+        </TouchableOpacity>
 
         {/* ---------- Experts ---------- */}
         <View style={styles.sectionHeader}>
@@ -466,6 +486,17 @@ const styles = StyleSheet.create({
   feelingButtons: { flexDirection: "row", gap: 10 },
   feelingBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#fff", paddingVertical: 12, paddingHorizontal: 8, borderRadius: 24 },
   feelingBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  browseServicesCard: {
+    flexDirection: "row", alignItems: "center", gap: 14,
+    backgroundColor: "#FFF8F2", borderRadius: 18, padding: 16, marginBottom: 16,
+    borderWidth: 1, borderColor: "#FFE4D2",
+  },
+  browseServicesIcon: {
+    width: 48, height: 48, borderRadius: 14, backgroundColor: "#FFF0E6",
+    alignItems: "center", justifyContent: "center",
+  },
+  browseServicesTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  browseServicesSub: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
   portalCard: { borderRadius: 20, padding: 24, marginBottom: 24, overflow: "hidden" },
   portalTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff", marginBottom: 6 },
   portalSubtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", lineHeight: 20, marginBottom: 20 },

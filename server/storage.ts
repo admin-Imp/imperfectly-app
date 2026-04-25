@@ -5,6 +5,7 @@ import {
   wallets, walletTransactions, invoices, coupons,
   medicalRecords, emergencyContacts, patientNotes,
   doctorServices, doctorPackages,
+  serviceCategories, serviceSubcategories,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
@@ -756,11 +757,18 @@ export const storage = {
         packageId: appointments.packageId,
         packageName: doctorPackages.name,
         packageFee: doctorPackages.fee,
+        subcategoryId: appointments.subcategoryId,
+        subcategoryName: serviceSubcategories.name,
+        subcategoryFee: serviceSubcategories.fee,
+        subcategoryCategoryName: serviceCategories.name,
+        subcategoryCategoryIcon: serviceCategories.icon,
       })
       .from(appointments)
       .leftJoin(doctors, eq(appointments.doctorId, doctors.id))
       .leftJoin(doctorServices, eq(appointments.serviceId, doctorServices.id))
       .leftJoin(doctorPackages, eq(appointments.packageId, doctorPackages.id))
+      .leftJoin(serviceSubcategories, eq(appointments.subcategoryId, serviceSubcategories.id))
+      .leftJoin(serviceCategories, eq(serviceSubcategories.categoryId, serviceCategories.id))
       .where(eq(appointments.userId, userId))
       .orderBy(desc(appointments.createdAt));
     return rows;
@@ -1357,5 +1365,196 @@ export const storage = {
     }
 
     return total;
+  },
+
+  // ===== Service Categories & Subcategories =====
+
+  async seedServiceCatalogueIfEmpty(): Promise<void> {
+    const [{ count: catCount }] = await db.select({ count: count() }).from(serviceCategories);
+    if (Number(catCount) > 0) return;
+
+    const seedData = [
+      {
+        name: "Counselling",
+        description: "One-to-one talk-therapy sessions for everyday emotional challenges.",
+        icon: "chatbubbles-outline",
+        sortOrder: 1,
+        subs: [
+          { name: "Individual Counselling", fee: 1200, durationMins: 60, description: "Personal sessions to manage stress, low mood and life transitions." },
+          { name: "Relationship Counselling", fee: 1800, durationMins: 75, description: "Improve communication and resolve conflicts with your partner." },
+          { name: "Family Counselling", fee: 2000, durationMins: 75, description: "Support for parents, siblings and family systems." },
+          { name: "Adolescent Counselling", fee: 1500, durationMins: 60, description: "Safe space for teenagers to work through identity, school and peer issues." },
+          { name: "Grief & Loss Counselling", fee: 1500, durationMins: 60, description: "Compassionate support for bereavement and significant loss." },
+          { name: "Trauma Support", fee: 1800, durationMins: 60, description: "Gentle, paced support for distressing past experiences." },
+        ],
+      },
+      {
+        name: "Therapy",
+        description: "Structured, evidence-based therapy with trained mental health professionals.",
+        icon: "medkit-outline",
+        sortOrder: 2,
+        subs: [
+          { name: "Cognitive Behavioural Therapy (CBT)", fee: 1800, durationMins: 60, description: "Evidence-based therapy targeting thought patterns and behaviour." },
+          { name: "Trauma-Focused Therapy (EMDR)", fee: 3000, durationMins: 75, description: "Specialised EMDR sessions for processing traumatic memories." },
+          { name: "Couples Therapy", fee: 2500, durationMins: 75, description: "Therapy for partners working through relationship difficulties." },
+          { name: "Anxiety & Depression Therapy", fee: 1800, durationMins: 60, description: "Targeted support for anxiety, depression and mood disorders." },
+        ],
+      },
+      {
+        name: "Coaching",
+        description: "Goal-oriented sessions to build habits, mindset and personal growth.",
+        icon: "trending-up-outline",
+        sortOrder: 3,
+        subs: [
+          { name: "Life Coaching", fee: 1500, durationMins: 60, description: "Clarify your values and direction with a certified life coach." },
+          { name: "Career Coaching", fee: 1800, durationMins: 60, description: "Career planning, interview prep and workplace growth." },
+          { name: "Mindset & Habit Coaching", fee: 1500, durationMins: 60, description: "Build empowering daily habits and overcome limiting beliefs." },
+        ],
+      },
+      {
+        name: "Consultation",
+        description: "Expert-led consultations for diagnosis, second opinions and treatment planning.",
+        icon: "clipboard-outline",
+        sortOrder: 4,
+        subs: [
+          { name: "Initial Psychiatric Consultation", fee: 2000, durationMins: 60, description: "First mental health evaluation with a psychiatrist." },
+          { name: "Medication Review", fee: 1200, durationMins: 30, description: "Review and adjustment of psychiatric medications." },
+          { name: "Neurological Consultation", fee: 3000, durationMins: 45, description: "Expert consultation for headaches, sleep, memory and more." },
+          { name: "Second Opinion Consultation", fee: 2500, durationMins: 45, description: "Independent expert opinion on an existing treatment plan." },
+        ],
+      },
+      {
+        name: "Assessment",
+        description: "Standardised tests and clinical assessments to understand mental health.",
+        icon: "analytics-outline",
+        sortOrder: 5,
+        subs: [
+          { name: "Psychological Assessment", fee: 3000, durationMins: 90, description: "Comprehensive psychological evaluation with standardised tests." },
+          { name: "Cognitive Health Assessment", fee: 4000, durationMins: 90, description: "Detailed assessment of memory, attention and executive function." },
+          { name: "ADHD Evaluation", fee: 3500, durationMins: 90, description: "Specialised assessment for attention and hyperactivity concerns." },
+        ],
+      },
+      {
+        name: "Wellness",
+        description: "Holistic wellness sessions that complement clinical care.",
+        icon: "leaf-outline",
+        sortOrder: 6,
+        subs: [
+          { name: "Mindfulness & Meditation", fee: 800, durationMins: 45, description: "Guided practices for calming the mind and reducing stress." },
+          { name: "Sleep Wellness Session", fee: 1200, durationMins: 60, description: "Build healthier sleep routines and address insomnia." },
+          { name: "Stress Management Workshop", fee: 1000, durationMins: 60, description: "Practical strategies to manage workplace and life stress." },
+        ],
+      },
+    ];
+
+    for (const cat of seedData) {
+      const [created] = await db.insert(serviceCategories).values({
+        name: cat.name,
+        description: cat.description,
+        icon: cat.icon,
+        sortOrder: cat.sortOrder,
+        isActive: true,
+      }).returning();
+
+      let order = 1;
+      for (const sub of cat.subs) {
+        await db.insert(serviceSubcategories).values({
+          categoryId: created.id,
+          name: sub.name,
+          description: sub.description,
+          fee: sub.fee,
+          durationMins: sub.durationMins,
+          sortOrder: order++,
+          isActive: true,
+        });
+      }
+    }
+  },
+
+  async getServiceCategories(includeInactive = false): Promise<any[]> {
+    const rows = includeInactive
+      ? await db.select().from(serviceCategories).orderBy(serviceCategories.sortOrder, serviceCategories.id)
+      : await db.select().from(serviceCategories).where(eq(serviceCategories.isActive, true)).orderBy(serviceCategories.sortOrder, serviceCategories.id);
+    return rows;
+  },
+
+  async getServiceCategoryById(id: number): Promise<any | undefined> {
+    const [row] = await db.select().from(serviceCategories).where(eq(serviceCategories.id, id));
+    return row;
+  },
+
+  async createServiceCategory(data: any): Promise<any> {
+    const [row] = await db.insert(serviceCategories).values(data).returning();
+    return row;
+  },
+
+  async updateServiceCategory(id: number, data: any): Promise<any | null> {
+    const [row] = await db.update(serviceCategories).set(data).where(eq(serviceCategories.id, id)).returning();
+    return row || null;
+  },
+
+  async deleteServiceCategory(id: number): Promise<{ ok: boolean; reason?: string }> {
+    const [{ count: subCount }] = await db.select({ count: count() }).from(serviceSubcategories).where(eq(serviceSubcategories.categoryId, id));
+    if (Number(subCount) > 0) {
+      return { ok: false, reason: "Category still has subcategories. Delete or move them first." };
+    }
+    await db.delete(serviceCategories).where(eq(serviceCategories.id, id));
+    return { ok: true };
+  },
+
+  async getSubcategoriesForCategory(categoryId: number, includeInactive = false): Promise<any[]> {
+    const where = includeInactive
+      ? eq(serviceSubcategories.categoryId, categoryId)
+      : and(eq(serviceSubcategories.categoryId, categoryId), eq(serviceSubcategories.isActive, true));
+    return db.select().from(serviceSubcategories).where(where).orderBy(serviceSubcategories.sortOrder, serviceSubcategories.id);
+  },
+
+  async getServiceSubcategoryById(id: number): Promise<any | undefined> {
+    const [row] = await db.select().from(serviceSubcategories).where(eq(serviceSubcategories.id, id));
+    return row;
+  },
+
+  async getServiceSubcategoryWithCategory(id: number): Promise<any | undefined> {
+    const [row] = await db
+      .select({
+        subcategory: serviceSubcategories,
+        category: serviceCategories,
+      })
+      .from(serviceSubcategories)
+      .innerJoin(serviceCategories, eq(serviceSubcategories.categoryId, serviceCategories.id))
+      .where(eq(serviceSubcategories.id, id));
+    return row;
+  },
+
+  async createServiceSubcategory(data: any): Promise<any> {
+    const [row] = await db.insert(serviceSubcategories).values(data).returning();
+    return row;
+  },
+
+  async updateServiceSubcategory(id: number, data: any): Promise<any | null> {
+    const [row] = await db.update(serviceSubcategories).set(data).where(eq(serviceSubcategories.id, id)).returning();
+    return row || null;
+  },
+
+  async deleteServiceSubcategory(id: number): Promise<{ ok: boolean; soft: boolean; reason?: string }> {
+    const [{ count: usageCount }] = await db
+      .select({ count: count() })
+      .from(appointments)
+      .where(eq(appointments.subcategoryId, id));
+    if (Number(usageCount) > 0) {
+      await db.update(serviceSubcategories).set({ isActive: false }).where(eq(serviceSubcategories.id, id));
+      return { ok: true, soft: true, reason: "Subcategory has bookings — marked inactive instead of deleted." };
+    }
+    await db.delete(serviceSubcategories).where(eq(serviceSubcategories.id, id));
+    return { ok: true, soft: false };
+  },
+
+  async getServiceCatalogueWithSubcategories(): Promise<any[]> {
+    const cats = await db.select().from(serviceCategories).where(eq(serviceCategories.isActive, true)).orderBy(serviceCategories.sortOrder, serviceCategories.id);
+    const subs = await db.select().from(serviceSubcategories).where(eq(serviceSubcategories.isActive, true)).orderBy(serviceSubcategories.sortOrder, serviceSubcategories.id);
+    return cats.map(c => ({
+      ...c,
+      subcategories: subs.filter(s => s.categoryId === c.id),
+    }));
   },
 };
