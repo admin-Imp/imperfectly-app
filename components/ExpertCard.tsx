@@ -627,9 +627,9 @@ function DetailRow({ icon, label, value }: { icon: any; label: string; value: st
 }
 
 const s = StyleSheet.create({
-  card: { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  card: { backgroundColor: "#fff", borderRadius: 16, marginBottom: 10, overflow: "hidden", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   row: { flexDirection: "row", alignItems: "center" },
-  photo: { width: 56, height: 56, borderRadius: 28, marginRight: 12 },
+  photo: { width: 48, height: 48, borderRadius: 24, marginRight: 10 },
   photoPh: { backgroundColor: "#F5F0ED", alignItems: "center", justifyContent: "center" },
   photoInitials: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.primary, letterSpacing: 0.5 },
   modalPhotoInitials: { fontSize: 36, fontFamily: "Inter_700Bold", color: Colors.primary, letterSpacing: 0.5 },
@@ -643,46 +643,46 @@ const s = StyleSheet.create({
   metaDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: Colors.textLight, marginHorizontal: 6 },
   fee: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#43A047" },
 
-  accentBar: { height: 4, backgroundColor: Colors.primary, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
-  cardBody: { padding: 14, paddingTop: 12 },
+  accentBar: { height: 3, backgroundColor: Colors.primary },
+  cardBody: { paddingHorizontal: 12, paddingVertical: 10 },
 
-  codeRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  code: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary, letterSpacing: 0.3, flexShrink: 1 },
+  codeRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  code: { fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.textPrimary, letterSpacing: 0.2, flexShrink: 1 },
 
   specPill: {
     alignSelf: "flex-start",
-    marginTop: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
+    marginTop: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
     borderRadius: 999,
     backgroundColor: "#E8F4FB",
     borderWidth: 1,
     borderColor: "#BBDEFB",
     maxWidth: "100%",
   },
-  specPillText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#1976D2" },
+  specPillText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#1976D2" },
 
-  metaLine: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 12, marginTop: 8 },
-  metaItem: { flexDirection: "row", alignItems: "center", gap: 4 },
-  metaItemText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+  metaLine: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 10, marginTop: 5 },
+  metaItem: { flexDirection: "row", alignItems: "center", gap: 3 },
+  metaItemText: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
 
-  langRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
+  langRow: { flexDirection: "row", flexWrap: "wrap", gap: 5, marginTop: 5 },
   langPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 1,
     borderRadius: 999,
     backgroundColor: "#F3F4F6",
     borderWidth: 1,
     borderColor: "#E5E7EB",
   },
-  langPillText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#6B7280", letterSpacing: 0.4 },
+  langPillText: { fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#6B7280", letterSpacing: 0.3 },
 
-  right: { alignItems: "flex-end", justifyContent: "space-between", marginLeft: 10, alignSelf: "stretch", paddingVertical: 2 },
-  price: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.primary },
+  right: { alignItems: "flex-end", justifyContent: "space-between", marginLeft: 8, alignSelf: "stretch", paddingVertical: 1 },
+  price: { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.primary },
 
-  bookBtn: { paddingHorizontal: 22, paddingVertical: 9, borderRadius: 22, backgroundColor: Colors.primary, minWidth: 78, alignItems: "center" },
+  bookBtn: { paddingHorizontal: 18, paddingVertical: 6, borderRadius: 18, backgroundColor: Colors.primary, minWidth: 68, alignItems: "center" },
   bookBtnActive: { backgroundColor: "#F5F0ED" },
-  bookText: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#fff" },
+  bookText: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#fff" },
   bookTextActive: { color: Colors.textPrimary },
 
   tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: "#F5F0ED" },
