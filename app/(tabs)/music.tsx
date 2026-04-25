@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -15,6 +15,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { Audio } from "expo-av";
+import Slider from "@react-native-community/slider";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
 
@@ -24,6 +25,8 @@ const resolveUrl = (u?: string | null) => {
 };
 
 const MUSIC_COLORS = ["#7C3AED", "#06B6D4", "#10B981", "#F59E0B", "#EC4899", "#3B82F6", "#8B5CF6", "#14B8A6"];
+
+const SKIP_MS = 15_000;
 
 type Track = {
   id: number;
@@ -36,14 +39,23 @@ type Track = {
   playCount?: number | null;
 };
 
-function Cover({ coverUrl, index, size }: { coverUrl?: string | null; index: number; size: number }) {
+function formatTime(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return "0:00";
+  const total = Math.floor(ms / 1000);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+function Cover({ coverUrl, index, size, radius }: { coverUrl?: string | null; index: number; size: number; radius?: number }) {
   const [imgError, setImgError] = useState(false);
   const url = resolveUrl(coverUrl);
+  const r = radius ?? 16;
   if (url && !imgError) {
     return (
       <Image
         source={{ uri: url }}
-        style={{ width: size, height: size, borderRadius: 16 }}
+        style={{ width: size, height: size, borderRadius: r }}
         onError={() => setImgError(true)}
       />
     );
@@ -56,7 +68,7 @@ function Cover({ coverUrl, index, size }: { coverUrl?: string | null; index: num
       ] as any}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
-      style={{ width: size, height: size, borderRadius: 16, alignItems: "center", justifyContent: "center" }}
+      style={{ width: size, height: size, borderRadius: r, alignItems: "center", justifyContent: "center" }}
     >
       <Ionicons name="musical-notes" size={size * 0.35} color="rgba(255,255,255,0.7)" />
     </LinearGradient>
@@ -72,9 +84,15 @@ export default function CalmMusicScreen() {
   });
 
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
-  const [playingId, setPlayingId] = useState<number | null>(null);
+  const [currentIdx, setCurrentIdx] = useState<number | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [loadingId, setLoadingId] = useState<number | null>(null);
+  const [position, setPosition] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [seeking, setSeeking] = useState(false);
+
   const soundRef = useRef<Audio.Sound | null>(null);
+  const seekingRef = useRef(false);
 
   // Configure audio session once
   useEffect(() => {
@@ -103,53 +121,126 @@ export default function CalmMusicScreen() {
     return tracks.filter((t) => t.category === selectedCategory);
   }, [tracks, selectedCategory]);
 
-  async function stopCurrent() {
+  const currentTrack = currentIdx !== null ? filtered[currentIdx] ?? null : null;
+
+  async function unloadCurrent() {
     if (soundRef.current) {
-      try {
-        await soundRef.current.stopAsync();
-      } catch {}
-      try {
-        await soundRef.current.unloadAsync();
-      } catch {}
+      try { await soundRef.current.stopAsync(); } catch {}
+      try { await soundRef.current.unloadAsync(); } catch {}
       soundRef.current = null;
     }
   }
 
-  async function togglePlay(track: Track) {
-    if (!track.audioUrl) return;
+  const playAt = useCallback(
+    async (idx: number) => {
+      const track = filtered[idx];
+      if (!track || !track.audioUrl) return;
+      setLoadingId(track.id);
+      try {
+        await unloadCurrent();
+        setPosition(0);
+        setDuration(0);
+        const { sound } = await Audio.Sound.createAsync(
+          { uri: track.audioUrl },
+          { shouldPlay: true },
+          (status) => {
+            if (!status.isLoaded) return;
+            if (!seekingRef.current) {
+              setPosition(status.positionMillis ?? 0);
+            }
+            if (typeof status.durationMillis === "number") {
+              setDuration(status.durationMillis);
+            }
+            setIsPlaying(!!status.isPlaying);
+            if (status.didJustFinish) {
+              // Auto-advance to next track if available
+              setIsPlaying(false);
+              setPosition(0);
+              const next = idx + 1 < filtered.length ? idx + 1 : null;
+              if (next !== null) {
+                playAt(next);
+              } else {
+                unloadCurrent();
+                setCurrentIdx(null);
+              }
+            }
+          },
+        );
+        soundRef.current = sound;
+        setCurrentIdx(idx);
+        setIsPlaying(true);
+        apiRequest("POST", `/api/music/${track.id}/play`).catch(() => {});
+      } catch (err) {
+        console.warn("Failed to play track:", err);
+        setCurrentIdx(null);
+        setIsPlaying(false);
+      } finally {
+        setLoadingId(null);
+      }
+    },
+    [filtered],
+  );
 
-    // Same track tapped again → pause/stop
-    if (playingId === track.id) {
-      await stopCurrent();
-      setPlayingId(null);
-      return;
-    }
-
-    setLoadingId(track.id);
+  async function togglePlayPause() {
+    if (!soundRef.current) return;
     try {
-      await stopCurrent();
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: track.audioUrl },
-        { shouldPlay: true },
-      );
-      soundRef.current = sound;
-      sound.setOnPlaybackStatusUpdate((status) => {
-        if (status.isLoaded && status.didJustFinish) {
-          setPlayingId(null);
-          stopCurrent();
-        }
-      });
-      setPlayingId(track.id);
+      if (isPlaying) {
+        await soundRef.current.pauseAsync();
+        setIsPlaying(false);
+      } else {
+        await soundRef.current.playAsync();
+        setIsPlaying(true);
+      }
+    } catch {}
+  }
 
-      // Fire-and-forget play count tracking
-      apiRequest("POST", `/api/music/${track.id}/play`).catch(() => {});
-    } catch (err) {
-      console.warn("Failed to play track:", err);
-      setPlayingId(null);
-    } finally {
-      setLoadingId(null);
+  async function handleRowPress(idx: number) {
+    if (currentIdx === idx) {
+      await togglePlayPause();
+    } else {
+      await playAt(idx);
     }
   }
+
+  async function skip(deltaMs: number) {
+    if (!soundRef.current || !duration) return;
+    const target = Math.max(0, Math.min(duration, position + deltaMs));
+    try {
+      await soundRef.current.setPositionAsync(target);
+      setPosition(target);
+    } catch {}
+  }
+
+  async function playNext() {
+    if (currentIdx === null) return;
+    const next = currentIdx + 1 < filtered.length ? currentIdx + 1 : 0;
+    await playAt(next);
+  }
+
+  async function playPrev() {
+    if (currentIdx === null) return;
+    // If we're more than 3s into a track, jump back to the start instead of going to prev track.
+    if (position > 3000) {
+      try {
+        await soundRef.current?.setPositionAsync(0);
+        setPosition(0);
+      } catch {}
+      return;
+    }
+    const prev = currentIdx - 1 >= 0 ? currentIdx - 1 : filtered.length - 1;
+    await playAt(prev);
+  }
+
+  async function closePlayer() {
+    await unloadCurrent();
+    setCurrentIdx(null);
+    setIsPlaying(false);
+    setPosition(0);
+    setDuration(0);
+  }
+
+  // Player bar height (used for FlatList bottom padding)
+  const playerBarHeight = currentTrack ? 168 : 0;
 
   return (
     <View style={styles.container}>
@@ -199,14 +290,20 @@ export default function CalmMusicScreen() {
         <FlatList
           data={filtered}
           keyExtractor={(item) => `track-${item.id}`}
-          contentContainerStyle={{ paddingTop: 12, paddingBottom: 100, paddingHorizontal: 16, gap: 10 }}
+          contentContainerStyle={{
+            paddingTop: 12,
+            paddingBottom: 100 + playerBarHeight,
+            paddingHorizontal: 16,
+            gap: 10,
+          }}
           renderItem={({ item, index }) => {
-            const isPlaying = playingId === item.id;
+            const isCurrent = currentIdx === index;
+            const isThisPlaying = isCurrent && isPlaying;
             const isItemLoading = loadingId === item.id;
             return (
               <TouchableOpacity
-                style={[styles.row, isPlaying && styles.rowActive]}
-                onPress={() => togglePlay(item)}
+                style={[styles.row, isCurrent && styles.rowActive]}
+                onPress={() => handleRowPress(index)}
                 activeOpacity={0.85}
               >
                 <Cover coverUrl={item.coverUrl} index={index} size={56} />
@@ -224,14 +321,14 @@ export default function CalmMusicScreen() {
                     ) : null}
                   </View>
                 </View>
-                <View style={[styles.rowPlayBtn, isPlaying && styles.rowPlayBtnActive]}>
+                <View style={[styles.rowPlayBtn, isThisPlaying && styles.rowPlayBtnActive]}>
                   {isItemLoading ? (
-                    <ActivityIndicator size="small" color={isPlaying ? "#fff" : Colors.primary} />
+                    <ActivityIndicator size="small" color={isThisPlaying ? "#fff" : Colors.primary} />
                   ) : (
                     <Ionicons
-                      name={isPlaying ? "pause" : "play"}
+                      name={isThisPlaying ? "pause" : "play"}
                       size={18}
-                      color={isPlaying ? "#fff" : Colors.primary}
+                      color={isThisPlaying ? "#fff" : Colors.primary}
                     />
                   )}
                 </View>
@@ -241,6 +338,67 @@ export default function CalmMusicScreen() {
           refreshing={isLoading}
           onRefresh={() => refetch()}
         />
+      )}
+
+      {currentTrack && (
+        <View style={[styles.player, { paddingBottom: 12 + (Platform.OS === "ios" ? 0 : 0) }]}>
+          <View style={styles.playerTop}>
+            <Cover coverUrl={currentTrack.coverUrl} index={currentIdx ?? 0} size={44} radius={10} />
+            <View style={styles.playerInfo}>
+              <Text style={styles.playerTitle} numberOfLines={1}>{currentTrack.title}</Text>
+              <Text style={styles.playerArtist} numberOfLines={1}>
+                {currentTrack.artist || currentTrack.category}
+              </Text>
+            </View>
+            <TouchableOpacity onPress={closePlayer} style={styles.playerClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name="close" size={20} color="rgba(255,255,255,0.85)" />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.seekRow}>
+            <Text style={styles.seekTime}>{formatTime(position)}</Text>
+            <Slider
+              style={styles.slider}
+              minimumValue={0}
+              maximumValue={Math.max(duration, 1)}
+              value={Math.min(position, Math.max(duration, 1))}
+              minimumTrackTintColor="#fff"
+              maximumTrackTintColor="rgba(255,255,255,0.25)"
+              thumbTintColor="#fff"
+              onSlidingStart={() => { seekingRef.current = true; setSeeking(true); }}
+              onValueChange={(v) => { if (seekingRef.current) setPosition(v); }}
+              onSlidingComplete={async (v) => {
+                try {
+                  await soundRef.current?.setPositionAsync(v);
+                  setPosition(v);
+                } catch {}
+                seekingRef.current = false;
+                setSeeking(false);
+              }}
+            />
+            <Text style={styles.seekTime}>{formatTime(duration)}</Text>
+          </View>
+
+          <View style={styles.controls}>
+            <TouchableOpacity onPress={() => skip(-SKIP_MS)} style={styles.ctrlBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name="play-back" size={20} color="#fff" />
+              <Text style={styles.ctrlSkipLbl}>15</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={playPrev} style={styles.ctrlBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name="play-skip-back" size={26} color="#fff" />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={togglePlayPause} style={styles.playBigBtn} activeOpacity={0.85}>
+              <Ionicons name={isPlaying ? "pause" : "play"} size={28} color="#4C1D95" />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={playNext} style={styles.ctrlBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name="play-skip-forward" size={26} color="#fff" />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => skip(SKIP_MS)} style={styles.ctrlBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name="play-forward" size={20} color="#fff" />
+              <Text style={styles.ctrlSkipLbl}>15</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       )}
     </View>
   );
@@ -292,4 +450,41 @@ const styles = StyleSheet.create({
     alignItems: "center", justifyContent: "center",
   },
   rowPlayBtnActive: { backgroundColor: "#7C3AED" },
+
+  // Sticky player bar
+  player: {
+    position: "absolute",
+    left: 8,
+    right: 8,
+    bottom: Platform.OS === "web" ? 92 : 8,
+    backgroundColor: "#4C1D95",
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  playerTop: { flexDirection: "row", alignItems: "center", gap: 12 },
+  playerInfo: { flex: 1, minWidth: 0 },
+  playerTitle: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#fff" },
+  playerArtist: { fontSize: 11.5, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.7)", marginTop: 2 },
+  playerClose: { padding: 4 },
+
+  seekRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 },
+  slider: { flex: 1, height: 28 },
+  seekTime: { fontSize: 11, fontFamily: "Inter_500Medium", color: "rgba(255,255,255,0.85)", minWidth: 36, textAlign: "center" },
+
+  controls: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4, paddingHorizontal: 4 },
+  ctrlBtn: { alignItems: "center", justifyContent: "center", width: 44, height: 44 },
+  ctrlSkipLbl: { fontSize: 9, fontFamily: "Inter_700Bold", color: "rgba(255,255,255,0.85)", marginTop: -2 },
+  playBigBtn: {
+    width: 56, height: 56, borderRadius: 28,
+    backgroundColor: "#fff",
+    alignItems: "center", justifyContent: "center",
+    shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4,
+  },
 });
