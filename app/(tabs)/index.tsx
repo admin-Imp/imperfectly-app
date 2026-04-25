@@ -263,7 +263,8 @@ export default function HomeScreen() {
           <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
         </TouchableOpacity>
 
-        {/* ---------- Experts ---------- */}
+        {/* ---------- Experts (hidden on home per request — kept for easy re-enable) ---------- */}
+        {false && (<>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Our Experts</Text>
           <TouchableOpacity onPress={() => router.push("/doctors" as any)}>
@@ -313,8 +314,10 @@ export default function HomeScreen() {
             <Text style={styles.emptyMiniText}>No experts available right now</Text>
           </View>
         )}
+        </>)}
 
-        {/* ---------- Services (live catalogue) ---------- */}
+        {/* ---------- Services (hidden on home per request — kept for easy re-enable) ---------- */}
+        {false && (<>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Services</Text>
           <TouchableOpacity onPress={() => router.push("/services" as any)}>
@@ -359,8 +362,10 @@ export default function HomeScreen() {
             <Text style={styles.emptyMiniText}>No services available right now</Text>
           </View>
         )}
+        </>)}
 
-        {/* ---------- Packages ---------- */}
+        {/* ---------- Packages (hidden on home per request — kept for easy re-enable) ---------- */}
+        {false && (<>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Packages</Text>
           <TouchableOpacity onPress={() => router.push("/(tabs)/music" as any)}>
@@ -413,6 +418,7 @@ export default function HomeScreen() {
             <Text style={styles.emptyMiniText}>No packages available right now</Text>
           </View>
         )}
+        </>)}
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Calm Music</Text>
