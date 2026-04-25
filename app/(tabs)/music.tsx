@@ -245,7 +245,7 @@ export default function CalmMusicScreen() {
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={["#7C3AED", "#6D28D9", "#4C1D95"] as any}
+        colors={["#FFA366", "#FF6B2C", "#E55A1B"] as any}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[styles.header, { paddingTop: headerTopInset + 8 }]}
@@ -388,7 +388,7 @@ export default function CalmMusicScreen() {
               <Ionicons name="play-skip-back" size={26} color="#fff" />
             </TouchableOpacity>
             <TouchableOpacity onPress={togglePlayPause} style={styles.playBigBtn} activeOpacity={0.85}>
-              <Ionicons name={isPlaying ? "pause" : "play"} size={28} color="#4C1D95" />
+              <Ionicons name={isPlaying ? "pause" : "play"} size={28} color="#E55A1B" />
             </TouchableOpacity>
             <TouchableOpacity onPress={playNext} style={styles.ctrlBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Ionicons name="play-skip-forward" size={26} color="#fff" />
@@ -427,7 +427,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
     backgroundColor: "#fff", borderWidth: 1, borderColor: "#EEE",
   },
-  chipActive: { backgroundColor: "#4C1D95", borderColor: "#4C1D95" },
+  chipActive: { backgroundColor: "#FF6B2C", borderColor: "#FF6B2C" },
   chipText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   chipTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 12 },
@@ -437,7 +437,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff", borderRadius: 14, padding: 10,
     borderWidth: 1, borderColor: "#F0F0F0",
   },
-  rowActive: { borderColor: "#7C3AED", backgroundColor: "#F5F3FF" },
+  rowActive: { borderColor: "#FF6B2C", backgroundColor: "#FFF0E6" },
   rowBody: { flex: 1, minWidth: 0 },
   rowTitle: { fontSize: 14.5, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   rowMetaWrap: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 },
@@ -449,14 +449,14 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFF0E6",
     alignItems: "center", justifyContent: "center",
   },
-  rowPlayBtnActive: { backgroundColor: "#7C3AED" },
+  rowPlayBtnActive: { backgroundColor: "#FF6B2C" },
 
   // Sticky player bar — sits flush above the bottom tab bar
   player: {
     position: "absolute",
     left: 0,
     right: 0,
-    backgroundColor: "#4C1D95",
+    backgroundColor: "#E55A1B",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingHorizontal: 16,
