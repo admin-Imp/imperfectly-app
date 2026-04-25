@@ -61,6 +61,18 @@ function resolveUrl(url?: string | null): string | null {
   try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
 }
 
+const DOC_COLORS = ["#E3F2FD", "#FFF0E6", "#F0EBFF", "#E8F5E9", "#FCE4EC", "#FFF3E0"];
+
+function getInitials(expert: any): string {
+  const raw = (expert?.name || expert?.displayCode || "").toString().trim();
+  if (!raw) return "?";
+  const stripped = raw.replace(/^Dr\.?\s+/i, "");
+  const words = stripped.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return raw.slice(0, 2).toUpperCase();
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+}
+
 export default function ExpertCard({ expert }: { expert: any }) {
   const router = useRouter();
   const { user } = useAuth();
@@ -70,6 +82,8 @@ export default function ExpertCard({ expert }: { expert: any }) {
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
 
   const photo = resolveUrl(expert.photoUrl);
+  const initials = getInitials(expert);
+  const avatarBg = DOC_COLORS[(Number(expert?.id) || 0) % DOC_COLORS.length];
   const fee = expert.consultationFee ?? 0;
   const feePaise = fee * 100;
 
@@ -280,8 +294,8 @@ export default function ExpertCard({ expert }: { expert: any }) {
         {photo ? (
           <Image source={{ uri: photo }} style={s.photo} />
         ) : (
-          <View style={[s.photo, s.photoPh]}>
-            <Ionicons name="person" size={28} color={Colors.textLight} />
+          <View style={[s.photo, s.photoPh, { backgroundColor: avatarBg }]}>
+            <Text style={s.photoInitials}>{initials}</Text>
           </View>
         )}
 
@@ -470,8 +484,8 @@ export default function ExpertCard({ expert }: { expert: any }) {
                 {photo ? (
                   <Image source={{ uri: photo }} style={s.modalPhoto} />
                 ) : (
-                  <View style={[s.modalPhoto, s.photoPh]}>
-                    <Ionicons name="person" size={48} color={Colors.textLight} />
+                  <View style={[s.modalPhoto, s.photoPh, { backgroundColor: avatarBg }]}>
+                    <Text style={s.modalPhotoInitials}>{initials}</Text>
                   </View>
                 )}
                 <Text style={s.modalName}>{expertDisplayLabel(expert)}</Text>
@@ -553,6 +567,8 @@ const s = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center" },
   photo: { width: 56, height: 56, borderRadius: 28, marginRight: 12 },
   photoPh: { backgroundColor: "#F5F0ED", alignItems: "center", justifyContent: "center" },
+  photoInitials: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.primary, letterSpacing: 0.5 },
+  modalPhotoInitials: { fontSize: 36, fontFamily: "Inter_700Bold", color: Colors.primary, letterSpacing: 0.5 },
   info: { flex: 1, minWidth: 0 },
   name: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   type: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.primary, marginTop: 2 },
