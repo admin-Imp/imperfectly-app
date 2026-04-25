@@ -63,6 +63,22 @@ function resolveUrl(url?: string | null): string | null {
 
 const DOC_COLORS = ["#E3F2FD", "#FFF0E6", "#F0EBFF", "#E8F5E9", "#FCE4EC", "#FFF3E0"];
 
+// Deterministic demo profile photo when no uploaded photoUrl exists, so the
+// experts list never looks empty. Pravatar exposes ~70 real-looking faces
+// keyed 1..70; we map by stable expert id so each doctor keeps the same face
+// across renders. We defensively coerce the seed so a non-finite / non-numeric
+// id can never produce NaN or a negative idx.
+function demoPhotoFor(expert: any): string {
+  let seed = Number(expert?.id);
+  if (!Number.isFinite(seed) || seed <= 0) {
+    seed = String(expert?.doctorId || expert?.displayCode || expert?.name || "x")
+      .split("")
+      .reduce((acc, c) => acc + c.charCodeAt(0), 0);
+  }
+  const idx = (Math.abs(Math.floor(seed)) % 70) + 1;
+  return `https://i.pravatar.cc/300?img=${idx}`;
+}
+
 function getInitials(expert: any): string {
   const raw = (expert?.name || expert?.displayCode || "").toString().trim();
   if (!raw) return "?";
@@ -81,9 +97,11 @@ export default function ExpertCard({ expert }: { expert: any }) {
   const [selectedDate, setSelectedDate] = useState<{ date: Date; label: string; weekday: string } | null>(null);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
 
-  const photo = resolveUrl(expert.photoUrl);
+  const photo = resolveUrl(expert.photoUrl) || demoPhotoFor(expert);
   const initials = getInitials(expert);
   const avatarBg = DOC_COLORS[(Number(expert?.id) || 0) % DOC_COLORS.length];
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const showPhoto = !!photo && !photoFailed;
   const fee = expert.consultationFee ?? 0;
   const feePaise = fee * 100;
 
@@ -291,8 +309,12 @@ export default function ExpertCard({ expert }: { expert: any }) {
   return (
     <View style={s.card}>
       <View style={s.row}>
-        {photo ? (
-          <Image source={{ uri: photo }} style={s.photo} />
+        {showPhoto ? (
+          <Image
+            source={{ uri: photo }}
+            style={s.photo}
+            onError={() => setPhotoFailed(true)}
+          />
         ) : (
           <View style={[s.photo, s.photoPh, { backgroundColor: avatarBg }]}>
             <Text style={s.photoInitials}>{initials}</Text>
@@ -481,8 +503,12 @@ export default function ExpertCard({ expert }: { expert: any }) {
             <View style={s.modalHandle} />
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
               <View style={s.modalHero}>
-                {photo ? (
-                  <Image source={{ uri: photo }} style={s.modalPhoto} />
+                {showPhoto ? (
+                  <Image
+                    source={{ uri: photo }}
+                    style={s.modalPhoto}
+                    onError={() => setPhotoFailed(true)}
+                  />
                 ) : (
                   <View style={[s.modalPhoto, s.photoPh, { backgroundColor: avatarBg }]}>
                     <Text style={s.modalPhotoInitials}>{initials}</Text>

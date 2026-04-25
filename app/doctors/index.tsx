@@ -57,11 +57,21 @@ export default function DoctorsListScreen() {
     (selectedMode !== "All Modes" ? 1 : 0) +
     (selectedSpecialty !== "All Specialties" ? 1 : 0);
 
-  const webTopInset = Platform.OS === "web" ? 67 : 0;
+  // Top inset that clears the status bar / notch on every platform.
+  // The other screens in this app hardcode 67px on web, but that produces a
+  // visibly oversized gap above the title in regular browser tabs and inside
+  // the Replit canvas preview (the preview shell already draws its own
+  // status bar). useSafeAreaInsets() returns the real value on iOS PWA
+  // standalone mode (the only web context where the OS status bar actually
+  // overlays the web view), so we use it directly with a small minimum for
+  // breathing room. Native still uses the measured device inset.
+  const headerTopInset = Platform.OS === "web"
+    ? Math.max(insets.top, 16)
+    : Math.max(insets.top, 8);
 
   return (
     <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: (Platform.OS === "web" ? webTopInset : insets.top) + 12 }]}>
+      <View style={[styles.header, { paddingTop: headerTopInset }]}>
         <View style={styles.headerRow}>
           <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/experts")} style={styles.backBtn}>
             <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />

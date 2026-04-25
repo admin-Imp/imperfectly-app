@@ -434,6 +434,12 @@ export const storage = {
     const defaultExpertPassword = hashPassword("expert123");
     const [existing] = await db.select({ count: count() }).from(doctors);
 
+    // Demo profile photos. Pravatar exposes ~70 real-looking faces keyed
+    // 1..70 — we pick distinct ones per seeded doctor so the experts list
+    // never looks empty out of the box. These can always be overridden in
+    // the admin panel by uploading a real photo per expert.
+    const PHOTO = (n: number) => `https://i.pravatar.cc/300?img=${n}`;
+
     const demoDoctors = [
       {
         name: "Dr. Sarah Patel",
@@ -445,6 +451,7 @@ export const storage = {
         city: "Mumbai",
         pincode: "400050",
         experienceYears: 12,
+        photoUrl: PHOTO(47),
         availability: { Monday: ["9:00 AM", "10:00 AM", "11:00 AM", "2:00 PM", "3:00 PM"], Wednesday: ["9:00 AM", "10:00 AM", "11:00 AM", "2:00 PM"], Friday: ["10:00 AM", "11:00 AM", "3:00 PM", "4:00 PM"] },
         skills: ["Anxiety Disorders", "Depression", "OCD", "PTSD", "Mood Disorders"],
         consultationModes: ["Video Call", "Audio Call", "In Clinic"],
@@ -464,6 +471,7 @@ export const storage = {
         city: "Bengaluru",
         pincode: "560034",
         experienceYears: 8,
+        photoUrl: PHOTO(13),
         availability: { Tuesday: ["10:00 AM", "11:00 AM", "12:00 PM", "4:00 PM"], Thursday: ["10:00 AM", "11:00 AM", "4:00 PM", "5:00 PM"], Saturday: ["9:00 AM", "10:00 AM", "11:00 AM"] },
         skills: ["Cognitive Behavioral Therapy", "Mindfulness", "Relationship Issues", "Work Stress"],
         consultationModes: ["Video Call", "Chat", "In Clinic"],
@@ -483,6 +491,7 @@ export const storage = {
         city: "New Delhi",
         pincode: "110024",
         experienceYears: 15,
+        photoUrl: PHOTO(45),
         availability: { Monday: ["11:00 AM", "12:00 PM", "3:00 PM"], Tuesday: ["11:00 AM", "12:00 PM"], Wednesday: ["3:00 PM", "4:00 PM", "5:00 PM"], Friday: ["11:00 AM", "12:00 PM"] },
         skills: ["Trauma Therapy", "EMDR", "Grief Counseling", "Family Therapy", "Child Psychology"],
         consultationModes: ["Video Call", "In Clinic", "At Home"],
@@ -502,6 +511,7 @@ export const storage = {
         city: "Hyderabad",
         pincode: "500033",
         experienceYears: 6,
+        photoUrl: PHOTO(32),
         availability: { Monday: ["9:00 AM", "10:00 AM", "2:00 PM", "3:00 PM"], Wednesday: ["9:00 AM", "10:00 AM", "2:00 PM"], Friday: ["9:00 AM", "11:00 AM", "3:00 PM"] },
         skills: ["Career Counseling", "Stress Management", "Self-Esteem", "Personal Development"],
         consultationModes: ["Video Call", "Audio Call", "Chat"],
@@ -521,6 +531,7 @@ export const storage = {
         city: "Chennai",
         pincode: "600040",
         experienceYears: 10,
+        photoUrl: PHOTO(60),
         availability: { Tuesday: ["8:00 AM", "9:00 AM", "5:00 PM", "6:00 PM"], Thursday: ["8:00 AM", "9:00 AM", "5:00 PM"], Saturday: ["10:00 AM", "11:00 AM", "12:00 PM"] },
         skills: ["Goal Setting", "Habit Building", "Mindset Coaching", "Executive Coaching", "Productivity"],
         consultationModes: ["Video Call", "Audio Call", "Chat", "In Clinic"],
@@ -540,6 +551,7 @@ export const storage = {
         city: "Pune",
         pincode: "411007",
         experienceYears: 18,
+        photoUrl: PHOTO(49),
         availability: { Monday: ["10:00 AM", "11:00 AM", "3:00 PM"], Thursday: ["10:00 AM", "11:00 AM", "3:00 PM", "4:00 PM"], Saturday: ["9:00 AM", "10:00 AM", "11:00 AM"] },
         skills: ["Cognitive Assessment", "Headache Management", "Sleep Disorders", "Memory Disorders", "Neurological Rehab"],
         consultationModes: ["Video Call", "In Clinic"],
@@ -551,7 +563,12 @@ export const storage = {
       },
     ];
 
-    const existingRows = await db.select({ doctorId: doctors.doctorId, email: doctors.email, password: doctors.password }).from(doctors);
+    const existingRows = await db.select({
+      doctorId: doctors.doctorId,
+      email: doctors.email,
+      password: doctors.password,
+      photoUrl: doctors.photoUrl,
+    }).from(doctors);
     const existingDoctorIds = new Set(existingRows.map(d => d.doctorId));
     const existingEmails = new Set(existingRows.map(d => (d.email ?? "").toLowerCase()).filter(e => e.length > 0));
     const toInsert = demoDoctors.filter(d => !existingDoctorIds.has(d.doctorId) && !existingEmails.has(d.email.toLowerCase()));
@@ -559,13 +576,18 @@ export const storage = {
       await db.insert(doctors).values(toInsert).onConflictDoNothing();
     }
 
-    // Backfill default email/password for any seeded demo doctor missing them
+    // Backfill default email/password/photoUrl for any seeded demo doctor
+    // missing them. We only fill in photoUrl when the row currently has
+    // none — admins who upload a real photo are never overwritten.
     for (const demo of demoDoctors) {
       const existing = existingRows.find(r => r.doctorId === demo.doctorId);
-      if (existing && (!existing.email || !existing.password)) {
-        await db.update(doctors)
-          .set({ email: demo.email, password: demo.password })
-          .where(eq(doctors.doctorId, demo.doctorId));
+      if (!existing) continue;
+      const updates: Record<string, any> = {};
+      if (!existing.email) updates.email = demo.email;
+      if (!existing.password) updates.password = demo.password;
+      if (!existing.photoUrl && demo.photoUrl) updates.photoUrl = demo.photoUrl;
+      if (Object.keys(updates).length > 0) {
+        await db.update(doctors).set(updates).where(eq(doctors.doctorId, demo.doctorId));
       }
     }
   },
