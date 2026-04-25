@@ -1,11 +1,13 @@
 import { storage } from "../storage";
-import { sendMail, fireAndForget } from "./mailer";
+import { sendMail, fireAndForget, type IcalEventAttachment } from "./mailer";
 import {
   welcomePatient,
   welcomeAdminNotice,
   bookingPatient,
   bookingExpert,
   bookingAdmin,
+  bookingRescheduledPatient,
+  bookingRescheduledExpert,
   walletRechargePatient,
   walletRechargeAdmin,
   reminderPatient,
@@ -16,6 +18,7 @@ import {
   type BookingKind,
   type BookingPayload,
 } from "./templates";
+import { buildIcsForBooking, rescheduleSequence } from "./ics";
 
 export type NotifyBookingArgs = {
   appointmentId: number;
@@ -95,11 +98,28 @@ export async function buildBookingPayload(
   };
 }
 
+// Build the iCalendar invite for a booking payload. Returns undefined when
+// the date/time can't be parsed — callers fall back to sending the email
+// without the calendar attachment rather than failing the whole notification.
+function buildBookingIcalEvent(
+  payload: BookingPayload,
+  opts?: { sequence?: number },
+): IcalEventAttachment | undefined {
+  const ics = buildIcsForBooking(payload, { sequence: opts?.sequence });
+  if (!ics) return undefined;
+  return { filename: ics.filename, content: ics.content, method: ics.method };
+}
+
 export function notifyBookingCreated(args: NotifyBookingArgs): void {
   fireAndForget(
     (async () => {
       const payload = await buildBookingPayload(args);
       if (!payload) return { ok: false, error: "no payload" } as const;
+
+      // Same .ics goes to both patient and expert so calendar invites stay
+      // in sync. SEQUENCE=0 marks the initial invite — reschedule sends
+      // bump it via `rescheduleSequence()`.
+      const icalEvent = buildBookingIcalEvent(payload);
 
       // patient
       const pat = bookingPatient(payload);
@@ -108,6 +128,7 @@ export function notifyBookingCreated(args: NotifyBookingArgs): void {
         subject: pat.subject,
         html: pat.html,
         text: pat.text,
+        icalEvent,
       });
 
       // expert (only if email present)
@@ -117,10 +138,11 @@ export function notifyBookingCreated(args: NotifyBookingArgs): void {
             subject: bookingExpert(payload).subject,
             html: bookingExpert(payload).html,
             text: bookingExpert(payload).text,
+            icalEvent,
           })
         : Promise.resolve({ ok: false, skipped: true } as const);
 
-      // admin
+      // admin — no calendar invite (ops inbox, not a participant).
       const adm = bookingAdmin(payload);
       const admSend = sendMail({
         to: "admin@imperfectly.co",
@@ -133,6 +155,75 @@ export function notifyBookingCreated(args: NotifyBookingArgs): void {
       return { ok: true } as const;
     })(),
     "email:booking",
+  );
+}
+
+// Sends "your appointment was rescheduled" emails to patient + expert with
+// an UPDATED .ics that shares the same UID as the original invite but with
+// a higher SEQUENCE — compliant calendar clients will replace the prior
+// event in place rather than create a duplicate.
+//
+// Caller passes the previous date/time (snapshot taken BEFORE the DB write)
+// so the email can show "Previously: <old> → Now: <new>". If the new and
+// old slot match (no actual change) this becomes a no-op so PUT routes can
+// call it unconditionally on any update without sending spurious mail.
+export type NotifyBookingRescheduledArgs = {
+  appointmentId: number;
+  previousAppointmentDate?: string;
+  previousAppointmentTime?: string;
+};
+
+export function notifyBookingRescheduled(args: NotifyBookingRescheduledArgs): void {
+  fireAndForget(
+    (async () => {
+      const payload = await buildBookingPayload({ appointmentId: args.appointmentId });
+      if (!payload) return { ok: false, error: "no payload" } as const;
+
+      // Skip when the slot didn't actually change. Lets routes call this
+      // unconditionally on PUT without worrying about over-notifying.
+      const sameDate =
+        args.previousAppointmentDate === undefined ||
+        args.previousAppointmentDate === payload.appointmentDate;
+      const sameTime =
+        args.previousAppointmentTime === undefined ||
+        args.previousAppointmentTime === payload.appointmentTime;
+      if (sameDate && sameTime) return { ok: true, skipped: true } as const;
+
+      const prev = {
+        appointmentDate: args.previousAppointmentDate,
+        appointmentTime: args.previousAppointmentTime,
+      };
+
+      // Bump the SEQUENCE so calendar clients treat this as an UPDATE for
+      // the existing UID and replace the old slot rather than duplicating.
+      const icalEvent = buildBookingIcalEvent(payload, { sequence: rescheduleSequence() });
+
+      const pat = bookingRescheduledPatient(payload, prev);
+      const patSend = sendMail({
+        to: payload.patientEmail,
+        subject: pat.subject,
+        html: pat.html,
+        text: pat.text,
+        icalEvent,
+      });
+
+      const expSend = payload.expertEmail
+        ? (() => {
+            const exp = bookingRescheduledExpert(payload, prev);
+            return sendMail({
+              to: payload.expertEmail,
+              subject: exp.subject,
+              html: exp.html,
+              text: exp.text,
+              icalEvent,
+            });
+          })()
+        : Promise.resolve({ ok: false, skipped: true } as const);
+
+      await Promise.all([patSend, expSend]);
+      return { ok: true } as const;
+    })(),
+    "email:booking-rescheduled",
   );
 }
 
@@ -304,12 +395,16 @@ export async function sendReminderForAppointment(
 
   const pat = reminderPatient(payload);
   const exp = reminderExpert(payload);
+  // Re-attach the .ics with the same UID and SEQUENCE=0 — for clients that
+  // already accepted the invite this is a harmless no-op; for anyone who
+  // missed the booking email it's a second chance to add it to calendar.
+  const icalEvent = buildBookingIcalEvent(payload);
 
   const results: Array<{ ok: boolean; skipped?: boolean }> = [];
-  results.push(await sendMail({ to: payload.patientEmail, subject: pat.subject, html: pat.html, text: pat.text }));
+  results.push(await sendMail({ to: payload.patientEmail, subject: pat.subject, html: pat.html, text: pat.text, icalEvent }));
   if (payload.expertEmail) {
     results.push(
-      await sendMail({ to: payload.expertEmail, subject: exp.subject, html: exp.html, text: exp.text }),
+      await sendMail({ to: payload.expertEmail, subject: exp.subject, html: exp.html, text: exp.text, icalEvent }),
     );
   }
   // If SMTP isn't configured (skipped) we treat the tick as "did not deliver"
@@ -331,12 +426,15 @@ export async function sendStartingSoonReminderForAppointment(
 
   const pat = reminderStartingSoonPatient(payload);
   const exp = reminderStartingSoonExpert(payload);
+  // Same .ics re-attach pattern as the 24h reminder — harmless for clients
+  // that already added the invite, useful for anyone who missed it.
+  const icalEvent = buildBookingIcalEvent(payload);
 
   const results: Array<{ ok: boolean; skipped?: boolean }> = [];
-  results.push(await sendMail({ to: payload.patientEmail, subject: pat.subject, html: pat.html, text: pat.text }));
+  results.push(await sendMail({ to: payload.patientEmail, subject: pat.subject, html: pat.html, text: pat.text, icalEvent }));
   if (payload.expertEmail) {
     results.push(
-      await sendMail({ to: payload.expertEmail, subject: exp.subject, html: exp.html, text: exp.text }),
+      await sendMail({ to: payload.expertEmail, subject: exp.subject, html: exp.html, text: exp.text, icalEvent }),
     );
   }
   return results.every((r) => r.ok === true) ? { ok: true } : { ok: false, reason: "send_failed" };

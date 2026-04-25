@@ -3,6 +3,25 @@ import nodemailer, { type Transporter } from "nodemailer";
 export const FROM_ADDRESS = `Imperfectly <notifications@imperfectlytech.com>`;
 export const ADMIN_BCC = ["tisqhealth24@gmail.com", "admin@imperfectly.co"];
 
+export type EmailAttachment = {
+  filename: string;
+  content: string | Buffer;
+  contentType?: string;
+};
+
+// Represents an iCalendar invite (.ics) that should be attached to the
+// outgoing message. Nodemailer's `icalEvent` field renders this as both a
+// `multipart/alternative` part (so Gmail/Apple Mail/Outlook surface their
+// rich "Add to Calendar" UI inline) AND a regular .ics attachment.
+export type IcalEventAttachment = {
+  filename: string;
+  content: string;
+  // RFC 5546 method — must match the METHOD line inside the ICS body. Most
+  // sends will be "REQUEST" (initial invite or reschedule); "CANCEL" is used
+  // to retract a previously-sent event.
+  method: "REQUEST" | "CANCEL";
+};
+
 export type SendArgs = {
   to: string | string[];
   subject: string;
@@ -15,6 +34,11 @@ export type SendArgs = {
   // recipient is the only party who sees the link. Defaults to false to keep
   // the existing operational BCC behavior for routine notifications.
   suppressAdminBcc?: boolean;
+  // Generic file attachments (e.g. PDFs). For calendar invites, prefer
+  // `icalEvent` instead so the message renders the inline calendar UI.
+  attachments?: EmailAttachment[];
+  // iCalendar invite — see IcalEventAttachment doc.
+  icalEvent?: IcalEventAttachment;
 };
 
 export type SendResult = {
@@ -77,8 +101,11 @@ export async function sendMail(args: SendArgs): Promise<SendResult> {
 
   const transport = getTransport();
   if (!transport) {
+    const extras: string[] = [];
+    if (args.icalEvent) extras.push(`ical=${args.icalEvent.filename}`);
+    if (args.attachments?.length) extras.push(`attachments=${args.attachments.length}`);
     console.log(
-      `[email:noop] would send "${args.subject}" → to=${to.join(",")} bcc=${bcc.join(",")}`,
+      `[email:noop] would send "${args.subject}" → to=${to.join(",")} bcc=${bcc.join(",")}${extras.length ? " " + extras.join(" ") : ""}`,
     );
     return { ok: false, skipped: true };
   }
@@ -92,6 +119,21 @@ export async function sendMail(args: SendArgs): Promise<SendResult> {
       subject: args.subject,
       html: args.html,
       text: args.text,
+      attachments: args.attachments?.map((a) => ({
+        filename: a.filename,
+        content: a.content,
+        contentType: a.contentType,
+      })),
+      // nodemailer renders this as both a multipart/alternative calendar
+      // part (so clients show inline "Add to Calendar") AND as a downloadable
+      // .ics attachment for clients that don't auto-render it.
+      icalEvent: args.icalEvent
+        ? {
+            method: args.icalEvent.method,
+            filename: args.icalEvent.filename,
+            content: args.icalEvent.content,
+          }
+        : undefined,
     });
     console.log(`[email] sent "${args.subject}" id=${info.messageId}`);
     return { ok: true, messageId: info.messageId };

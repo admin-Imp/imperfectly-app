@@ -8,6 +8,7 @@ import multer from "multer";
 import {
   notifyWelcome,
   notifyBookingCreated,
+  notifyBookingRescheduled,
   notifyWalletRecharge,
   notifyPasswordReset,
 } from "./email/notifications";
@@ -1850,7 +1851,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (notes !== undefined) updates.notes = notes;
       if (appointmentDate) updates.appointmentDate = appointmentDate;
       if (appointmentTime) updates.appointmentTime = appointmentTime;
+      // Snapshot the previous slot BEFORE the write so the rescheduled email
+      // can show "Previously: <old> → Now: <new>" and the .ics gets a fresh
+      // SEQUENCE for the same UID.
+      const prevDate = existing.appointmentDate;
+      const prevTime = existing.appointmentTime;
       const updated = await storage.updateAppointment(id, updates);
+      // Fire only when the slot actually moved. The notify helper double-checks
+      // this too, but skipping the call entirely keeps the log quieter.
+      if (
+        (appointmentDate && appointmentDate !== prevDate) ||
+        (appointmentTime && appointmentTime !== prevTime)
+      ) {
+        notifyBookingRescheduled({
+          appointmentId: id,
+          previousAppointmentDate: prevDate,
+          previousAppointmentTime: prevTime,
+        });
+      }
       res.json(updated);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -1902,7 +1920,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (isNaN(id)) return res.status(400).json({ error: "Invalid appointment ID" });
       const existing = await storage.getAppointmentById(id);
       if (!existing) return res.status(404).json({ error: "Appointment not found" });
+      // Same snapshot-then-notify pattern as the user-facing PUT — when an
+      // admin reschedules a booking we want the patient + expert to receive
+      // the updated calendar invite (.ics with bumped SEQUENCE) too.
+      const prevDate = existing.appointmentDate;
+      const prevTime = existing.appointmentTime;
       const updated = await storage.updateAppointment(id, req.body);
+      const newDate = (req.body && typeof req.body === "object" ? req.body.appointmentDate : undefined) as string | undefined;
+      const newTime = (req.body && typeof req.body === "object" ? req.body.appointmentTime : undefined) as string | undefined;
+      if (
+        (typeof newDate === "string" && newDate !== prevDate) ||
+        (typeof newTime === "string" && newTime !== prevTime)
+      ) {
+        notifyBookingRescheduled({
+          appointmentId: id,
+          previousAppointmentDate: prevDate,
+          previousAppointmentTime: prevTime,
+        });
+      }
       res.json(updated);
     } catch (error: any) {
       res.status(500).json({ error: error.message });

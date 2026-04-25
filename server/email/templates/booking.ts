@@ -82,7 +82,11 @@ export function bookingPatient(p: BookingPayload) {
     ${paymentRows(p).length ? `<h3 style="margin:20px 0 8px;font-size:15px;color:${BRAND.text};">Payment receipt</h3>${detailsTable(paymentRows(p))}` : ""}
     ${p.notes ? `<p style="margin:8px 0 0;color:${BRAND.muted};font-size:13px;"><strong>Your notes:</strong> ${escapeHtml(p.notes)}</p>` : ""}
     <p style="margin:16px 0 0;color:${BRAND.muted};font-size:13px;">
-      We'll send you a reminder 24 hours before your appointment. If you need to reschedule, please contact us at
+      We've attached a calendar invite (.ics) — tap it to add this appointment to Apple Calendar, Google Calendar,
+      or Outlook so your phone reminds you on the day.
+    </p>
+    <p style="margin:8px 0 0;color:${BRAND.muted};font-size:13px;">
+      We'll also send you a reminder 24 hours before your appointment. If you need to reschedule, please contact us at
       <a href="mailto:${BRAND.contactEmail}" style="color:${BRAND.primary};">${BRAND.contactEmail}</a>.
     </p>
     `,
@@ -101,6 +105,8 @@ export function bookingPatient(p: BookingPayload) {
     ``,
     ...(paymentRows(p).length ? ["Payment:", ...paymentRows(p).map((r) => `  ${r.label}: ${r.value}`), ""] : []),
     p.notes ? `Notes: ${p.notes}` : "",
+    ``,
+    `A calendar invite (.ics) is attached — tap it to add this appointment to your calendar.`,
     ``,
     `Open app: ${cta}`,
   ]);
@@ -128,6 +134,9 @@ export function bookingExpert(p: BookingPayload) {
       { label: "Mode", value: p.mode },
     ])}
     ${p.notes ? `<p style="margin:8px 0 0;color:${BRAND.muted};font-size:13px;"><strong>Patient notes:</strong> ${escapeHtml(p.notes)}</p>` : ""}
+    <p style="margin:16px 0 0;color:${BRAND.muted};font-size:13px;">
+      A calendar invite (.ics) is attached — open it to add the session to your calendar.
+    </p>
     `,
     {
       preheader: `${p.patientName} booked you on ${p.appointmentDate} at ${p.appointmentTime}`,
@@ -144,6 +153,115 @@ export function bookingExpert(p: BookingPayload) {
     `Date: ${p.appointmentDate} ${p.appointmentTime}`,
     `Mode: ${p.mode}`,
     p.notes ? `Notes: ${p.notes}` : "",
+    ``,
+    `A calendar invite (.ics) is attached — open it to add the session to your calendar.`,
+  ]);
+  return { subject, html, text };
+}
+
+// Patient/expert "rescheduled" emails. Same shape as the confirmation emails
+// but with copy that flags the change and references the attached updated
+// calendar invite. We don't re-emit the admin/payment rows — the booking is
+// not new from an ops/payment standpoint, only the slot moved.
+export function bookingRescheduledPatient(
+  p: BookingPayload,
+  prev?: { appointmentDate?: string; appointmentTime?: string },
+) {
+  const cta = getAppBaseUrl();
+  const subject = `Updated: your ${kindLabel(p.kind).toLowerCase()} time changed — #${p.bookingId}`;
+  const prevLine =
+    prev?.appointmentDate || prev?.appointmentTime
+      ? `<p style="margin:0 0 12px;color:${BRAND.muted};font-size:13px;">Previously: <s>${escapeHtml(prev.appointmentDate ?? "")} ${escapeHtml(prev.appointmentTime ?? "")}</s></p>`
+      : "";
+  const html = layout(
+    `
+    <h1 style="margin:0 0 8px;font-size:22px;font-weight:700;">Appointment rescheduled 📅</h1>
+    <p style="margin:0 0 12px;color:${BRAND.muted};">
+      Hi ${escapeHtml(p.patientName.split(" ")[0])}, your ${escapeHtml(kindLabel(p.kind).toLowerCase())} with
+      <strong style="color:${BRAND.text};">${escapeHtml(p.expertName)}</strong> has moved to a new time.
+    </p>
+    ${prevLine}
+    ${detailsTable(commonRows(p))}
+    ${p.notes ? `<p style="margin:8px 0 0;color:${BRAND.muted};font-size:13px;"><strong>Your notes:</strong> ${escapeHtml(p.notes)}</p>` : ""}
+    <p style="margin:16px 0 0;color:${BRAND.muted};font-size:13px;">
+      We've attached an updated calendar invite (.ics). Opening it will replace the old event in your calendar
+      with the new time.
+    </p>
+    `,
+    {
+      preheader: `New time: ${p.appointmentDate} at ${p.appointmentTime}`,
+      ctaLabel: "View in App",
+      ctaHref: cta,
+    },
+  );
+  const text = textWrap([
+    `Appointment rescheduled (#${p.bookingId})`,
+    ``,
+    `Hi ${p.patientName}, your ${kindLabel(p.kind).toLowerCase()} with ${p.expertName} has been rescheduled.`,
+    prev?.appointmentDate || prev?.appointmentTime
+      ? `Previously: ${prev.appointmentDate ?? ""} ${prev.appointmentTime ?? ""}`
+      : "",
+    ``,
+    ...commonRows(p).map((r) => `${r.label}: ${r.value}`),
+    ``,
+    p.notes ? `Notes: ${p.notes}` : "",
+    `An updated calendar invite (.ics) is attached — opening it will replace the old event with the new time.`,
+    ``,
+    `Open app: ${cta}`,
+  ]);
+  return { subject, html, text };
+}
+
+export function bookingRescheduledExpert(
+  p: BookingPayload,
+  prev?: { appointmentDate?: string; appointmentTime?: string },
+) {
+  const cta = getAppBaseUrl();
+  const subject = `Updated: ${p.patientName} rescheduled — #${p.bookingId}`;
+  const prevLine =
+    prev?.appointmentDate || prev?.appointmentTime
+      ? `<p style="margin:0 0 12px;color:${BRAND.muted};font-size:13px;">Previously: <s>${escapeHtml(prev.appointmentDate ?? "")} ${escapeHtml(prev.appointmentTime ?? "")}</s></p>`
+      : "";
+  const html = layout(
+    `
+    <h1 style="margin:0 0 8px;font-size:22px;font-weight:700;">Patient session rescheduled 📅</h1>
+    <p style="margin:0 0 12px;color:${BRAND.muted};">
+      Hi Dr. ${escapeHtml(p.expertName.replace(/^Dr\.?\s*/, ""))},
+      <strong style="color:${BRAND.text};">${escapeHtml(p.patientName)}</strong>'s ${escapeHtml(kindLabel(p.kind).toLowerCase())} has moved to a new slot.
+    </p>
+    ${prevLine}
+    ${detailsTable([
+      { label: "Booking ID", value: `#${p.bookingId}` },
+      { label: "Patient", value: `${p.patientName} <${p.patientEmail}>` },
+      ...(p.patientPhone ? [{ label: "Patient Phone", value: p.patientPhone }] : []),
+      { label: "Item", value: p.itemName },
+      { label: "Date", value: p.appointmentDate },
+      { label: "Time", value: p.appointmentTime },
+      { label: "Mode", value: p.mode },
+    ])}
+    ${p.notes ? `<p style="margin:8px 0 0;color:${BRAND.muted};font-size:13px;"><strong>Patient notes:</strong> ${escapeHtml(p.notes)}</p>` : ""}
+    <p style="margin:16px 0 0;color:${BRAND.muted};font-size:13px;">
+      An updated calendar invite (.ics) is attached — opening it will replace the prior event in your calendar.
+    </p>
+    `,
+    {
+      preheader: `New time: ${p.appointmentDate} at ${p.appointmentTime}`,
+      ctaLabel: "Open Expert Dashboard",
+      ctaHref: cta,
+    },
+  );
+  const text = textWrap([
+    `Patient session rescheduled (#${p.bookingId})`,
+    `Patient: ${p.patientName} <${p.patientEmail}>`,
+    prev?.appointmentDate || prev?.appointmentTime
+      ? `Previously: ${prev.appointmentDate ?? ""} ${prev.appointmentTime ?? ""}`
+      : "",
+    `Item: ${p.itemName}`,
+    `Date: ${p.appointmentDate} ${p.appointmentTime}`,
+    `Mode: ${p.mode}`,
+    p.notes ? `Notes: ${p.notes}` : "",
+    ``,
+    `An updated calendar invite (.ics) is attached — opening it will replace the prior event.`,
   ]);
   return { subject, html, text };
 }

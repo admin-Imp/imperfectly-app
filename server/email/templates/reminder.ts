@@ -47,7 +47,8 @@ export function reminderPatient(p: ReminderPayload) {
     ${detailsTable(commonRows(p))}
     ${p.notes ? `<p style="margin:8px 0 0;color:${BRAND.muted};font-size:13px;"><strong>Your notes:</strong> ${escapeHtml(p.notes)}</p>` : ""}
     <p style="margin:16px 0 0;color:${BRAND.muted};font-size:13px;">
-      Tip: find a quiet, well-lit space and join a few minutes early. If you need to reschedule, contact us at
+      Tip: find a quiet, well-lit space and join a few minutes early. We've attached a calendar invite (.ics) again
+      in case you'd like to add it now. If you need to reschedule, contact us at
       <a href="mailto:${BRAND.contactEmail}" style="color:${BRAND.primary};">${BRAND.contactEmail}</a>.
     </p>
     `,
@@ -65,6 +66,7 @@ export function reminderPatient(p: ReminderPayload) {
     ...commonRows(p).map((r) => `${r.label}: ${r.value}`),
     ``,
     p.notes ? `Notes: ${p.notes}` : "",
+    `A calendar invite (.ics) is attached — open it to add this appointment to your calendar.`,
     `Open app: ${cta}`,
   ]);
   return { subject, html, text };
@@ -88,6 +90,9 @@ export function reminderExpert(p: ReminderPayload) {
       { label: "Mode", value: p.mode },
     ])}
     ${p.notes ? `<p style="margin:8px 0 0;color:${BRAND.muted};font-size:13px;"><strong>Patient notes:</strong> ${escapeHtml(p.notes)}</p>` : ""}
+    <p style="margin:16px 0 0;color:${BRAND.muted};font-size:13px;">
+      A calendar invite (.ics) is attached — open it to keep this session on your calendar.
+    </p>
     `,
     {
       preheader: `Reminder: session with ${p.patientName}`,
@@ -102,6 +107,8 @@ export function reminderExpert(p: ReminderPayload) {
     `Date: ${p.appointmentDate} ${p.appointmentTime}`,
     `Mode: ${p.mode}`,
     p.notes ? `Notes: ${p.notes}` : "",
+    ``,
+    `A calendar invite (.ics) is attached — open it to keep this session on your calendar.`,
   ]);
   return { subject, html, text };
 }
@@ -131,7 +138,8 @@ export function reminderStartingSoonPatient(p: ReminderPayload) {
     ${detailsTable(commonRows(p))}
     ${p.notes ? `<p style="margin:8px 0 0;color:${BRAND.muted};font-size:13px;"><strong>Your notes:</strong> ${escapeHtml(p.notes)}</p>` : ""}
     <p style="margin:16px 0 0;color:${BRAND.muted};font-size:13px;">
-      Tip: join a couple of minutes early so you're settled in. If something has come up, please contact us at
+      Tip: join a couple of minutes early so you're settled in. A calendar invite (.ics) is attached again
+      for your reference. If something has come up, please contact us at
       <a href="mailto:${BRAND.contactEmail}" style="color:${BRAND.primary};">${BRAND.contactEmail}</a>.
     </p>
     `,
@@ -151,6 +159,7 @@ export function reminderStartingSoonPatient(p: ReminderPayload) {
     ...commonRows(p).map((r) => `${r.label}: ${r.value}`),
     ``,
     p.notes ? `Notes: ${p.notes}` : "",
+    `A calendar invite (.ics) is attached.`,
     joinLink ? `Join now: ${joinLink}` : `Open app: ${fallbackCta}`,
   ]);
   return { subject, html, text };
@@ -177,6 +186,9 @@ export function reminderStartingSoonExpert(p: ReminderPayload) {
     ])}
     ${joinLink ? `<p style="margin:12px 0 0;color:${BRAND.muted};font-size:13px;">Use the same join link you shared with the patient — the button below opens it.</p>` : ""}
     ${p.notes ? `<p style="margin:8px 0 0;color:${BRAND.muted};font-size:13px;"><strong>Patient notes:</strong> ${escapeHtml(p.notes)}</p>` : ""}
+    <p style="margin:12px 0 0;color:${BRAND.muted};font-size:13px;">
+      A calendar invite (.ics) is attached.
+    </p>
     `,
     {
       preheader: joinLink
@@ -193,6 +205,7 @@ export function reminderStartingSoonExpert(p: ReminderPayload) {
     `Date: ${p.appointmentDate} ${p.appointmentTime}`,
     `Mode: ${p.mode}`,
     p.notes ? `Notes: ${p.notes}` : "",
+    `A calendar invite (.ics) is attached.`,
     joinLink ? `Join now: ${joinLink}` : `Open dashboard: ${fallbackCta}`,
   ]);
   return { subject, html, text };
