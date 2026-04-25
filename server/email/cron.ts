@@ -49,22 +49,75 @@ async function runReminderTick(): Promise<void> {
       // Atomic "claim then send then commit-or-rollback" pattern. We flip
       // reminderSent=true BEFORE sending so concurrent ticks/instances can't
       // race and double-deliver. If the actual send fails we revert the flag
-      // so the next tick retries it.
+      // so the next tick retries it. The claim itself also re-asserts that
+      // status is still Pending/Confirmed at the DB level, so a row that was
+      // cancelled between candidate fetch and claim is dropped here.
       const won = await storage.claimAppointmentForReminder(appt.id);
       if (!won) continue;
 
-      let ok = false;
-      try {
-        ok = await sendReminderForAppointment(appt.id);
-      } catch (err: any) {
-        console.error(`[email:reminder] failed for appointment #${appt.id}:`, err?.message || err);
-        ok = false;
+      // Re-fetch the live row right before sending. The candidate snapshot
+      // could be stale if the appointment was cancelled/completed/rescheduled
+      // between the initial query and now (e.g. a long-running tick, or the
+      // user editing while we iterate). Skip without sending if the row is
+      // no longer in a remindable state, and release the claim if the slot
+      // moved out from under us so the next tick can pick it up again.
+      const fresh = await storage.getAppointmentById(appt.id);
+      if (!fresh) {
+        console.log(`[email:reminder] skipping appt #${appt.id} — appointment no longer exists`);
+        continue;
       }
-      if (!ok) {
+      if (fresh.status !== "Pending" && fresh.status !== "Confirmed") {
+        // Status moved to Cancelled / Completed / No-show / etc. Leave the
+        // claim flipped — we never want to remind a non-active appointment,
+        // and not flipping back avoids re-evaluating it on every future tick.
+        console.log(`[email:reminder] skipping appt #${appt.id} — status=${fresh.status}`);
+        continue;
+      }
+      if (
+        fresh.appointmentDate !== appt.appointmentDate ||
+        fresh.appointmentTime !== appt.appointmentTime
+      ) {
+        // Rescheduled to a different slot. Release the claim (without
+        // sending) so the cron can re-evaluate it against the new date/time
+        // on a future tick — per spec we skip "without flipping the flag".
+        console.log(
+          `[email:reminder] skipping appt #${appt.id} — rescheduled from ${appt.appointmentDate} ${appt.appointmentTime} to ${fresh.appointmentDate} ${fresh.appointmentTime}`,
+        );
         try {
           await storage.releaseAppointmentReminderClaim(appt.id);
         } catch (err: any) {
           console.error(`[email:reminder] failed to release claim for #${appt.id}:`, err?.message || err);
+        }
+        continue;
+      }
+
+      // Pass the claimed snapshot's date/time into the send function so it
+      // can perform one final recheck right before SMTP dispatch — this
+      // closes the last sliver of TOCTOU between our recheck above and the
+      // actual mail send. The send returns a tagged result so we know
+      // whether to release or leave the claim flag.
+      let result: Awaited<ReturnType<typeof sendReminderForAppointment>>;
+      try {
+        result = await sendReminderForAppointment(appt.id, {
+          appointmentDate: appt.appointmentDate,
+          appointmentTime: appt.appointmentTime,
+        });
+      } catch (err: any) {
+        console.error(`[email:reminder] failed for appointment #${appt.id}:`, err?.message || err);
+        result = { ok: false, reason: "send_failed" };
+      }
+      if (!result.ok) {
+        // Release the claim only when retrying makes sense — i.e. a transient
+        // SMTP failure or a slot reschedule we want the next tick to pick up
+        // against the new date/time. For "cancelled" / "missing" we leave
+        // the flag flipped so the row is never reconsidered.
+        const shouldRelease = result.reason === "send_failed" || result.reason === "rescheduled";
+        if (shouldRelease) {
+          try {
+            await storage.releaseAppointmentReminderClaim(appt.id);
+          } catch (err: any) {
+            console.error(`[email:reminder] failed to release claim for #${appt.id}:`, err?.message || err);
+          }
         }
       }
     }
@@ -95,21 +148,61 @@ async function runStartingSoonReminderTick(): Promise<void> {
       // Same atomic claim/send/rollback pattern as the 24h reminder. Flip the
       // flag BEFORE sending so concurrent ticks/instances can't race and
       // double-deliver, then revert on failure so the next tick can retry.
+      // The claim itself also re-asserts that status is still
+      // Pending/Confirmed at the DB level — see claimAppointmentForStartingSoonReminder.
       const won = await storage.claimAppointmentForStartingSoonReminder(appt.id);
       if (!won) continue;
 
-      let ok = false;
-      try {
-        ok = await sendStartingSoonReminderForAppointment(appt.id);
-      } catch (err: any) {
-        console.error(`[email:starting-soon] failed for appointment #${appt.id}:`, err?.message || err);
-        ok = false;
+      // Re-fetch the live row right before sending to catch
+      // cancellations/completions/reschedules that happened between the
+      // candidate fetch and the actual send. Mirrors the 24h reminder logic.
+      const fresh = await storage.getAppointmentById(appt.id);
+      if (!fresh) {
+        console.log(`[email:starting-soon] skipping appt #${appt.id} — appointment no longer exists`);
+        continue;
       }
-      if (!ok) {
+      if (fresh.status !== "Pending" && fresh.status !== "Confirmed") {
+        // Cancelled / Completed / No-show / etc. — never want to remind for
+        // these. Leave the claim flipped so we don't reconsider it forever.
+        console.log(`[email:starting-soon] skipping appt #${appt.id} — status=${fresh.status}`);
+        continue;
+      }
+      if (
+        fresh.appointmentDate !== appt.appointmentDate ||
+        fresh.appointmentTime !== appt.appointmentTime
+      ) {
+        // Rescheduled to a different slot — release the claim (without
+        // flipping the flag) so the cron can re-evaluate it on a future tick.
+        console.log(
+          `[email:starting-soon] skipping appt #${appt.id} — rescheduled from ${appt.appointmentDate} ${appt.appointmentTime} to ${fresh.appointmentDate} ${fresh.appointmentTime}`,
+        );
         try {
           await storage.releaseAppointmentStartingSoonReminderClaim(appt.id);
         } catch (err: any) {
           console.error(`[email:starting-soon] failed to release claim for #${appt.id}:`, err?.message || err);
+        }
+        continue;
+      }
+
+      // Same final-recheck-and-tagged-result handling as the 24h reminder.
+      let result: Awaited<ReturnType<typeof sendStartingSoonReminderForAppointment>>;
+      try {
+        result = await sendStartingSoonReminderForAppointment(appt.id, {
+          appointmentDate: appt.appointmentDate,
+          appointmentTime: appt.appointmentTime,
+        });
+      } catch (err: any) {
+        console.error(`[email:starting-soon] failed for appointment #${appt.id}:`, err?.message || err);
+        result = { ok: false, reason: "send_failed" };
+      }
+      if (!result.ok) {
+        const shouldRelease = result.reason === "send_failed" || result.reason === "rescheduled";
+        if (shouldRelease) {
+          try {
+            await storage.releaseAppointmentStartingSoonReminderClaim(appt.id);
+          } catch (err: any) {
+            console.error(`[email:starting-soon] failed to release claim for #${appt.id}:`, err?.message || err);
+          }
         }
       }
     }

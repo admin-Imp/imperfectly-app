@@ -242,13 +242,64 @@ export async function notifyPasswordReset(
   });
 }
 
-// Returns true only if EVERY required send actually succeeded (or was a no-op
-// because a recipient was missing). Returns false if SMTP is unconfigured or
-// any required recipient failed — the caller uses this to decide whether to
-// flip the reminderSent flag, so transient failures get retried on the next tick.
-export async function sendReminderForAppointment(appointmentId: number): Promise<boolean> {
+// Tagged result for reminder sends. `ok: true` means at least one email was
+// dispatched and every required recipient succeeded. `ok: false` reasons:
+//   - "send_failed": SMTP unconfigured or a recipient send returned !ok.
+//     Caller should RELEASE the claim so the next tick can retry.
+//   - "missing": the appointment row vanished between claim and send. Caller
+//     should LEAVE the claim flipped (the row is gone, no point retrying).
+//   - "cancelled": status is no longer Pending/Confirmed. Caller should LEAVE
+//     the claim flipped — we never want to remind a non-active appointment.
+//   - "rescheduled": appointmentDate/Time differs from the claimed snapshot.
+//     Caller should RELEASE the claim so the cron re-evaluates the new slot.
+export type ReminderSendResult =
+  | { ok: true }
+  | { ok: false; reason: "send_failed" | "missing" | "cancelled" | "rescheduled" };
+
+// Defensive recheck shared by both reminder send functions. Returns null if
+// the row is still remindable (caller should proceed); returns a non-null
+// `{ ok:false, reason }` to abort the send.
+async function precheckReminderTarget(
+  appointmentId: number,
+  expected: { appointmentDate: string; appointmentTime: string } | undefined,
+  logTag: string,
+): Promise<ReminderSendResult | null> {
+  const live = await storage.getAppointmentById(appointmentId);
+  if (!live) {
+    console.log(`${logTag} aborting send for appt #${appointmentId} — appointment no longer exists`);
+    return { ok: false, reason: "missing" };
+  }
+  if (live.status !== "Pending" && live.status !== "Confirmed") {
+    console.log(`${logTag} aborting send for appt #${appointmentId} — status=${live.status}`);
+    return { ok: false, reason: "cancelled" };
+  }
+  if (
+    expected &&
+    (live.appointmentDate !== expected.appointmentDate ||
+      live.appointmentTime !== expected.appointmentTime)
+  ) {
+    console.log(
+      `${logTag} aborting send for appt #${appointmentId} — rescheduled from ${expected.appointmentDate} ${expected.appointmentTime} to ${live.appointmentDate} ${live.appointmentTime}`,
+    );
+    return { ok: false, reason: "rescheduled" };
+  }
+  return null;
+}
+
+// Sends the 24h reminder for an appointment. The cron passes the expected
+// date/time it claimed so we can recheck — at the send moment — that nothing
+// was cancelled or rescheduled in the tiny window since the cron's last check.
+// Returns a tagged ReminderSendResult so the caller can decide whether to
+// release or leave the claim flag (see ReminderSendResult comment).
+export async function sendReminderForAppointment(
+  appointmentId: number,
+  expected?: { appointmentDate: string; appointmentTime: string },
+): Promise<ReminderSendResult> {
+  const skip = await precheckReminderTarget(appointmentId, expected, "[email:reminder]");
+  if (skip) return skip;
+
   const payload = await buildBookingPayload({ appointmentId });
-  if (!payload) return false;
+  if (!payload) return { ok: false, reason: "missing" };
 
   const pat = reminderPatient(payload);
   const exp = reminderExpert(payload);
@@ -262,16 +313,20 @@ export async function sendReminderForAppointment(appointmentId: number): Promise
   }
   // If SMTP isn't configured (skipped) we treat the tick as "did not deliver"
   // so we keep retrying until creds appear; we also fail closed on any !ok.
-  return results.every((r) => r.ok === true);
+  return results.every((r) => r.ok === true) ? { ok: true } : { ok: false, reason: "send_failed" };
 }
 
 // Same contract as sendReminderForAppointment but for the "starting soon"
-// (~1 hour) reminder. Returns true only if every required send succeeded;
-// the caller uses this to decide whether to revert the startingSoonReminderSent
-// claim on failure so the next tick can retry.
-export async function sendStartingSoonReminderForAppointment(appointmentId: number): Promise<boolean> {
+// (~1 hour) reminder.
+export async function sendStartingSoonReminderForAppointment(
+  appointmentId: number,
+  expected?: { appointmentDate: string; appointmentTime: string },
+): Promise<ReminderSendResult> {
+  const skip = await precheckReminderTarget(appointmentId, expected, "[email:starting-soon]");
+  if (skip) return skip;
+
   const payload = await buildBookingPayload({ appointmentId });
-  if (!payload) return false;
+  if (!payload) return { ok: false, reason: "missing" };
 
   const pat = reminderStartingSoonPatient(payload);
   const exp = reminderStartingSoonExpert(payload);
@@ -283,5 +338,5 @@ export async function sendStartingSoonReminderForAppointment(appointmentId: numb
       await sendMail({ to: payload.expertEmail, subject: exp.subject, html: exp.html, text: exp.text }),
     );
   }
-  return results.every((r) => r.ok === true);
+  return results.every((r) => r.ok === true) ? { ok: true } : { ok: false, reason: "send_failed" };
 }

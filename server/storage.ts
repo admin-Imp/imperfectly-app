@@ -871,16 +871,26 @@ export const storage = {
     await db.update(appointments).set({ reminderSent: true }).where(eq(appointments.id, id));
   },
 
-  // Atomic claim: flip reminderSent to true ONLY if it's still false. Returns
+  // Atomic claim: flip reminderSent to true ONLY if it's still false AND the
+  // appointment is still in a remindable state (Pending/Confirmed). Returns
   // true if this tick "won" the claim (caller should send), false if another
-  // worker/tick already claimed it. Prevents duplicate sends under concurrent
-  // crons or restart-induced ticks. We claim BEFORE sending and revert on
-  // failure to avoid permanently suppressing a row whose send actually failed.
+  // worker/tick already claimed it OR the row was cancelled/completed/etc.
+  // between candidate fetch and claim. Prevents duplicate sends under
+  // concurrent crons or restart-induced ticks, and prevents emailing about
+  // appointments that no longer exist as scheduled. We claim BEFORE sending
+  // and revert on failure to avoid permanently suppressing a row whose send
+  // actually failed.
   async claimAppointmentForReminder(id: number): Promise<boolean> {
     const updated = await db
       .update(appointments)
       .set({ reminderSent: true })
-      .where(and(eq(appointments.id, id), eq(appointments.reminderSent, false)))
+      .where(
+        and(
+          eq(appointments.id, id),
+          eq(appointments.reminderSent, false),
+          or(eq(appointments.status, "Pending"), eq(appointments.status, "Confirmed")),
+        ),
+      )
       .returning({ id: appointments.id });
     return updated.length > 0;
   },
@@ -915,13 +925,22 @@ export const storage = {
 
   // Atomic claim mirroring claimAppointmentForReminder, but for the second
   // (1-hour) reminder. Flip startingSoonReminderSent to true ONLY if it's
-  // still false. This prevents duplicate sends across concurrent ticks or
-  // restart-induced re-runs. We claim BEFORE sending and revert on failure.
+  // still false AND the appointment is still in a remindable state
+  // (Pending/Confirmed). This prevents duplicate sends across concurrent
+  // ticks or restart-induced re-runs, and prevents emailing about
+  // appointments that were cancelled/completed between candidate fetch and
+  // claim. We claim BEFORE sending and revert on failure.
   async claimAppointmentForStartingSoonReminder(id: number): Promise<boolean> {
     const updated = await db
       .update(appointments)
       .set({ startingSoonReminderSent: true })
-      .where(and(eq(appointments.id, id), eq(appointments.startingSoonReminderSent, false)))
+      .where(
+        and(
+          eq(appointments.id, id),
+          eq(appointments.startingSoonReminderSent, false),
+          or(eq(appointments.status, "Pending"), eq(appointments.status, "Confirmed")),
+        ),
+      )
       .returning({ id: appointments.id });
     return updated.length > 0;
   },
