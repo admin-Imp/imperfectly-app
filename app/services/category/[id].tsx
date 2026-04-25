@@ -44,7 +44,17 @@ export default function CategoryDetailScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: Platform.OS === "web" ? 67 : insets.top }]}>
-      <Stack.Screen options={{ title: data?.category?.name || "Category", headerBackTitle: "Services" }} />
+      <Stack.Screen
+        options={{
+          title: data?.category?.name || "Category",
+          headerBackTitle: "Services",
+          headerLeft: () => (
+            <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace("/services")} style={{ paddingRight: 8 }}>
+              <Ionicons name="chevron-back" size={26} color={Colors.primary} />
+            </TouchableOpacity>
+          ),
+        }}
+      />
 
       {isLoading && (
         <View style={styles.centered}><ActivityIndicator color={Colors.primary} size="large" /></View>

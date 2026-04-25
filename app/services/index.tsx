@@ -45,7 +45,17 @@ export default function ServicesCatalogueScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: Platform.OS === "web" ? 67 : insets.top }]}>
-      <Stack.Screen options={{ title: "Services", headerBackTitle: "Back" }} />
+      <Stack.Screen
+        options={{
+          title: "Services",
+          headerBackTitle: "Home",
+          headerLeft: () => (
+            <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/")} style={{ paddingRight: 8 }}>
+              <Ionicons name="chevron-back" size={26} color={Colors.primary} />
+            </TouchableOpacity>
+          ),
+        }}
+      />
 
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Browse Services</Text>

@@ -45,7 +45,17 @@ export default function SubcategoryDetailScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: Platform.OS === "web" ? 67 : insets.top }]}>
-      <Stack.Screen options={{ title: "Service", headerBackTitle: "Back" }} />
+      <Stack.Screen
+        options={{
+          title: "Service",
+          headerBackTitle: "Back",
+          headerLeft: () => (
+            <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace("/services")} style={{ paddingRight: 8 }}>
+              <Ionicons name="chevron-back" size={26} color={Colors.primary} />
+            </TouchableOpacity>
+          ),
+        }}
+      />
 
       {isLoading && (
         <View style={styles.centered}><ActivityIndicator color={Colors.primary} size="large" /></View>
