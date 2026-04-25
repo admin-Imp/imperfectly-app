@@ -13,7 +13,6 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { useQuery } from "@tanstack/react-query";
 import { Audio } from "expo-av";
 import Slider from "@react-native-community/slider";
@@ -79,8 +78,6 @@ function Cover({ coverUrl, index, size, radius }: { coverUrl?: string | null; in
 export default function CalmMusicScreen() {
   const insets = useSafeAreaInsets();
   const headerTopInset = Platform.OS === "web" ? Math.max(insets.top, 16) : Math.max(insets.top, 8);
-  const navTabBarHeight = useBottomTabBarHeight();
-  const tabBarHeight = Platform.OS === "web" ? 84 : navTabBarHeight;
 
   const { data: tracks = [], isLoading, refetch } = useQuery<Track[]>({
     queryKey: ["/api/music"],
@@ -344,7 +341,7 @@ export default function CalmMusicScreen() {
       )}
 
       {currentTrack && (
-        <View style={[styles.player, { bottom: tabBarHeight }]}>
+        <View style={[styles.player, { bottom: 0 }]}>
           <View style={styles.playerTop}>
             <Cover coverUrl={currentTrack.coverUrl} index={currentIdx ?? 0} size={40} radius={8} />
             <View style={styles.playerInfo}>
