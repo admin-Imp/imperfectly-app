@@ -1,4 +1,4 @@
-import React, { ComponentProps } from "react";
+import React, { ComponentProps, useEffect, useMemo } from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Platform } from "react-native";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -25,6 +25,33 @@ export default function ServiceDetailScreen() {
 
   const service = data?.service;
   const doctor = data?.doctor;
+
+  const { data: liveCategories = [] } = useQuery<any[]>({
+    queryKey: ["/api/service-categories"],
+    queryFn: async () => {
+      const url = new URL("/api/service-categories", getApiUrl());
+      const res = await fetch(url.toString());
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
+  const matchedSubId = useMemo(() => {
+    if (!service?.name) return null;
+    const target = String(service.name).toLowerCase().trim();
+    for (const cat of liveCategories) {
+      for (const sub of (cat.subcategories ?? [])) {
+        if (String(sub?.name || "").toLowerCase().trim() === target) return sub.id;
+      }
+    }
+    return null;
+  }, [service?.name, liveCategories]);
+
+  useEffect(() => {
+    if (matchedSubId) {
+      router.replace({ pathname: "/services/subcategory/[id]", params: { id: String(matchedSubId) } } as any);
+    }
+  }, [matchedSubId, router]);
 
   return (
     <View style={[styles.container, { paddingTop: Platform.OS === "web" ? 67 : insets.top }]}>

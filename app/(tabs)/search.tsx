@@ -124,6 +124,16 @@ export default function SearchScreen() {
     ? ["All", ...liveCategories.map((c: any) => c.name)]
     : FALLBACK_SERVICE_CATS;
 
+  const subcategoryByName = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const cat of liveCategories ?? []) {
+      for (const sub of (cat.subcategories ?? [])) {
+        if (sub?.name) map.set(String(sub.name).toLowerCase().trim(), sub.id);
+      }
+    }
+    return map;
+  }, [liveCategories]);
+
   const applyFilters = useCallback(() => { setApplied({ ...draft }); setShowFilters(false); }, [draft]);
   const resetFilters = useCallback(() => { setDraft({ ...DEFAULT_FILTERS }); setApplied({ ...DEFAULT_FILTERS }); }, []);
   const filterCount = countActive(applied);
@@ -181,8 +191,18 @@ export default function SearchScreen() {
   }
 
   function ServiceCard({ item }: { item: any }) {
+    const subId = subcategoryByName.get(String(item.service.name || "").toLowerCase().trim());
+    const onPress = () => {
+      if (subId) {
+        router.push({ pathname: "/services/subcategory/[id]", params: { id: String(subId) } } as any);
+      } else if (item.doctor?.id) {
+        router.push(`/doctors/${item.doctor.id}` as any);
+      } else {
+        router.push("/services" as any);
+      }
+    };
     return (
-      <TouchableOpacity style={styles.rowCard} activeOpacity={0.75} onPress={() => router.push({ pathname: "/services/[id]", params: { id: item.service.id } })}>
+      <TouchableOpacity style={styles.rowCard} activeOpacity={0.75} onPress={onPress}>
         <View style={styles.rowCardIcon}>
           <Ionicons name="medical-outline" size={18} color="#0EA5E9" />
         </View>
