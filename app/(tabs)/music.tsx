@@ -79,7 +79,8 @@ function Cover({ coverUrl, index, size, radius }: { coverUrl?: string | null; in
 export default function CalmMusicScreen() {
   const insets = useSafeAreaInsets();
   const headerTopInset = Platform.OS === "web" ? Math.max(insets.top, 16) : Math.max(insets.top, 8);
-  const tabBarHeight = useBottomTabBarHeight();
+  const navTabBarHeight = useBottomTabBarHeight();
+  const tabBarHeight = Platform.OS === "web" ? 84 : navTabBarHeight;
 
   const { data: tracks = [], isLoading, refetch } = useQuery<Track[]>({
     queryKey: ["/api/music"],
