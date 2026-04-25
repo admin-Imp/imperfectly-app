@@ -263,6 +263,22 @@ export default function HomeScreen() {
           <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
         </TouchableOpacity>
 
+        {/* ---------- Visit Our Experts CTA ---------- */}
+        <TouchableOpacity
+          style={styles.browseServicesCard}
+          activeOpacity={0.85}
+          onPress={() => router.push("/doctors" as any)}
+        >
+          <View style={styles.browseServicesIcon}>
+            <Ionicons name="people" size={22} color={Colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.browseServicesTitle}>Visit Our Experts</Text>
+            <Text style={styles.browseServicesSub}>Browse therapists, coaches & doctors — book directly.</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
+        </TouchableOpacity>
+
         {/* ---------- Experts (hidden on home per request — kept for easy re-enable) ---------- */}
         {false && (<>
         <View style={styles.sectionHeader}>
