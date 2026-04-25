@@ -4,3 +4,4 @@ export * from "./booking";
 export * from "./walletRecharge";
 export * from "./reminder";
 export * from "./passwordReset";
+export * from "./dnsHealth";

@@ -4,6 +4,9 @@ import {
   sendReminderForAppointment,
   sendStartingSoonReminderForAppointment,
 } from "./notifications";
+import { sendMail, ADMIN_BCC, FROM_ADDRESS } from "./mailer";
+import { buildDnsHealth } from "./dnsHealth";
+import { dnsHealthAlert } from "./templates";
 
 // Parse "9:00 AM" / "14:30" into a Date relative to YYYY-MM-DD.
 function parseAppointmentDateTime(dateStr: string, timeStr: string): Date | null {
@@ -226,6 +229,103 @@ async function runPasswordResetCleanupTick(): Promise<void> {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Daily DNS health alert
+// ---------------------------------------------------------------------------
+// Runs the same MX/SPF/DKIM/DMARC checks the admin dashboard exposes via
+// `GET /api/admin/email/dns-health`, but on a schedule. If anything is red,
+// emails ADMIN_BCC so we hear about drift without an admin having to open
+// the page. Stays silent when everything passes.
+//
+// Debounce: a simple in-memory check keeps us from emailing more than once
+// per day for the same set of failures. The key is the sorted list of
+// failing check names — if the failure set changes (e.g. SPF was already
+// red and now DKIM also dropped), we send a fresh alert immediately so the
+// admin sees the new failure instead of waiting up to ~24h for the next
+// scheduled tick. The state is intentionally per-process — losing it on
+// restart means at most one extra alert (and only if records are still
+// failing), which is a fine trade-off for keeping this dependency-free.
+let lastDnsAlert: { sentAt: number; failedKey: string } | null = null;
+const DNS_ALERT_MIN_INTERVAL_MS = 23 * 60 * 60 * 1000;
+
+async function runDnsHealthAlertTick(): Promise<void> {
+  try {
+    const health = await buildDnsHealth();
+    const failed = health.checks.filter((c) => !c.ok);
+    if (failed.length === 0) {
+      // All checks pass — stay quiet (avoid noise) and clear any stale
+      // debounce so the next failure alerts immediately rather than being
+      // suppressed by an old "same failure set" key.
+      lastDnsAlert = null;
+      return;
+    }
+
+    // Stable key based on which checks are failing (not their values), so
+    // transient changes in the resolved value (e.g. TTL refresh) don't
+    // re-alert, but a new check going red does.
+    const failedKey = failed
+      .map((c) => `${c.type}:${c.name}`)
+      .sort()
+      .join("|");
+    const now = Date.now();
+    if (
+      lastDnsAlert &&
+      lastDnsAlert.failedKey === failedKey &&
+      now - lastDnsAlert.sentAt < DNS_ALERT_MIN_INTERVAL_MS
+    ) {
+      console.log(
+        `[email:dns-alert] suppressing duplicate alert for ${health.domain} (${failed.length} failing, debounced)`,
+      );
+      return;
+    }
+
+    const passed = health.checks.filter((c) => c.ok);
+    const tpl = dnsHealthAlert({
+      domain: health.domain,
+      checkedAt: health.checkedAt,
+      failed,
+      passed,
+    });
+
+    // Address the message to our own FROM mailbox and put the admin
+    // operations list in BCC. This gives true BCC delivery semantics so
+    // each admin's address isn't exposed to the other recipients in the
+    // To header. `suppressAdminBcc: true` prevents `sendMail` from then
+    // re-adding ADMIN_BCC on top (which would duplicate every address).
+    const result = await sendMail({
+      to: FROM_ADDRESS,
+      bcc: ADMIN_BCC,
+      subject: tpl.subject,
+      html: tpl.html,
+      text: tpl.text,
+      suppressAdminBcc: true,
+    });
+
+    if (result.ok || result.skipped) {
+      // Treat "skipped because SMTP not configured" as a successful debounce
+      // tick so a misconfigured environment doesn't log-spam every day.
+      lastDnsAlert = { sentAt: now, failedKey };
+      console.log(
+        `[email:dns-alert] alerted on ${failed.length} failing record(s) for ${health.domain}`,
+      );
+    } else {
+      // Send genuinely failed (SMTP error). Don't update the debounce so the
+      // next tick retries instead of staying silent for ~24h.
+      console.error(
+        `[email:dns-alert] failed to send alert for ${health.domain}: ${result.error}`,
+      );
+    }
+  } catch (err: any) {
+    console.error("[email:dns-alert] tick error:", err?.message || err);
+  }
+}
+
+// Test-only hook: lets unit tests reset the in-memory debounce between cases
+// without exporting `lastDnsAlert` directly.
+export function _resetDnsAlertDebounceForTests(): void {
+  lastDnsAlert = null;
+}
+
 export function startReminderCron(): void {
   // Run every 30 minutes, on the hour and half-hour, to keep the 23-25h window snug.
   cron.schedule("*/30 * * * *", () => {
@@ -263,4 +363,15 @@ export function startReminderCron(): void {
     void runPasswordResetCleanupTick();
   }, 10_000);
   console.log("[email:cleanup] password-reset cleanup scheduled (hourly)");
+
+  // Daily DNS health alert at 09:15 UTC. Once-per-day cadence is enough to
+  // catch overnight DNS drift the next morning, and well below DNS resolver
+  // rate limits. We deliberately do *not* run a boot tick here — every
+  // server restart would otherwise re-fire the alert (the in-memory
+  // debounce resets with the process), so the cron-only schedule is what
+  // enforces the "at most once per day" guarantee on its own.
+  cron.schedule("15 9 * * *", () => {
+    void runDnsHealthAlertTick();
+  });
+  console.log("[email:dns-alert] DNS health alert scheduled (daily 09:15 UTC)");
 }
