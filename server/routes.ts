@@ -1521,17 +1521,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
+  const ALLOWED_CONSULTATION_MODES = ["Online", "Video Call", "Audio Call", "Chat", "In Clinic", "At Home"];
+
+  app.get("/api/admin/service-subcategories/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid subcategory id" });
+      const row = await storage.getServiceSubcategoryWithCategory(id);
+      if (!row) return res.status(404).json({ error: "Subcategory not found" });
+      res.json(row);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
   app.post("/api/admin/service-subcategories", adminAuth, async (req: Request, res: Response) => {
     try {
-      const { categoryId, name, description, fee, durationMins, sortOrder, isActive } = req.body;
+      const { categoryId, name, description, fee, durationMins, consultationMode, sortOrder, isActive } = req.body;
       if (!categoryId) return res.status(400).json({ error: "categoryId is required" });
       if (!name || !String(name).trim()) return res.status(400).json({ error: "Subcategory name is required" });
+      if (consultationMode !== undefined && consultationMode !== null && !ALLOWED_CONSULTATION_MODES.includes(consultationMode)) {
+        return res.status(400).json({ error: `consultationMode must be one of ${ALLOWED_CONSULTATION_MODES.join(", ")}` });
+      }
       const row = await storage.createServiceSubcategory({
         categoryId: parseInt(categoryId),
         name: String(name).trim(),
         description: description ? String(description) : null,
         fee: fee !== undefined ? parseInt(fee) || 0 : 0,
         durationMins: durationMins !== undefined ? parseInt(durationMins) || 60 : 60,
+        consultationMode: consultationMode ? String(consultationMode) : "Online",
         sortOrder: sortOrder !== undefined ? parseInt(sortOrder) || 0 : 0,
         isActive: isActive === undefined ? true : !!isActive,
       });
@@ -1543,13 +1559,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const id = parseInt(req.params.id);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid subcategory id" });
-      const { categoryId, name, description, fee, durationMins, sortOrder, isActive } = req.body;
+      const { categoryId, name, description, fee, durationMins, consultationMode, sortOrder, isActive } = req.body;
+      if (consultationMode !== undefined && consultationMode !== null && !ALLOWED_CONSULTATION_MODES.includes(consultationMode)) {
+        return res.status(400).json({ error: `consultationMode must be one of ${ALLOWED_CONSULTATION_MODES.join(", ")}` });
+      }
       const updates: Record<string, any> = {};
       if (categoryId !== undefined) updates.categoryId = parseInt(categoryId);
       if (name !== undefined) updates.name = String(name).trim();
       if (description !== undefined) updates.description = description ? String(description) : null;
       if (fee !== undefined) updates.fee = parseInt(fee) || 0;
       if (durationMins !== undefined) updates.durationMins = parseInt(durationMins) || 60;
+      if (consultationMode !== undefined) updates.consultationMode = consultationMode ? String(consultationMode) : "Online";
       if (sortOrder !== undefined) updates.sortOrder = parseInt(sortOrder) || 0;
       if (isActive !== undefined) updates.isActive = !!isActive;
       const row = await storage.updateServiceSubcategory(id, updates);
