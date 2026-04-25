@@ -13,6 +13,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { useQuery } from "@tanstack/react-query";
 import { Audio } from "expo-av";
 import Slider from "@react-native-community/slider";
@@ -78,6 +79,7 @@ function Cover({ coverUrl, index, size, radius }: { coverUrl?: string | null; in
 export default function CalmMusicScreen() {
   const insets = useSafeAreaInsets();
   const headerTopInset = Platform.OS === "web" ? Math.max(insets.top, 16) : Math.max(insets.top, 8);
+  const tabBarHeight = useBottomTabBarHeight();
 
   const { data: tracks = [], isLoading, refetch } = useQuery<Track[]>({
     queryKey: ["/api/music"],
@@ -240,7 +242,7 @@ export default function CalmMusicScreen() {
   }
 
   // Player bar height (used for FlatList bottom padding)
-  const playerBarHeight = currentTrack ? 168 : 0;
+  const playerBarHeight = currentTrack ? 152 : 0;
 
   return (
     <View style={styles.container}>
@@ -341,9 +343,9 @@ export default function CalmMusicScreen() {
       )}
 
       {currentTrack && (
-        <View style={[styles.player, { paddingBottom: 12 + (Platform.OS === "ios" ? 0 : 0) }]}>
+        <View style={[styles.player, { bottom: tabBarHeight }]}>
           <View style={styles.playerTop}>
-            <Cover coverUrl={currentTrack.coverUrl} index={currentIdx ?? 0} size={44} radius={10} />
+            <Cover coverUrl={currentTrack.coverUrl} index={currentIdx ?? 0} size={40} radius={8} />
             <View style={styles.playerInfo}>
               <Text style={styles.playerTitle} numberOfLines={1}>{currentTrack.title}</Text>
               <Text style={styles.playerArtist} numberOfLines={1}>
@@ -451,40 +453,40 @@ const styles = StyleSheet.create({
   },
   rowPlayBtnActive: { backgroundColor: "#7C3AED" },
 
-  // Sticky player bar
+  // Sticky player bar — sits flush above the bottom tab bar
   player: {
     position: "absolute",
-    left: 8,
-    right: 8,
-    bottom: Platform.OS === "web" ? 92 : 8,
+    left: 0,
+    right: 0,
     backgroundColor: "#4C1D95",
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 12,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 10,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
-    elevation: 8,
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    elevation: 12,
   },
-  playerTop: { flexDirection: "row", alignItems: "center", gap: 12 },
+  playerTop: { flexDirection: "row", alignItems: "center", gap: 10 },
   playerInfo: { flex: 1, minWidth: 0 },
-  playerTitle: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#fff" },
-  playerArtist: { fontSize: 11.5, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.7)", marginTop: 2 },
+  playerTitle: { fontSize: 13.5, fontFamily: "Inter_700Bold", color: "#fff" },
+  playerArtist: { fontSize: 11, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.7)", marginTop: 1 },
   playerClose: { padding: 4 },
 
-  seekRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 },
-  slider: { flex: 1, height: 28 },
-  seekTime: { fontSize: 11, fontFamily: "Inter_500Medium", color: "rgba(255,255,255,0.85)", minWidth: 36, textAlign: "center" },
+  seekRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
+  slider: { flex: 1, height: 22 },
+  seekTime: { fontSize: 10.5, fontFamily: "Inter_500Medium", color: "rgba(255,255,255,0.85)", minWidth: 32, textAlign: "center" },
 
-  controls: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4, paddingHorizontal: 4 },
-  ctrlBtn: { alignItems: "center", justifyContent: "center", width: 44, height: 44 },
+  controls: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 2, paddingHorizontal: 8 },
+  ctrlBtn: { alignItems: "center", justifyContent: "center", width: 40, height: 40 },
   ctrlSkipLbl: { fontSize: 9, fontFamily: "Inter_700Bold", color: "rgba(255,255,255,0.85)", marginTop: -2 },
   playBigBtn: {
-    width: 56, height: 56, borderRadius: 28,
+    width: 50, height: 50, borderRadius: 25,
     backgroundColor: "#fff",
     alignItems: "center", justifyContent: "center",
-    shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.18, shadowRadius: 6, elevation: 4,
   },
 });
