@@ -63,6 +63,40 @@ function resolveUrl(url?: string | null): string | null {
 
 const DOC_COLORS = ["#E3F2FD", "#FFF0E6", "#F0EBFF", "#E8F5E9", "#FCE4EC", "#FFF3E0"];
 
+type TypeStyle = { bg: string; border: string; text: string };
+const TYPE_STYLE_FALLBACK: TypeStyle = { bg: "#EEF2FF", border: "#C7D2FE", text: "#4338CA" };
+const TYPE_STYLE_PALETTE: TypeStyle[] = [
+  { bg: "#E8F4FB", border: "#BBDEFB", text: "#1976D2" },
+  { bg: "#F3E8FF", border: "#E9D5FF", text: "#7E22CE" },
+  { bg: "#E8F5E9", border: "#C8E6C9", text: "#2E7D32" },
+  { bg: "#FFF3E0", border: "#FFE0B2", text: "#E65100" },
+  { bg: "#FCE4EC", border: "#F8BBD0", text: "#AD1457" },
+  { bg: "#E0F2F1", border: "#B2DFDB", text: "#00695C" },
+  { bg: "#FFF8E1", border: "#FFECB3", text: "#B26A00" },
+  { bg: "#EDE7F6", border: "#D1C4E9", text: "#4527A0" },
+];
+const TYPE_STYLE_OVERRIDES: Record<string, TypeStyle> = {
+  psychiatrist:       { bg: "#E8F4FB", border: "#BBDEFB", text: "#1976D2" },
+  neuropsychiatrist:  { bg: "#E8F4FB", border: "#BBDEFB", text: "#1976D2" },
+  psychologist:       { bg: "#F3E8FF", border: "#E9D5FF", text: "#7E22CE" },
+  counsellor:         { bg: "#E8F5E9", border: "#C8E6C9", text: "#2E7D32" },
+  counselor:          { bg: "#E8F5E9", border: "#C8E6C9", text: "#2E7D32" },
+  therapist:          { bg: "#FFF3E0", border: "#FFE0B2", text: "#E65100" },
+  coach:              { bg: "#E0F2F1", border: "#B2DFDB", text: "#00695C" },
+  "life coach":       { bg: "#E0F2F1", border: "#B2DFDB", text: "#00695C" },
+  nutritionist:       { bg: "#FFF8E1", border: "#FFECB3", text: "#B26A00" },
+  dietitian:          { bg: "#FFF8E1", border: "#FFECB3", text: "#B26A00" },
+  "child specialist": { bg: "#FCE4EC", border: "#F8BBD0", text: "#AD1457" },
+};
+function getExpertTypeStyle(label?: string | null): TypeStyle {
+  if (!label) return TYPE_STYLE_FALLBACK;
+  const key = String(label).trim().toLowerCase();
+  if (TYPE_STYLE_OVERRIDES[key]) return TYPE_STYLE_OVERRIDES[key];
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return TYPE_STYLE_PALETTE[h % TYPE_STYLE_PALETTE.length];
+}
+
 // Deterministic demo profile photo when no uploaded photoUrl exists, so the
 // experts list never looks empty. Pravatar exposes ~70 real-looking faces
 // keyed 1..70; we map by stable expert id so each doctor keeps the same face
@@ -306,10 +340,11 @@ export default function ExpertCard({ expert }: { expert: any }) {
     bookMutation.mutate();
   };
 
-  const primarySpecialty: string | null =
-    (Array.isArray(expert.specialties) && expert.specialties[0]) ||
+  const expertTypeLabel: string | null =
     expert.expertType ||
+    (Array.isArray(expert.specialties) && expert.specialties[0]) ||
     null;
+  const typeStyle = getExpertTypeStyle(expertTypeLabel);
 
   const langs: string[] = Array.isArray(expert.languages)
     ? expert.languages.slice(0, 4)
@@ -356,10 +391,10 @@ export default function ExpertCard({ expert }: { expert: any }) {
               </TouchableOpacity>
             </View>
 
-            {primarySpecialty && (
-              <View style={s.specPill}>
-                <Text style={s.specPillText} numberOfLines={1}>
-                  {primarySpecialty}
+            {expertTypeLabel && (
+              <View style={[s.specPill, { backgroundColor: typeStyle.bg, borderColor: typeStyle.border }]}>
+                <Text style={[s.specPillText, { color: typeStyle.text }]} numberOfLines={1}>
+                  {expertTypeLabel}
                 </Text>
               </View>
             )}
