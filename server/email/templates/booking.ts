@@ -15,6 +15,9 @@ export type BookingPayload = {
   appointmentDate: string;
   appointmentTime: string;
   mode: string;
+  // For online sessions, the join URL surfaced in the "starting soon" reminder
+  // as a prominent CTA. Optional — in-person/offline appointments won't have one.
+  meetingLink?: string | null;
   notes?: string | null;
   // payment fields — all monetary values are in PAISE (1 INR = 100 paise),
   // matching the booking/payment pipeline. formatINR converts for display.

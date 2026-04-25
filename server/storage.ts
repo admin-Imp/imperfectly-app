@@ -855,6 +855,47 @@ export const storage = {
     await db.update(appointments).set({ reminderSent: false }).where(eq(appointments.id, id));
   },
 
+  // Appointments needing a "starting soon" (~1 hour) reminder. Pulls anything
+  // Pending/Confirmed today (the 1h window can only land on a same-day appointment
+  // — even an appointment at 00:30 needs a tick from 23:30 the day before, but
+  // those tick-times share the same calendar day in practice; we still include
+  // tomorrow as a safety net for boundary cases). The cron does precise window
+  // filtering since appointmentDate/Time are stored as separate text columns.
+  async getAppointmentsNeedingStartingSoonReminder(): Promise<any[]> {
+    const today = new Date();
+    const tomorrow = new Date(today.getTime() + 24 * 3600 * 1000);
+    const fmt = (d: Date) => d.toISOString().slice(0, 10);
+    const candidateDates = [fmt(today), fmt(tomorrow)];
+
+    const rows = await db
+      .select()
+      .from(appointments)
+      .where(
+        and(
+          eq(appointments.startingSoonReminderSent, false),
+          or(eq(appointments.status, "Pending"), eq(appointments.status, "Confirmed")),
+        ),
+      );
+    return rows.filter((r) => candidateDates.includes(r.appointmentDate));
+  },
+
+  // Atomic claim mirroring claimAppointmentForReminder, but for the second
+  // (1-hour) reminder. Flip startingSoonReminderSent to true ONLY if it's
+  // still false. This prevents duplicate sends across concurrent ticks or
+  // restart-induced re-runs. We claim BEFORE sending and revert on failure.
+  async claimAppointmentForStartingSoonReminder(id: number): Promise<boolean> {
+    const updated = await db
+      .update(appointments)
+      .set({ startingSoonReminderSent: true })
+      .where(and(eq(appointments.id, id), eq(appointments.startingSoonReminderSent, false)))
+      .returning({ id: appointments.id });
+    return updated.length > 0;
+  },
+
+  async releaseAppointmentStartingSoonReminderClaim(id: number): Promise<void> {
+    await db.update(appointments).set({ startingSoonReminderSent: false }).where(eq(appointments.id, id));
+  },
+
   async getOrCreateWallet(userId: string) {
     let [wallet] = await db.select().from(wallets).where(eq(wallets.userId, userId));
     if (!wallet) {

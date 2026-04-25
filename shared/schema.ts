@@ -173,6 +173,7 @@ export const appointments = pgTable("appointments", {
   paymentStatus: text("payment_status").default("Pending").notNull(),
   notes: text("notes"),
   reminderSent: boolean("reminder_sent").default(false).notNull(),
+  startingSoonReminderSent: boolean("starting_soon_reminder_sent").default(false).notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

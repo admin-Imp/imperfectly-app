@@ -10,6 +10,8 @@ import {
   walletRechargeAdmin,
   reminderPatient,
   reminderExpert,
+  reminderStartingSoonPatient,
+  reminderStartingSoonExpert,
   passwordReset,
   type BookingKind,
   type BookingPayload,
@@ -83,6 +85,7 @@ export async function buildBookingPayload(
     appointmentDate: appt.appointmentDate,
     appointmentTime: appt.appointmentTime,
     mode: appt.mode,
+    meetingLink: appt.meetingLink,
     notes: appt.notes,
     paymentMethod: args.paymentMethod,
     amount: args.amount,
@@ -259,5 +262,26 @@ export async function sendReminderForAppointment(appointmentId: number): Promise
   }
   // If SMTP isn't configured (skipped) we treat the tick as "did not deliver"
   // so we keep retrying until creds appear; we also fail closed on any !ok.
+  return results.every((r) => r.ok === true);
+}
+
+// Same contract as sendReminderForAppointment but for the "starting soon"
+// (~1 hour) reminder. Returns true only if every required send succeeded;
+// the caller uses this to decide whether to revert the startingSoonReminderSent
+// claim on failure so the next tick can retry.
+export async function sendStartingSoonReminderForAppointment(appointmentId: number): Promise<boolean> {
+  const payload = await buildBookingPayload({ appointmentId });
+  if (!payload) return false;
+
+  const pat = reminderStartingSoonPatient(payload);
+  const exp = reminderStartingSoonExpert(payload);
+
+  const results: Array<{ ok: boolean; skipped?: boolean }> = [];
+  results.push(await sendMail({ to: payload.patientEmail, subject: pat.subject, html: pat.html, text: pat.text }));
+  if (payload.expertEmail) {
+    results.push(
+      await sendMail({ to: payload.expertEmail, subject: exp.subject, html: exp.html, text: exp.text }),
+    );
+  }
   return results.every((r) => r.ok === true);
 }
