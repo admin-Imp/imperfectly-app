@@ -943,6 +943,9 @@ function showSubcategoryForm(sub, defaultCategoryId) {
       <div class="form-group"><label>Description</label><input id="sub-desc" value="${escAttr(sub?.description)}"></div>
       <div class="form-group"><label>Fee (₹)</label><input id="sub-fee" type="number" value="${sub?.fee ?? 0}"></div>
       <div class="form-group"><label>Duration (minutes)</label><input id="sub-duration" type="number" value="${sub?.durationMins ?? 60}"></div>
+      <div class="form-group"><label>Consultation Mode</label><select id="sub-mode" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px">
+        ${['Online','Video Call','Audio Call','Chat','In Clinic','At Home'].map(m => `<option value="${m}" ${(sub?.consultationMode || 'Online') === m ? 'selected' : ''}>${m}</option>`).join('')}
+      </select></div>
       <div class="form-group"><label>Sort Order</label><input id="sub-sort" type="number" value="${sub?.sortOrder ?? 0}"></div>
       <div class="form-group"><label><input id="sub-active" type="checkbox" ${sub?.isActive !== false ? 'checked' : ''}> Active</label></div>
       <div style="display:flex;gap:12px;margin-top:24px">
@@ -965,6 +968,7 @@ async function saveSubcategory(id) {
     description: document.getElementById('sub-desc').value.trim() || null,
     fee: parseInt(document.getElementById('sub-fee').value) || 0,
     durationMins: parseInt(document.getElementById('sub-duration').value) || 60,
+    consultationMode: document.getElementById('sub-mode').value || 'Online',
     sortOrder: parseInt(document.getElementById('sub-sort').value) || 0,
     isActive: document.getElementById('sub-active').checked,
   };

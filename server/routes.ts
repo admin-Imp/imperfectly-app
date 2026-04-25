@@ -2292,8 +2292,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   app.get("/api/service-categories", async (_req: Request, res: Response) => {
-    try { res.json(await storage.getServiceCategories(false)); }
-    catch (error: any) { res.status(500).json({ error: error.message }); }
+    try {
+      const data = await storage.getServiceCatalogueWithSubcategories();
+      res.json(data);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.get("/api/service-categories/:id/subcategories", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const cat = await storage.getServiceCategoryById(id);
+      if (!cat || !cat.isActive) return res.status(404).json({ error: "Category not found" });
+      const subs = await storage.getSubcategoriesForCategory(id, false);
+      res.json(subs);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
   app.get("/api/service-categories/:id", async (req: Request, res: Response) => {

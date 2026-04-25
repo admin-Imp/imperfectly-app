@@ -14,6 +14,7 @@ type Subcategory = {
   description: string | null;
   fee: number;
   durationMins: number;
+  consultationMode: string | null;
   isActive: boolean;
 };
 
@@ -75,6 +76,7 @@ export default function SubcategoryDetailScreen() {
           <View style={styles.detailsCard}>
             <Text style={styles.sectionLabel}>Service Details</Text>
             <DetailRow icon="time-outline" label="Duration" value={`${sub.durationMins} minutes`} />
+            <DetailRow icon="videocam-outline" label="Mode" value={sub.consultationMode || "Online"} />
             <DetailRow icon="cash-outline" label="Fee" value={`₹${sub.fee}`} />
           </View>
 

@@ -101,7 +101,9 @@ export default function BookAppointmentScreen() {
   const [step, setStep] = useState(0);
   const [selectedDate, setSelectedDate] = useState<{ date: Date; label: string; weekday: string } | null>(null);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
-  const [selectedMode, setSelectedMode] = useState<string | null>(bookingTarget === "doctor" ? null : "Online");
+  const [selectedMode, setSelectedMode] = useState<string | null>(
+    bookingTarget === "doctor" ? null : "Online",
+  );
   const [notes, setNotes] = useState("");
   const [couponCode, setCouponCode] = useState("");
   const [couponResult, setCouponResult] = useState<{ valid: boolean; discountPercent?: number; error?: string } | null>(null);
@@ -148,6 +150,12 @@ export default function BookAppointmentScreen() {
   });
   const subcategory = subcategoryData?.subcategory;
   const subcategoryCategory = subcategoryData?.category;
+
+  useEffect(() => {
+    if (bookingTarget === "subcategory" && subcategory?.consultationMode && !selectedMode) {
+      setSelectedMode(subcategory.consultationMode);
+    }
+  }, [bookingTarget, subcategory?.consultationMode, selectedMode]);
 
   const subjectTitle =
     bookingTarget === "doctor"      ? expertDisplayLabel(doctor)

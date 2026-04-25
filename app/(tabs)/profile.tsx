@@ -647,7 +647,7 @@ export default function ProfileScreen() {
               return (
                 <View key={item.id} style={[styles.upcomingApptItem, { opacity: 0.75 }]}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.upcomingApptDoctor}>{item.doctorDisplayCode || item.doctorId || item.serviceName || item.packageName || "Booking"}</Text>
+                    <Text style={styles.upcomingApptDoctor}>{item.doctorDisplayCode || item.doctorId || item.subcategoryName || item.serviceName || item.packageName || "Booking"}</Text>
                     <Text style={styles.upcomingApptDetail}>{item.appointmentDate} · {item.appointmentTime} · {item.mode}</Text>
                   </View>
                   <View style={[styles.statusBadge, { backgroundColor: sc.bg }]}>

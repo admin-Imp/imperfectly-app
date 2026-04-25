@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, serial, integer, timestamp, boolean, numeric, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, serial, integer, timestamp, boolean, numeric, jsonb, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -165,7 +165,7 @@ export const appointments = pgTable("appointments", {
   doctorId: integer("doctor_id").references(() => doctors.id),
   serviceId: integer("service_id").references(() => doctorServices.id),
   packageId: integer("package_id").references(() => doctorPackages.id),
-  subcategoryId: integer("subcategory_id"),
+  subcategoryId: integer("subcategory_id").references(() => serviceSubcategories.id),
   appointmentDate: text("appointment_date").notNull(),
   appointmentTime: text("appointment_time").notNull(),
   mode: text("mode").notNull(),
@@ -195,10 +195,13 @@ export const serviceSubcategories = pgTable("service_subcategories", {
   description: text("description"),
   fee: integer("fee").notNull().default(0),
   durationMins: integer("duration_mins").notNull().default(60),
+  consultationMode: text("consultation_mode").default("Online").notNull(),
   sortOrder: integer("sort_order").default(0).notNull(),
   isActive: boolean("is_active").default(true).notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
-});
+}, (table) => ({
+  categoryNameUnique: uniqueIndex("service_subcategories_category_name_unique").on(table.categoryId, table.name),
+}));
 
 export const conversations = pgTable("conversations", {
   id: serial("id").primaryKey(),
