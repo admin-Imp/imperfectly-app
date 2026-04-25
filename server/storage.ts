@@ -483,9 +483,12 @@ export const storage = {
     ];
 
     const existingRows = await db.select({ doctorId: doctors.doctorId, email: doctors.email, password: doctors.password }).from(doctors);
-    const existingSet = new Set(existingRows.map(d => d.doctorId));
-    const toInsert = demoDoctors.filter(d => !existingSet.has(d.doctorId));
-    if (toInsert.length > 0) await db.insert(doctors).values(toInsert);
+    const existingDoctorIds = new Set(existingRows.map(d => d.doctorId));
+    const existingEmails = new Set(existingRows.map(d => (d.email ?? "").toLowerCase()).filter(e => e.length > 0));
+    const toInsert = demoDoctors.filter(d => !existingDoctorIds.has(d.doctorId) && !existingEmails.has(d.email.toLowerCase()));
+    if (toInsert.length > 0) {
+      await db.insert(doctors).values(toInsert).onConflictDoNothing();
+    }
 
     // Backfill default email/password for any seeded demo doctor missing them
     for (const demo of demoDoctors) {
