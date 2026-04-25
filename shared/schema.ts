@@ -82,6 +82,15 @@ export const adminUsers = pgTable("admin_users", {
   id: serial("id").primaryKey(),
   username: text("username").notNull().unique(),
   password: text("password").notNull(),
+  // Optional contact email — used as the destination for password-reset links.
+  // Nullable so existing admin rows seeded without one keep working; an admin
+  // without an email simply can't self-serve a reset (request returns the
+  // generic anti-enumeration response and no mail is sent).
+  email: text("email").unique(),
+  // Hashed (sha256) reset token. The plain token only ever lives in the email
+  // link; we store the hash so a DB read alone can't be used to reset.
+  passwordResetToken: text("password_reset_token"),
+  passwordResetExpiry: timestamp("password_reset_expiry"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

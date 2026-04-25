@@ -220,6 +220,15 @@ export const storage = {
     return admin;
   },
 
+  async getAdminUserByEmail(email: string): Promise<any | undefined> {
+    const normalized = email.trim().toLowerCase();
+    const [admin] = await db
+      .select()
+      .from(adminUsers)
+      .where(eq(adminUsers.email, normalized));
+    return admin;
+  },
+
   async validateAdmin(username: string, password: string): Promise<boolean> {
     const admin = await this.getAdminUser(username);
     if (!admin) return false;
@@ -230,11 +239,71 @@ export const storage = {
   async ensureDefaultAdmin(): Promise<void> {
     const existing = await this.getAdminUser("admin");
     const hashed = hashPassword("admin123");
+    // Optional: backfill the default admin's contact email from env so the
+    // password-reset flow has a destination out of the box. We never blank a
+    // pre-existing email — once an admin sets one we leave it alone.
+    const seedEmail = (process.env.ADMIN_EMAIL || "").trim().toLowerCase() || null;
     if (!existing) {
-      await db.insert(adminUsers).values({ username: "admin", password: hashed });
-    } else if (existing.password !== hashed) {
-      await db.update(adminUsers).set({ password: hashed }).where(eq(adminUsers.username, "admin"));
+      await db
+        .insert(adminUsers)
+        .values({ username: "admin", password: hashed, email: seedEmail });
+    } else {
+      const updates: Record<string, any> = {};
+      if (existing.password !== hashed) updates.password = hashed;
+      if (seedEmail && !existing.email) updates.email = seedEmail;
+      if (Object.keys(updates).length > 0) {
+        await db
+          .update(adminUsers)
+          .set(updates)
+          .where(eq(adminUsers.username, "admin"));
+      }
     }
+  },
+
+  async storeAdminPasswordResetToken(
+    email: string,
+    hashedToken: string,
+    expiry: Date,
+  ): Promise<void> {
+    const normalized = email.trim().toLowerCase();
+    await db
+      .update(adminUsers)
+      .set({ passwordResetToken: hashedToken, passwordResetExpiry: expiry })
+      .where(eq(adminUsers.email, normalized));
+  },
+
+  async getAdminByPasswordResetToken(hashedToken: string): Promise<any | null> {
+    const [admin] = await db
+      .select()
+      .from(adminUsers)
+      .where(eq(adminUsers.passwordResetToken, hashedToken));
+    return admin || null;
+  },
+
+  // Atomic single-use reset for admins: matches on hashed token AND non-expired
+  // in the WHERE clause and clears both fields in the same UPDATE. Two concurrent
+  // requests with the same token can't both succeed, and a token whose expiry
+  // just passed can't sneak through between a pre-check and the update.
+  async resetAdminPasswordByToken(
+    hashedToken: string,
+    newPassword: string,
+  ): Promise<any | null> {
+    const hashed = hashPassword(newPassword);
+    const [updated] = await db
+      .update(adminUsers)
+      .set({
+        password: hashed,
+        passwordResetToken: null,
+        passwordResetExpiry: null,
+      })
+      .where(
+        and(
+          eq(adminUsers.passwordResetToken, hashedToken),
+          gte(adminUsers.passwordResetExpiry, new Date()),
+        ),
+      )
+      .returning();
+    return updated || null;
   },
 
   async getDashboardStats(): Promise<any> {
@@ -1408,6 +1477,25 @@ export const storage = {
     } catch (err: any) {
       console.error(
         "[storage] cleanupExpiredPasswordResetTokens(doctors) failed:",
+        err?.message || err,
+      );
+    }
+
+    try {
+      const clearedAdmins = await db
+        .update(adminUsers)
+        .set({ passwordResetToken: null, passwordResetExpiry: null })
+        .where(
+          and(
+            isNotNull(adminUsers.passwordResetExpiry),
+            lt(adminUsers.passwordResetExpiry, now),
+          ),
+        )
+        .returning({ id: adminUsers.id });
+      total += clearedAdmins.length;
+    } catch (err: any) {
+      console.error(
+        "[storage] cleanupExpiredPasswordResetTokens(admins) failed:",
         err?.message || err,
       );
     }

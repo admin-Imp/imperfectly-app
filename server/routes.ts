@@ -753,6 +753,145 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ============== Admin password reset ==========================
+  // Mirrors the patient (`/api/auth/*`) and expert (`/api/expert/*`) flows:
+  // generic anti-enumeration response, 30-min TTL, single-use token, hashed
+  // at rest. Reset link points back to the admin panel (`/admin?reset_token=`)
+  // since admins only sign in there — no native deep link is needed.
+
+  app.post(
+    "/api/admin/forgot-password",
+    async (req: Request, res: Response) => {
+      try {
+        const { email } = req.body || {};
+        if (!email || typeof email !== "string") {
+          return res.status(400).json({ error: "Email is required" });
+        }
+
+        const normalized = email.trim().toLowerCase();
+        const admin = await storage.getAdminUserByEmail(normalized);
+
+        // Always respond with the same success shape — never confirm or deny
+        // whether an admin account exists. This blocks the endpoint from being
+        // used as an account-enumeration oracle.
+        const genericResponse = {
+          message:
+            "If an admin account exists for that email, a password reset link has been sent.",
+        };
+
+        if (!admin || !admin.email) {
+          return res.json(genericResponse);
+        }
+
+        // 32 random bytes → 256 bits of entropy, base64url so it's safe in URLs.
+        const rawToken = randomBytes(32).toString("base64url");
+        const hashedToken = createHash("sha256")
+          .update(rawToken)
+          .digest("hex");
+        const expiry = new Date(
+          Date.now() + PASSWORD_RESET_TTL_MINUTES * 60 * 1000,
+        );
+
+        await storage.storeAdminPasswordResetToken(
+          admin.email,
+          hashedToken,
+          expiry,
+        );
+
+        // Admin panel is web-only — link straight to /admin with the token in
+        // the query string. The page detects `reset_token` and shows the
+        // set-new-password card instead of the login card.
+        const resetUrl = `${getAppBaseUrl()}/admin?reset_token=${rawToken}`;
+
+        const result = await notifyPasswordReset({
+          to: admin.email,
+          fullName: admin.username,
+          resetUrl,
+          expiresInMinutes: PASSWORD_RESET_TTL_MINUTES,
+        });
+
+        if (!result.ok && !result.skipped) {
+          // SMTP failed. We log it server-side, but we DO NOT change the response
+          // to the client — leaking "send failed" only for real accounts would
+          // turn this endpoint into an account-enumeration oracle during a mail
+          // outage. The admin will simply not get the email and can re-request.
+          console.error(
+            `[auth] admin password reset email failed for ${admin.email}: ${result.error}`,
+          );
+        }
+
+        res.json(genericResponse);
+      } catch (error: any) {
+        console.error("[auth] admin forgot-password error:", error);
+        res
+          .status(500)
+          .json({ error: error.message || "Failed to send reset email" });
+      }
+    },
+  );
+
+  app.post(
+    "/api/admin/reset-password",
+    async (req: Request, res: Response) => {
+      try {
+        const { token, newPassword } = req.body || {};
+
+        if (!newPassword || typeof newPassword !== "string") {
+          return res.status(400).json({ error: "New password is required" });
+        }
+        if (newPassword.length < 6) {
+          return res
+            .status(400)
+            .json({ error: "Password must be at least 6 characters" });
+        }
+        if (!token || typeof token !== "string") {
+          return res.status(400).json({ error: "A reset token is required" });
+        }
+
+        const hashedToken = createHash("sha256").update(token).digest("hex");
+        const owner = await storage.getAdminByPasswordResetToken(hashedToken);
+
+        if (
+          !owner ||
+          !owner.passwordResetExpiry ||
+          new Date() > owner.passwordResetExpiry
+        ) {
+          return res
+            .status(400)
+            .json({ error: "This reset link is invalid or has expired" });
+        }
+
+        // Atomic single-use: matches on hashed token in the WHERE clause and
+        // clears it in the same UPDATE, so a second concurrent request loses.
+        const updated = await storage.resetAdminPasswordByToken(
+          hashedToken,
+          newPassword,
+        );
+        if (!updated) {
+          return res
+            .status(400)
+            .json({ error: "This reset link is invalid or has expired" });
+        }
+
+        // Invalidate ALL active admin sessions after a successful reset.
+        // Admin tokens are opaque hashes (no username embedded) and live in
+        // an in-memory Set, so we can't filter by user — but in practice the
+        // app only ships with one admin account, so blanket invalidation is
+        // both safe and cheap (the resetting admin just signs in again with
+        // their new password).
+        adminTokens.clear();
+
+        return res.json({ message: "Password reset successfully" });
+      } catch (error: any) {
+        console.error("[auth] admin reset-password error:", error);
+        res
+          .status(500)
+          .json({ error: error.message || "Failed to reset password" });
+      }
+    },
+  );
+  // ==============================================================
+
   const adminAuth = (req: Request, res: Response, next: NextFunction) => {
     const token = req.headers.authorization?.replace("Bearer ", "");
     if (!token || !adminTokens.has(token)) {
@@ -2406,6 +2545,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const adminHtml = fs.readFileSync(adminTemplatePath, "utf-8");
     app.get("/admin", (_req: Request, res: Response) => {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
+      // Defeat browser/proxy caching so iterations on the admin SPA (and
+      // Playwright-based tests) always see the latest markup + JS.
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+      res.setHeader("Pragma", "no-cache");
+      res.setHeader("Expires", "0");
       res.send(adminHtml);
     });
   }
