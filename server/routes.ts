@@ -1483,9 +1483,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           data.password = hashPassword(trimmed);
         }
       } else if (data.password !== undefined) {
-        // Reject any non-string password value outright instead of silently
-        // dropping it — keeps callers from accidentally null-ing the column.
-        delete data.password;
+        // Reject any non-string password value outright (e.g. null, number,
+        // object) — silently dropping it would mask a buggy admin-panel
+        // payload, and accepting it could null out the column. A clear 400
+        // is the safest signal to the caller.
+        return res.status(400).json({ error: "Password must be a string" });
       }
       // If the admin is editing the email, enforce a non-empty, valid value.
       // (Leaving the field absent keeps the existing email untouched.)
