@@ -48,6 +48,7 @@ interface AuthContextType {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   loginExpert: (email: string, password: string) => Promise<void>;
+  loginUnified: (email: string, password: string) => Promise<"user" | "expert">;
   register: (data: any) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (data: Partial<User>) => Promise<void>;
@@ -61,6 +62,7 @@ const AuthContext = createContext<AuthContextType>({
   loading: true,
   login: async () => {},
   loginExpert: async () => {},
+  loginUnified: async () => "user",
   register: async () => {},
   logout: async () => {},
   updateProfile: async () => {},
@@ -184,6 +186,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await AsyncStorage.removeItem("user");
   }, []);
 
+  // Single login that handles BOTH patient and expert credentials. The
+  // server's `/api/auth/login-unified` endpoint tries the patients table
+  // first, then the experts table, and returns the matching account along
+  // with a `role` discriminator. We populate the right state slot, persist
+  // the right AsyncStorage keys, and return the role so the caller can
+  // route to the correct dashboard.
+  const loginUnified = useCallback(async (email: string, password: string): Promise<"user" | "expert"> => {
+    const res  = await apiRequest("POST", "/api/auth/login-unified", { email, password });
+    const data = await res.json();
+    const { token, role: returnedRole, ...accountFields } = data || {};
+    if (token) {
+      setAuthToken(token);
+      await AsyncStorage.setItem("authToken", token);
+    }
+    if (returnedRole === "expert") {
+      setExpert(accountFields);
+      setUser(null);
+      setRole("expert");
+      await AsyncStorage.setItem("expert", JSON.stringify(accountFields));
+      await AsyncStorage.setItem("role", "expert");
+      await AsyncStorage.removeItem("user");
+      // Experts don't currently have a registered-push flow on the server
+      // (the cron only sends to patients), so we deliberately skip the push
+      // registration here. If we ever add expert push notifications, gate
+      // the call so logout's `unregisterDeviceForPush()` still works.
+      return "expert";
+    }
+    // Default branch: treat as a patient. The server only ever returns
+    // role: "user" or role: "expert" — we fall through to "user" for any
+    // unexpected value so the worst case is a wrong dashboard, not a crash.
+    setUser(accountFields);
+    setExpert(null);
+    setRole("user");
+    await AsyncStorage.setItem("user", JSON.stringify(accountFields));
+    await AsyncStorage.setItem("role", "user");
+    await AsyncStorage.removeItem("expert");
+    void registerDeviceForPush();
+    return "user";
+  }, []);
+
   const register = useCallback(async (formData: any) => {
     const res  = await apiRequest("POST", "/api/auth/register", formData);
     const data = await res.json();
@@ -236,7 +278,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, expert, role, loading, login, loginExpert, register, logout, updateProfile, updateExpert }}>
+    <AuthContext.Provider value={{ user, expert, role, loading, login, loginExpert, loginUnified, register, logout, updateProfile, updateExpert }}>
       {children}
     </AuthContext.Provider>
   );

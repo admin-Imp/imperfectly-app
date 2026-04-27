@@ -8,16 +8,14 @@ import { useAuth } from "@/contexts/AuthContext";
 
 const logoImage = require("@/assets/logo.png");
 
-type Mode = "patient" | "expert";
-
 export default function LoginScreen() {
-  const { login, loginExpert } = useAuth();
+  const { loginUnified } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ resetSuccess?: string; mode?: string }>();
-  const [mode, setMode] = useState<Mode>(params.mode === "expert" ? "expert" : "patient");
+  const params = useLocalSearchParams<{ resetSuccess?: string }>();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState(params.resetSuccess === "1" ? "Password reset successfully! Please sign in." : "");
@@ -31,16 +29,22 @@ export default function LoginScreen() {
     setError("");
     setSuccessMsg("");
     try {
-      if (mode === "expert") {
-        await loginExpert(email.trim().toLowerCase(), password);
+      // The unified endpoint figures out whether this is a patient or an
+      // expert account and returns the role. We branch on that to land the
+      // user on the right home screen — the router could also do this via
+      // app/index.tsx's role check, but doing it here means there's no
+      // intermediate flicker.
+      const role = await loginUnified(email.trim().toLowerCase(), password);
+      if (role === "expert") {
         router.replace("/(expert)" as any);
       } else {
-        await login(email.trim().toLowerCase(), password);
         router.replace("/(tabs)");
       }
     } catch (e: any) {
       const msg = e.message || "";
       if (msg.includes("401")) {
+        // Single generic message — never reveal whether the email belongs
+        // to a patient or an expert account.
         setError("Invalid email or password");
       } else {
         setError("Something went wrong. Please try again.");
@@ -48,13 +52,6 @@ export default function LoginScreen() {
     } finally {
       setLoading(false);
     }
-  };
-
-  const switchMode = (next: Mode) => {
-    if (next === mode) return;
-    setMode(next);
-    setError("");
-    setSuccessMsg("");
   };
 
   const topInset = Platform.OS === "web" ? 67 : insets.top;
@@ -68,9 +65,7 @@ export default function LoginScreen() {
         <View style={styles.header}>
           <Image source={logoImage} style={styles.logo} resizeMode="contain" />
           <Text style={styles.brand}>Imperfectly</Text>
-          <Text style={styles.subtitle}>
-            {mode === "expert" ? "Expert sign in" : "Welcome back"}
-          </Text>
+          <Text style={styles.subtitle}>Welcome back</Text>
         </View>
 
         <View style={styles.form}>
@@ -78,7 +73,7 @@ export default function LoginScreen() {
             <Text style={styles.label}>Email</Text>
             <TextInput
               style={styles.input}
-              placeholder={mode === "expert" ? "expert@imperfectly.co" : "your@email.com"}
+              placeholder="your@email.com"
               placeholderTextColor={Colors.textLight}
               value={email}
               onChangeText={setEmail}
@@ -91,15 +86,29 @@ export default function LoginScreen() {
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Password</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter your password"
-              placeholderTextColor={Colors.textLight}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              testID="login-password"
-            />
+            <View style={styles.passwordRow}>
+              <TextInput
+                style={[styles.input, styles.passwordInput]}
+                placeholder="Enter your password"
+                placeholderTextColor={Colors.textLight}
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry={!showPassword}
+                testID="login-password"
+              />
+              <TouchableOpacity
+                style={styles.eyeBtn}
+                onPress={() => setShowPassword(s => !s)}
+                accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                testID="login-password-toggle"
+              >
+                <Ionicons
+                  name={showPassword ? "eye-off-outline" : "eye-outline"}
+                  size={22}
+                  color={Colors.textSecondary}
+                />
+              </TouchableOpacity>
+            </View>
           </View>
 
           {successMsg ? (
@@ -120,50 +129,26 @@ export default function LoginScreen() {
             {loading ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text style={styles.buttonText}>
-                {mode === "expert" ? "Sign In as Expert" : "Sign In"}
-              </Text>
+              <Text style={styles.buttonText}>Sign In</Text>
             )}
           </TouchableOpacity>
 
-          {mode === "patient" ? (
-            <>
-              <TouchableOpacity
-                style={styles.forgotButton}
-                onPress={() => router.push("/(auth)/forgot-password")}
-                testID="forgot-password-link"
-              >
-                <Text style={styles.forgotText}>Forgot Password?</Text>
-              </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.forgotButton}
+            onPress={() => router.push("/(auth)/forgot-password")}
+            testID="forgot-password-link"
+          >
+            <Text style={styles.forgotText}>Forgot Password?</Text>
+          </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.linkButton}
-                onPress={() => router.push("/(auth)/register")}
-              >
-                <Text style={styles.linkText}>
-                  Don't have an account? <Text style={styles.linkAccent}>Sign Up</Text>
-                </Text>
-              </TouchableOpacity>
-            </>
-          ) : (
-            <>
-              <TouchableOpacity
-                style={styles.forgotButton}
-                onPress={() => router.push({ pathname: "/(auth)/forgot-password", params: { mode: "expert" } })}
-                testID="expert-forgot-password-link"
-              >
-                <Text style={styles.forgotText}>Forgot Password?</Text>
-              </TouchableOpacity>
-
-              <View style={styles.expertHint}>
-                <Ionicons name="information-circle-outline" size={16} color={Colors.textSecondary} />
-                <Text style={styles.expertHintText}>
-                  Demo experts: sarah@imperfectly.co, arjun@imperfectly.co, priya@imperfectly.co — password{" "}
-                  <Text style={styles.expertHintCode}>expert123</Text>
-                </Text>
-              </View>
-            </>
-          )}
+          <TouchableOpacity
+            style={styles.linkButton}
+            onPress={() => router.push("/(auth)/register")}
+          >
+            <Text style={styles.linkText}>
+              Don't have an account? <Text style={styles.linkAccent}>Sign Up</Text>
+            </Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </View>
@@ -177,33 +162,21 @@ const styles = StyleSheet.create({
   logo: { width: 100, height: 100, marginBottom: 16 },
   brand: { fontSize: 36, fontFamily: "Inter_700Bold", color: Colors.primary, marginBottom: 8 },
   subtitle: { fontSize: 16, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  tabRow: {
-    flexDirection: "row",
-    backgroundColor: Colors.surface,
-    borderRadius: 14,
-    padding: 4,
-    marginBottom: 24,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-  },
-  tab: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 12,
-    borderRadius: 10,
-  },
-  tabActive: {
-    backgroundColor: Colors.primary,
-  },
-  tabText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
-  tabTextActive: { color: "#fff" },
   form: { gap: 20 },
   inputGroup: { gap: 6 },
   label: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5 },
   input: { backgroundColor: Colors.surface, borderWidth: 2, borderColor: Colors.border, borderRadius: 14, padding: 16, fontSize: 16, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
+  passwordRow: { position: "relative", justifyContent: "center" },
+  passwordInput: { paddingRight: 52 },
+  eyeBtn: {
+    position: "absolute",
+    right: 8,
+    top: 0,
+    bottom: 0,
+    width: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   successBanner: {
     flexDirection: "row",
     alignItems: "center",
@@ -225,24 +198,4 @@ const styles = StyleSheet.create({
   linkButton: { alignItems: "center", padding: 16 },
   linkText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   linkAccent: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
-  expertHint: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
-    backgroundColor: Colors.surface,
-    borderRadius: 12,
-    padding: 14,
-    marginTop: 8,
-  },
-  expertHintText: {
-    flex: 1,
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-    color: Colors.textSecondary,
-    lineHeight: 18,
-  },
-  expertHintCode: {
-    fontFamily: "Inter_600SemiBold",
-    color: Colors.textPrimary,
-  },
 });

@@ -14,7 +14,7 @@ import {
 import { eq, desc, and, gte, lte, lt, sql, count, ilike, or, isNotNull, isNull } from "drizzle-orm";
 import { createHash } from "crypto";
 
-function hashPassword(password: string): string {
+export function hashPassword(password: string): string {
   return createHash("sha256").update(password + process.env.SESSION_SECRET).digest("hex");
 }
 

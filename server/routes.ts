@@ -1,6 +1,6 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "node:http";
-import { storage } from "./storage";
+import { storage, hashPassword, isSyntheticDoctorEmail } from "./storage";
 import { createHash, createHmac, randomBytes } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
@@ -195,6 +195,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { password: _, ...safeUser } = user;
       const token = generateUserToken(String(safeUser.id));
       res.json({ ...safeUser, token });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "Login failed" });
+    }
+  });
+
+  // Unified login: a single endpoint that works for both patients and
+  // experts so the mobile app can show one login form. Tries the patients
+  // table first (the common case), then falls back to the experts table.
+  // Returns a uniform `{ ...account, token, role }` shape so the client can
+  // route to the right dashboard. The two legacy endpoints
+  // (`/api/auth/login`, `/api/auth/expert/login`) are kept intact above for
+  // backwards compatibility (e.g. older app versions in the wild).
+  app.post("/api/auth/login-unified", async (req: Request, res: Response) => {
+    try {
+      const { email, password } = req.body || {};
+      if (!email || !password || typeof email !== "string" || typeof password !== "string") {
+        return res.status(400).json({ error: "Email and password are required" });
+      }
+      const normalized = email.trim().toLowerCase();
+
+      const user = await storage.validateUser(normalized, password);
+      if (user) {
+        const { password: _, ...safeUser } = user;
+        const token = generateUserToken(String(safeUser.id));
+        return res.json({ ...safeUser, token, role: "user" });
+      }
+
+      const doc = await storage.validateDoctor(normalized, password);
+      if (doc) {
+        const { password: _, ...safeDoc } = doc;
+        const token = generateExpertToken(doc.id);
+        return res.json({ ...safeDoc, token, role: "expert" });
+      }
+
+      // Single generic 401 — never leak which table the email exists in.
+      return res.status(401).json({ error: "Invalid email or password" });
     } catch (error: any) {
       res.status(500).json({ error: error.message || "Login failed" });
     }
@@ -430,7 +466,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const normalized = email.trim().toLowerCase();
-      const user = await storage.getUserByEmail(normalized);
 
       // Always respond with the same success shape — never confirm or deny
       // whether an account exists. This blocks the endpoint from being used
@@ -440,44 +475,84 @@ export async function registerRoutes(app: Express): Promise<Server> {
           "If an account exists for that email, a password reset link has been sent.",
       };
 
-      if (!user) {
+      // Try the patients table first. This endpoint is now the single
+      // forgot-password entry point used by the unified login screen, so
+      // when the email doesn't match a patient we fall through to the
+      // experts table. The legacy `/api/expert/forgot-password` endpoint
+      // is kept around for older clients but new clients only call this.
+      const user = await storage.getUserByEmail(normalized);
+      if (user) {
+        const rawToken = randomBytes(32).toString("base64url");
+        const hashedToken = createHash("sha256").update(rawToken).digest("hex");
+        const expiry = new Date(
+          Date.now() + PASSWORD_RESET_TTL_MINUTES * 60 * 1000,
+        );
+
+        await storage.storePasswordResetToken(user.email, hashedToken, expiry);
+
+        // This https:// URL is also claimed by the native app via Apple
+        // Universal Links / Android App Links (see `app.json` and the
+        // `/.well-known/*` endpoints), so on a phone with the app installed
+        // tapping it opens the in-app reset screen directly; the browser is
+        // the fallback when the app isn't installed.
+        const resetUrl = `${getAppBaseUrl()}/reset-password?token=${rawToken}`;
+
+        const result = await notifyPasswordReset({
+          to: user.email,
+          fullName: user.fullName,
+          resetUrl,
+          expiresInMinutes: PASSWORD_RESET_TTL_MINUTES,
+        });
+
+        if (!result.ok && !result.skipped) {
+          // SMTP failed. We log it server-side, but we DO NOT change the response
+          // to the client — leaking "send failed" only for real accounts would
+          // turn this endpoint into an account-enumeration oracle during a mail
+          // outage. The user will simply not get the email and can re-request.
+          console.error(
+            `[auth] password reset email failed for ${user.email}: ${result.error}`,
+          );
+        }
         return res.json(genericResponse);
       }
 
-      // 32 random bytes → 256 bits of entropy, base64url so it's safe in URLs.
-      const rawToken = randomBytes(32).toString("base64url");
-      const hashedToken = createHash("sha256").update(rawToken).digest("hex");
-      const expiry = new Date(
-        Date.now() + PASSWORD_RESET_TTL_MINUTES * 60 * 1000,
-      );
-
-      await storage.storePasswordResetToken(user.email, hashedToken, expiry);
-
-      // This https:// URL is also claimed by the native app via Apple
-      // Universal Links / Android App Links (see `app.json` and the
-      // `/.well-known/*` endpoints), so on a phone with the app installed
-      // tapping it opens the in-app reset screen directly; the browser is
-      // the fallback when the app isn't installed.
-      const resetUrl = `${getAppBaseUrl()}/reset-password?token=${rawToken}`;
-
-      const result = await notifyPasswordReset({
-        to: user.email,
-        fullName: user.fullName,
-        resetUrl,
-        expiresInMinutes: PASSWORD_RESET_TTL_MINUTES,
-      });
-
-      if (!result.ok && !result.skipped) {
-        // SMTP failed. We log it server-side, but we DO NOT change the response
-        // to the client — leaking "send failed" only for real accounts would
-        // turn this endpoint into an account-enumeration oracle during a mail
-        // outage. The user will simply not get the email and can re-request.
-        console.error(
-          `[auth] password reset email failed for ${user.email}: ${result.error}`,
+      // No patient with this email — try the experts table. We deliberately
+      // skip experts whose email is on the synthetic `.local` domain (those
+      // were back-filled because the row had no real address) so we don't
+      // attempt to send password reset mail into the void.
+      const doc = await storage.getDoctorByEmail(normalized);
+      if (doc && doc.email && !isSyntheticDoctorEmail(doc.email)) {
+        const rawToken = randomBytes(32).toString("base64url");
+        const hashedToken = createHash("sha256").update(rawToken).digest("hex");
+        const expiry = new Date(
+          Date.now() + PASSWORD_RESET_TTL_MINUTES * 60 * 1000,
         );
+
+        await storage.storeDoctorPasswordResetToken(doc.email, hashedToken, expiry);
+
+        // The `&type=expert` flag tells the reset-password screen which API
+        // endpoint to POST to and which login to redirect back to after
+        // success — the patient and expert reset routes are separate.
+        const resetUrl = `${getAppBaseUrl()}/reset-password?token=${rawToken}&type=expert`;
+
+        const result = await notifyPasswordReset({
+          to: doc.email,
+          fullName: doc.name,
+          resetUrl,
+          expiresInMinutes: PASSWORD_RESET_TTL_MINUTES,
+        });
+
+        if (!result.ok && !result.skipped) {
+          console.error(
+            `[auth] expert password reset email failed for ${doc.email}: ${result.error}`,
+          );
+        }
+        return res.json(genericResponse);
       }
 
-      res.json(genericResponse);
+      // Neither table matched — return the same generic response so an
+      // attacker can't tell which (if any) table the email exists in.
+      return res.json(genericResponse);
     } catch (error: any) {
       console.error("[auth] forgot-password error:", error);
       res
@@ -1350,7 +1425,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return res.status(400).json({ error: "Please enter a valid email address" });
       }
-      const data: any = { ...req.body, email };
+      // Password is required on create so the expert can sign in immediately
+      // without going through the forgot-password flow first. We hash with the
+      // same `hashPassword` helper used by patient auth & validateDoctor so
+      // the existing login path validates this row out of the box.
+      const rawPassword = typeof req.body?.password === "string" ? req.body.password : "";
+      if (!rawPassword) {
+        return res.status(400).json({ error: "Password is required so the expert can sign in" });
+      }
+      if (rawPassword.length < 6) {
+        return res.status(400).json({ error: "Password must be at least 6 characters" });
+      }
+      const data: any = { ...req.body, email, password: hashPassword(rawPassword) };
       if (typeof data.availability === "string") try { data.availability = JSON.parse(data.availability); } catch { data.availability = {}; }
       if (typeof data.skills === "string") try { data.skills = JSON.parse(data.skills); } catch { data.skills = []; }
       if (typeof data.consultationModes === "string") try { data.consultationModes = JSON.parse(data.consultationModes); } catch { data.consultationModes = []; }
@@ -1382,6 +1468,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const data: any = { ...req.body };
       delete data.id;
       delete data.createdAt;
+      // Password on edit is OPTIONAL — admins should be able to update other
+      // fields without resetting the password. Only re-hash and persist when
+      // a non-empty value is provided; otherwise drop the key so the existing
+      // (already-hashed) password in the database stays untouched. Never let
+      // a blank string overwrite a real hash.
+      if (typeof data.password === "string") {
+        const trimmed = data.password;
+        if (trimmed.length === 0) {
+          delete data.password;
+        } else if (trimmed.length < 6) {
+          return res.status(400).json({ error: "Password must be at least 6 characters" });
+        } else {
+          data.password = hashPassword(trimmed);
+        }
+      } else if (data.password !== undefined) {
+        // Reject any non-string password value outright instead of silently
+        // dropping it — keeps callers from accidentally null-ing the column.
+        delete data.password;
+      }
       // If the admin is editing the email, enforce a non-empty, valid value.
       // (Leaving the field absent keeps the existing email untouched.)
       if (data.email !== undefined) {

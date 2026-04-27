@@ -948,6 +948,7 @@ function doctorFormHtml(doc) {
       <div class="form-group"><label>Full Name *</label><input id="d-name" value="${(n.name||'').replace(/"/g,'&quot;')}"></div>
       <div class="form-group"><label>Doctor ID * (auto-generated, editable)</label><input id="d-docid" value="${autoId.replace(/"/g,'&quot;')}"></div>
       <div class="form-group"><label>Email * <span style="font-weight:normal;color:#888;font-size:12px">(used for password-reset links)</span></label><input id="d-email" type="email" autocomplete="email" placeholder="expert@example.com" value="${(n.email||'').replace(/"/g,'&quot;')}">${syntheticEmail ? '<div style="margin-top:6px;padding:8px 10px;background:#FFF4E5;border:1px solid #FFB74D;border-radius:8px;color:#8A4B00;font-size:12px"><strong>⚠ Placeholder email.</strong> This expert can\'t receive password-reset links until a real email is set.</div>' : ''}</div>
+      <div class="form-group"><label>Password ${isEdit ? '<span style="font-weight:normal;color:#888;font-size:12px">(leave blank to keep current)</span>' : '* <span style="font-weight:normal;color:#888;font-size:12px">(min 6 characters)</span>'}</label><div style="display:flex;gap:8px;align-items:stretch"><input id="d-password" type="password" autocomplete="new-password" placeholder="${isEdit ? 'Leave blank to keep current password' : 'At least 6 characters'}" style="flex:1"><button class="btn btn-outline btn-sm" onclick="togglePasswordVisibility()" type="button" id="d-password-toggle" title="Show / hide password" style="padding:0 14px">Show</button></div><div style="margin-top:6px;font-size:12px;color:#888">The expert will use Email + Password to sign in to the app.</div></div>
       <div class="form-group"><label>Expert Type *</label><select id="d-expert" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px">${EXPERT_TYPES.map(t=>`<option${t===n.expertType?' selected':''}>${t}</option>`).join('')}</select></div>
       <div class="form-group"><label>Experience (years)</label><input id="d-exp" type="number" value="${n.experienceYears||0}"></div>
       <div class="form-group"><label>Consultation Fee (₹)</label><input id="d-fee" type="number" value="${n.consultationFee||0}"></div>
@@ -1019,15 +1020,41 @@ async function editDoctor(id) {
   document.getElementById('modal').classList.add('show');
 }
 
-function collectDoctorData() {
+function togglePasswordVisibility() {
+  const input = document.getElementById('d-password');
+  const btn = document.getElementById('d-password-toggle');
+  if (!input || !btn) return;
+  if (input.type === 'password') {
+    input.type = 'text';
+    btn.textContent = 'Hide';
+  } else {
+    input.type = 'password';
+    btn.textContent = 'Show';
+  }
+}
+
+function collectDoctorData(opts) {
+  const requirePassword = opts && opts.requirePassword;
   const name = document.getElementById('d-name').value.trim();
   const doctorId = document.getElementById('d-docid').value.trim();
   const expertType = document.getElementById('d-expert').value;
   const email = (document.getElementById('d-email').value || '').trim();
+  const passwordEl = document.getElementById('d-password');
+  // Don't trim the password — leading/trailing spaces are legitimate
+  // characters in a password and silently stripping them would lock the
+  // expert out of the account they thought they set up.
+  const password = passwordEl ? passwordEl.value : '';
   if (!name) { alert('Name is required'); return null; }
   if (!doctorId) { alert('Doctor ID is required'); return null; }
   if (!email) { alert('Email is required so the expert can receive password-reset links'); return null; }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { alert('Please enter a valid email address'); return null; }
+  if (requirePassword) {
+    if (!password) { alert('Password is required so the expert can sign in'); return null; }
+    if (password.length < 6) { alert('Password must be at least 6 characters'); return null; }
+  } else if (password && password.length < 6) {
+    alert('Password must be at least 6 characters (or leave blank to keep the current one)');
+    return null;
+  }
   const modeChecks = document.querySelectorAll('#d-modes input[type=checkbox]:checked');
   const consultationModes = Array.from(modeChecks).map(c => c.value);
   const skills = getChips('d-skills');
@@ -1047,7 +1074,7 @@ function collectDoctorData() {
     if (slots.length > 0) availability[day] = slots;
   });
   return {
-    name, doctorId, expertType, email,
+    name, doctorId, expertType, email, password,
     experienceYears: parseInt(document.getElementById('d-exp').value) || 0,
     consultationFee: parseInt(document.getElementById('d-fee').value) || 0,
     rating: document.getElementById('d-rating').value || '0',
@@ -1065,7 +1092,9 @@ function collectDoctorData() {
 }
 
 async function createDoctor() {
-  const data = collectDoctorData();
+  // requirePassword=true → admin must set a password for new experts so they
+  // can sign in immediately without going through the forgot-password flow.
+  const data = collectDoctorData({ requirePassword: true });
   if (!data) return;
   const res = await apiFetch(API+'/doctors', { method: 'POST', body: JSON.stringify(data) });
   if (res?.error) { alert(res.error); return; }
@@ -1073,9 +1102,15 @@ async function createDoctor() {
 }
 
 async function saveDoctor(id) {
-  const data = collectDoctorData();
+  // requirePassword=false → password field is optional on edit. The server
+  // drops the field when it's blank, leaving the existing hash intact.
+  const data = collectDoctorData({ requirePassword: false });
   if (!data) return;
-  await apiFetch(API+'/doctors/'+id, { method: 'PUT', body: JSON.stringify(data) });
+  // Don't ship a `password: ""` in the body — collectDoctorData passes the
+  // raw string through, so we strip it here when the admin left it blank.
+  if (!data.password) delete data.password;
+  const res = await apiFetch(API+'/doctors/'+id, { method: 'PUT', body: JSON.stringify(data) });
+  if (res?.error) { alert(res.error); return; }
   closeModal(); loadDoctors();
 }
 
