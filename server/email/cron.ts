@@ -4,6 +4,7 @@ import {
   sendReminderForAppointment,
   sendStartingSoonReminderForAppointment,
 } from "./notifications";
+import { sendStartingSoonPushForAppointment } from "../push/notifications";
 import { sendMail, ADMIN_BCC, FROM_ADDRESS } from "./mailer";
 import { buildDnsHealth } from "./dnsHealth";
 import { dnsHealthAlert } from "./templates";
@@ -214,6 +215,84 @@ async function runStartingSoonReminderTick(): Promise<void> {
   }
 }
 
+// Push counterpart of runStartingSoonReminderTick. Same window
+// (appointments starting in [+45m, +75m]) and same atomic
+// claim/precheck/release pattern, but tracked via the independent
+// startingSoonPushSent flag so a missing SMTP config or a missing push
+// token can never starve the other channel.
+async function runStartingSoonPushTick(): Promise<void> {
+  try {
+    const candidates = await storage.getAppointmentsNeedingStartingSoonPush();
+    if (candidates.length === 0) return;
+    const now = Date.now();
+    const windowStart = now + 45 * 60 * 1000;
+    const windowEnd = now + 75 * 60 * 1000;
+
+    for (const appt of candidates) {
+      const when = parseAppointmentDateTime(appt.appointmentDate, appt.appointmentTime);
+      if (!when) continue;
+      const ts = when.getTime();
+      if (ts < windowStart || ts > windowEnd) continue;
+
+      const won = await storage.claimAppointmentForStartingSoonPush(appt.id);
+      if (!won) continue;
+
+      // Mirrors the email path: re-fetch live row, drop on
+      // missing/cancelled (leaving the flag flipped so we never reconsider
+      // it), release on reschedule (so the new slot is re-evaluated).
+      const fresh = await storage.getAppointmentById(appt.id);
+      if (!fresh) {
+        console.log(`[push:starting-soon] skipping appt #${appt.id} — appointment no longer exists`);
+        continue;
+      }
+      if (fresh.status !== "Pending" && fresh.status !== "Confirmed") {
+        console.log(`[push:starting-soon] skipping appt #${appt.id} — status=${fresh.status}`);
+        continue;
+      }
+      if (
+        fresh.appointmentDate !== appt.appointmentDate ||
+        fresh.appointmentTime !== appt.appointmentTime
+      ) {
+        console.log(
+          `[push:starting-soon] skipping appt #${appt.id} — rescheduled from ${appt.appointmentDate} ${appt.appointmentTime} to ${fresh.appointmentDate} ${fresh.appointmentTime}`,
+        );
+        try {
+          await storage.releaseAppointmentStartingSoonPushClaim(appt.id);
+        } catch (err: any) {
+          console.error(`[push:starting-soon] failed to release claim for #${appt.id}:`, err?.message || err);
+        }
+        continue;
+      }
+
+      let result: Awaited<ReturnType<typeof sendStartingSoonPushForAppointment>>;
+      try {
+        result = await sendStartingSoonPushForAppointment(appt.id, {
+          appointmentDate: appt.appointmentDate,
+          appointmentTime: appt.appointmentTime,
+        });
+      } catch (err: any) {
+        console.error(`[push:starting-soon] failed for appointment #${appt.id}:`, err?.message || err);
+        result = { ok: false, reason: "send_failed" };
+      }
+      if (!result.ok) {
+        // Same release policy as the email path. "missing"/"cancelled" leave
+        // the flag flipped (no point retrying); "send_failed"/"rescheduled"
+        // release so the next tick re-evaluates against the live row.
+        const shouldRelease = result.reason === "send_failed" || result.reason === "rescheduled";
+        if (shouldRelease) {
+          try {
+            await storage.releaseAppointmentStartingSoonPushClaim(appt.id);
+          } catch (err: any) {
+            console.error(`[push:starting-soon] failed to release claim for #${appt.id}:`, err?.message || err);
+          }
+        }
+      }
+    }
+  } catch (err: any) {
+    console.error("[push:starting-soon] tick error:", err?.message || err);
+  }
+}
+
 // Sweeps expired password-reset tokens from `users` and `doctors`. Tokens past
 // their expiry can no longer be redeemed (the redeem path re-checks expiry in
 // the WHERE clause), so this is purely housekeeping — it stops stale hashed
@@ -343,13 +422,19 @@ export function startReminderCron(): void {
   // the idempotent claim flag prevents duplicate sends if it falls in two.
   cron.schedule("*/15 * * * *", () => {
     void runStartingSoonReminderTick();
+    // Push fires alongside the email in the same tick window so the user
+    // gets both channels at the ~same moment. Distinct claim flag keeps
+    // the two channels independent — see runStartingSoonPushTick.
+    void runStartingSoonPushTick();
   });
   // First-run tick a few seconds after boot. If the server restarted mid-window
   // for an upcoming appointment, this catches it instead of waiting up to 15 min.
   setTimeout(() => {
     void runStartingSoonReminderTick();
+    void runStartingSoonPushTick();
   }, 7_000);
   console.log("[email:starting-soon] cron scheduled (every 15 min)");
+  console.log("[push:starting-soon] cron scheduled (every 15 min)");
 
   // Hourly housekeeping for expired password-reset tokens. Reset tokens live
   // for 30 minutes, so hourly is plenty — the goal is just to keep the table

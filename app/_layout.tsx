@@ -6,8 +6,10 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { router, Stack, type Href } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import * as Notifications from "expo-notifications";
+import * as Linking from "expo-linking";
 import React, { useEffect } from "react";
 import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -17,6 +19,39 @@ import { queryClient } from "@/lib/query-client";
 import { AuthProvider } from "@/contexts/AuthContext";
 
 SplashScreen.preventAutoHideAsync();
+
+// Routes a notification's data payload to the right place inside the app.
+// Push messages from the 1-hour reminder include either a `meetingLink`
+// (online sessions — open the meeting directly so the patient is one tap
+// from joining) or a `deepLink` (in-app route to the appointments list).
+function handleNotificationData(data: unknown): void {
+  if (!data || typeof data !== "object") return;
+  const d = data as Record<string, unknown>;
+  if (d.type !== "appointment-starting-soon") return;
+
+  const meetingLink = typeof d.meetingLink === "string" ? d.meetingLink : "";
+  const deepLink = typeof d.deepLink === "string" ? d.deepLink : "";
+
+  // Online sessions: jump straight to the meeting URL via the device's
+  // browser/app handler. This matches the spec's "opens the meeting link
+  // directly for online sessions" requirement.
+  if (meetingLink) {
+    Linking.openURL(meetingLink).catch((err) => {
+      console.warn("[push] failed to open meeting link, falling back to in-app route:", err);
+      // Cast to Href (not any): the deep link is a runtime-built string that
+      // can't be statically validated against typed routes, but it IS a route
+      // string — typing it as Href documents intent and keeps `any` out.
+      if (deepLink) router.push(deepLink as Href);
+    });
+    return;
+  }
+
+  // Otherwise fall back to the in-app appointments view so the patient at
+  // least lands on the right screen.
+  if (deepLink) {
+    router.push(deepLink as Href);
+  }
+}
 
 function RootLayoutNav() {
   return (
@@ -57,6 +92,50 @@ export default function RootLayout() {
       document.body.style.overscrollBehavior = "none";
       try { (window as any).WTN?.enablePullToRefresh?.(false); } catch {}
     }
+  }, []);
+
+  // Wire up the push tap-handler.
+  //
+  // We have to handle two distinct cases:
+  //   1. The app is already running (foreground or background) when the
+  //      user taps the notification — `addNotificationResponseReceivedListener`
+  //      fires for every tap as long as the JS runtime is alive.
+  //   2. The app was completely killed and the user tapped the notification
+  //      to LAUNCH it — we have to read the cold-start tap with
+  //      `getLastNotificationResponseAsync()` because no listener was
+  //      registered when the OS delivered the tap.
+  // Without (2) the patient would tap "join your session" from the lock
+  // screen, see the home screen, and have to navigate manually — defeating
+  // the point of the deep link.
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      handleNotificationData(response.notification.request.content.data);
+    });
+
+    let cancelled = false;
+    Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (cancelled || !response) return;
+        handleNotificationData(response.notification.request.content.data);
+        // Clear the cached cold-start response so the same tap isn't re-applied
+        // on subsequent app launches. Without this, killing the app and
+        // re-opening it (without tapping the notification again) would
+        // navigate the user to the meeting / appointments view a second time
+        // — the OS keeps the last response cached until something clears it.
+        // Wrapped in try/catch because the API is platform-conditional and
+        // we don't want a missing implementation on web/Expo Go to break
+        // the tap handler.
+        try {
+          Notifications.clearLastNotificationResponseAsync?.()?.catch(() => {});
+        } catch {}
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      sub.remove();
+    };
   }, []);
 
   if (!fontsLoaded && !fontError) return null;

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiRequest, getApiUrl } from "@/lib/query-client";
 import { setAuthToken } from "@/lib/auth-token";
+import { registerDeviceForPush, unregisterDeviceForPush } from "@/lib/push";
 
 interface User {
   id: string;
@@ -122,6 +123,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 const fresh = await res.json();
                 setUser(fresh);
                 await AsyncStorage.setItem("user", JSON.stringify(fresh));
+                // Re-bind this device to the restored user. Idempotent — the
+                // server upserts by token, so re-running on every cold-boot
+                // is harmless and self-heals if a previous session never
+                // managed to register (offline at login, etc.).
+                void registerDeviceForPush();
               } else if (res.status === 401 || res.status === 403) {
                 // Same handling as the expert branch above: 401 (no/expired
                 // token) or 403 (token belongs to a different account)
@@ -155,6 +161,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await AsyncStorage.setItem("user", JSON.stringify(userFields));
     await AsyncStorage.setItem("role", "user");
     await AsyncStorage.removeItem("expert");
+    // Fire-and-forget: prompt for permission and register the device's push
+    // token so the 1-hour reminder cron has somewhere to deliver. Failure
+    // here doesn't block login; the email reminder still fires and the
+    // restore-from-AsyncStorage path will retry on the next cold boot.
+    void registerDeviceForPush();
   }, []);
 
   const loginExpert = useCallback(async (email: string, password: string) => {
@@ -187,9 +198,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await AsyncStorage.setItem("user", JSON.stringify(userFields));
     await AsyncStorage.setItem("role", "user");
     await AsyncStorage.removeItem("expert");
+    void registerDeviceForPush();
   }, []);
 
   const logout = useCallback(async () => {
+    // Drop the server-side push registration BEFORE clearing the auth token
+    // — the DELETE endpoint is auth-protected, so once the token is gone
+    // the request would 401 and leave a stale row pointing at this device.
+    try {
+      await unregisterDeviceForPush();
+    } catch {}
     setAuthToken(null);
     setUser(null);
     setExpert(null);

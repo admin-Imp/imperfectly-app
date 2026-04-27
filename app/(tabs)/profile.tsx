@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView, Alert, Platform, Linking, Modal, ActivityIndicator, Image } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -6,7 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { format, isPast, parseISO } from "date-fns";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
@@ -46,9 +46,22 @@ const STATUS_COLOR: Record<string, { bg: string; text: string }> = {
 export default function ProfileScreen() {
   const { user, logout, updateProfile } = useAuth();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ view?: string }>();
   const [editing, setEditing] = useState(false);
   const [detailView, setDetailView] = useState<DetailView>(null);
   const [showAllHistory, setShowAllHistory] = useState(false);
+
+  // Honour the `?view=appointments` deep-link param. The 1-hour push
+  // notification's tap handler routes here for non-online sessions; once
+  // we land we auto-open the appointments panel so the patient sees the
+  // exact appointment the reminder was about. Ran on every param change
+  // so a second tap (after dismissing the panel) re-opens it.
+  useEffect(() => {
+    const requested = params?.view;
+    if (typeof requested === "string" && (requested === "moods" || requested === "journals" || requested === "assessments" || requested === "appointments")) {
+      setDetailView(requested);
+    }
+  }, [params?.view]);
   const [form, setForm] = useState({
     fullName: user?.fullName || "",
     phone: user?.phone || "",

@@ -598,6 +598,71 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Register / refresh an Expo push token for the authenticated user. The
+  // device calls this once after sign-in (and again on token rotation). We
+  // upsert by token so the same physical device always maps to one row,
+  // re-bound to the most recent userId — preventing notifications from
+  // following a previously-logged-in account on a shared device.
+  app.post("/api/users/me/push-token", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const { token, platform } = req.body || {};
+      if (typeof token !== "string" || token.length < 5) {
+        return res.status(400).json({ error: "Invalid push token" });
+      }
+      // Loose validation matching what Expo's push API will accept. We let
+      // garbage in/out at the network layer raise a real error rather than
+      // pre-rejecting too aggressively.
+      if (!/^Expo(nent)?PushToken\[[^\]]+\]$/.test(token)) {
+        return res.status(400).json({ error: "Token does not look like an Expo push token" });
+      }
+      const platformVal =
+        typeof platform === "string" && platform.length <= 32 ? platform : null;
+      await storage.upsertUserPushToken(userId, token, platformVal);
+      res.status(204).send();
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Logout / opt-out path. Removes a single token rather than every token
+  // for the user — the user may be signed in on more than one device and
+  // we only want to stop notifying the one they're logging out of.
+  //
+  // SECURITY: scoped delete only — the WHERE clause requires both the
+  // bearer-authenticated userId AND the token to match. An authenticated
+  // user who somehow learned another user's Expo token cannot use this
+  // endpoint to revoke that user's notifications. The unscoped helper
+  // (used by the push send path when Expo reports DeviceNotRegistered)
+  // is deliberately not reachable from any request handler.
+  app.delete("/api/users/me/push-token", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const tokenFromBody = (req.body || {}).token;
+      const tokenFromQuery = req.query?.token;
+      const token =
+        typeof tokenFromBody === "string"
+          ? tokenFromBody
+          : typeof tokenFromQuery === "string"
+            ? tokenFromQuery
+            : "";
+      if (!token) return res.status(400).json({ error: "Token is required" });
+      const deleted = await storage.deleteUserPushTokenForUser(userId, token);
+      if (!deleted) {
+        // No row matched (userId, token). This means either the token was
+        // already evicted or it belongs to a different user. We deliberately
+        // return 204 in both cases so we don't leak token-ownership info,
+        // but log the latter so unusual access patterns surface in ops.
+        console.log(
+          `[push] DELETE token: no row deleted for user ${userId} — token unknown or owned by another user`,
+        );
+      }
+      res.status(204).send();
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.post("/api/mood", async (req: Request, res: Response) => {
     try {
       const entry = await storage.createMoodEntry(req.body);

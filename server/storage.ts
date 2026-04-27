@@ -6,6 +6,7 @@ import {
   medicalRecords, emergencyContacts, patientNotes,
   doctorServices, doctorPackages,
   serviceCategories, serviceSubcategories,
+  userPushTokens,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
@@ -1180,6 +1181,103 @@ export const storage = {
 
   async releaseAppointmentStartingSoonReminderClaim(id: number): Promise<void> {
     await db.update(appointments).set({ startingSoonReminderSent: false }).where(eq(appointments.id, id));
+  },
+
+  // Same shape as getAppointmentsNeedingStartingSoonReminder, but keyed off
+  // the independent startingSoonPushSent flag. Kept as a parallel method so
+  // an SMTP failure (which leaves startingSoonReminderSent flipped) doesn't
+  // prevent a follow-up push, and vice versa.
+  async getAppointmentsNeedingStartingSoonPush(): Promise<any[]> {
+    const today = new Date();
+    const tomorrow = new Date(today.getTime() + 24 * 3600 * 1000);
+    const fmt = (d: Date) => d.toISOString().slice(0, 10);
+    const candidateDates = [fmt(today), fmt(tomorrow)];
+
+    const rows = await db
+      .select()
+      .from(appointments)
+      .where(
+        and(
+          eq(appointments.startingSoonPushSent, false),
+          or(eq(appointments.status, "Pending"), eq(appointments.status, "Confirmed")),
+        ),
+      );
+    return rows.filter((r) => candidateDates.includes(r.appointmentDate));
+  },
+
+  // Atomic claim mirroring claimAppointmentForStartingSoonReminder, but for
+  // the push channel. Flip startingSoonPushSent to true ONLY if it's still
+  // false AND the appointment is still Pending/Confirmed. Independent of
+  // the email claim so the two channels never block each other.
+  async claimAppointmentForStartingSoonPush(id: number): Promise<boolean> {
+    const updated = await db
+      .update(appointments)
+      .set({ startingSoonPushSent: true })
+      .where(
+        and(
+          eq(appointments.id, id),
+          eq(appointments.startingSoonPushSent, false),
+          or(eq(appointments.status, "Pending"), eq(appointments.status, "Confirmed")),
+        ),
+      )
+      .returning({ id: appointments.id });
+    return updated.length > 0;
+  },
+
+  async releaseAppointmentStartingSoonPushClaim(id: number): Promise<void> {
+    await db.update(appointments).set({ startingSoonPushSent: false }).where(eq(appointments.id, id));
+  },
+
+  // Upsert a push token for a user. Tokens are device-scoped and unique, so
+  // if the same physical device re-registers (token rotation, re-login on
+  // the same device, or the same device handed to a different user) we
+  // re-bind it to the most recent userId rather than creating duplicates —
+  // otherwise stale ownership would cause notifications to be delivered to
+  // the wrong account on shared devices.
+  async upsertUserPushToken(userId: string, token: string, platform?: string | null) {
+    const now = new Date();
+    const [row] = await db
+      .insert(userPushTokens)
+      .values({ userId, token, platform: platform ?? null })
+      .onConflictDoUpdate({
+        target: userPushTokens.token,
+        set: { userId, platform: platform ?? null, updatedAt: now },
+      })
+      .returning();
+    return row;
+  },
+
+  // Unscoped token delete. Used by the push send path when Expo reports
+  // DeviceNotRegistered — at that point we KNOW the token is dead and the
+  // owner is irrelevant. Never use this in a request-handler path that's
+  // driven by user input; use deleteUserPushTokenForUser instead so that
+  // one user can't revoke another user's notifications.
+  async deleteUserPushToken(token: string): Promise<void> {
+    if (!token) return;
+    await db.delete(userPushTokens).where(eq(userPushTokens.token, token));
+  },
+
+  // Owner-scoped token delete used by the logout / opt-out endpoint. The
+  // WHERE clause requires both userId AND token to match, so an attacker
+  // who somehow learned another user's Expo token can't revoke it via the
+  // public route. Returns true if a row was deleted (lets the route log
+  // attempts that targeted a token the caller doesn't own).
+  async deleteUserPushTokenForUser(userId: string, token: string): Promise<boolean> {
+    if (!userId || !token) return false;
+    const deleted = await db
+      .delete(userPushTokens)
+      .where(and(eq(userPushTokens.userId, userId), eq(userPushTokens.token, token)))
+      .returning({ id: userPushTokens.id });
+    return deleted.length > 0;
+  },
+
+  async getUserPushTokens(userId: string): Promise<string[]> {
+    if (!userId) return [];
+    const rows = await db
+      .select({ token: userPushTokens.token })
+      .from(userPushTokens)
+      .where(eq(userPushTokens.userId, userId));
+    return rows.map((r) => r.token).filter((t): t is string => !!t);
   },
 
   async getOrCreateWallet(userId: string) {

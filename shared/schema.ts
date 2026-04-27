@@ -190,7 +190,29 @@ export const appointments = pgTable("appointments", {
   notes: text("notes"),
   reminderSent: boolean("reminder_sent").default(false).notNull(),
   startingSoonReminderSent: boolean("starting_soon_reminder_sent").default(false).notNull(),
+  // Independent flag for the ~1h push notification. Tracked separately from
+  // startingSoonReminderSent so an SMTP outage doesn't suppress the push, and
+  // a device with no registered token doesn't suppress the email. Each
+  // channel claims/releases its own flag with the same atomic pattern.
+  startingSoonPushSent: boolean("starting_soon_push_sent").default(false).notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+// Expo push tokens registered by patient devices. One row per token (tokens
+// are device-scoped, not user-scoped — a single user logged into two devices
+// gets two rows, both targeted when we send). When a user logs out we drop
+// only that token; the unique index on `token` lets us upsert when the same
+// device re-registers (e.g. token rotation, re-login after logout).
+export const userPushTokens = pgTable("user_push_tokens", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  // Expo push token, e.g. "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]". Unique
+  // so the same physical device only ever has one row regardless of how many
+  // times it re-registers — upsert by token, not (userId, token).
+  token: text("token").notNull().unique(),
+  platform: text("platform"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
 export const serviceCategories = pgTable("service_categories", {
