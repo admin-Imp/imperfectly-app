@@ -2,7 +2,6 @@ import React from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform, Image, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-// (router used for both edit profile and logout navigation)
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
@@ -75,14 +74,6 @@ export default function ExpertProfile() {
           <Text style={styles.name}>{expertDisplayLabel(expert)}</Text>
           <Text style={styles.role}>{expert?.expertType}</Text>
           {expert?.email ? <Text style={styles.email}>{expert.email}</Text> : null}
-          <TouchableOpacity
-            style={styles.editBtn}
-            onPress={() => router.push("/(expert)/edit-profile" as any)}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="create-outline" size={16} color={Colors.primary} />
-            <Text style={styles.editBtnText}>Edit Profile</Text>
-          </TouchableOpacity>
         </View>
 
         {/* Quick stats */}
@@ -181,7 +172,7 @@ export default function ExpertProfile() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
-  scroll: { padding: 20 },
+  scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 20 },
   headerCard: { backgroundColor: "#fff", borderRadius: 20, padding: 24, alignItems: "center", marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   avatar: { width: 84, height: 84, borderRadius: 42, marginBottom: 12, backgroundColor: Colors.surface },
   avatarFallback: { alignItems: "center", justifyContent: "center", backgroundColor: Colors.primary },
@@ -189,8 +180,6 @@ const styles = StyleSheet.create({
   name: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary, textAlign: "center" },
   role: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 4 },
   email: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 6 },
-  editBtn: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, paddingHorizontal: 18, paddingVertical: 9, borderRadius: 18, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: "#fff" },
-  editBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   statsRow: { flexDirection: "row", gap: 10, marginBottom: 16 },
   statCard: { flex: 1, backgroundColor: "#fff", borderRadius: 14, paddingVertical: 14, alignItems: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 },
   statValue: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary },

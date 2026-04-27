@@ -111,7 +111,12 @@ export default function BookAppointmentScreen() {
   const [rzpLoading, setRzpLoading] = useState(false);
   const [showPayOptions, setShowPayOptions] = useState(false);
 
-  const { data: doctors = [] } = useQuery<any[]>({ queryKey: ["/api/doctors"], enabled: bookingTarget === "doctor" });
+  const { data: doctors = [] } = useQuery<any[]>({
+    queryKey: ["/api/doctors"],
+    enabled: bookingTarget === "doctor",
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
   const doctor = doctors.find((d: any) => d.id?.toString() === doctorId);
 
   const { data: serviceData } = useQuery<any>({

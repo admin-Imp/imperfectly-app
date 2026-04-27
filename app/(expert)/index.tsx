@@ -230,8 +230,8 @@ function statusTextStyle(status: string) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
-  scrollContent: { padding: 20, paddingBottom: 40 },
-  headerRow: { flexDirection: "row", alignItems: "center", marginBottom: 18, marginTop: 4 },
+  scrollContent: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40 },
+  headerRow: { flexDirection: "row", alignItems: "center", marginBottom: 18 },
   greeting: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   name: { fontSize: 24, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginTop: 2 },
   role: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 2 },

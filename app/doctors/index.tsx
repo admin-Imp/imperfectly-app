@@ -105,6 +105,8 @@ export default function DoctorsListScreen() {
 
   const { data: doctors = [], isLoading } = useQuery<any[]>({
     queryKey: ["/api/doctors"],
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 
   const cityOptions = useMemo(() => {

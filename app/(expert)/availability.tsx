@@ -168,7 +168,7 @@ export default function ExpertAvailability() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
-  header: { paddingHorizontal: 20, paddingVertical: 16 },
+  header: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
   title: { fontSize: 24, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   subtitle: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
   dayRowWrap: { height: 56, marginBottom: 4 },

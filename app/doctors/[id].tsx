@@ -21,6 +21,8 @@ export default function DoctorDetailScreen() {
 
   const { data: doctor, isLoading } = useQuery<any>({
     queryKey: ["/api/doctors", id],
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 
   const webTopInset = Platform.OS === "web" ? 67 : 0;
