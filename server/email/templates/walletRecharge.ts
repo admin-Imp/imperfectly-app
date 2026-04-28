@@ -1,5 +1,4 @@
 import { layout, escapeHtml, textWrap, detailsTable, BRAND } from "./layout";
-import { getAppBaseUrl, getAppOpenUrl } from "../mailer";
 
 export type WalletRechargePayload = {
   patientName: string;
@@ -23,7 +22,6 @@ function formatINR(paise: number): string {
 }
 
 export function walletRechargePatient(p: WalletRechargePayload) {
-  const cta = getAppOpenUrl("/wallet");
   const subject = `Wallet recharged: ${formatINR(p.amount)} added`;
   const rows = [
     { label: "Amount Added", value: formatINR(p.amount) },
@@ -46,8 +44,6 @@ export function walletRechargePatient(p: WalletRechargePayload) {
     `,
     {
       preheader: `${formatINR(p.amount)} added to your Imperfectly wallet`,
-      ctaLabel: "Open Wallet",
-      ctaHref: cta,
     },
   );
   const text = textWrap([
@@ -56,8 +52,6 @@ export function walletRechargePatient(p: WalletRechargePayload) {
     `Hi ${p.patientName}, ${formatINR(p.amount)} was added to your Imperfectly wallet.`,
     ``,
     ...rows.map((r) => `${r.label}: ${r.value}`),
-    ``,
-    `Open app: ${cta}`,
   ]);
   return { subject, html, text };
 }

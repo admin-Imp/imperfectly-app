@@ -158,11 +158,14 @@ export function getAppBaseUrl(): string {
 }
 
 /**
- * Returns the URL to use in transactional-email CTAs ("View in App",
- * "Open Wallet", etc.). Points at the server's /open smart-redirect,
+ * Returns a smart-redirect URL that points at the server's /open page,
  * which tries the imperfectly:// custom scheme first and falls back to
- * the web version after a short timeout. Use this everywhere instead
- * of getAppBaseUrl() for "open the app" buttons.
+ * the web version after a short timeout.
+ *
+ * NOTE: As of this change, transactional emails no longer ship a
+ * generic "View in App" / "Open the App" CTA, so this helper is no
+ * longer used by email templates — the /open endpoint itself remains
+ * for direct/shared links.
  */
 export function getAppOpenUrl(path: string = "/"): string {
   const safe = path.startsWith("/") && !path.startsWith("//") ? path : "/";

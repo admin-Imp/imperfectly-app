@@ -1,5 +1,4 @@
 import { layout, escapeHtml, textWrap, BRAND } from "./layout";
-import { getAppBaseUrl, getAppOpenUrl } from "../mailer";
 
 export type WelcomePatientPayload = {
   fullName: string;
@@ -8,7 +7,6 @@ export type WelcomePatientPayload = {
 
 export function welcomePatient(p: WelcomePatientPayload) {
   const subject = `Welcome to ${BRAND.name}, ${p.fullName.split(" ")[0]}!`;
-  const cta = getAppOpenUrl("/");
 
   const html = layout(
     `
@@ -32,8 +30,6 @@ export function welcomePatient(p: WelcomePatientPayload) {
     `,
     {
       preheader: `Welcome to Imperfectly. Your wellness journey starts here.`,
-      ctaLabel: "Open the App",
-      ctaHref: cta,
     },
   );
 
@@ -49,8 +45,6 @@ export function welcomePatient(p: WelcomePatientPayload) {
     `• Try a quick self-assessment (PHQ-9 / GAD-7)`,
     ``,
     `Account email: ${p.email}`,
-    ``,
-    `Open the app: ${cta}`,
     ``,
     `— The Imperfectly Team`,
   ]);

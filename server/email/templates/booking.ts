@@ -1,5 +1,5 @@
 import { layout, escapeHtml, textWrap, detailsTable, BRAND } from "./layout";
-import { getAppBaseUrl, getAppOpenUrl } from "../mailer";
+import { getAppBaseUrl } from "../mailer";
 
 export type BookingKind = "expert" | "service" | "package";
 
@@ -69,7 +69,6 @@ function paymentRows(p: BookingPayload) {
 }
 
 export function bookingPatient(p: BookingPayload) {
-  const cta = getAppOpenUrl("/");
   const subject = `Your ${kindLabel(p.kind).toLowerCase()} is confirmed — #${p.bookingId}`;
   const html = layout(
     `
@@ -92,8 +91,6 @@ export function bookingPatient(p: BookingPayload) {
     `,
     {
       preheader: `${kindLabel(p.kind)} confirmed for ${p.appointmentDate} at ${p.appointmentTime}`,
-      ctaLabel: "View in App",
-      ctaHref: cta,
     },
   );
   const text = textWrap([
@@ -107,14 +104,11 @@ export function bookingPatient(p: BookingPayload) {
     p.notes ? `Notes: ${p.notes}` : "",
     ``,
     `A calendar invite (.ics) is attached — tap it to add this appointment to your calendar.`,
-    ``,
-    `Open app: ${cta}`,
   ]);
   return { subject, html, text };
 }
 
 export function bookingExpert(p: BookingPayload) {
-  const cta = getAppOpenUrl("/(expert)/appointments");
   const subject = `New booking from ${p.patientName} — #${p.bookingId}`;
   const html = layout(
     `
@@ -140,8 +134,6 @@ export function bookingExpert(p: BookingPayload) {
     `,
     {
       preheader: `${p.patientName} booked you on ${p.appointmentDate} at ${p.appointmentTime}`,
-      ctaLabel: "Open Expert Dashboard",
-      ctaHref: cta,
     },
   );
   const text = textWrap([
@@ -167,7 +159,6 @@ export function bookingRescheduledPatient(
   p: BookingPayload,
   prev?: { appointmentDate?: string; appointmentTime?: string },
 ) {
-  const cta = getAppOpenUrl("/");
   const subject = `Updated: your ${kindLabel(p.kind).toLowerCase()} time changed — #${p.bookingId}`;
   const prevLine =
     prev?.appointmentDate || prev?.appointmentTime
@@ -190,8 +181,6 @@ export function bookingRescheduledPatient(
     `,
     {
       preheader: `New time: ${p.appointmentDate} at ${p.appointmentTime}`,
-      ctaLabel: "View in App",
-      ctaHref: cta,
     },
   );
   const text = textWrap([
@@ -206,8 +195,6 @@ export function bookingRescheduledPatient(
     ``,
     p.notes ? `Notes: ${p.notes}` : "",
     `An updated calendar invite (.ics) is attached — opening it will replace the old event with the new time.`,
-    ``,
-    `Open app: ${cta}`,
   ]);
   return { subject, html, text };
 }
@@ -216,7 +203,6 @@ export function bookingRescheduledExpert(
   p: BookingPayload,
   prev?: { appointmentDate?: string; appointmentTime?: string },
 ) {
-  const cta = getAppOpenUrl("/(expert)/appointments");
   const subject = `Updated: ${p.patientName} rescheduled — #${p.bookingId}`;
   const prevLine =
     prev?.appointmentDate || prev?.appointmentTime
@@ -246,8 +232,6 @@ export function bookingRescheduledExpert(
     `,
     {
       preheader: `New time: ${p.appointmentDate} at ${p.appointmentTime}`,
-      ctaLabel: "Open Expert Dashboard",
-      ctaHref: cta,
     },
   );
   const text = textWrap([

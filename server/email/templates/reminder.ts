@@ -1,5 +1,4 @@
 import { layout, escapeHtml, textWrap, detailsTable, BRAND } from "./layout";
-import { getAppBaseUrl, getAppOpenUrl } from "../mailer";
 
 export type ReminderPayload = {
   bookingId: number | string;
@@ -35,7 +34,6 @@ function commonRows(p: ReminderPayload) {
 }
 
 export function reminderPatient(p: ReminderPayload) {
-  const cta = getAppOpenUrl("/");
   const subject = `Reminder: your session tomorrow at ${p.appointmentTime}`;
   const html = layout(
     `
@@ -54,8 +52,6 @@ export function reminderPatient(p: ReminderPayload) {
     `,
     {
       preheader: `Your session with ${p.expertName} is in 24 hours`,
-      ctaLabel: "Open the App",
-      ctaHref: cta,
     },
   );
   const text = textWrap([
@@ -67,13 +63,11 @@ export function reminderPatient(p: ReminderPayload) {
     ``,
     p.notes ? `Notes: ${p.notes}` : "",
     `A calendar invite (.ics) is attached — open it to add this appointment to your calendar.`,
-    `Open app: ${cta}`,
   ]);
   return { subject, html, text };
 }
 
 export function reminderExpert(p: ReminderPayload) {
-  const cta = getAppOpenUrl("/(expert)/appointments");
   const subject = `Reminder: ${p.patientName} tomorrow at ${p.appointmentTime}`;
   const html = layout(
     `
@@ -96,8 +90,6 @@ export function reminderExpert(p: ReminderPayload) {
     `,
     {
       preheader: `Reminder: session with ${p.patientName}`,
-      ctaLabel: "Open Expert Dashboard",
-      ctaHref: cta,
     },
   );
   const text = textWrap([
@@ -123,9 +115,9 @@ export function reminderExpert(p: ReminderPayload) {
 export function reminderStartingSoonPatient(p: ReminderPayload) {
   // For online sessions with a join link, the primary CTA is the meeting link
   // itself — it's the single most useful thing in the email and we want it
-  // unmissable. Falls back to "Open the App" when no link is available.
+  // unmissable. When no link is available we omit the CTA entirely (we no
+  // longer surface a generic "Open the App" button).
   const joinLink = hasJoinLink(p) ? p.meetingLink!.trim() : null;
-  const fallbackCta = getAppOpenUrl("/");
   const subject = `Starting soon: your session at ${p.appointmentTime}`;
   const html = layout(
     `
@@ -147,8 +139,7 @@ export function reminderStartingSoonPatient(p: ReminderPayload) {
       preheader: joinLink
         ? `Your session with ${p.expertName} starts in ~1 hour — tap to join`
         : `Your session with ${p.expertName} starts in ~1 hour`,
-      ctaLabel: joinLink ? "Join Now" : "Open the App",
-      ctaHref: joinLink ?? fallbackCta,
+      ...(joinLink ? { ctaLabel: "Join Now", ctaHref: joinLink } : {}),
     },
   );
   const text = textWrap([
@@ -160,14 +151,13 @@ export function reminderStartingSoonPatient(p: ReminderPayload) {
     ``,
     p.notes ? `Notes: ${p.notes}` : "",
     `A calendar invite (.ics) is attached.`,
-    joinLink ? `Join now: ${joinLink}` : `Open app: ${fallbackCta}`,
+    joinLink ? `Join now: ${joinLink}` : "",
   ]);
   return { subject, html, text };
 }
 
 export function reminderStartingSoonExpert(p: ReminderPayload) {
   const joinLink = hasJoinLink(p) ? p.meetingLink!.trim() : null;
-  const fallbackCta = getAppOpenUrl("/(expert)/appointments");
   const subject = `Starting soon: ${p.patientName} at ${p.appointmentTime}`;
   const html = layout(
     `
@@ -194,8 +184,7 @@ export function reminderStartingSoonExpert(p: ReminderPayload) {
       preheader: joinLink
         ? `Session with ${p.patientName} starts in ~1 hour — tap to join`
         : `Session with ${p.patientName} starts in ~1 hour`,
-      ctaLabel: joinLink ? "Join Now" : "Open Expert Dashboard",
-      ctaHref: joinLink ?? fallbackCta,
+      ...(joinLink ? { ctaLabel: "Join Now", ctaHref: joinLink } : {}),
     },
   );
   const text = textWrap([
@@ -206,7 +195,7 @@ export function reminderStartingSoonExpert(p: ReminderPayload) {
     `Mode: ${p.mode}`,
     p.notes ? `Notes: ${p.notes}` : "",
     `A calendar invite (.ics) is attached.`,
-    joinLink ? `Join now: ${joinLink}` : `Open dashboard: ${fallbackCta}`,
+    joinLink ? `Join now: ${joinLink}` : "",
   ]);
   return { subject, html, text };
 }
