@@ -46,12 +46,12 @@ export type InvoicePdfInput = {
 };
 
 const COLORS = {
-  primary: "#5B4FE8",
+  primary: "#FF6B2C",
   text: "#222222",
   muted: "#6B7280",
   hairline: "#E5E7EB",
-  rowAlt: "#F9FAFB",
-  badge: "#EEF0FF",
+  rowAlt: "#FFF7F1",
+  badge: "#FFEDDF",
 };
 
 function fmtPaise(paise: number): string {
