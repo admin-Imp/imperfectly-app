@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, Image, ScrollView,
-  Modal, Alert, Platform, ActivityIndicator,
+  Modal, Alert, Platform, ActivityIndicator, Switch,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -184,9 +184,17 @@ export default function ExpertCard({ expert }: { expert: any }) {
   const walletBalance = walletData?.balance ?? 0;
   const walletReady = !!walletData && !walletLoading && !walletFetching;
 
-  const walletPortionPaise   = Math.min(walletBalance, feePaise);
+  // User opt-in for using their wallet balance on this booking. Defaults to
+  // true to preserve the long-standing wallet-first behavior. When the user
+  // turns it off (and they have a balance), the wallet is skipped entirely
+  // and the full fee goes through Razorpay. The flag is also mirrored to
+  // the server so it doesn't unilaterally drain the wallet.
+  const [useWalletBalance, setUseWalletBalance] = useState(true);
+
+  const walletPortionPaise   = useWalletBalance ? Math.min(walletBalance, feePaise) : 0;
   const razorpayPortionPaise = Math.max(0, feePaise - walletPortionPaise);
   const walletCoversFull     = razorpayPortionPaise === 0 && feePaise > 0;
+  const walletDisabledByUser = !useWalletBalance && walletBalance > 0;
 
   const defaultMode = useMemo(() => {
     const modes: string[] = Array.isArray(expert.consultationModes) ? expert.consultationModes : [];
@@ -202,7 +210,9 @@ export default function ExpertCard({ expert }: { expert: any }) {
   const successAndReset = () => {
     queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
     queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
-    const reset = () => { setExpanded(false); setSelectedDate(null); setSelectedTime(null); };
+    // Reset the wallet toggle back to its default (on) so the next booking
+    // on this same expert card doesn't silently inherit a stale opt-out.
+    const reset = () => { setExpanded(false); setSelectedDate(null); setSelectedTime(null); setUseWalletBalance(true); };
     if (Platform.OS === "web") {
       window.alert("Appointment booked! Our team will confirm shortly.");
       reset();
@@ -220,6 +230,8 @@ export default function ExpertCard({ expert }: { expert: any }) {
         mode: defaultMode,
         paymentMethod: "wallet",
         amount: feePaise,
+        // User explicitly chose wallet payment, so this is always true here.
+        useWallet: true,
       });
       const data = await res.json();
       if (!data.success) throw new Error(data.error || "Booking failed");
@@ -246,8 +258,11 @@ export default function ExpertCard({ expert }: { expert: any }) {
       return;
     }
 
-    // If the wallet covers the full fee, skip Razorpay and book via wallet.
-    if (walletCoversFull) {
+    // If the wallet covers the full fee AND the user hasn't opted out of
+    // using it, skip Razorpay and book via wallet. If the user disabled the
+    // wallet for this booking, fall through and charge the full amount via
+    // Razorpay.
+    if (walletCoversFull && useWalletBalance) {
       bookMutation.mutate();
       return;
     }
@@ -278,6 +293,9 @@ export default function ExpertCard({ expert }: { expert: any }) {
           // Hybrid: wallet covers part, Razorpay covers the rest.
           // Server is authoritative and recomputes this — sent for clarity.
           walletAmount: walletPortionPaise,
+          // Tells the server whether to apply the wallet at all. When false,
+          // server skips wallet entirely and Razorpay covers the full bill.
+          useWallet: useWalletBalance,
           orderId: payment.orderId,
           paymentId: payment.paymentId,
           signature: payment.signature,
@@ -545,6 +563,25 @@ export default function ExpertCard({ expert }: { expert: any }) {
                 </View>
                 <Text style={s.payVal}>₹{(walletBalance / 100).toFixed(0)}</Text>
               </View>
+
+              {walletBalance > 0 && feePaise > 0 && (
+                <View style={[s.payRow, { marginTop: 4 }]}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <Ionicons name="wallet" size={13} color={useWalletBalance ? "#2E7D32" : Colors.textSecondary} />
+                    <Text style={s.payLbl}>Use wallet balance</Text>
+                  </View>
+                  <Switch
+                    value={useWalletBalance}
+                    onValueChange={setUseWalletBalance}
+                    trackColor={{ false: "#E0E0E0", true: "#A5D6A7" }}
+                    thumbColor={useWalletBalance ? "#2E7D32" : "#f4f3f4"}
+                    ios_backgroundColor="#E0E0E0"
+                    style={Platform.OS === "ios" ? { transform: [{ scaleX: 0.85 }, { scaleY: 0.85 }] } : undefined}
+                    testID={`use-wallet-toggle-${expert.id}`}
+                  />
+                </View>
+              )}
+
               <View style={s.payRow}>
                 <Text style={s.payLbl}>Total</Text>
                 <Text style={s.payTotal}>₹{fee}</Text>
@@ -574,36 +611,38 @@ export default function ExpertCard({ expert }: { expert: any }) {
               )}
 
               <View style={s.payBtnRow}>
-                <TouchableOpacity
-                  style={[s.payBtn, s.payBtnWallet, (bookMutation.isPending || !walletReady || rzpLoading) && { opacity: 0.7 }]}
-                  disabled={bookMutation.isPending || !walletReady || rzpLoading}
-                  onPress={walletReady && walletBalance < feePaise ? goWallet : handleConfirm}
-                  testID={`book-now-wallet-${expert.id}`}
-                >
-                  {bookMutation.isPending ? (
-                    <ActivityIndicator color="#fff" size="small" />
-                  ) : !walletReady ? (
-                    <ActivityIndicator color="#fff" size="small" />
-                  ) : walletBalance < feePaise ? (
-                    <>
-                      <Ionicons name="add-circle" size={14} color="#fff" />
-                      <Text style={s.payBtnText} numberOfLines={1}>Top up Wallet</Text>
-                    </>
-                  ) : (
-                    <>
-                      <Ionicons name="wallet" size={14} color="#fff" />
-                      <Text style={s.payBtnText} numberOfLines={1}>Pay through Wallet</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
+                {!walletDisabledByUser && (
+                  <TouchableOpacity
+                    style={[s.payBtn, s.payBtnWallet, (bookMutation.isPending || !walletReady || rzpLoading) && { opacity: 0.7 }]}
+                    disabled={bookMutation.isPending || !walletReady || rzpLoading}
+                    onPress={walletReady && walletBalance < feePaise ? goWallet : handleConfirm}
+                    testID={`book-now-wallet-${expert.id}`}
+                  >
+                    {bookMutation.isPending ? (
+                      <ActivityIndicator color="#fff" size="small" />
+                    ) : !walletReady ? (
+                      <ActivityIndicator color="#fff" size="small" />
+                    ) : walletBalance < feePaise ? (
+                      <>
+                        <Ionicons name="add-circle" size={14} color="#fff" />
+                        <Text style={s.payBtnText} numberOfLines={1}>Top up Wallet</Text>
+                      </>
+                    ) : (
+                      <>
+                        <Ionicons name="wallet" size={14} color="#fff" />
+                        <Text style={s.payBtnText} numberOfLines={1}>Pay through Wallet</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                )}
 
                 <TouchableOpacity
                   style={[
                     s.payBtn,
                     s.payBtnRzp,
-                    (rzpLoading || bookMutation.isPending || !walletReady || walletCoversFull) && { opacity: 0.6 },
+                    (rzpLoading || bookMutation.isPending || !walletReady || (walletCoversFull && useWalletBalance)) && { opacity: 0.6 },
                   ]}
-                  disabled={rzpLoading || bookMutation.isPending || !walletReady || walletCoversFull}
+                  disabled={rzpLoading || bookMutation.isPending || !walletReady || (walletCoversFull && useWalletBalance)}
                   onPress={payRazorpay}
                   testID={`book-now-rzp-${expert.id}`}
                 >
@@ -622,11 +661,13 @@ export default function ExpertCard({ expert }: { expert: any }) {
                 </TouchableOpacity>
               </View>
               <Text style={s.payHint}>
-                {walletReady && walletCoversFull
-                  ? `Your wallet covers the full ₹${fee}. Use 'Pay through Wallet'.`
-                  : walletPortionPaise > 0 && razorpayPortionPaise > 0
-                    ? `₹${(walletPortionPaise / 100).toFixed(0)} will be deducted from wallet, balance ₹${(razorpayPortionPaise / 100).toFixed(0)} via Razorpay.`
-                    : "Choose Wallet or Razorpay. We'll assign the right expert after booking."}
+                {walletDisabledByUser
+                  ? `Wallet is off — full ₹${fee} will be charged via Razorpay.`
+                  : walletReady && walletCoversFull
+                    ? `Your wallet covers the full ₹${fee}. Use 'Pay through Wallet'.`
+                    : walletPortionPaise > 0 && razorpayPortionPaise > 0
+                      ? `₹${(walletPortionPaise / 100).toFixed(0)} will be deducted from wallet, balance ₹${(razorpayPortionPaise / 100).toFixed(0)} via Razorpay.`
+                      : "Choose Wallet or Razorpay. We'll assign the right expert after booking."}
               </Text>
             </View>
           )}
