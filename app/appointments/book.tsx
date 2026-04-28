@@ -12,6 +12,7 @@ import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
 import { expertDisplayLabel } from "@/lib/expert";
+import { openInvoiceDownload } from "@/lib/invoice-download";
 
 const RZP_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
 let rzpScriptPromise: Promise<void> | null = null;
@@ -302,16 +303,28 @@ export default function BookAppointmentScreen() {
     ].filter((l) => l !== null).join("\n");
     const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`;
     const openWa = () => Linking.openURL(waUrl).catch(() => {});
+    const invoiceId: number | undefined = data?.invoice?.id;
+    const downloadInvoice = () => { if (invoiceId) openInvoiceDownload(invoiceId); };
     if (Platform.OS === "web") {
-      const confirmed = window.confirm("Appointment booked! Open WhatsApp to send a confirmation message?");
+      // On web we can't show a multi-button native alert. Offer the
+      // invoice download first (the more common immediate need), then the
+      // WhatsApp confirmation. Both are skippable.
+      if (invoiceId) {
+        const wantInvoice = window.confirm("Appointment booked! Download your invoice now?");
+        if (wantInvoice) downloadInvoice();
+      }
+      const confirmed = window.confirm("Open WhatsApp to send a confirmation message?");
       if (confirmed) window.open(waUrl, "_blank");
       router.canGoBack() ? router.back() : router.replace("/(tabs)");
     } else {
       const goBack = () => router.canGoBack() ? router.back() : router.replace("/(tabs)");
-      Alert.alert("Booked!", "Your appointment is confirmed.", [
-        { text: "Send WhatsApp", onPress: () => { openWa(); goBack(); } },
-        { text: "Done", style: "cancel", onPress: goBack },
-      ]);
+      const buttons: any[] = [];
+      if (invoiceId) {
+        buttons.push({ text: "Download Invoice", onPress: () => { downloadInvoice(); goBack(); } });
+      }
+      buttons.push({ text: "Send WhatsApp", onPress: () => { openWa(); goBack(); } });
+      buttons.push({ text: "Done", style: "cancel" as const, onPress: goBack });
+      Alert.alert("Booked!", "Your appointment is confirmed.", buttons);
     }
   }
 

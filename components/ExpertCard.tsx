@@ -11,6 +11,7 @@ import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
 import { expertDisplayLabel } from "@/lib/expert";
+import { openInvoiceDownload } from "@/lib/invoice-download";
 
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -207,17 +208,28 @@ export default function ExpertCard({ expert }: { expert: any }) {
 
   const [rzpLoading, setRzpLoading] = useState(false);
 
-  const successAndReset = () => {
+  const successAndReset = (data?: any) => {
     queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
     queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
+    queryClient.invalidateQueries({ queryKey: ["/api/invoices", user?.id] });
     // Reset the wallet toggle back to its default (on) so the next booking
     // on this same expert card doesn't silently inherit a stale opt-out.
     const reset = () => { setExpanded(false); setSelectedDate(null); setSelectedTime(null); setUseWalletBalance(true); };
+    const invoiceId = data?.invoice?.id;
+    const download = () => { if (invoiceId) openInvoiceDownload(invoiceId); };
     if (Platform.OS === "web") {
-      window.alert("Appointment booked! Our team will confirm shortly.");
+      if (invoiceId) {
+        const yes = window.confirm("Appointment booked! Download your invoice now?");
+        if (yes) download();
+      } else {
+        window.alert("Appointment booked! Our team will confirm shortly.");
+      }
       reset();
     } else {
-      Alert.alert("Booked!", "Your appointment is confirmed.", [{ text: "OK", onPress: reset }]);
+      const buttons: any[] = [];
+      if (invoiceId) buttons.push({ text: "Download Invoice", onPress: () => { download(); reset(); } });
+      buttons.push({ text: "OK", style: "cancel" as const, onPress: reset });
+      Alert.alert("Booked!", "Your appointment is confirmed.", buttons);
     }
   };
 
@@ -237,7 +249,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
       if (!data.success) throw new Error(data.error || "Booking failed");
       return data;
     },
-    onSuccess: successAndReset,
+    onSuccess: (data: any) => successAndReset(data),
     onError: (e: any) => {
       const msg = e?.message || "Could not book appointment";
       const low = /insufficient/i.test(msg);
@@ -302,7 +314,10 @@ export default function ExpertCard({ expert }: { expert: any }) {
         });
         const data = await res.json();
         if (!data.success) throw new Error(data.error || "Booking failed");
-        successAndReset();
+        // Pass the booking response so successAndReset can offer the
+        // "Download Invoice" CTA (which needs data.invoice.id) — without
+        // this the Razorpay path silently skipped the invoice prompt.
+        successAndReset(data);
       };
 
       // Real (non-mock) Razorpay checkout requires the web SDK; on native we
@@ -611,30 +626,41 @@ export default function ExpertCard({ expert }: { expert: any }) {
               )}
 
               <View style={s.payBtnRow}>
-                {!walletDisabledByUser && (
-                  <TouchableOpacity
-                    style={[s.payBtn, s.payBtnWallet, (bookMutation.isPending || !walletReady || rzpLoading) && { opacity: 0.7 }]}
-                    disabled={bookMutation.isPending || !walletReady || rzpLoading}
-                    onPress={walletReady && walletBalance < feePaise ? goWallet : handleConfirm}
-                    testID={`book-now-wallet-${expert.id}`}
-                  >
-                    {bookMutation.isPending ? (
-                      <ActivityIndicator color="#fff" size="small" />
-                    ) : !walletReady ? (
-                      <ActivityIndicator color="#fff" size="small" />
-                    ) : walletBalance < feePaise ? (
-                      <>
-                        <Ionicons name="add-circle" size={14} color="#fff" />
-                        <Text style={s.payBtnText} numberOfLines={1}>Top up Wallet</Text>
-                      </>
-                    ) : (
-                      <>
-                        <Ionicons name="wallet" size={14} color="#fff" />
-                        <Text style={s.payBtnText} numberOfLines={1}>Pay through Wallet</Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
-                )}
+                {/*
+                  The wallet button stays visible regardless of the toggle so
+                  the user always has a way to act on their wallet (pay with
+                  it when on, top it up when off / when balance is short).
+                  When the user has opted out (walletDisabledByUser), we
+                  always render this as a "Top up Wallet" CTA — clicking it
+                  takes them to the wallet page rather than paying via
+                  current balance, which they explicitly disabled.
+                */}
+                <TouchableOpacity
+                  style={[s.payBtn, s.payBtnWallet, (bookMutation.isPending || !walletReady || rzpLoading) && { opacity: 0.7 }]}
+                  disabled={bookMutation.isPending || !walletReady || rzpLoading}
+                  onPress={
+                    walletDisabledByUser
+                      ? goWallet
+                      : (walletReady && walletBalance < feePaise ? goWallet : handleConfirm)
+                  }
+                  testID={`book-now-wallet-${expert.id}`}
+                >
+                  {bookMutation.isPending ? (
+                    <ActivityIndicator color="#fff" size="small" />
+                  ) : !walletReady ? (
+                    <ActivityIndicator color="#fff" size="small" />
+                  ) : (walletDisabledByUser || walletBalance < feePaise) ? (
+                    <>
+                      <Ionicons name="add-circle" size={14} color="#fff" />
+                      <Text style={s.payBtnText} numberOfLines={1}>Top up Wallet</Text>
+                    </>
+                  ) : (
+                    <>
+                      <Ionicons name="wallet" size={14} color="#fff" />
+                      <Text style={s.payBtnText} numberOfLines={1}>Pay through Wallet</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
 
                 <TouchableOpacity
                   style={[

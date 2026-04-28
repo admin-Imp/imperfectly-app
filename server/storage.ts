@@ -1384,6 +1384,65 @@ export const storage = {
     return db.select().from(invoices).where(eq(invoices.userId, userId)).orderBy(desc(invoices.createdAt));
   },
 
+  async getInvoiceById(id: number) {
+    const [inv] = await db.select().from(invoices).where(eq(invoices.id, id)).limit(1);
+    return inv;
+  },
+
+  // Returns the invoice plus everything needed to render a full PDF: the
+  // payer (user), the booked appointment, and whichever of doctor /
+  // doctor-service / doctor-package / service-subcategory it points at.
+  // Returns undefined if the invoice does not exist.
+  async getInvoiceWithDetails(id: number) {
+    const [row] = await db
+      .select({
+        // invoice
+        id: invoices.id,
+        userId: invoices.userId,
+        appointmentId: invoices.appointmentId,
+        invoiceNumber: invoices.invoiceNumber,
+        amount: invoices.amount,
+        discount: invoices.discount,
+        finalAmount: invoices.finalAmount,
+        couponCode: invoices.couponCode,
+        paymentMethod: invoices.paymentMethod,
+        status: invoices.status,
+        createdAt: invoices.createdAt,
+        // user
+        userFullName: users.fullName,
+        userEmail: users.email,
+        userPhone: users.phone,
+        // appointment
+        appointmentDate: appointments.appointmentDate,
+        appointmentTime: appointments.appointmentTime,
+        appointmentMode: appointments.mode,
+        // expert
+        doctorId: appointments.doctorId,
+        doctorName: doctors.name,
+        doctorDisplayCode: doctors.displayCode,
+        doctorType: doctors.expertType,
+        // service / package / subcategory
+        serviceName: doctorServices.name,
+        serviceFee: doctorServices.fee,
+        packageName: doctorPackages.name,
+        packageFee: doctorPackages.fee,
+        subcategoryName: serviceSubcategories.name,
+        subcategoryFee: serviceSubcategories.fee,
+        subcategoryCategoryName: serviceCategories.name,
+      })
+      .from(invoices)
+      .leftJoin(users, eq(invoices.userId, users.id))
+      .leftJoin(appointments, eq(invoices.appointmentId, appointments.id))
+      .leftJoin(doctors, eq(appointments.doctorId, doctors.id))
+      .leftJoin(doctorServices, eq(appointments.serviceId, doctorServices.id))
+      .leftJoin(doctorPackages, eq(appointments.packageId, doctorPackages.id))
+      .leftJoin(serviceSubcategories, eq(appointments.subcategoryId, serviceSubcategories.id))
+      .leftJoin(serviceCategories, eq(serviceSubcategories.categoryId, serviceCategories.id))
+      .where(eq(invoices.id, id))
+      .limit(1);
+    return row;
+  },
+
   async getAllInvoices() {
     const rows = await db
       .select({

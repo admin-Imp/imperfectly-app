@@ -2588,6 +2588,145 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Streams an A4 PDF invoice for the given invoice id.
+  // Authenticated either via Authorization: Bearer (regular fetch) OR via
+  // ?token= in the query string — the latter is required because
+  // window.open() / Linking.openURL() can't attach a custom Authorization
+  // header. Either way the request is rejected unless the resolved user
+  // is the invoice owner.
+  app.get("/api/invoices/:invoiceId/download", async (req: Request, res: Response) => {
+    try {
+      const invoiceId = parseInt(String(req.params.invoiceId), 10);
+      if (!Number.isFinite(invoiceId) || invoiceId <= 0) {
+        return res.status(400).json({ error: "Invalid invoice id" });
+      }
+
+      // Resolve userId from header OR query token
+      let userId: string | null = null;
+      const bearer = req.headers.authorization;
+      if (bearer?.startsWith("Bearer ")) {
+        userId = verifyUserToken(bearer.slice(7));
+      }
+      if (!userId && typeof req.query.token === "string" && req.query.token) {
+        userId = verifyUserToken(req.query.token);
+      }
+      if (!userId) {
+        return res.status(401).json({ error: "Authentication required" });
+      }
+
+      const inv = await storage.getInvoiceWithDetails(invoiceId);
+      if (!inv) return res.status(404).json({ error: "Invoice not found" });
+      if (inv.userId !== userId) return res.status(403).json({ error: "Forbidden" });
+
+      // Compute the wallet/razorpay split for the breakdown table.
+      const finalAmount = inv.finalAmount ?? 0;
+      const method = (inv.paymentMethod || "").toLowerCase();
+      let walletPaise = 0;
+      let razorpayPaise = 0;
+      if (method === "wallet") {
+        walletPaise = finalAmount;
+      } else if (method === "razorpay") {
+        razorpayPaise = finalAmount;
+      } else if (method === "wallet+razorpay") {
+        // We don't store the exact split on the invoice, so derive the
+        // wallet portion from the wallet transaction tied to this
+        // appointment. storage.deductFromWallet writes a positive-amount
+        // row with type "payment" linked to the appointmentId.
+        try {
+          if (inv.appointmentId) {
+            const txns = await storage.getTransactions(userId);
+            const walletDebit = txns.find((t: any) =>
+              t.appointmentId === inv.appointmentId && t.type === "payment",
+            );
+            if (walletDebit && (walletDebit.amount ?? 0) > 0) {
+              walletPaise = Math.min(walletDebit.amount, finalAmount);
+              razorpayPaise = Math.max(0, finalAmount - walletPaise);
+            } else {
+              // Fall back: assume Razorpay covered everything.
+              walletPaise = 0;
+              razorpayPaise = finalAmount;
+            }
+          } else {
+            walletPaise = 0;
+            razorpayPaise = finalAmount;
+          }
+        } catch {
+          walletPaise = 0;
+          razorpayPaise = finalAmount;
+        }
+      }
+
+      // Derive the service title and subtitle from whichever target the
+      // appointment was for. Falls back gracefully when joins return null.
+      let title = "Consultation";
+      let subtitle: string | null = null;
+      if (inv.serviceName) {
+        title = inv.serviceName;
+        subtitle = "Doctor service";
+      } else if (inv.packageName) {
+        title = inv.packageName;
+        subtitle = "Package booking";
+      } else if (inv.subcategoryName) {
+        title = inv.subcategoryName;
+        subtitle = inv.subcategoryCategoryName || null;
+      } else if (inv.doctorName) {
+        title = "Consultation";
+        subtitle = inv.doctorType || null;
+      }
+
+      const filename = `Imperfectly-Invoice-${inv.invoiceNumber}.pdf`;
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      res.setHeader("Cache-Control", "private, no-store");
+
+      const { buildInvoicePdf, resolveBrandLogoPath } = await import("./lib/invoicePdf");
+
+      buildInvoicePdf({
+        invoiceNumber: inv.invoiceNumber,
+        bookingId: inv.appointmentId ?? null,
+        issueDate: inv.createdAt instanceof Date ? inv.createdAt : new Date(inv.createdAt as any),
+        paymentMethod: inv.paymentMethod || "",
+        patient: {
+          name: inv.userFullName || "Customer",
+          email: inv.userEmail,
+          phone: inv.userPhone,
+        },
+        service: {
+          title,
+          subtitle,
+          expertName: inv.doctorDisplayCode || inv.doctorName || null,
+          expertType: inv.doctorType || null,
+          appointmentDate: inv.appointmentDate || null,
+          appointmentTime: inv.appointmentTime || null,
+          mode: inv.appointmentMode || null,
+        },
+        amounts: {
+          base: inv.amount ?? 0,
+          discount: inv.discount ?? 0,
+          finalAmount,
+          walletPaise,
+          razorpayPaise,
+          couponCode: inv.couponCode || null,
+        },
+        brand: {
+          name: "Imperfectly",
+          address: "C-1401, Sector 2, Palam Vihar, Gurugram, Haryana 122017, India",
+          email: "admin@imperfectly.co",
+          phone: "+91 8448073838",
+          logoPath: resolveBrandLogoPath(),
+        },
+      }, res);
+    } catch (error: any) {
+      // If the stream has not started, send JSON; otherwise the connection
+      // will simply close with a partial PDF — better than throwing.
+      if (!res.headersSent) {
+        res.status(500).json({ error: error.message });
+      } else {
+        try { res.end(); } catch {}
+      }
+    }
+  });
+
   app.get("/api/admin/wallet/transactions", adminAuth, async (_req: Request, res: Response) => {
     try {
       const txns = await storage.getAllTransactions();

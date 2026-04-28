@@ -11,6 +11,7 @@ import { format } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient } from "@/lib/query-client";
+import { openInvoiceDownload } from "@/lib/invoice-download";
 
 const TOPUP_AMOUNTS = [100, 200, 500, 1000, 2000];
 
@@ -378,6 +379,15 @@ export default function WalletScreen() {
                     <Text style={styles.txAmount}>{fmt(inv.finalAmount)}</Text>
                     <Text style={styles.payMethod}>{inv.paymentMethod}</Text>
                   </View>
+                  <TouchableOpacity
+                    onPress={() => openInvoiceDownload(inv.id)}
+                    accessibilityLabel={`Download invoice ${inv.invoiceNumber}`}
+                    hitSlop={8}
+                    style={{ marginLeft: 12, padding: 6 }}
+                    testID={`download-invoice-${inv.id}`}
+                  >
+                    <Ionicons name="download-outline" size={20} color={Colors.primary} />
+                  </TouchableOpacity>
                 </View>
               ))}
             </View>
