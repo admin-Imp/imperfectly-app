@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { getApiUrl } from "@/lib/query-client";
-import { expertDisplayLabel } from "@/lib/expert";
 
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -71,7 +70,7 @@ export default function ExpertProfile() {
               <Text style={styles.avatarInitials}>{initials}</Text>
             </View>
           )}
-          <Text style={styles.name}>{expertDisplayLabel(expert)}</Text>
+          <Text style={styles.name}>{expert?.displayCode || (expert?.doctorId ? `#${expert.doctorId}` : "—")}</Text>
           <Text style={styles.role}>{expert?.expertType}</Text>
           {expert?.email ? <Text style={styles.email}>{expert.email}</Text> : null}
         </View>
