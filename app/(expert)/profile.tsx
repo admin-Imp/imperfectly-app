@@ -70,7 +70,7 @@ export default function ExpertProfile() {
               <Text style={styles.avatarInitials}>{initials}</Text>
             </View>
           )}
-          <Text style={styles.name}>{expert?.displayCode || (expert?.doctorId ? `#${expert.doctorId}` : "—")}</Text>
+          <Text style={styles.name}>{expert?.name || "Expert"}</Text>
           <Text style={styles.role}>{expert?.expertType}</Text>
           {expert?.email ? <Text style={styles.email}>{expert.email}</Text> : null}
         </View>

@@ -83,7 +83,7 @@ export default function ExpertDashboard() {
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.greeting}>Hello,</Text>
-            <Text style={styles.name}>{expertDisplayLabel(expert)}</Text>
+            <Text style={styles.name}>{expert?.name || expertDisplayLabel(expert)}</Text>
             <Text style={styles.role}>{expert?.expertType}</Text>
           </View>
           <TouchableOpacity
