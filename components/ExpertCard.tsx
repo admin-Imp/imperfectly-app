@@ -564,7 +564,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
                   <View style={s.payRow}>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                       <Ionicons name="card" size={13} color={Colors.textSecondary} />
-                      <Text style={s.payLbl}>To pay via Razorpay</Text>
+                      <Text style={s.payLbl}>Payable Amount</Text>
                     </View>
                     <Text style={s.payVal}>
                       ₹{(razorpayPortionPaise / 100).toFixed(0)}
@@ -615,11 +615,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
                     <>
                       <Ionicons name="card" size={14} color="#fff" />
                       <Text style={s.payBtnText} numberOfLines={1}>
-                        {walletCoversFull
-                          ? "Pay via Razorpay"
-                          : walletPortionPaise > 0
-                            ? `Pay ₹${(razorpayPortionPaise / 100).toFixed(0)} via Razorpay`
-                            : `Pay ₹${fee} via Razorpay`}
+                        Pay via Razorpay
                       </Text>
                     </>
                   )}
