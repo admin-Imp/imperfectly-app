@@ -5,13 +5,13 @@ import {
   Inter_700Bold,
   useFonts,
 } from "@expo-google-fonts/inter";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, focusManager, onlineManager } from "@tanstack/react-query";
 import { router, Stack, type Href } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as Notifications from "expo-notifications";
 import * as Linking from "expo-linking";
 import React, { useEffect } from "react";
-import { Platform } from "react-native";
+import { AppState, type AppStateStatus, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -92,6 +92,40 @@ export default function RootLayout() {
       document.body.style.overscrollBehavior = "none";
       try { (window as any).WTN?.enablePullToRefresh?.(false); } catch {}
     }
+  }, []);
+
+  // Wire React Query's focus manager to React Native's AppState. Without this
+  // RN doesn't fire `window` focus/blur events, so `refetchOnWindowFocus` is a
+  // no-op on iOS/Android — bookings, wallet balance, schedules etc. would
+  // still feel stale after switching back from another app even with our 20s
+  // polling enabled. With it, foregrounding the app immediately refetches all
+  // stale queries (so the user sees fresh data on the very first paint) and
+  // the polling loop resumes promptly. Browser tab focus already works on web,
+  // so we only need this branch on native.
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    function onAppStateChange(status: AppStateStatus) {
+      focusManager.setFocused(status === "active");
+    }
+    const sub = AppState.addEventListener("change", onAppStateChange);
+    return () => sub.remove();
+  }, []);
+
+  // Treat the app as "online" by default and let the browser's native online
+  // events drive reconnect refetches on web. On native we don't have NetInfo
+  // wired up here, so we just leave `onlineManager` in its default online
+  // state — failed fetches will still surface via React Query and the next
+  // poll/focus event will retry once connectivity returns.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    const setOnline = () => onlineManager.setOnline(true);
+    const setOffline = () => onlineManager.setOnline(false);
+    window.addEventListener("online", setOnline);
+    window.addEventListener("offline", setOffline);
+    return () => {
+      window.removeEventListener("online", setOnline);
+      window.removeEventListener("offline", setOffline);
+    };
   }, []);
 
   // Wire up the push tap-handler.

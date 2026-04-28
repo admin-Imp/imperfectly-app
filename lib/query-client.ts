@@ -72,13 +72,29 @@ export const getQueryFn: <T>(options: {
     return await res.json();
   };
 
+// Live-data defaults. Without these the app would only fetch on first mount
+// and require a manual refresh to see new bookings, payments, wallet balance,
+// schedule changes, etc. With these enabled:
+//   - polling: every 20s while a screen is open and in foreground (no background
+//     polling — that's React Query's default — so we don't burn battery/data
+//     when the app is minimized).
+//   - focus refetch: when the user switches back to the app (mobile foreground
+//     or browser tab focus) any stale query is refetched immediately, so the
+//     first paint after switching back already reflects fresh data.
+//   - reconnect refetch: same idea after the device regains connectivity.
+//   - staleTime 10s: re-mounting a screen within 10s of the last fetch reuses
+//     the cached value (no flicker), but anything older refetches.
+// Mutations (booking, wallet recharge, etc.) still invalidate their related
+// query keys explicitly — the polling/focus behaviour is the safety net.
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       queryFn: getQueryFn({ on401: "throw" }),
-      refetchInterval: false,
-      refetchOnWindowFocus: false,
-      staleTime: Infinity,
+      refetchInterval: 20_000,
+      refetchOnWindowFocus: true,
+      refetchOnReconnect: true,
+      refetchOnMount: true,
+      staleTime: 10_000,
       retry: false,
     },
     mutations: {
