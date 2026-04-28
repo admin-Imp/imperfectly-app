@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  TextInput, Alert, Platform, Linking, ActivityIndicator,
+  TextInput, Alert, Platform, Linking, ActivityIndicator, Switch,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, router } from "expo-router";
@@ -109,6 +109,12 @@ export default function BookAppointmentScreen() {
   const [couponResult, setCouponResult] = useState<{ valid: boolean; discountPercent?: number; maxDiscountAmount?: number | null; error?: string } | null>(null);
   const [validatingCoupon, setValidatingCoupon] = useState(false);
   const [rzpLoading, setRzpLoading] = useState(false);
+  // Whether the user wants to apply their wallet balance to this booking.
+  // Defaults to true (the long-standing behavior) so wallet money still gets
+  // used unless the user explicitly opts out via the toggle on the Confirm
+  // step. Mirrored to the server in book-and-pay so the server skips the
+  // wallet deduction entirely when this is false.
+  const [useWalletBalance, setUseWalletBalance] = useState(true);
 
   const { data: doctors = [] } = useQuery<any[]>({
     queryKey: ["/api/doctors"],
@@ -262,9 +268,13 @@ export default function BookAppointmentScreen() {
   const finalPaise = feePaise - discountPaise;
   const walletBalance = walletData?.balance ?? 0;
   const isFree = finalPaise <= 0;
-  // Wallet is always applied first. If it covers the whole bill, Razorpay is
-  // skipped entirely. Otherwise Razorpay charges only the remainder.
-  const walletPortionPaise = isFree ? 0 : Math.min(walletBalance, finalPaise);
+  // Wallet is applied first when the user has opted in (default). If the
+  // user toggles "Use wallet balance" off, the wallet portion is forced to
+  // 0 and Razorpay charges the full bill. Mirrored on the server so the
+  // wallet isn't silently debited regardless of the user's preference.
+  const walletPortionPaise = isFree || !useWalletBalance
+    ? 0
+    : Math.min(walletBalance, finalPaise);
   const razorpayPortionPaise = isFree ? 0 : finalPaise - walletPortionPaise;
   const walletCoversFull = !isFree && razorpayPortionPaise === 0;
 
@@ -344,6 +354,10 @@ export default function BookAppointmentScreen() {
         paymentMethod: payOpts.method,
         amount: feePaise,
         couponCode: couponResult?.valid ? couponCode.trim() : undefined,
+        // Tell the server whether to apply the wallet balance to this
+        // booking. The server still computes the actual deduction from
+        // the live balance — this is just the user's opt-in flag.
+        useWallet: useWalletBalance,
       };
       if (payOpts.method === "razorpay") {
         body.orderId      = payOpts.orderId;
@@ -717,6 +731,30 @@ export default function BookAppointmentScreen() {
               )}
             </View>
 
+            {!isFree && walletBalance > 0 && (
+              <View style={styles.walletToggleCard}>
+                <View style={styles.walletToggleLeft}>
+                  <View style={styles.walletToggleIconWrap}>
+                    <Ionicons name="wallet" size={18} color="#2E7D32" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.walletToggleTitle}>Use wallet balance</Text>
+                    <Text style={styles.walletToggleSubtitle}>
+                      Available: ₹{(walletBalance / 100).toLocaleString("en-IN")}
+                    </Text>
+                  </View>
+                </View>
+                <Switch
+                  value={useWalletBalance}
+                  onValueChange={setUseWalletBalance}
+                  trackColor={{ false: "#E0E0E0", true: "#A5D6A7" }}
+                  thumbColor={useWalletBalance ? "#2E7D32" : "#f4f3f4"}
+                  ios_backgroundColor="#E0E0E0"
+                  testID="use-wallet-toggle"
+                />
+              </View>
+            )}
+
             {!isFree && (
               <View style={styles.payAmountCard}>
                 <View style={{ flex: 1 }}>
@@ -797,6 +835,20 @@ export default function BookAppointmentScreen() {
                 <ActivityIndicator size="small" color="#fff" />
                 <Text style={styles.nextBtnText}>Processing…</Text>
               </View>
+            ) : (!useWalletBalance && walletBalance > 0) ? (
+              // User has explicitly opted out of using wallet money for this
+              // booking — collapse the dual-button layout into a single
+              // full-width Razorpay button so there's no ambiguity about how
+              // they're paying.
+              <TouchableOpacity
+                style={[styles.nextBtn]}
+                onPress={handlePayViaRazorpay}
+                activeOpacity={0.8}
+                testID="book-now-rzp"
+              >
+                <Ionicons name="card" size={18} color="#fff" />
+                <Text style={styles.nextBtnText}>Pay via Razorpay</Text>
+              </TouchableOpacity>
             ) : (
               <View style={styles.payDualRow}>
                 <TouchableOpacity
@@ -949,6 +1001,11 @@ const styles = StyleSheet.create({
   payBtnText:           { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
   payAmountCard:        { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#fff", borderRadius: 14, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: "#F0EBE8" },
+  walletToggleCard:     { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#fff", borderRadius: 14, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: "#E8F5E9" },
+  walletToggleLeft:     { flexDirection: "row", alignItems: "center", flex: 1, gap: 12 },
+  walletToggleIconWrap: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#E8F5E9", alignItems: "center", justifyContent: "center" },
+  walletToggleTitle:    { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  walletToggleSubtitle: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
   payBreakRow:          { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   payBreakLabelWrap:    { flexDirection: "row", alignItems: "center", gap: 6 },
   payBreakLabel:        { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },

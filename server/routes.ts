@@ -1950,6 +1950,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // NOTE: client-supplied `amount` and `walletAmount` are intentionally
       // ignored. The server is the source of truth for what is owed and how
       // much the wallet covers — otherwise a tampered client could underpay.
+      //
+      // `useWallet` is a *user preference* (a boolean), not a money amount,
+      // so we honor it as-is. Defaults to true to preserve the long-standing
+      // wallet-first behavior for older clients that don't send this field.
+      // When false, the wallet is skipped entirely and the full bill goes
+      // through Razorpay. The actual amount deducted is still computed from
+      // the live wallet balance, never from the client.
+      const useWallet: boolean = req.body.useWallet !== false;
       if (!appointmentDate || !appointmentTime || !mode || !paymentMethod) {
         return res.status(400).json({ error: "Missing required booking or payment fields" });
       }
@@ -2020,12 +2028,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // attach; release becomes a no-op once true.
       resolvedCouponId = couponId;
 
-      // 3. Wallet-first: server unilaterally applies the wallet to the bill.
+      // 3. Wallet-first (when opted-in): server applies the wallet to the
+      //    bill if the user hasn't disabled it for this booking.
       //    `walletDeduction` covers as much of `finalAmount` as the live
-      //    balance allows; Razorpay handles only what's left.
+      //    balance allows; Razorpay handles only what's left. When the user
+      //    disables wallet (`useWallet === false`), the wallet is skipped
+      //    entirely and Razorpay charges the full bill.
       const wlt = await storage.getOrCreateWallet(userId);
       const liveBalance = wlt.balance ?? 0;
-      const walletDeduction = Math.min(liveBalance, finalAmount);
+      const walletDeduction = useWallet ? Math.min(liveBalance, finalAmount) : 0;
       const expectedRzpAmount = finalAmount - walletDeduction;
 
       if (paymentMethod === "wallet" && expectedRzpAmount > 0) {
