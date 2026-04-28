@@ -57,6 +57,15 @@ export default function ExpertLayout() {
         }}
       />
       <Tabs.Screen
+        name="portal"
+        options={{
+          title: "Portal",
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="globe-outline" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="profile"
         options={{
           title: "Profile",
