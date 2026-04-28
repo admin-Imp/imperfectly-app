@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  TextInput, Alert, Platform, Linking, ActivityIndicator, Modal,
+  TextInput, Alert, Platform, Linking, ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, router } from "expo-router";
@@ -109,7 +109,6 @@ export default function BookAppointmentScreen() {
   const [couponResult, setCouponResult] = useState<{ valid: boolean; discountPercent?: number; error?: string } | null>(null);
   const [validatingCoupon, setValidatingCoupon] = useState(false);
   const [rzpLoading, setRzpLoading] = useState(false);
-  const [showPayOptions, setShowPayOptions] = useState(false);
 
   const { data: doctors = [] } = useQuery<any[]>({
     queryKey: ["/api/doctors"],
@@ -249,7 +248,11 @@ export default function BookAppointmentScreen() {
   const finalPaise = feePaise - discountPaise;
   const walletBalance = walletData?.balance ?? 0;
   const isFree = finalPaise <= 0;
-  const canPayFromWallet = !isFree && walletBalance >= finalPaise;
+  // Wallet is always applied first. If it covers the whole bill, Razorpay is
+  // skipped entirely. Otherwise Razorpay charges only the remainder.
+  const walletPortionPaise = isFree ? 0 : Math.min(walletBalance, finalPaise);
+  const razorpayPortionPaise = isFree ? 0 : finalPaise - walletPortionPaise;
+  const walletCoversFull = !isFree && razorpayPortionPaise === 0;
 
 
   function buildSuccessActions(data: any, bookedId?: number) {
@@ -329,9 +332,11 @@ export default function BookAppointmentScreen() {
         couponCode: couponResult?.valid ? couponCode.trim() : undefined,
       };
       if (payOpts.method === "razorpay") {
-        body.orderId   = payOpts.orderId;
-        body.paymentId = payOpts.paymentId;
-        body.signature = payOpts.signature;
+        body.orderId      = payOpts.orderId;
+        body.paymentId    = payOpts.paymentId;
+        body.signature    = payOpts.signature;
+        // Hybrid: wallet covers part, Razorpay covers the rest.
+        body.walletAmount = walletPortionPaise;
       }
       const res  = await apiRequest("POST", "/api/appointments/book-and-pay", body);
       const data = await res.json();
@@ -350,7 +355,15 @@ export default function BookAppointmentScreen() {
   async function handlePayViaRazorpay() {
     setRzpLoading(true);
     try {
-      const res   = await apiRequest("POST", "/api/payment/create-order", { amount: finalPaise });
+      // Razorpay only charges the portion not covered by the wallet.
+      const rzpAmount = razorpayPortionPaise;
+      if (rzpAmount <= 0) {
+        // Wallet covers the full bill — no Razorpay needed.
+        bookAndPayMutation.mutate({ method: "wallet" });
+        setRzpLoading(false);
+        return;
+      }
+      const res   = await apiRequest("POST", "/api/payment/create-order", { amount: rzpAmount });
       const order = await res.json();
       if (!order.orderId) throw new Error(order.error || "Failed to create order");
       const isDemo = order.mock === true || !order.keyId;
@@ -367,7 +380,7 @@ export default function BookAppointmentScreen() {
         const rzp = new RazorpayCtor({
           key:      order.keyId,
           order_id: order.orderId,
-          amount:   finalPaise,
+          amount:   rzpAmount,
           currency: "INR",
           name:     "Imperfectly",
           description: subjectTitle,
@@ -683,7 +696,7 @@ export default function BookAppointmentScreen() {
                     <Text style={[styles.priceRowValue, { color: "#2E7D32" }]}>- ₹{(discountPaise / 100).toFixed(0)}</Text>
                   </View>
                   <View style={[styles.priceRow, { borderTopWidth: 1, borderTopColor: "#F0EBE8", paddingTop: 8, marginTop: 4 }]}>
-                    <Text style={[styles.priceRowLabel, { fontFamily: "Inter_700Bold" }]}>You pay</Text>
+                    <Text style={[styles.priceRowLabel, { fontFamily: "Inter_700Bold" }]}>Subtotal</Text>
                     <Text style={[styles.priceRowValue, { fontFamily: "Inter_700Bold", color: Colors.primary }]}>₹{(finalPaise / 100).toFixed(0)}</Text>
                   </View>
                 </View>
@@ -692,8 +705,39 @@ export default function BookAppointmentScreen() {
 
             {!isFree && (
               <View style={styles.payAmountCard}>
-                <Text style={styles.payAmountLabel}>Amount to pay</Text>
-                <Text style={styles.payAmountValue}>₹{(finalPaise / 100).toLocaleString("en-IN")}</Text>
+                <View style={{ flex: 1 }}>
+                  {walletPortionPaise > 0 ? (
+                    <>
+                      <View style={styles.payBreakRow}>
+                        <View style={styles.payBreakLabelWrap}>
+                          <Ionicons name="wallet" size={14} color="#2E7D32" />
+                          <Text style={styles.payBreakLabel}>From wallet</Text>
+                        </View>
+                        <Text style={styles.payBreakValueGreen}>- ₹{(walletPortionPaise / 100).toLocaleString("en-IN")}</Text>
+                      </View>
+                      <View style={[styles.payBreakRow, { marginTop: 6 }]}>
+                        <View style={styles.payBreakLabelWrap}>
+                          <Ionicons
+                            name={walletCoversFull ? "checkmark-circle" : "card"}
+                            size={14}
+                            color={walletCoversFull ? "#2E7D32" : Colors.textSecondary}
+                          />
+                          <Text style={styles.payBreakLabel}>
+                            {walletCoversFull ? "Razorpay" : "To pay via Razorpay"}
+                          </Text>
+                        </View>
+                        <Text style={styles.payBreakValue}>
+                          ₹{(razorpayPortionPaise / 100).toLocaleString("en-IN")}
+                        </Text>
+                      </View>
+                    </>
+                  ) : (
+                    <Text style={styles.payAmountLabel}>Amount to pay via Razorpay</Text>
+                  )}
+                </View>
+                {walletPortionPaise === 0 && (
+                  <Text style={styles.payAmountValue}>₹{(finalPaise / 100).toLocaleString("en-IN")}</Text>
+                )}
               </View>
             )}
 
@@ -739,123 +783,34 @@ export default function BookAppointmentScreen() {
                 <ActivityIndicator size="small" color="#fff" />
                 <Text style={styles.nextBtnText}>Processing…</Text>
               </View>
+            ) : walletCoversFull ? (
+              <TouchableOpacity
+                style={styles.nextBtn}
+                onPress={() => bookAndPayMutation.mutate({ method: "wallet" })}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="wallet" size={18} color="#fff" />
+                <Text style={styles.nextBtnText} numberOfLines={1}>
+                  Pay ₹{(finalPaise / 100).toLocaleString("en-IN")} from Wallet
+                </Text>
+              </TouchableOpacity>
             ) : (
-              <View style={styles.payRow}>
-                <TouchableOpacity
-                  style={[styles.payBtnWallet, !canPayFromWallet && styles.payBtnDim]}
-                  onPress={() => {
-                    if (!canPayFromWallet) {
-                      router.push("/wallet");
-                      return;
-                    }
-                    bookAndPayMutation.mutate({ method: "wallet" });
-                  }}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="wallet" size={18} color="#fff" />
-                  <Text style={styles.payBtnText} numberOfLines={1}>
-                    {canPayFromWallet ? "Pay through Wallet" : "Top up Wallet"}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.payBtnRzp}
-                  onPress={handlePayViaRazorpay}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="card" size={18} color="#fff" />
-                  <Text style={styles.payBtnText} numberOfLines={1}>Pay via Razorpay</Text>
-                </TouchableOpacity>
-              </View>
+              <TouchableOpacity
+                style={styles.nextBtn}
+                onPress={handlePayViaRazorpay}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="card" size={18} color="#fff" />
+                <Text style={styles.nextBtnText} numberOfLines={1}>
+                  Pay ₹{(razorpayPortionPaise / 100).toLocaleString("en-IN")} via Razorpay
+                  {walletPortionPaise > 0 ? `  ·  ₹${(walletPortionPaise / 100).toLocaleString("en-IN")} from wallet` : ""}
+                </Text>
+              </TouchableOpacity>
             )}
           </View>
         )}
       </View>
 
-      {/* Payment Options Modal */}
-      <Modal
-        visible={showPayOptions}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowPayOptions(false)}
-      >
-        <TouchableOpacity
-          style={styles.payModalBackdrop}
-          activeOpacity={1}
-          onPress={() => setShowPayOptions(false)}
-        >
-          <TouchableOpacity
-            style={[styles.payModalSheet, { paddingBottom: (Platform.OS === "web" ? 24 : insets.bottom) + 16 }]}
-            activeOpacity={1}
-            onPress={() => {}}
-          >
-            <View style={styles.payModalHandle} />
-            <Text style={styles.payModalTitle}>Choose Payment Method</Text>
-            <Text style={styles.payModalSub}>
-              You'll be charged ₹{(finalPaise / 100).toLocaleString("en-IN")} for this booking
-            </Text>
-
-            {/* Wallet option */}
-            <TouchableOpacity
-              style={[styles.payMethodCard, !canPayFromWallet && styles.payMethodCardDim]}
-              onPress={() => {
-                if (!canPayFromWallet) return;
-                setShowPayOptions(false);
-                bookAndPayMutation.mutate({ method: "wallet" });
-              }}
-              activeOpacity={canPayFromWallet ? 0.8 : 1}
-            >
-              <View style={styles.pmIcon}>
-                <Ionicons name="wallet" size={22} color={Colors.primary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.pmTitle}>Pay Through Wallet</Text>
-                <Text style={styles.pmSub}>
-                  Balance: ₹{(walletBalance / 100).toLocaleString("en-IN")}
-                  {!canPayFromWallet ? `  ·  Need ₹${((finalPaise - walletBalance) / 100).toFixed(0)} more` : ""}
-                </Text>
-              </View>
-              {!canPayFromWallet ? (
-                <TouchableOpacity
-                  style={styles.addMoneyMiniBtn}
-                  onPress={() => { setShowPayOptions(false); router.push("/wallet"); }}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.addMoneyMiniText}>Top up</Text>
-                </TouchableOpacity>
-              ) : (
-                <Ionicons name="chevron-forward" size={20} color={Colors.textSecondary} />
-              )}
-            </TouchableOpacity>
-
-            {/* Razorpay option */}
-            <TouchableOpacity
-              style={styles.payMethodCard}
-              onPress={() => {
-                setShowPayOptions(false);
-                handlePayViaRazorpay();
-              }}
-              activeOpacity={0.8}
-            >
-              <View style={[styles.pmIcon, styles.pmIconRzp]}>
-                <Ionicons name="card" size={22} color="#3395FF" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.pmTitle}>Pay via Razorpay</Text>
-                <Text style={styles.pmSub}>UPI · Cards · Net Banking</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={Colors.textSecondary} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.payModalCancel}
-              onPress={() => setShowPayOptions(false)}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.payModalCancelText}>Cancel</Text>
-            </TouchableOpacity>
-          </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
     </View>
   );
 }
@@ -964,6 +919,11 @@ const styles = StyleSheet.create({
   payBtnText:           { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
   payAmountCard:        { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#fff", borderRadius: 14, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: "#F0EBE8" },
+  payBreakRow:          { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  payBreakLabelWrap:    { flexDirection: "row", alignItems: "center", gap: 6 },
+  payBreakLabel:        { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  payBreakValue:        { fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  payBreakValueGreen:   { fontSize: 14, fontFamily: "Inter_700Bold", color: "#2E7D32" },
   payAmountLabel:       { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   payAmountValue:       { fontSize: 22, fontFamily: "Inter_700Bold", color: Colors.primary },
 

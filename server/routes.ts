@@ -172,6 +172,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const user = await storage.createUser({ fullName, email, phone, age, city, zipCode, bio, password });
       const { password: _, ...safeUser } = user;
       const token = generateUserToken(String(safeUser.id));
+      // Welcome bonus: credit ₹100 (10000 paise) to the new user's wallet.
+      // Non-blocking — registration must succeed even if the wallet write fails
+      // (the user can be credited later by an admin if needed).
+      try {
+        await storage.addToWallet(String(user.id), 10000, "Welcome bonus — ₹100 added on signup");
+      } catch (e: any) {
+        console.error("[register] welcome bonus failed for user", user.id, e?.message || e);
+      }
       // Fire-and-forget welcome + admin notice
       notifyWelcome({
         fullName: user.fullName,
@@ -1870,21 +1878,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = (req as any).userId as string;
       const { doctorId, serviceId, packageId, subcategoryId, appointmentDate, appointmentTime, mode, notes,
-              paymentMethod, orderId, paymentId, signature, amount, couponCode } = req.body;
-      if (!appointmentDate || !appointmentTime || !mode || !amount || !paymentMethod) {
+              paymentMethod, orderId, paymentId, signature, couponCode } = req.body;
+      // NOTE: client-supplied `amount` and `walletAmount` are intentionally
+      // ignored. The server is the source of truth for what is owed and how
+      // much the wallet covers — otherwise a tampered client could underpay.
+      if (!appointmentDate || !appointmentTime || !mode || !paymentMethod) {
         return res.status(400).json({ error: "Missing required booking or payment fields" });
       }
       if (!doctorId && !serviceId && !packageId && !subcategoryId) {
         return res.status(400).json({ error: "One of doctorId, serviceId, packageId, or subcategoryId is required" });
       }
-      if (subcategoryId) {
-        const sc = await storage.getServiceSubcategoryById(parseInt(subcategoryId));
-        if (!sc || !sc.isActive) {
-          return res.status(404).json({ error: "Subcategory not found or inactive" });
-        }
+      if (paymentMethod !== "wallet" && paymentMethod !== "razorpay") {
+        return res.status(400).json({ error: "Invalid payment method. Use 'wallet' or 'razorpay'." });
       }
 
-      // 1. Pre-validate payment before touching DB
+      // 1. Resolve canonical fee from the booked item (server-authoritative)
+      let baseFeeRupees = 0;
+      if (doctorId) {
+        const d = await storage.getDoctorById(parseInt(doctorId));
+        if (!d) return res.status(404).json({ error: "Doctor not found" });
+        baseFeeRupees = d.consultationFee ?? 0;
+      } else if (subcategoryId) {
+        const sc = await storage.getServiceSubcategoryById(parseInt(subcategoryId));
+        if (!sc || !sc.isActive) return res.status(404).json({ error: "Subcategory not found or inactive" });
+        baseFeeRupees = sc.fee ?? 0;
+      } else if (serviceId) {
+        const s = await storage.getServiceById(parseInt(serviceId));
+        if (!s) return res.status(404).json({ error: "Service not found" });
+        baseFeeRupees = s.fee ?? 0;
+      } else if (packageId) {
+        const p = await storage.getPackageById(parseInt(packageId));
+        if (!p) return res.status(404).json({ error: "Package not found" });
+        baseFeeRupees = p.fee ?? 0;
+      }
+      const amount = baseFeeRupees * 100; // canonical paise
+
+      // 2. Apply coupon server-side
       let discount = 0;
       let finalAmount = amount;
       let couponId: number | undefined;
@@ -1901,20 +1930,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      if (paymentMethod !== "wallet" && paymentMethod !== "razorpay") {
-        return res.status(400).json({ error: "Invalid payment method. Use 'wallet' or 'razorpay'." });
+      // 3. Wallet-first: server unilaterally applies the wallet to the bill.
+      //    `walletDeduction` covers as much of `finalAmount` as the live
+      //    balance allows; Razorpay handles only what's left.
+      const wlt = await storage.getOrCreateWallet(userId);
+      const liveBalance = wlt.balance ?? 0;
+      const walletDeduction = Math.min(liveBalance, finalAmount);
+      const expectedRzpAmount = finalAmount - walletDeduction;
+
+      if (paymentMethod === "wallet" && expectedRzpAmount > 0) {
+        // User chose "wallet" but balance can't cover the bill.
+        return res.status(400).json({ error: "Insufficient wallet balance" });
       }
 
-      // Wallet pre-check
-      if (paymentMethod === "wallet") {
-        const wlt = await storage.getOrCreateWallet(userId);
-        if ((wlt.balance ?? 0) < finalAmount) {
-          return res.status(400).json({ error: "Insufficient wallet balance" });
-        }
-      }
-
-      // Razorpay pre-check — verify signature + capture status before touching the DB
-      if (paymentMethod === "razorpay") {
+      // 4. Razorpay verification — only when there's a remainder to charge.
+      if (expectedRzpAmount > 0) {
         const rzpKeyId  = process.env.RAZORPAY_KEY_ID;
         const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
         if (rzpKeyId && rzpSecret) {
@@ -1936,18 +1966,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
           if (payData.order_id !== orderId) {
             return res.status(400).json({ error: "Payment does not belong to this order" });
           }
-          if (payData.amount < finalAmount) {
+          if (payData.amount < expectedRzpAmount) {
             return res.status(400).json({ error: "Payment amount insufficient" });
           }
         } else {
-          // Demo mode: only allow mock orders
+          // Demo mode: only allow mock orders. Combined coverage is trusted
+          // because no real money is moving.
           if (orderId && !String(orderId).startsWith("mock_order_")) {
             return res.status(400).json({ error: "Invalid order ID for demo mode" });
           }
         }
       }
 
-      // 2. Create appointment
+      // 5. Create appointment
       const appt = await storage.createAppointment({
         userId,
         doctorId: doctorId ? parseInt(doctorId) : null,
@@ -1958,30 +1989,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
         mode, notes: notes || null, status: "Pending", paymentStatus: "Pending",
       });
 
-      // 3. Process payment
+      // 6. Process payment
       try {
-        if (paymentMethod === "wallet") {
-          await storage.deductFromWallet(userId, finalAmount, `Appointment #${appt.id}`, appt.id);
+        if (walletDeduction > 0) {
+          const desc = expectedRzpAmount > 0
+            ? `Wallet portion for appointment #${appt.id}`
+            : `Appointment #${appt.id}`;
+          await storage.deductFromWallet(userId, walletDeduction, desc, appt.id);
         }
-        // Razorpay: payment already captured upstream — no wallet deduction needed
+        // Razorpay payment (if any) was already captured upstream.
+        const invoicePaymentMethod =
+          walletDeduction > 0 && expectedRzpAmount > 0 ? "wallet+razorpay"
+          : expectedRzpAmount > 0                      ? "razorpay"
+          :                                              "wallet";
         const invoice = await storage.createInvoice({
           userId, appointmentId: appt.id, amount, discount, finalAmount,
           couponCode: couponCode || undefined,
-          paymentMethod,
+          paymentMethod: invoicePaymentMethod,
         });
         if (couponId) await storage.incrementCouponUse(couponId);
         await storage.updateAppointment(appt.id, { paymentStatus: "Paid" });
-        const updatedWallet = paymentMethod === "wallet" ? await storage.getOrCreateWallet(userId) : null;
+        const updatedWallet = walletDeduction > 0 ? await storage.getOrCreateWallet(userId) : null;
         notifyBookingCreated({
           appointmentId: appt.id,
-          paymentMethod: paymentMethod as "wallet" | "razorpay",
+          paymentMethod: (expectedRzpAmount > 0 ? "razorpay" : "wallet") as "wallet" | "razorpay",
           amount,
           discount,
           finalAmount,
-          transactionId: paymentMethod === "razorpay" ? paymentId : `wallet-tx-${appt.id}`,
+          transactionId: expectedRzpAmount > 0 ? paymentId : `wallet-tx-${appt.id}`,
         });
         res.status(201).json({
           success: true, appointment: appt, invoice, finalAmount, discount,
+          amount, walletDeduction, razorpayAmount: expectedRzpAmount,
           walletBalance: updatedWallet?.balance,
           bookingWhatsApp: appSettings.bookingWhatsApp,
         });
