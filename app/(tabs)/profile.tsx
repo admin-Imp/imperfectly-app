@@ -404,7 +404,7 @@ export default function ProfileScreen() {
             </View>
           </View>
           <View style={styles.walletCardRight}>
-            <Text style={styles.walletTopUpText}>Add Money</Text>
+            <Text style={styles.walletTopUpText}>View Payments</Text>
             <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
           </View>
         </TouchableOpacity>
