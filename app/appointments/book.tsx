@@ -723,7 +723,7 @@ export default function BookAppointmentScreen() {
                             color={walletCoversFull ? "#2E7D32" : Colors.textSecondary}
                           />
                           <Text style={styles.payBreakLabel}>
-                            {walletCoversFull ? "Razorpay" : "To pay via Razorpay"}
+                            {walletCoversFull ? "Razorpay" : "Payable Amount"}
                           </Text>
                         </View>
                         <Text style={styles.payBreakValue}>
@@ -783,29 +783,45 @@ export default function BookAppointmentScreen() {
                 <ActivityIndicator size="small" color="#fff" />
                 <Text style={styles.nextBtnText}>Processing…</Text>
               </View>
-            ) : walletCoversFull ? (
-              <TouchableOpacity
-                style={styles.nextBtn}
-                onPress={() => bookAndPayMutation.mutate({ method: "wallet" })}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="wallet" size={18} color="#fff" />
-                <Text style={styles.nextBtnText} numberOfLines={1}>
-                  Pay ₹{(finalPaise / 100).toLocaleString("en-IN")} from Wallet
-                </Text>
-              </TouchableOpacity>
             ) : (
-              <TouchableOpacity
-                style={styles.nextBtn}
-                onPress={handlePayViaRazorpay}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="card" size={18} color="#fff" />
-                <Text style={styles.nextBtnText} numberOfLines={1}>
-                  Pay ₹{(razorpayPortionPaise / 100).toLocaleString("en-IN")} via Razorpay
-                  {walletPortionPaise > 0 ? `  ·  ₹${(walletPortionPaise / 100).toLocaleString("en-IN")} from wallet` : ""}
-                </Text>
-              </TouchableOpacity>
+              <View style={styles.payDualRow}>
+                <TouchableOpacity
+                  style={[styles.payDualBtn, styles.payDualBtnWallet]}
+                  onPress={
+                    walletCoversFull
+                      ? () => bookAndPayMutation.mutate({ method: "wallet" })
+                      : () => router.push("/wallet" as any)
+                  }
+                  activeOpacity={0.8}
+                  testID="book-now-wallet"
+                >
+                  <Ionicons
+                    name={walletCoversFull ? "wallet" : "add-circle"}
+                    size={16}
+                    color="#fff"
+                  />
+                  <Text style={styles.payDualBtnText} numberOfLines={1}>
+                    {walletCoversFull ? "Pay through Wallet" : "Top up Wallet"}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.payDualBtn,
+                    styles.payDualBtnRzp,
+                    walletCoversFull && { opacity: 0.55 },
+                  ]}
+                  onPress={handlePayViaRazorpay}
+                  disabled={walletCoversFull}
+                  activeOpacity={0.8}
+                  testID="book-now-rzp"
+                >
+                  <Ionicons name="card" size={16} color="#fff" />
+                  <Text style={styles.payDualBtnText} numberOfLines={1}>
+                    Pay via Razorpay
+                  </Text>
+                </TouchableOpacity>
+              </View>
             )}
           </View>
         )}
@@ -937,6 +953,11 @@ const styles = StyleSheet.create({
 
   footer:             { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: "#fff", paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#F0EBE8" },
   confirmBtns:        { gap: 8 },
+  payDualRow:         { flexDirection: "row", gap: 10 },
+  payDualBtn:         { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 10, minHeight: 50 },
+  payDualBtnWallet:   { backgroundColor: Colors.primary },
+  payDualBtnRzp:      { backgroundColor: "#3395FF" },
+  payDualBtnText:     { color: "#fff", fontSize: 14, fontFamily: "Inter_700Bold" },
   nextBtn:            { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: Colors.primary, borderRadius: 14, padding: 16 },
   addMoneyInlineBtn:  { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 16, marginTop: 10, alignSelf: "flex-start" },
   addMoneyInlineText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
