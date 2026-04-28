@@ -106,7 +106,7 @@ export default function BookAppointmentScreen() {
   );
   const [notes, setNotes] = useState("");
   const [couponCode, setCouponCode] = useState("");
-  const [couponResult, setCouponResult] = useState<{ valid: boolean; discountPercent?: number; error?: string } | null>(null);
+  const [couponResult, setCouponResult] = useState<{ valid: boolean; discountPercent?: number; maxDiscountAmount?: number | null; error?: string } | null>(null);
   const [validatingCoupon, setValidatingCoupon] = useState(false);
   const [rzpLoading, setRzpLoading] = useState(false);
 
@@ -191,6 +191,11 @@ export default function BookAppointmentScreen() {
     setValidatingCoupon(true);
     try {
       const url = new URL(`/api/coupons/validate/${couponCode.trim()}`, getApiUrl());
+      // Pass the current user so the server can also reject coupons this user
+      // has already redeemed (one-per-user rule). Without this, the user
+      // would only learn at the pay step that the coupon is exhausted for
+      // them, which is a worse experience.
+      if (user?.id) url.searchParams.set("userId", String(user.id));
       const res = await fetch(url.toString());
       const data = await res.json();
       setCouponResult(data);
@@ -244,7 +249,16 @@ export default function BookAppointmentScreen() {
   : bookingTarget === "subcategory" ? (subcategory?.fee ?? 0)
   :                                    (pkg?.fee ?? 0);
   const feePaise = fee * 100;
-  const discountPaise = couponResult?.valid ? Math.floor(feePaise * (couponResult.discountPercent ?? 0) / 100) : 0;
+  // Mirror the server's discount math (percent first, then cap by
+  // maxDiscountAmount in paise). Keeping these in sync matters because the
+  // user sees the preview total before confirming and would distrust the
+  // app if the charged total didn't match.
+  const discountPaise = (() => {
+    if (!couponResult?.valid) return 0;
+    const pct = Math.floor(feePaise * (couponResult.discountPercent ?? 0) / 100);
+    const cap = couponResult.maxDiscountAmount;
+    return cap != null ? Math.min(pct, cap) : pct;
+  })();
   const finalPaise = feePaise - discountPaise;
   const walletBalance = walletData?.balance ?? 0;
   const isFree = finalPaise <= 0;

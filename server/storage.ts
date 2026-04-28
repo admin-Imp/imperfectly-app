@@ -2,7 +2,7 @@ import { db } from "./db";
 import { 
   users, moodEntries, journalEntries, musicTracks, favorites, 
   assessments, assessmentSubmissions, adminUsers, doctors, appointments,
-  wallets, walletTransactions, invoices, coupons,
+  wallets, walletTransactions, invoices, coupons, couponRedemptions,
   medicalRecords, emergencyContacts, patientNotes,
   doctorServices, doctorPackages,
   serviceCategories, serviceSubcategories,
@@ -1407,11 +1407,19 @@ export const storage = {
     return rows;
   },
 
-  async createCoupon(data: { code: string; discountPercent: number; maxUses?: number; expiryDate?: string | null }) {
+  async createCoupon(data: {
+    code: string;
+    discountPercent: number;
+    maxUses?: number | null;
+    maxDiscountAmount?: number | null;
+    expiryDate?: string | null;
+  }) {
     const [c] = await db.insert(coupons).values({
       code: data.code.toUpperCase(),
       discountPercent: data.discountPercent,
       maxUses: data.maxUses ?? 100,
+      // Stored in PAISE; admin UI captures rupees and multiplies by 100.
+      maxDiscountAmount: data.maxDiscountAmount ?? null,
       expiryDate: data.expiryDate ? new Date(data.expiryDate) : null,
       isActive: true,
     }).returning();
@@ -1442,6 +1450,68 @@ export const storage = {
 
   async incrementCouponUse(id: number) {
     await db.update(coupons).set({ usedCount: sql`${coupons.usedCount} + 1` }).where(eq(coupons.id, id));
+  },
+
+  // True iff the user has already redeemed this coupon at least once. Used to
+  // enforce the "each user can use each coupon only once" rule on both the
+  // validate endpoint (cheap pre-check) and the booking/wallet apply paths
+  // (authoritative, race-safe via the unique index on the redemptions table).
+  async hasUserRedeemedCoupon(userId: string, couponId: number): Promise<boolean> {
+    const [row] = await db
+      .select({ id: couponRedemptions.id })
+      .from(couponRedemptions)
+      .where(and(eq(couponRedemptions.userId, userId), eq(couponRedemptions.couponId, couponId)))
+      .limit(1);
+    return !!row;
+  },
+
+  // Atomically reserves a coupon for a user via INSERT ... ON CONFLICT DO
+  // NOTHING. Returns true iff a new row was actually inserted (i.e. the user
+  // had not redeemed this coupon before). Returns false if a redemption row
+  // already exists. This is the race-safe alternative to a pre-check + later
+  // insert: even with two concurrent requests, exactly one wins.
+  // The invoiceId stays null until the booking is finalized via
+  // attachInvoiceToCouponRedemption — that lets failure paths cleanly release
+  // an unused reservation through releaseCouponReservation.
+  async reserveCouponRedemption(userId: string, couponId: number): Promise<boolean> {
+    const inserted = await db
+      .insert(couponRedemptions)
+      .values({ userId, couponId, invoiceId: null })
+      .onConflictDoNothing({
+        target: [couponRedemptions.userId, couponRedemptions.couponId],
+      })
+      .returning({ id: couponRedemptions.id });
+    return inserted.length > 0;
+  },
+
+  // Releases a reservation that was made via reserveCouponRedemption but
+  // never finalized (payment failed, validation failed downstream, etc.).
+  // Deletes only rows with invoiceId IS NULL so we never remove a redemption
+  // that is already attached to a paid invoice.
+  async releaseCouponReservation(userId: string, couponId: number) {
+    await db
+      .delete(couponRedemptions)
+      .where(
+        and(
+          eq(couponRedemptions.userId, userId),
+          eq(couponRedemptions.couponId, couponId),
+          isNull(couponRedemptions.invoiceId),
+        ),
+      );
+  },
+
+  // Attaches the resulting invoice to a previously reserved redemption,
+  // marking the redemption as finalized (no longer eligible for release).
+  async attachInvoiceToCouponRedemption(userId: string, couponId: number, invoiceId: number) {
+    await db
+      .update(couponRedemptions)
+      .set({ invoiceId })
+      .where(
+        and(
+          eq(couponRedemptions.userId, userId),
+          eq(couponRedemptions.couponId, couponId),
+        ),
+      );
   },
 
   async getMedicalRecords(userId: string) {

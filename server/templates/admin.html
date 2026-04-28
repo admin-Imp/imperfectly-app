@@ -1779,6 +1779,7 @@ async function loadCoupons() {
       <thead><tr style="background:#f9f9f9">
         <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Code</th>
         <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Discount</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Max Discount</th>
         <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Expiry</th>
         <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Uses</th>
         <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Status</th>
@@ -1788,12 +1789,14 @@ async function loadCoupons() {
         <tr style="border-top:1px solid #f0f0f0">
           <td style="padding:14px 16px;font-weight:700;font-size:15px;font-family:monospace;color:#FF6B2C">${c.code}</td>
           <td style="padding:14px 16px;font-size:14px">${c.discountPercent}%</td>
+          <td style="padding:14px 16px;font-size:13px;color:#6b6b6b">${c.maxDiscountAmount ? '₹' + (c.maxDiscountAmount / 100).toFixed(0) : '—'}</td>
           <td style="padding:14px 16px;font-size:13px;color:#6b6b6b">${c.expiryDate ? new Date(c.expiryDate).toLocaleDateString() : '—'}</td>
           <td style="padding:14px 16px;font-size:13px;color:#6b6b6b">${c.usedCount ?? 0}${c.maxUses ? ' / ' + c.maxUses : ''}</td>
           <td style="padding:14px 16px">
             <span style="display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600;background:${c.isActive ? '#E8F5E9' : '#FFEBEE'};color:${c.isActive ? '#2E7D32' : '#C62828'}">${c.isActive ? 'Active' : 'Inactive'}</span>
           </td>
           <td style="padding:14px 16px;text-align:right">
+            <button class="btn" style="width:auto;padding:6px 12px;font-size:12px;margin-right:6px;background:#E3F2FD;color:#1565C0" onclick='openEditCoupon(${JSON.stringify(c)})'>Edit</button>
             <button class="btn" style="width:auto;padding:6px 12px;font-size:12px;margin-right:6px;background:${c.isActive ? '#FFEBEE' : '#E8F5E9'};color:${c.isActive ? '#C62828' : '#2E7D32'}" onclick="toggleCoupon(${c.id},${!c.isActive})">${c.isActive ? 'Deactivate' : 'Activate'}</button>
             <button class="btn btn-danger" style="width:auto;padding:6px 12px;font-size:12px" onclick="deleteCoupon(${c.id},'${c.code}')">Delete</button>
           </td>
@@ -1808,6 +1811,7 @@ function openCreateCoupon() {
     <h3 style="margin-top:0;margin-bottom:20px">New Coupon</h3>
     <div class="form-group" style="margin-bottom:14px"><label style="font-size:12px;font-weight:600;color:#6b6b6b;display:block;margin-bottom:6px">Code (uppercase)</label><input id="nc-code" placeholder="e.g. SAVE20" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:15px;text-transform:uppercase"></div>
     <div class="form-group" style="margin-bottom:14px"><label style="font-size:12px;font-weight:600;color:#6b6b6b;display:block;margin-bottom:6px">Discount %</label><input id="nc-disc" type="number" min="1" max="100" value="10" placeholder="10" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:15px"></div>
+    <div class="form-group" style="margin-bottom:14px"><label style="font-size:12px;font-weight:600;color:#6b6b6b;display:block;margin-bottom:6px">Max Discount Amount ₹ (blank = no cap)</label><input id="nc-maxd" type="number" min="1" placeholder="e.g. 700" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:15px"></div>
     <div class="form-group" style="margin-bottom:14px"><label style="font-size:12px;font-weight:600;color:#6b6b6b;display:block;margin-bottom:6px">Max Uses (blank = unlimited)</label><input id="nc-max" type="number" min="1" placeholder="e.g. 100" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:15px"></div>
     <div class="form-group" style="margin-bottom:20px"><label style="font-size:12px;font-weight:600;color:#6b6b6b;display:block;margin-bottom:6px">Expiry Date (blank = no expiry)</label><input id="nc-exp" type="date" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:15px"></div>
     <div style="display:flex;gap:10px">
@@ -1821,9 +1825,46 @@ async function createCoupon() {
   const code = document.getElementById('nc-code').value.trim().toUpperCase();
   const discountPercent = parseInt(document.getElementById('nc-disc').value);
   const maxUses = document.getElementById('nc-max').value ? parseInt(document.getElementById('nc-max').value) : null;
+  // Captured in rupees for the admin's convenience; persisted in paise to
+  // match the rest of the money pipeline (amount/discount/finalAmount).
+  const maxDRupees = document.getElementById('nc-maxd').value;
+  const maxDiscountAmount = maxDRupees ? Math.round(parseFloat(maxDRupees) * 100) : null;
   const expiryDate = document.getElementById('nc-exp').value || null;
   if (!code || !discountPercent) { alert('Code and discount % are required'); return; }
-  const res = await apiFetch(API+'/coupons', { method:'POST', body: JSON.stringify({ code, discountPercent, maxUses, expiryDate, isActive: true }) });
+  const res = await apiFetch(API+'/coupons', { method:'POST', body: JSON.stringify({ code, discountPercent, maxUses, maxDiscountAmount, expiryDate, isActive: true }) });
+  if (res) { closeModal(); loadCoupons(); }
+}
+
+function openEditCoupon(c) {
+  const modal = document.getElementById('modal');
+  // Edit reuses the same field set as create. The code is read-only because
+  // changing it after issuance would invalidate any links/posters already
+  // in circulation. Max Discount is shown in rupees (paise / 100); blank
+  // means "no cap".
+  const expVal = c.expiryDate ? new Date(c.expiryDate).toISOString().slice(0,10) : '';
+  const maxDVal = c.maxDiscountAmount ? Math.round(c.maxDiscountAmount / 100) : '';
+  document.getElementById('modal-content').innerHTML = `
+    <h3 style="margin-top:0;margin-bottom:20px">Edit Coupon</h3>
+    <div class="form-group" style="margin-bottom:14px"><label style="font-size:12px;font-weight:600;color:#6b6b6b;display:block;margin-bottom:6px">Code</label><input value="${c.code}" disabled style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:15px;background:#f5f5f5;color:#999;font-family:monospace"></div>
+    <div class="form-group" style="margin-bottom:14px"><label style="font-size:12px;font-weight:600;color:#6b6b6b;display:block;margin-bottom:6px">Discount %</label><input id="ec-disc" type="number" min="1" max="100" value="${c.discountPercent}" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:15px"></div>
+    <div class="form-group" style="margin-bottom:14px"><label style="font-size:12px;font-weight:600;color:#6b6b6b;display:block;margin-bottom:6px">Max Discount Amount ₹ (blank = no cap)</label><input id="ec-maxd" type="number" min="1" placeholder="e.g. 700" value="${maxDVal}" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:15px"></div>
+    <div class="form-group" style="margin-bottom:14px"><label style="font-size:12px;font-weight:600;color:#6b6b6b;display:block;margin-bottom:6px">Max Uses (blank = unlimited)</label><input id="ec-max" type="number" min="1" value="${c.maxUses ?? ''}" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:15px"></div>
+    <div class="form-group" style="margin-bottom:20px"><label style="font-size:12px;font-weight:600;color:#6b6b6b;display:block;margin-bottom:6px">Expiry Date (blank = no expiry)</label><input id="ec-exp" type="date" value="${expVal}" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:15px"></div>
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-primary" style="flex:1" onclick="saveEditCoupon(${c.id})">Save</button>
+      <button class="btn" style="flex:1" onclick="closeModal()">Cancel</button>
+    </div>`;
+  modal.classList.add('show');
+}
+
+async function saveEditCoupon(id) {
+  const discountPercent = parseInt(document.getElementById('ec-disc').value);
+  const maxUses = document.getElementById('ec-max').value ? parseInt(document.getElementById('ec-max').value) : null;
+  const maxDRupees = document.getElementById('ec-maxd').value;
+  const maxDiscountAmount = maxDRupees ? Math.round(parseFloat(maxDRupees) * 100) : null;
+  const expiryDate = document.getElementById('ec-exp').value || null;
+  if (!discountPercent) { alert('Discount % is required'); return; }
+  const res = await apiFetch(API+'/coupons/'+id, { method:'PUT', body: JSON.stringify({ discountPercent, maxUses, maxDiscountAmount, expiryDate }) });
   if (res) { closeModal(); loadCoupons(); }
 }
 

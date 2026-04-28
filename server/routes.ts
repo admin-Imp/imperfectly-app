@@ -1931,8 +1931,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   app.post("/api/appointments/book-and-pay", userAuth, async (req: Request, res: Response) => {
+    // Hoisted to function scope so the outer catch can also release a held
+    // reservation. Captured via closure inside the try block — `couponId`
+    // and `userId` are mutated there once known.
+    let resolvedUserId: string | undefined;
+    let resolvedCouponId: number | undefined;
+    let couponFinalized = false;
+    const releaseCouponIfReserved = async () => {
+      if (resolvedUserId && resolvedCouponId && !couponFinalized) {
+        try { await storage.releaseCouponReservation(resolvedUserId, resolvedCouponId); } catch {}
+      }
+    };
     try {
       const userId = (req as any).userId as string;
+      resolvedUserId = userId;
       const { doctorId, serviceId, packageId, subcategoryId, appointmentDate, appointmentTime, mode, notes,
               paymentMethod, orderId, paymentId, signature, couponCode } = req.body;
       // NOTE: client-supplied `amount` and `walletAmount` are intentionally
@@ -1969,7 +1981,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const amount = baseFeeRupees * 100; // canonical paise
 
-      // 2. Apply coupon server-side
+      // 2. Apply coupon server-side. Enforces three rules:
+      //    - global state (active, not expired, not over maxUses cap)
+      //    - per-user one-time-use, race-safe via reserveCouponRedemption
+      //      (INSERT ... ON CONFLICT DO NOTHING on the unique index). This
+      //      replaces the earlier "pre-check then insert later" pattern,
+      //      which allowed two concurrent requests from the same user to
+      //      both pass the check and double-spend the coupon.
+      //    - max-discount cap (in paise): discount = min(amount * pct / 100,
+      //      maxDiscountAmount). Allows "50% off, max ₹700" style coupons.
+      // The reservation row stays unfinalized (invoiceId NULL) until step 6
+      // attaches the invoice. If anything below fails before then, we
+      // release the reservation so the user can retry.
       let discount = 0;
       let finalAmount = amount;
       let couponId: number | undefined;
@@ -1979,12 +2002,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const notExpired = !coupon.expiryDate || coupon.expiryDate > new Date();
           const hasUses    = !coupon.maxUses    || (coupon.usedCount ?? 0) < coupon.maxUses;
           if (notExpired && hasUses) {
-            discount    = Math.floor(amount * coupon.discountPercent / 100);
+            const reserved = await storage.reserveCouponRedemption(userId, coupon.id);
+            if (!reserved) {
+              return res.status(409).json({ error: "You've already used this coupon" });
+            }
+            const pctDiscount = Math.floor(amount * coupon.discountPercent / 100);
+            const cap = coupon.maxDiscountAmount ?? null;
+            discount    = cap != null ? Math.min(pctDiscount, cap) : pctDiscount;
             finalAmount = amount - discount;
             couponId    = coupon.id;
           }
         }
       }
+      // Mirror couponId into the function-scoped `resolvedCouponId` so the
+      // outer catch's releaseCouponIfReserved helper can see it. The flag
+      // `couponFinalized` (also function-scoped) is set after invoice
+      // attach; release becomes a no-op once true.
+      resolvedCouponId = couponId;
 
       // 3. Wallet-first: server unilaterally applies the wallet to the bill.
       //    `walletDeduction` covers as much of `finalAmount` as the live
@@ -1996,6 +2030,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       if (paymentMethod === "wallet" && expectedRzpAmount > 0) {
         // User chose "wallet" but balance can't cover the bill.
+        await releaseCouponIfReserved();
         return res.status(400).json({ error: "Insufficient wallet balance" });
       }
 
@@ -2005,10 +2040,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
         if (rzpKeyId && rzpSecret) {
           if (!orderId || !paymentId || !signature) {
+            await releaseCouponIfReserved();
             return res.status(400).json({ error: "Missing Razorpay payment fields (orderId, paymentId, signature)" });
           }
           const expected = createHmac("sha256", rzpSecret).update(`${orderId}|${paymentId}`).digest("hex");
           if (expected !== signature) {
+            await releaseCouponIfReserved();
             return res.status(400).json({ error: "Razorpay signature verification failed" });
           }
           const auth = Buffer.from(`${rzpKeyId}:${rzpSecret}`).toString("base64");
@@ -2017,18 +2054,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
           });
           const payData = await rzpRes.json() as any;
           if (!payData.id || payData.status !== "captured") {
+            await releaseCouponIfReserved();
             return res.status(400).json({ error: "Payment not captured by Razorpay" });
           }
           if (payData.order_id !== orderId) {
+            await releaseCouponIfReserved();
             return res.status(400).json({ error: "Payment does not belong to this order" });
           }
           if (payData.amount < expectedRzpAmount) {
+            await releaseCouponIfReserved();
             return res.status(400).json({ error: "Payment amount insufficient" });
           }
         } else {
           // Demo mode: only allow mock orders. Combined coverage is trusted
           // because no real money is moving.
           if (orderId && !String(orderId).startsWith("mock_order_")) {
+            await releaseCouponIfReserved();
             return res.status(400).json({ error: "Invalid order ID for demo mode" });
           }
         }
@@ -2063,7 +2104,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
           couponCode: couponCode || undefined,
           paymentMethod: invoicePaymentMethod,
         });
-        if (couponId) await storage.incrementCouponUse(couponId);
+        if (couponId) {
+          await storage.incrementCouponUse(couponId);
+          // Finalize the reservation made in step 2 by attaching the invoice
+          // id. After this point releaseCouponReservation is a no-op (the
+          // flag prevents the call AND the SQL filters on invoiceId IS NULL),
+          // so the user can never re-use this coupon even if downstream
+          // calls fail.
+          if (invoice?.id) {
+            await storage.attachInvoiceToCouponRedemption(userId, couponId, invoice.id);
+            couponFinalized = true;
+          }
+        }
         await storage.updateAppointment(appt.id, { paymentStatus: "Paid" });
         const updatedWallet = walletDeduction > 0 ? await storage.getOrCreateWallet(userId) : null;
         notifyBookingCreated({
@@ -2081,10 +2133,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
           bookingWhatsApp: appSettings.bookingWhatsApp,
         });
       } catch (payErr: any) {
+        // Booking is being rolled back — also release any held coupon
+        // reservation so the user can retry. couponFinalized guards against
+        // releasing a row that already has its invoice attached.
+        await releaseCouponIfReserved();
         await storage.updateAppointment(appt.id, { status: "Cancelled", paymentStatus: "Pending" });
         res.status(500).json({ error: "Payment failed; appointment cancelled. " + payErr.message });
       }
     } catch (error: any) {
+      // Catch-all: anything thrown after the reservation insert (e.g. DB
+      // hiccup during getOrCreateWallet, createAppointment) must release
+      // the reservation so the user is not stuck unable to re-use the
+      // coupon they never actually consumed. We swallow the release error
+      // because we want the original 500 to surface, not a DB-cleanup error.
+      try { await releaseCouponIfReserved(); } catch {}
       res.status(500).json({ error: error.message });
     }
   });
@@ -2310,8 +2372,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   app.post("/api/wallet/pay", userAuth, async (req: Request, res: Response) => {
+    // See /api/appointments/book-and-pay for the full rationale on the
+    // reserve / release / attach pattern. Hoisted to function scope so the
+    // outer catch can also release a held reservation.
+    let resolvedUserId: string | undefined;
+    let resolvedCouponId: number | undefined;
+    let couponFinalized = false;
+    const releaseCouponIfReserved = async () => {
+      if (resolvedUserId && resolvedCouponId && !couponFinalized) {
+        try { await storage.releaseCouponReservation(resolvedUserId, resolvedCouponId); } catch {}
+      }
+    };
     try {
       const userId = (req as any).userId as string;
+      resolvedUserId = userId;
       const { amount, description, appointmentId, couponCode } = req.body;
       if (!amount) return res.status(400).json({ error: "Missing fields" });
       // Ownership check — verify appointment belongs to authenticated user
@@ -2330,22 +2404,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const notExpired = !coupon.expiryDate || coupon.expiryDate > now;
           const hasUses = !coupon.maxUses || (coupon.usedCount ?? 0) < coupon.maxUses;
           if (notExpired && hasUses) {
-            discount = Math.floor(amount * coupon.discountPercent / 100);
+            const reserved = await storage.reserveCouponRedemption(userId, coupon.id);
+            if (!reserved) {
+              return res.status(409).json({ error: "You've already used this coupon" });
+            }
+            const pctDiscount = Math.floor(amount * coupon.discountPercent / 100);
+            const cap = coupon.maxDiscountAmount ?? null;
+            discount = cap != null ? Math.min(pctDiscount, cap) : pctDiscount;
             finalAmount = amount - discount;
             couponId = coupon.id;
+            resolvedCouponId = coupon.id;
           }
         }
       }
-      await storage.deductFromWallet(userId, finalAmount, description || "Appointment payment", appointmentId);
-      const invoice = await storage.createInvoice({
-        userId, appointmentId, amount, discount, finalAmount,
-        couponCode: couponCode || undefined, paymentMethod: "wallet",
-      });
-      if (couponId) await storage.incrementCouponUse(couponId);
-      if (appointmentId) await storage.updateAppointment(appointmentId, { paymentStatus: "Paid" });
-      const wallet = await storage.getOrCreateWallet(userId);
-      res.json({ success: true, balance: wallet.balance, invoice, discount, finalAmount });
+      try {
+        await storage.deductFromWallet(userId, finalAmount, description || "Appointment payment", appointmentId);
+        const invoice = await storage.createInvoice({
+          userId, appointmentId, amount, discount, finalAmount,
+          couponCode: couponCode || undefined, paymentMethod: "wallet",
+        });
+        if (couponId) {
+          await storage.incrementCouponUse(couponId);
+          if (invoice?.id) {
+            await storage.attachInvoiceToCouponRedemption(userId, couponId, invoice.id);
+            couponFinalized = true;
+          }
+        }
+        if (appointmentId) await storage.updateAppointment(appointmentId, { paymentStatus: "Paid" });
+        const wallet = await storage.getOrCreateWallet(userId);
+        res.json({ success: true, balance: wallet.balance, invoice, discount, finalAmount });
+      } catch (innerErr) {
+        await releaseCouponIfReserved();
+        throw innerErr;
+      }
     } catch (error: any) {
+      // Belt-and-suspenders: the inner catch already released, but if an
+      // exception was raised before the inner try (e.g., during ownership
+      // check or the coupon block itself after reservation), the inner
+      // catch never ran. Releasing here covers that gap.
+      try { await releaseCouponIfReserved(); } catch {}
       res.status(500).json({ error: error.message });
     }
   });
@@ -2444,7 +2541,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!coupon.isActive) return res.json({ valid: false, error: "Coupon is inactive" });
       if (coupon.expiryDate && new Date(coupon.expiryDate) < new Date()) return res.json({ valid: false, error: "Coupon has expired" });
       if (coupon.maxUses && (coupon.usedCount ?? 0) >= coupon.maxUses) return res.json({ valid: false, error: "Coupon usage limit reached" });
-      res.json({ valid: true, discountPercent: coupon.discountPercent, code: coupon.code });
+      // Per-user one-time-use rule. Optional `userId` query param lets the
+      // booking screen show the "already used" error in the preview before
+      // the user reaches the pay step. The booking/wallet apply paths still
+      // re-check authoritatively (and the unique index on
+      // coupon_redemptions makes the rule race-safe).
+      const userId = typeof req.query.userId === "string" ? req.query.userId : null;
+      if (userId) {
+        const alreadyUsed = await storage.hasUserRedeemedCoupon(userId, coupon.id);
+        if (alreadyUsed) {
+          return res.json({ valid: false, error: "You've already used this coupon" });
+        }
+      }
+      res.json({
+        valid: true,
+        code: coupon.code,
+        discountPercent: coupon.discountPercent,
+        // PAISE; null = no cap. Client uses this to mirror the server's
+        // discount calculation in the booking preview.
+        maxDiscountAmount: coupon.maxDiscountAmount ?? null,
+      });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

@@ -293,12 +293,30 @@ export const coupons = pgTable("coupons", {
   id: serial("id").primaryKey(),
   code: text("code").notNull().unique(),
   discountPercent: integer("discount_percent").notNull(),
+  // Optional cap on the rupee value of a single redemption. Stored in PAISE
+  // to match `amount`/`discount`/`finalAmount` in the invoices table. NULL =
+  // no cap. Example: 50% off, max ₹700 → discountPercent=50, maxDiscountAmount=70000.
+  maxDiscountAmount: integer("max_discount_amount"),
   maxUses: integer("max_uses").default(100),
   usedCount: integer("used_count").default(0),
   expiryDate: timestamp("expiry_date"),
   isActive: boolean("is_active").default(true),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
+
+// Tracks which user redeemed which coupon. Enforces the "each user can use
+// each coupon only once" rule via the unique (userId, couponId) constraint.
+// Inserted by the server right after a successful booking/wallet payment that
+// applied the coupon.
+export const couponRedemptions = pgTable("coupon_redemptions", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  couponId: integer("coupon_id").notNull().references(() => coupons.id, { onDelete: "cascade" }),
+  invoiceId: integer("invoice_id"),
+  redeemedAt: timestamp("redeemed_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (t) => ({
+  uniquePerUser: uniqueIndex("coupon_redemptions_user_coupon_uniq").on(t.userId, t.couponId),
+}));
 
 export const doctorServices = pgTable("doctor_services", {
   id: serial("id").primaryKey(),
