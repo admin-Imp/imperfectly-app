@@ -236,6 +236,15 @@ export default function ExpertCard({ expert }: { expert: any }) {
 
   const payRazorpay = async () => {
     if (!selectedDate || !selectedTime) return;
+    // Wait for wallet balance before initiating Razorpay so we don't
+    // create an order for the full fee while the wallet is still loading.
+    if (!walletReady) return;
+
+    // Free booking — no payment needed at all.
+    if (feePaise <= 0) {
+      bookMutation.mutate();
+      return;
+    }
 
     // If the wallet covers the full fee, skip Razorpay and book via wallet.
     if (walletCoversFull) {
@@ -540,6 +549,30 @@ export default function ExpertCard({ expert }: { expert: any }) {
                 <Text style={s.payLbl}>Total</Text>
                 <Text style={s.payTotal}>₹{fee}</Text>
               </View>
+
+              {walletReady && walletPortionPaise > 0 && razorpayPortionPaise > 0 && (
+                <>
+                  <View style={[s.payRow, { marginTop: 4 }]}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <Ionicons name="wallet" size={13} color="#2E7D32" />
+                      <Text style={s.payLbl}>From wallet</Text>
+                    </View>
+                    <Text style={[s.payVal, { color: "#2E7D32" }]}>
+                      - ₹{(walletPortionPaise / 100).toFixed(0)}
+                    </Text>
+                  </View>
+                  <View style={s.payRow}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <Ionicons name="card" size={13} color={Colors.textSecondary} />
+                      <Text style={s.payLbl}>To pay via Razorpay</Text>
+                    </View>
+                    <Text style={s.payVal}>
+                      ₹{(razorpayPortionPaise / 100).toFixed(0)}
+                    </Text>
+                  </View>
+                </>
+              )}
+
               <View style={s.payBtnRow}>
                 <TouchableOpacity
                   style={[s.payBtn, s.payBtnWallet, (bookMutation.isPending || !walletReady || rzpLoading) && { opacity: 0.7 }]}
@@ -565,23 +598,39 @@ export default function ExpertCard({ expert }: { expert: any }) {
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={[s.payBtn, s.payBtnRzp, (rzpLoading || bookMutation.isPending) && { opacity: 0.7 }]}
-                  disabled={rzpLoading || bookMutation.isPending}
+                  style={[
+                    s.payBtn,
+                    s.payBtnRzp,
+                    (rzpLoading || bookMutation.isPending || !walletReady || walletCoversFull) && { opacity: 0.6 },
+                  ]}
+                  disabled={rzpLoading || bookMutation.isPending || !walletReady || walletCoversFull}
                   onPress={payRazorpay}
                   testID={`book-now-rzp-${expert.id}`}
                 >
                   {rzpLoading ? (
                     <ActivityIndicator color="#fff" size="small" />
+                  ) : !walletReady ? (
+                    <ActivityIndicator color="#fff" size="small" />
                   ) : (
                     <>
                       <Ionicons name="card" size={14} color="#fff" />
-                      <Text style={s.payBtnText} numberOfLines={1}>Pay via Razorpay</Text>
+                      <Text style={s.payBtnText} numberOfLines={1}>
+                        {walletCoversFull
+                          ? "Pay via Razorpay"
+                          : walletPortionPaise > 0
+                            ? `Pay ₹${(razorpayPortionPaise / 100).toFixed(0)} via Razorpay`
+                            : `Pay ₹${fee} via Razorpay`}
+                      </Text>
                     </>
                   )}
                 </TouchableOpacity>
               </View>
               <Text style={s.payHint}>
-                Choose Wallet or Razorpay. We'll assign the right expert after booking.
+                {walletReady && walletCoversFull
+                  ? `Your wallet covers the full ₹${fee}. Use 'Pay through Wallet'.`
+                  : walletPortionPaise > 0 && razorpayPortionPaise > 0
+                    ? `₹${(walletPortionPaise / 100).toFixed(0)} will be deducted from wallet, balance ₹${(razorpayPortionPaise / 100).toFixed(0)} via Razorpay.`
+                    : "Choose Wallet or Razorpay. We'll assign the right expert after booking."}
               </Text>
             </View>
           )}
