@@ -184,6 +184,10 @@ export default function ExpertCard({ expert }: { expert: any }) {
   const walletBalance = walletData?.balance ?? 0;
   const walletReady = !!walletData && !walletLoading && !walletFetching;
 
+  const walletPortionPaise   = Math.min(walletBalance, feePaise);
+  const razorpayPortionPaise = Math.max(0, feePaise - walletPortionPaise);
+  const walletCoversFull     = razorpayPortionPaise === 0 && feePaise > 0;
+
   const defaultMode = useMemo(() => {
     const modes: string[] = Array.isArray(expert.consultationModes) ? expert.consultationModes : [];
     if (modes.some((m) => ["Video Call", "Audio Call", "Chat"].includes(m))) return "Online";
@@ -232,13 +236,23 @@ export default function ExpertCard({ expert }: { expert: any }) {
 
   const payRazorpay = async () => {
     if (!selectedDate || !selectedTime) return;
+
+    // If the wallet covers the full fee, skip Razorpay and book via wallet.
+    if (walletCoversFull) {
+      bookMutation.mutate();
+      return;
+    }
+
     setRzpLoading(true);
     try {
+      // Razorpay only charges the portion not covered by the wallet.
+      const rzpAmount = razorpayPortionPaise;
+
       // Create order — must match the actual backend route shape
       // (POST /api/payment/create-order returns { orderId, keyId, mock, ... }
       // with no `success` field).
       const orderRes = await apiRequest("POST", "/api/payment/create-order", {
-        amount: feePaise,
+        amount: rzpAmount,
       });
       const orderData = await orderRes.json();
       if (!orderData.orderId) throw new Error(orderData.error || "Could not start payment");
@@ -252,6 +266,9 @@ export default function ExpertCard({ expert }: { expert: any }) {
           mode: defaultMode,
           paymentMethod: "razorpay",
           amount: feePaise,
+          // Hybrid: wallet covers part, Razorpay covers the rest.
+          // Server is authoritative and recomputes this — sent for clarity.
+          walletAmount: walletPortionPaise,
           orderId: payment.orderId,
           paymentId: payment.paymentId,
           signature: payment.signature,
@@ -278,7 +295,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
         const Rzp = (window as any).Razorpay;
         const rzp = new Rzp({
           key: keyId,
-          amount: feePaise,
+          amount: rzpAmount,
           currency: "INR",
           name: "Imperfectly",
           description: `Consultation with ${expertDisplayLabel(expert)}`,
