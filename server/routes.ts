@@ -159,6 +159,62 @@ export async function registerRoutes(app: Express): Promise<Server> {
   await storage.seedDoctorServicesAndPackages();
   await storage.seedServiceCatalogueIfEmpty();
 
+  // Smart "open in app" redirect used by transactional emails ("View in App",
+  // "Open Wallet", etc.). Tries the imperfectly:// custom scheme first so the
+  // mobile app opens directly when installed, then falls back to the web
+  // version after a short timeout. Works in any email client because the
+  // email itself only links to a plain https:// URL.
+  app.get("/open", (req: Request, res: Response) => {
+    const rawTo = typeof req.query.to === "string" ? req.query.to : "/";
+    // Whitelist: must be an in-app path, not an absolute URL.
+    const safePath = rawTo.startsWith("/") && !rawTo.startsWith("//") ? rawTo : "/";
+    const baseUrl = (process.env.APP_BASE_URL
+      || (process.env.REPLIT_DOMAINS?.split(",")[0]?.trim() && `https://${process.env.REPLIT_DOMAINS!.split(",")[0].trim()}`)
+      || (process.env.REPLIT_DEV_DOMAIN && `https://${process.env.REPLIT_DEV_DOMAIN}`)
+      || "https://imperfectly.co").replace(/\/$/, "");
+    const deepLink = `imperfectly://${safePath.replace(/^\//, "")}`;
+    const webFallback = `${baseUrl}${safePath}`;
+    res.set("Cache-Control", "no-store");
+    res.send(`<!doctype html>
+<html><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Opening Imperfectly…</title>
+<style>
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FBF7F4;color:#2A2522;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;text-align:center}
+  .card{max-width:380px;background:#fff;border-radius:16px;padding:28px 24px;box-shadow:0 4px 24px rgba(0,0,0,.06)}
+  h1{font-size:18px;margin:0 0 8px}
+  p{font-size:14px;color:#7A716C;margin:0 0 16px;line-height:1.5}
+  a{display:inline-block;background:#FF6B35;color:#fff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 20px;border-radius:10px;margin-top:8px}
+  .alt{display:block;margin-top:14px;color:#7A716C;font-size:13px;text-decoration:underline}
+</style>
+</head><body>
+<div class="card">
+  <h1>Opening Imperfectly…</h1>
+  <p id="msg">If the app doesn't open automatically, use the buttons below.</p>
+  <a id="openApp" href="${deepLink}">Open in App</a>
+  <a class="alt" id="openWeb" href="${webFallback}">Continue to web version</a>
+</div>
+<script>
+(function(){
+  var deep = ${JSON.stringify(deepLink)};
+  var web  = ${JSON.stringify(webFallback)};
+  var ua = navigator.userAgent || "";
+  var isMobile = /Android|iPhone|iPad|iPod/i.test(ua);
+  if (!isMobile) { window.location.replace(web); return; }
+  var fallbackTimer = setTimeout(function(){ window.location.replace(web); }, 1800);
+  var stopFallback = function(){ clearTimeout(fallbackTimer); };
+  document.addEventListener("visibilitychange", function(){
+    if (document.hidden) stopFallback();
+  });
+  window.addEventListener("pagehide", stopFallback);
+  window.addEventListener("blur", stopFallback);
+  setTimeout(function(){ window.location.href = deep; }, 50);
+})();
+</script>
+</body></html>`);
+  });
+
   app.post("/api/auth/register", async (req: Request, res: Response) => {
     try {
       const { fullName, email, phone, age, city, zipCode, bio, password } = req.body;

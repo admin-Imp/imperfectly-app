@@ -1,5 +1,5 @@
 import { layout, escapeHtml, textWrap, detailsTable, BRAND } from "./layout";
-import { getAppBaseUrl } from "../mailer";
+import { getAppBaseUrl, getAppOpenUrl } from "../mailer";
 
 export type ReminderPayload = {
   bookingId: number | string;
@@ -35,7 +35,7 @@ function commonRows(p: ReminderPayload) {
 }
 
 export function reminderPatient(p: ReminderPayload) {
-  const cta = getAppBaseUrl();
+  const cta = getAppOpenUrl("/");
   const subject = `Reminder: your session tomorrow at ${p.appointmentTime}`;
   const html = layout(
     `
@@ -73,7 +73,7 @@ export function reminderPatient(p: ReminderPayload) {
 }
 
 export function reminderExpert(p: ReminderPayload) {
-  const cta = getAppBaseUrl();
+  const cta = getAppOpenUrl("/(expert)/appointments");
   const subject = `Reminder: ${p.patientName} tomorrow at ${p.appointmentTime}`;
   const html = layout(
     `
@@ -125,7 +125,7 @@ export function reminderStartingSoonPatient(p: ReminderPayload) {
   // itself — it's the single most useful thing in the email and we want it
   // unmissable. Falls back to "Open the App" when no link is available.
   const joinLink = hasJoinLink(p) ? p.meetingLink!.trim() : null;
-  const fallbackCta = getAppBaseUrl();
+  const fallbackCta = getAppOpenUrl("/");
   const subject = `Starting soon: your session at ${p.appointmentTime}`;
   const html = layout(
     `
@@ -167,7 +167,7 @@ export function reminderStartingSoonPatient(p: ReminderPayload) {
 
 export function reminderStartingSoonExpert(p: ReminderPayload) {
   const joinLink = hasJoinLink(p) ? p.meetingLink!.trim() : null;
-  const fallbackCta = getAppBaseUrl();
+  const fallbackCta = getAppOpenUrl("/(expert)/appointments");
   const subject = `Starting soon: ${p.patientName} at ${p.appointmentTime}`;
   const html = layout(
     `

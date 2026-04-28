@@ -1,5 +1,5 @@
 import { layout, escapeHtml, textWrap, detailsTable, BRAND } from "./layout";
-import { getAppBaseUrl } from "../mailer";
+import { getAppBaseUrl, getAppOpenUrl } from "../mailer";
 
 export type WalletRechargePayload = {
   patientName: string;
@@ -23,7 +23,7 @@ function formatINR(paise: number): string {
 }
 
 export function walletRechargePatient(p: WalletRechargePayload) {
-  const cta = getAppBaseUrl();
+  const cta = getAppOpenUrl("/wallet");
   const subject = `Wallet recharged: ${formatINR(p.amount)} added`;
   const rows = [
     { label: "Amount Added", value: formatINR(p.amount) },

@@ -1,5 +1,5 @@
 import { layout, escapeHtml, textWrap, BRAND } from "./layout";
-import { getAppBaseUrl } from "../mailer";
+import { getAppBaseUrl, getAppOpenUrl } from "../mailer";
 
 export type WelcomePatientPayload = {
   fullName: string;
@@ -8,7 +8,7 @@ export type WelcomePatientPayload = {
 
 export function welcomePatient(p: WelcomePatientPayload) {
   const subject = `Welcome to ${BRAND.name}, ${p.fullName.split(" ")[0]}!`;
-  const cta = `${getAppBaseUrl()}`;
+  const cta = getAppOpenUrl("/");
 
   const html = layout(
     `

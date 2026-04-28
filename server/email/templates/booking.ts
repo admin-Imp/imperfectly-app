@@ -1,5 +1,5 @@
 import { layout, escapeHtml, textWrap, detailsTable, BRAND } from "./layout";
-import { getAppBaseUrl } from "../mailer";
+import { getAppBaseUrl, getAppOpenUrl } from "../mailer";
 
 export type BookingKind = "expert" | "service" | "package";
 
@@ -69,7 +69,7 @@ function paymentRows(p: BookingPayload) {
 }
 
 export function bookingPatient(p: BookingPayload) {
-  const cta = getAppBaseUrl();
+  const cta = getAppOpenUrl("/");
   const subject = `Your ${kindLabel(p.kind).toLowerCase()} is confirmed — #${p.bookingId}`;
   const html = layout(
     `
@@ -114,7 +114,7 @@ export function bookingPatient(p: BookingPayload) {
 }
 
 export function bookingExpert(p: BookingPayload) {
-  const cta = getAppBaseUrl();
+  const cta = getAppOpenUrl("/(expert)/appointments");
   const subject = `New booking from ${p.patientName} — #${p.bookingId}`;
   const html = layout(
     `
@@ -167,7 +167,7 @@ export function bookingRescheduledPatient(
   p: BookingPayload,
   prev?: { appointmentDate?: string; appointmentTime?: string },
 ) {
-  const cta = getAppBaseUrl();
+  const cta = getAppOpenUrl("/");
   const subject = `Updated: your ${kindLabel(p.kind).toLowerCase()} time changed — #${p.bookingId}`;
   const prevLine =
     prev?.appointmentDate || prev?.appointmentTime
@@ -216,7 +216,7 @@ export function bookingRescheduledExpert(
   p: BookingPayload,
   prev?: { appointmentDate?: string; appointmentTime?: string },
 ) {
-  const cta = getAppBaseUrl();
+  const cta = getAppOpenUrl("/(expert)/appointments");
   const subject = `Updated: ${p.patientName} rescheduled — #${p.bookingId}`;
   const prevLine =
     prev?.appointmentDate || prev?.appointmentTime

@@ -156,3 +156,15 @@ export function getAppBaseUrl(): string {
   if (dev) return `https://${dev}`;
   return "https://imperfectly.co";
 }
+
+/**
+ * Returns the URL to use in transactional-email CTAs ("View in App",
+ * "Open Wallet", etc.). Points at the server's /open smart-redirect,
+ * which tries the imperfectly:// custom scheme first and falls back to
+ * the web version after a short timeout. Use this everywhere instead
+ * of getAppBaseUrl() for "open the app" buttons.
+ */
+export function getAppOpenUrl(path: string = "/"): string {
+  const safe = path.startsWith("/") && !path.startsWith("//") ? path : "/";
+  return `${getAppBaseUrl()}/open?to=${encodeURIComponent(safe)}`;
+}
