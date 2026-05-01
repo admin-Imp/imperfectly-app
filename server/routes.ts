@@ -316,12 +316,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const user = await storage.validateUser(normalized, password);
       if (user) {
+        // DUAL-ROLE PREFERENCE: if this user is paired to an expert row,
+        // land them in EXPERT MODE by default. Experts are far more likely
+        // to use the expert side first (manage clients, appointments,
+        // availability); the patient side is one tap away via the role
+        // badge. Without this preference, the user-table-first lookup
+        // would always default paired accounts to Patient Mode.
+        const pairedDoc = await storage.getDoctorByUserId(String(user.id));
+        if (pairedDoc) {
+          const { password: _dpw, ...safeDoc } = pairedDoc as any;
+          const { password: _upw, ...safeUser } = user as any;
+          const expertToken = generateExpertToken(pairedDoc.id);
+          const userToken = generateUserToken(String(user.id));
+          return res.json({
+            ...safeDoc,
+            token: expertToken,
+            role: "expert",
+            userToken,
+            user: safeUser,
+          });
+        }
         const { password: _, ...safeUser } = user;
         const token = generateUserToken(String(safeUser.id));
-        // Paired expert (if any) — adds `expertToken` + `expert`. Solo
-        // patients get the legacy single-token shape.
-        const pair = await buildPairedExpertSlot(String(safeUser.id));
-        return res.json({ ...safeUser, token, role: "user", ...pair });
+        return res.json({ ...safeUser, token, role: "user" });
       }
 
       const doc = await storage.validateDoctor(normalized, password);
