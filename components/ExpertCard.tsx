@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, Image, ScrollView,
-  Modal, Alert, Platform, ActivityIndicator, Switch,
+  Modal, Alert, Platform, ActivityIndicator, Switch, TextInput,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -192,10 +192,50 @@ export default function ExpertCard({ expert }: { expert: any }) {
   // the server so it doesn't unilaterally drain the wallet.
   const [useWalletBalance, setUseWalletBalance] = useState(true);
 
-  const walletPortionPaise   = useWalletBalance ? Math.min(walletBalance, feePaise) : 0;
-  const razorpayPortionPaise = Math.max(0, feePaise - walletPortionPaise);
-  const walletCoversFull     = razorpayPortionPaise === 0 && feePaise > 0;
+  // Coupon entry state. couponResult holds the server's validation reply so
+  // we can show "20% off applied" / error inline and apply the discount to
+  // the local price preview. The server re-validates and re-computes the
+  // discount at /api/appointments/book-and-pay, so this is preview-only.
+  const [couponCode, setCouponCode] = useState("");
+  const [couponResult, setCouponResult] = useState<{ valid: boolean; discountPercent?: number; maxDiscountAmount?: number | null; error?: string } | null>(null);
+  const [validatingCoupon, setValidatingCoupon] = useState(false);
+
+  // Mirror the server's discount math: percent first, then cap by
+  // maxDiscountAmount (in paise). Keeping these in sync matters because the
+  // user sees the preview total before confirming and would distrust the
+  // app if the charged total didn't match.
+  const discountPaise = (() => {
+    if (!couponResult?.valid) return 0;
+    const pct = Math.floor(feePaise * (couponResult.discountPercent ?? 0) / 100);
+    const cap = couponResult.maxDiscountAmount;
+    return cap != null ? Math.min(pct, cap) : pct;
+  })();
+  const finalPaise = Math.max(0, feePaise - discountPaise);
+
+  const walletPortionPaise   = useWalletBalance ? Math.min(walletBalance, finalPaise) : 0;
+  const razorpayPortionPaise = Math.max(0, finalPaise - walletPortionPaise);
+  const walletCoversFull     = razorpayPortionPaise === 0 && finalPaise > 0;
   const walletDisabledByUser = !useWalletBalance && walletBalance > 0;
+
+  const validateCoupon = async () => {
+    const code = couponCode.trim();
+    if (!code) return;
+    setValidatingCoupon(true);
+    try {
+      const url = new URL(`/api/coupons/validate/${code}`, getApiUrl());
+      // Pass the user so the server can also reject coupons this user has
+      // already redeemed (one-per-user rule). Without this, the user would
+      // only learn at the pay step that the coupon is exhausted for them.
+      if (user?.id) url.searchParams.set("userId", String(user.id));
+      const res = await fetch(url.toString());
+      const data = await res.json();
+      setCouponResult(data);
+    } catch {
+      setCouponResult({ valid: false, error: "Could not validate coupon" });
+    } finally {
+      setValidatingCoupon(false);
+    }
+  };
 
   const defaultMode = useMemo(() => {
     const modes: string[] = Array.isArray(expert.consultationModes) ? expert.consultationModes : [];
@@ -214,7 +254,17 @@ export default function ExpertCard({ expert }: { expert: any }) {
     queryClient.invalidateQueries({ queryKey: ["/api/invoices", user?.id] });
     // Reset the wallet toggle back to its default (on) so the next booking
     // on this same expert card doesn't silently inherit a stale opt-out.
-    const reset = () => { setExpanded(false); setSelectedDate(null); setSelectedTime(null); setUseWalletBalance(true); };
+    const reset = () => {
+      setExpanded(false);
+      setSelectedDate(null);
+      setSelectedTime(null);
+      setUseWalletBalance(true);
+      // Clear coupon entry so the next booking on this card doesn't silently
+      // re-apply a stale code. Server enforces one-redemption-per-user, but
+      // the input shouldn't lie about what's still active.
+      setCouponCode("");
+      setCouponResult(null);
+    };
     const invoiceId = data?.invoice?.id;
     const download = () => { if (invoiceId) openInvoiceDownload(invoiceId); };
     if (Platform.OS === "web") {
@@ -241,9 +291,12 @@ export default function ExpertCard({ expert }: { expert: any }) {
         appointmentTime: selectedTime!,
         mode: defaultMode,
         paymentMethod: "wallet",
-        amount: feePaise,
+        amount: finalPaise,
         // User explicitly chose wallet payment, so this is always true here.
         useWallet: true,
+        // Server re-validates and re-applies the discount; this is just so
+        // the redemption record is tied to the right coupon.
+        couponCode: couponResult?.valid ? couponCode.trim() : undefined,
       });
       const data = await res.json();
       if (!data.success) throw new Error(data.error || "Booking failed");
@@ -264,8 +317,8 @@ export default function ExpertCard({ expert }: { expert: any }) {
     // create an order for the full fee while the wallet is still loading.
     if (!walletReady) return;
 
-    // Free booking — no payment needed at all.
-    if (feePaise <= 0) {
+    // Free booking — either no fee or coupon brought the total to zero.
+    if (finalPaise <= 0) {
       bookMutation.mutate();
       return;
     }
@@ -301,13 +354,16 @@ export default function ExpertCard({ expert }: { expert: any }) {
           appointmentTime: selectedTime,
           mode: defaultMode,
           paymentMethod: "razorpay",
-          amount: feePaise,
+          amount: finalPaise,
           // Hybrid: wallet covers part, Razorpay covers the rest.
           // Server is authoritative and recomputes this — sent for clarity.
           walletAmount: walletPortionPaise,
           // Tells the server whether to apply the wallet at all. When false,
           // server skips wallet entirely and Razorpay covers the full bill.
           useWallet: useWalletBalance,
+          // Server re-validates and re-applies the discount; this is just so
+          // the redemption record is tied to the right coupon.
+          couponCode: couponResult?.valid ? couponCode.trim() : undefined,
           orderId: payment.orderId,
           paymentId: payment.paymentId,
           signature: payment.signature,
@@ -401,7 +457,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
 
   const handleConfirm = () => {
     if (!walletReady) return;
-    if (walletBalance < feePaise) { promptLowBalance(); return; }
+    if (walletBalance < finalPaise) { promptLowBalance(); return; }
     bookMutation.mutate();
   };
 
@@ -641,7 +697,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
                   onPress={
                     walletDisabledByUser
                       ? goWallet
-                      : (walletReady && walletBalance < feePaise ? goWallet : handleConfirm)
+                      : (walletReady && walletBalance < finalPaise ? goWallet : handleConfirm)
                   }
                   testID={`book-now-wallet-${expert.id}`}
                 >
@@ -649,7 +705,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
                     <ActivityIndicator color="#fff" size="small" />
                   ) : !walletReady ? (
                     <ActivityIndicator color="#fff" size="small" />
-                  ) : (walletDisabledByUser || walletBalance < feePaise) ? (
+                  ) : (walletDisabledByUser || walletBalance < finalPaise) ? (
                     <>
                       <Ionicons name="add-circle" size={14} color="#fff" />
                       <Text style={s.payBtnText} numberOfLines={1}>Top up Wallet</Text>
