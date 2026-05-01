@@ -437,7 +437,10 @@ export default function ExpertCard({ expert }: { expert: any }) {
   };
 
   const promptLowBalance = () => {
-    const need = fee;
+    // Use the discounted total so the message stays accurate after a
+    // coupon is applied (otherwise it would tell users they need ₹500 when
+    // a coupon dropped the price to ₹400).
+    const need = (finalPaise / 100).toFixed(0);
     const have = (walletBalance / 100).toFixed(0);
     const txt = `Your wallet balance is ₹${have}, but this booking costs ₹${need}. Add money to your wallet to continue.`;
     if (Platform.OS === "web") {
@@ -452,7 +455,16 @@ export default function ExpertCard({ expert }: { expert: any }) {
 
   const handleBookPress = () => {
     if (!user) { router.push("/(auth)/login" as any); return; }
-    setExpanded((v) => !v);
+    setExpanded((v) => {
+      // Clear coupon entry whenever the panel collapses so the next time
+      // the user re-opens it they don't see a stale "Apply"-pending code or
+      // a previously-validated discount that hasn't actually been re-checked.
+      if (v) {
+        setCouponCode("");
+        setCouponResult(null);
+      }
+      return !v;
+    });
   };
 
   const handleConfirm = () => {
@@ -635,17 +647,22 @@ export default function ExpertCard({ expert }: { expert: any }) {
                 <Text style={s.payVal}>₹{(walletBalance / 100).toFixed(0)}</Text>
               </View>
 
-              {walletBalance > 0 && feePaise > 0 && (
+              {/* Always render the toggle row when there is a fee, even at
+                   ₹0 balance — users asked to see it consistently so they
+                   know it exists. The Switch is disabled when there's
+                   nothing to toggle. */}
+              {feePaise > 0 && (
                 <View style={[s.payRow, { marginTop: 4 }]}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <Ionicons name="wallet" size={13} color={useWalletBalance ? "#2E7D32" : Colors.textSecondary} />
+                    <Ionicons name="wallet" size={13} color={useWalletBalance && walletBalance > 0 ? "#2E7D32" : Colors.textSecondary} />
                     <Text style={s.payLbl}>Use wallet balance</Text>
                   </View>
                   <Switch
-                    value={useWalletBalance}
+                    value={useWalletBalance && walletBalance > 0}
                     onValueChange={setUseWalletBalance}
+                    disabled={walletBalance <= 0}
                     trackColor={{ false: "#E0E0E0", true: "#A5D6A7" }}
-                    thumbColor={useWalletBalance ? "#2E7D32" : "#f4f3f4"}
+                    thumbColor={useWalletBalance && walletBalance > 0 ? "#2E7D32" : "#f4f3f4"}
                     ios_backgroundColor="#E0E0E0"
                     style={Platform.OS === "ios" ? { transform: [{ scaleX: 0.85 }, { scaleY: 0.85 }] } : undefined}
                     testID={`use-wallet-toggle-${expert.id}`}
@@ -653,10 +670,85 @@ export default function ExpertCard({ expert }: { expert: any }) {
                 </View>
               )}
 
-              <View style={s.payRow}>
-                <Text style={s.payLbl}>Total</Text>
-                <Text style={s.payTotal}>₹{fee}</Text>
-              </View>
+              {/* Coupon code entry. The server is the source of truth — this
+                   block only previews the discount; the booking endpoint
+                   re-validates and re-applies the percentage and cap. */}
+              {feePaise > 0 && (
+                <View style={s.couponBox}>
+                  <View style={s.couponInputRow}>
+                    <Ionicons name="pricetag-outline" size={14} color={Colors.textSecondary} />
+                    <TextInput
+                      style={s.couponInput}
+                      placeholder="Coupon code"
+                      placeholderTextColor={Colors.textSecondary}
+                      autoCapitalize="characters"
+                      autoCorrect={false}
+                      value={couponCode}
+                      onChangeText={(t) => {
+                        setCouponCode(t);
+                        // Any keystroke invalidates a previously-validated
+                        // result so users can't apply CODE-A then edit it
+                        // to CODE-B and keep the first discount.
+                        if (couponResult) setCouponResult(null);
+                      }}
+                      editable={!validatingCoupon}
+                      testID={`coupon-input-${expert.id}`}
+                    />
+                    {couponResult?.valid ? (
+                      <TouchableOpacity
+                        onPress={() => { setCouponCode(""); setCouponResult(null); }}
+                        style={s.couponBtnGhost}
+                        testID={`coupon-remove-${expert.id}`}
+                      >
+                        <Text style={s.couponBtnGhostText}>Remove</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <TouchableOpacity
+                        onPress={validateCoupon}
+                        disabled={validatingCoupon || !couponCode.trim()}
+                        style={[s.couponBtn, (validatingCoupon || !couponCode.trim()) && { opacity: 0.5 }]}
+                        testID={`coupon-apply-${expert.id}`}
+                      >
+                        {validatingCoupon
+                          ? <ActivityIndicator color="#fff" size="small" />
+                          : <Text style={s.couponBtnText}>Apply</Text>}
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                  {couponResult && (
+                    <Text style={[s.couponMsg, { color: couponResult.valid ? "#2E7D32" : "#C62828" }]}>
+                      {couponResult.valid
+                        ? `${couponResult.discountPercent}% off applied — you save ₹${(discountPaise / 100).toFixed(0)}`
+                        : (couponResult.error || "Invalid coupon")}
+                    </Text>
+                  )}
+                </View>
+              )}
+
+              {/* Show fee → discount → total breakdown when a coupon is
+                   active, otherwise just the total. Without the line items
+                   the user can't tell why the total dropped. */}
+              {discountPaise > 0 ? (
+                <>
+                  <View style={s.payRow}>
+                    <Text style={s.payLbl}>Consultation fee</Text>
+                    <Text style={[s.payVal, { textDecorationLine: "line-through", color: Colors.textSecondary }]}>₹{fee}</Text>
+                  </View>
+                  <View style={s.payRow}>
+                    <Text style={s.payLbl}>Coupon discount</Text>
+                    <Text style={[s.payVal, { color: "#2E7D32" }]}>- ₹{(discountPaise / 100).toFixed(0)}</Text>
+                  </View>
+                  <View style={s.payRow}>
+                    <Text style={s.payLbl}>Total</Text>
+                    <Text style={s.payTotal}>₹{(finalPaise / 100).toFixed(0)}</Text>
+                  </View>
+                </>
+              ) : (
+                <View style={s.payRow}>
+                  <Text style={s.payLbl}>Total</Text>
+                  <Text style={s.payTotal}>₹{fee}</Text>
+                </View>
+              )}
 
               {walletReady && walletPortionPaise > 0 && razorpayPortionPaise > 0 && (
                 <>
@@ -944,6 +1036,27 @@ const s = StyleSheet.create({
   payBtnRzp: { backgroundColor: "#2563EB" },
   payBtnText: { fontSize: 12, fontFamily: "Inter_700Bold", color: "#fff" },
   payHint: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", marginTop: 8 },
+  couponBox: { marginTop: 8, marginBottom: 4 },
+  couponInputRow: {
+    flexDirection: "row", alignItems: "center", gap: 6,
+    backgroundColor: "#fff", borderWidth: 1, borderColor: "#E0E0E0",
+    borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4,
+  },
+  couponInput: {
+    flex: 1, fontSize: 12, fontFamily: "Inter_500Medium",
+    color: Colors.textPrimary, paddingVertical: 6,
+  },
+  couponBtn: {
+    backgroundColor: Colors.primary, borderRadius: 6,
+    paddingHorizontal: 12, paddingVertical: 6, minWidth: 60, alignItems: "center",
+  },
+  couponBtnText: { fontSize: 11, fontFamily: "Inter_700Bold", color: "#fff" },
+  couponBtnGhost: {
+    borderWidth: 1, borderColor: "#C62828", borderRadius: 6,
+    paddingHorizontal: 10, paddingVertical: 6,
+  },
+  couponBtnGhostText: { fontSize: 11, fontFamily: "Inter_700Bold", color: "#C62828" },
+  couponMsg: { fontSize: 11, fontFamily: "Inter_500Medium", marginTop: 4, marginLeft: 2 },
 
   modalBg: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
   modalSheet: { backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 20, maxHeight: "90%" },
