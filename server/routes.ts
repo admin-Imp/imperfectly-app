@@ -479,7 +479,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
           "If an expert account exists for that email, a password reset link has been sent.",
       };
 
-      if (!doc || !doc.email) {
+      // Skip experts whose email is on the synthetic `.local` domain (those
+      // were back-filled by `backfillDoctorEmails` because the row had no
+      // real address). Sending to them would bounce at SMTP, clog the bounce
+      // queue, and produce noisy `[auth] expert password reset email failed`
+      // logs every time someone hits the form. We still return the generic
+      // anti-enumeration response so the endpoint can't be used to detect
+      // which accounts are placeholder-only.
+      if (!doc || !doc.email || isSyntheticDoctorEmail(doc.email)) {
         return res.json(genericResponse);
       }
 
