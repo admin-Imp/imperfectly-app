@@ -161,6 +161,14 @@ export const storage = {
     await db.delete(moodEntries).where(eq(moodEntries.id, id));
   },
 
+  // Lightweight owner lookup used by route-level ownership checks. Returns
+  // the row's userId, or null when the row doesn't exist. We deliberately
+  // avoid loading the whole row to keep cross-row authorization cheap.
+  async getMoodEntryOwner(id: number): Promise<string | null> {
+    const [row] = await db.select({ userId: moodEntries.userId }).from(moodEntries).where(eq(moodEntries.id, id));
+    return row?.userId ?? null;
+  },
+
   async createJournalEntry(data: { userId: string; content: string; tags?: string }): Promise<JournalEntry> {
     const [entry] = await db.insert(journalEntries).values(data).returning();
     return entry;
@@ -190,6 +198,11 @@ export const storage = {
 
   async deleteJournalEntry(id: number): Promise<void> {
     await db.delete(journalEntries).where(eq(journalEntries.id, id));
+  },
+
+  async getJournalEntryOwner(id: number): Promise<string | null> {
+    const [row] = await db.select({ userId: journalEntries.userId }).from(journalEntries).where(eq(journalEntries.id, id));
+    return row?.userId ?? null;
   },
 
   async getMusicTracks(category?: string): Promise<MusicTrack[]> {

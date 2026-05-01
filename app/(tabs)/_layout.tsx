@@ -1,9 +1,10 @@
 import React from "react";
-import { Platform } from "react-native";
+import { Platform, View } from "react-native";
 import { Tabs, Redirect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
+import { GlobalRoleBadge } from "@/components/RoleSwitcher";
 
 export default function TabLayout() {
   const { user, role, loading } = useAuth();
@@ -13,6 +14,7 @@ export default function TabLayout() {
   if (!user) return <Redirect href="/(auth)/login" />;
 
   return (
+    <View style={{ flex: 1 }}>
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -106,5 +108,9 @@ export default function TabLayout() {
         }}
       />
     </Tabs>
+    {/* Floats above the tab content so the active mode is visible from
+        any tab. Renders null for non-dual-role accounts. */}
+    <GlobalRoleBadge />
+    </View>
   );
 }

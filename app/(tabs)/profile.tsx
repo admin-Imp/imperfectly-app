@@ -92,11 +92,10 @@ export default function ProfileScreen() {
     enabled: !!user,
     queryFn: async () => {
       if (!user?.id) return [];
-      const { getApiUrl } = await import("@/lib/query-client");
-      const url = new URL(`/api/appointments/user/${user.id}`, getApiUrl());
-      url.searchParams.set("requesterId", String(user.id));
-      const res = await fetch(url.toString(), { credentials: "include" });
-      if (!res.ok) throw new Error(`${res.status}`);
+      // Server now derives the user from the bearer token; the URL :userId
+      // is only checked for an exact match. apiRequest attaches the token
+      // automatically — a raw fetch() would skip it and 401.
+      const res = await apiRequest("GET", `/api/appointments/user/${user.id}`);
       return res.json();
     },
   });

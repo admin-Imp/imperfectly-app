@@ -1,5 +1,6 @@
 import React from "react";
 import { TouchableOpacity, Text, StyleSheet, View, Platform, Alert } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import Colors from "@/constants/colors";
@@ -89,6 +90,65 @@ export function RoleChip({ from }: { from: "user" | "expert" }) {
   );
 }
 
+// Global, always-visible mode indicator. Mounted once per shared layout
+// (patient tabs and expert tabs) so the active mode is visible on every
+// screen — important for dual-role accounts where the user can flip
+// between modes and needs an unambiguous reminder of which side they're
+// on. Tap to switch to the other mode. Floats in the safe area top-right
+// and is invisible (returns null) for non-dual-role accounts so plain
+// patients see nothing.
+export function GlobalRoleBadge() {
+  const { isDualRole, role, switchRole } = useAuth();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  if (!isDualRole) return null;
+  const isExpert = role === "expert";
+  const label = isExpert ? "Expert" : "Patient";
+  const icon: keyof typeof Ionicons.glyphMap = isExpert ? "briefcase" : "person";
+  const target = isExpert ? "user" : "expert";
+  const targetLabel = isExpert ? "Patient Mode" : "Expert Mode";
+  const targetRoute = isExpert ? "/(tabs)" : "/(expert)";
+
+  const handle = () => {
+    const proceed = async () => {
+      await switchRole(target);
+      router.replace(targetRoute as any);
+    };
+    if (Platform.OS === "web") {
+      void proceed();
+    } else {
+      Alert.alert(
+        `Switch to ${targetLabel}?`,
+        isExpert
+          ? "You'll see your personal mood, journal, and bookings."
+          : "You'll see your expert dashboard, appointments, and availability.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Switch", style: "default", onPress: proceed },
+        ],
+      );
+    }
+  };
+
+  return (
+    <TouchableOpacity
+      onPress={handle}
+      activeOpacity={0.85}
+      testID="global-role-badge"
+      accessibilityRole="button"
+      accessibilityLabel={`Currently in ${label} Mode. Tap to switch to ${targetLabel}.`}
+      style={[
+        styles.globalBadge,
+        { top: Math.max(insets.top, Platform.OS === "web" ? 12 : 8) + 6 },
+      ]}
+    >
+      <Ionicons name={icon} size={11} color={Colors.primary} />
+      <Text style={styles.chipText}>{label}</Text>
+      <Ionicons name="swap-horizontal" size={11} color={Colors.primary} />
+    </TouchableOpacity>
+  );
+}
+
 const styles = StyleSheet.create({
   btn: {
     flexDirection: "row",
@@ -118,5 +178,24 @@ const styles = StyleSheet.create({
   chipText: {
     fontSize: 10, fontFamily: "Inter_600SemiBold", color: Colors.primary,
     letterSpacing: 0.3,
+  },
+  globalBadge: {
+    position: "absolute",
+    right: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#FFF0E6",
+    borderWidth: 1,
+    borderColor: "#FFD7BA",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    zIndex: 100,
+    elevation: 4,
+    shadowColor: "#000",
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
   },
 });

@@ -845,20 +845,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/mood", async (req: Request, res: Response) => {
+  // All mood/journal endpoints below require a patient bearer token. The
+  // record's userId is always taken from the verified token (never trusted
+  // from the URL or body) so an expert token — or one patient's token used
+  // against another patient's data — gets a 401/403 instead of a 200.
+  app.post("/api/mood", userAuth, async (req: Request, res: Response) => {
     try {
-      const entry = await storage.createMoodEntry(req.body);
+      const userId = (req as any).userId as string;
+      const entry = await storage.createMoodEntry({ ...req.body, userId });
       res.status(201).json(entry);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
   });
 
-  app.get("/api/mood/:userId", async (req: Request, res: Response) => {
+  app.get("/api/mood/:userId", userAuth, async (req: Request, res: Response) => {
     try {
+      const tokenUserId = (req as any).userId as string;
+      if (req.params.userId !== tokenUserId) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
       const { startDate, endDate } = req.query;
       const entries = await storage.getMoodEntries(
-        req.params.userId,
+        tokenUserId,
         startDate ? new Date(startDate as string) : undefined,
         endDate ? new Date(endDate as string) : undefined
       );
@@ -868,45 +877,66 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/mood/:id", async (req: Request, res: Response) => {
+  app.delete("/api/mood/:id", userAuth, async (req: Request, res: Response) => {
     try {
-      await storage.deleteMoodEntry(parseInt(req.params.id));
+      const tokenUserId = (req as any).userId as string;
+      const moodId = parseInt(req.params.id);
+      const owner = await storage.getMoodEntryOwner(moodId);
+      if (!owner) return res.status(404).json({ error: "Not found" });
+      if (owner !== tokenUserId) return res.status(403).json({ error: "Forbidden" });
+      await storage.deleteMoodEntry(moodId);
       res.status(204).send();
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
   });
 
-  app.post("/api/journal", async (req: Request, res: Response) => {
+  app.post("/api/journal", userAuth, async (req: Request, res: Response) => {
     try {
-      const entry = await storage.createJournalEntry(req.body);
+      const userId = (req as any).userId as string;
+      const entry = await storage.createJournalEntry({ ...req.body, userId });
       res.status(201).json(entry);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
   });
 
-  app.get("/api/journal/:userId", async (req: Request, res: Response) => {
+  app.get("/api/journal/:userId", userAuth, async (req: Request, res: Response) => {
     try {
-      const entries = await storage.getJournalEntries(req.params.userId);
+      const tokenUserId = (req as any).userId as string;
+      if (req.params.userId !== tokenUserId) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+      const entries = await storage.getJournalEntries(tokenUserId);
       res.json(entries);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
   });
 
-  app.put("/api/journal/:id", async (req: Request, res: Response) => {
+  app.put("/api/journal/:id", userAuth, async (req: Request, res: Response) => {
     try {
-      const entry = await storage.updateJournalEntry(parseInt(req.params.id), req.body);
+      const tokenUserId = (req as any).userId as string;
+      const journalId = parseInt(req.params.id);
+      const owner = await storage.getJournalEntryOwner(journalId);
+      if (!owner) return res.status(404).json({ error: "Not found" });
+      if (owner !== tokenUserId) return res.status(403).json({ error: "Forbidden" });
+      const { userId: _ignored, ...safeBody } = req.body || {};
+      const entry = await storage.updateJournalEntry(journalId, safeBody);
       res.json(entry);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
   });
 
-  app.delete("/api/journal/:id", async (req: Request, res: Response) => {
+  app.delete("/api/journal/:id", userAuth, async (req: Request, res: Response) => {
     try {
-      await storage.deleteJournalEntry(parseInt(req.params.id));
+      const tokenUserId = (req as any).userId as string;
+      const journalId = parseInt(req.params.id);
+      const owner = await storage.getJournalEntryOwner(journalId);
+      if (!owner) return res.status(404).json({ error: "Not found" });
+      if (owner !== tokenUserId) return res.status(403).json({ error: "Forbidden" });
+      await storage.deleteJournalEntry(journalId);
       res.status(204).send();
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -932,9 +962,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/favorites/toggle", async (req: Request, res: Response) => {
+  app.post("/api/favorites/toggle", userAuth, async (req: Request, res: Response) => {
     try {
-      const { userId, trackId } = req.body;
+      const userId = (req as any).userId as string;
+      const { trackId } = req.body;
       const isFav = await storage.toggleFavorite(userId, trackId);
       res.json({ isFavorite: isFav });
     } catch (error: any) {
@@ -942,9 +973,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/favorites/:userId", async (req: Request, res: Response) => {
+  app.get("/api/favorites/:userId", userAuth, async (req: Request, res: Response) => {
     try {
-      const favIds = await storage.getFavorites(req.params.userId);
+      const tokenUserId = (req as any).userId as string;
+      if (req.params.userId !== tokenUserId) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+      const favIds = await storage.getFavorites(tokenUserId);
       res.json(favIds);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -967,18 +1002,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/assessment", async (req: Request, res: Response) => {
+  app.post("/api/assessment", userAuth, async (req: Request, res: Response) => {
     try {
-      const sub = await storage.createAssessment(req.body);
+      const userId = (req as any).userId as string;
+      const sub = await storage.createAssessment({ ...req.body, userId });
       res.status(201).json(sub);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
   });
 
-  app.get("/api/assessment/:userId", async (req: Request, res: Response) => {
+  app.get("/api/assessment/:userId", userAuth, async (req: Request, res: Response) => {
     try {
-      const subs = await storage.getAssessments(req.params.userId);
+      const tokenUserId = (req as any).userId as string;
+      if (req.params.userId !== tokenUserId) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+      const subs = await storage.getAssessments(tokenUserId);
       res.json(subs);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -2205,28 +2245,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/appointments/user/:userId", async (req: Request, res: Response) => {
+  app.get("/api/appointments/user/:userId", userAuth, async (req: Request, res: Response) => {
     try {
+      const tokenUserId = (req as any).userId as string;
       const { userId } = req.params;
-      const { requesterId } = req.query;
-      if (!requesterId || requesterId !== userId) {
+      if (userId !== tokenUserId) {
         return res.status(403).json({ error: "Forbidden: you can only view your own appointments" });
       }
-      const appts = await storage.getAppointmentsByUser(userId);
+      const appts = await storage.getAppointmentsByUser(tokenUserId);
       res.json(appts);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
   });
 
-  app.put("/api/appointments/:id", async (req: Request, res: Response) => {
+  app.put("/api/appointments/:id", userAuth, async (req: Request, res: Response) => {
     try {
+      const tokenUserId = (req as any).userId as string;
       const id = parseInt(req.params.id);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid appointment ID" });
       const existing = await storage.getAppointmentById(id);
       if (!existing) return res.status(404).json({ error: "Appointment not found" });
-      const { userId, status, notes, appointmentDate, appointmentTime } = req.body;
-      if (!userId || existing.userId?.toString() !== userId?.toString()) {
+      const { status, notes, appointmentDate, appointmentTime } = req.body;
+      if (existing.userId?.toString() !== tokenUserId) {
         return res.status(403).json({ error: "Forbidden: you can only update your own appointments" });
       }
       const updates: Record<string, any> = {};
@@ -2258,14 +2299,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/appointments/:id", async (req: Request, res: Response) => {
+  app.delete("/api/appointments/:id", userAuth, async (req: Request, res: Response) => {
     try {
+      const tokenUserId = (req as any).userId as string;
       const id = parseInt(req.params.id);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid appointment ID" });
-      const { userId } = req.query;
       const existing = await storage.getAppointmentById(id);
       if (!existing) return res.status(404).json({ error: "Appointment not found" });
-      if (!userId || existing.userId?.toString() !== userId?.toString()) {
+      if (existing.userId?.toString() !== tokenUserId) {
         return res.status(403).json({ error: "Forbidden: you can only cancel your own appointments" });
       }
       await storage.updateAppointment(id, { status: "Cancelled" });

@@ -7,7 +7,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { parseISO, isToday, isTomorrow, format, isAfter, startOfDay } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { getApiUrl } from "@/lib/query-client";
+import { getApiUrl, apiRequest } from "@/lib/query-client";
 import { expertDisplayLabel } from "@/lib/expert";
 import TopBar from "@/components/TopBar";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
@@ -87,10 +87,9 @@ export default function HomeScreen() {
     enabled: !!user?.id,
     queryFn: async () => {
       if (!user?.id) return [];
-      const url = new URL(`/api/appointments/user/${user.id}`, getApiUrl());
-      url.searchParams.set("requesterId", String(user.id));
-      const res = await fetch(url.toString(), { credentials: "include" });
-      if (!res.ok) throw new Error(`${res.status}`);
+      // apiRequest attaches the bearer token; the server now requires it
+      // and ignores any client-supplied requesterId/userId param.
+      const res = await apiRequest("GET", `/api/appointments/user/${user.id}`);
       return res.json();
     },
   });
