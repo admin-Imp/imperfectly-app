@@ -432,11 +432,18 @@ export const storage = {
 
   async resetPassword(email: string, newPassword: string): Promise<void> {
     const hashed = hashPassword(newPassword);
-    await db.update(users).set({
+    // Use .returning() so we get the updated user's id and can mirror the
+    // new hash to the paired doctor row. Without this, a legacy reset would
+    // leave the dual-role account out of sync — the user could log in with
+    // the new password but the expert side would still have the old one.
+    const [updated] = await db.update(users).set({
       password: hashed,
       passwordResetToken: null,
       passwordResetExpiry: null,
-    }).where(eq(users.email, email));
+    }).where(eq(users.email, email.trim().toLowerCase())).returning();
+    if (updated) {
+      await this.syncPairedPasswordFromUser(updated.id, hashed);
+    }
   },
 
   async getUserByPasswordResetToken(hashedToken: string): Promise<User | null> {
@@ -935,7 +942,27 @@ export const storage = {
       if (!email) throw new Error("Doctor email is required");
       clean.email = email;
     }
+    // If the admin-edit form (or any other caller) is changing the password
+    // here, hash it BEFORE persisting and mirror it to the paired user row.
+    // Otherwise (a) we'd store the plaintext, and (b) the dual-role guarantee
+    // ("one login → both roles") would silently drift apart on the next
+    // password change. The dedicated updateDoctorPassword/reset helpers
+    // already do this; we mirror their behaviour here so no admin path can
+    // accidentally bypass it.
+    let hashedForSync: string | null = null;
+    if (typeof clean.password === "string" && clean.password.length > 0) {
+      const hashed = hashPassword(clean.password);
+      clean.password = hashed;
+      hashedForSync = hashed;
+    } else if (clean.password !== undefined) {
+      // Empty / non-string password -> drop the field rather than wiping the
+      // hash. The admin form sends "" when the field is left blank.
+      delete clean.password;
+    }
     const [doc] = await db.update(doctors).set(clean).where(eq(doctors.id, id)).returning();
+    if (hashedForSync) {
+      await this.syncPairedPasswordFromDoctor(id, hashedForSync);
+    }
     return doc;
   },
 

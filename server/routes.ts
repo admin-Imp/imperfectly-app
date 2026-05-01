@@ -1616,19 +1616,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       delete data.id;
       delete data.createdAt;
       // Password on edit is OPTIONAL — admins should be able to update other
-      // fields without resetting the password. Only re-hash and persist when
-      // a non-empty value is provided; otherwise drop the key so the existing
-      // (already-hashed) password in the database stays untouched. Never let
-      // a blank string overwrite a real hash.
+      // fields without resetting the password. Validate the plaintext here
+      // (length / type) and then HAND IT TO storage.updateDoctor AS-IS:
+      // storage is the single place that hashes the password AND mirrors the
+      // new hash to the paired user row (dual-role sync). Hashing here too
+      // would cause a double-hash and silently break login.
       if (typeof data.password === "string") {
         const trimmed = data.password;
         if (trimmed.length === 0) {
+          // Blank field on the admin form -> leave the existing hash alone.
           delete data.password;
         } else if (trimmed.length < 6) {
           return res.status(400).json({ error: "Password must be at least 6 characters" });
-        } else {
-          data.password = hashPassword(trimmed);
         }
+        // else: pass the plaintext through; storage.updateDoctor hashes + syncs.
       } else if (data.password !== undefined) {
         // Reject any non-string password value outright (e.g. null, number,
         // object) — silently dropping it would mask a buggy admin-panel

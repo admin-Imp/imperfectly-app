@@ -1,10 +1,9 @@
 import React from "react";
-import { Platform, View } from "react-native";
+import { Platform } from "react-native";
 import { Tabs, Redirect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { GlobalRoleBadge } from "@/components/RoleSwitcher";
 
 export default function ExpertLayout() {
   const { expert, role, loading } = useAuth();
@@ -16,8 +15,9 @@ export default function ExpertLayout() {
   if (role === "user") return <Redirect href={"/(tabs)" as any} />;
   if (role !== "expert" || !expert) return <Redirect href="/(auth)/login" />;
 
+  // Note: GlobalRoleBadge is mounted in the root app/_layout.tsx — see the
+  // matching note in app/(tabs)/_layout.tsx.
   return (
-    <View style={{ flex: 1 }}>
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -82,9 +82,5 @@ export default function ExpertLayout() {
       />
       <Tabs.Screen name="edit-profile" options={{ href: null }} />
     </Tabs>
-    {/* Floats above the tab content so the active mode is visible from
-        any expert screen. Renders null for non-dual-role accounts. */}
-    <GlobalRoleBadge />
-    </View>
   );
 }
