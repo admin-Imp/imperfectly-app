@@ -87,7 +87,38 @@ export const storage = {
       updateData.password = hashPassword(updateData.password);
     }
     const [user] = await db.update(users).set(updateData).where(eq(users.id, id)).returning();
+    // If this user is paired with an expert profile, mirror the new
+    // password hash to the doctor row so "one login" stays true even
+    // after a password change. Hash format is identical on both tables.
+    if (updateData.password) {
+      await this.syncPairedPasswordFromUser(id, updateData.password);
+    }
     return user;
+  },
+
+  // Mirror a hashed password from one side of a paired account to the
+  // other. Both `users.password` and `doctors.password` use the same
+  // SHA-256 hashing helper, so we copy the hash directly — no re-hashing
+  // is needed (and re-hashing would actually break the mirror because
+  // it would double-hash). Both helpers no-op when no pair exists, so
+  // they are safe to call on solo accounts.
+  async syncPairedPasswordFromUser(userId: string, hashedPassword: string): Promise<void> {
+    await db
+      .update(doctors)
+      .set({ password: hashedPassword })
+      .where(eq(doctors.userId, userId));
+  },
+
+  async syncPairedPasswordFromDoctor(doctorId: number, hashedPassword: string): Promise<void> {
+    const [doc] = await db
+      .select({ userId: doctors.userId })
+      .from(doctors)
+      .where(eq(doctors.id, doctorId));
+    if (!doc?.userId) return;
+    await db
+      .update(users)
+      .set({ password: hashedPassword })
+      .where(eq(users.id, doc.userId));
   },
 
   async getAllUsers(): Promise<User[]> {
@@ -423,6 +454,9 @@ export const storage = {
         ),
       )
       .returning();
+    if (updated) {
+      await this.syncPairedPasswordFromUser(updated.id, hashed);
+    }
     return updated || null;
   },
 
@@ -749,14 +783,40 @@ export const storage = {
     }
     clean.email = email;
     const [doc] = await db.insert(doctors).values(clean).returning();
+
+    // Auto-pair with a patient profile so the new expert can use both modes
+    // from day one without waiting for the next boot's pairing routine.
+    // Mirrors pairExpertsWithPatientProfiles: link to an existing user with
+    // the same email, otherwise create one with the same already-hashed
+    // password. Skip silently for synthetic placeholder emails.
+    let pairedUserId: string | null = null;
+    if (doc.password && !isSyntheticDoctorEmail(doc.email)) {
+      const [existingUser] = await db.select().from(users).where(eq(users.email, doc.email));
+      if (existingUser) {
+        pairedUserId = existingUser.id;
+      } else {
+        const [newUser] = await db.insert(users).values({
+          fullName: doc.name,
+          email: doc.email,
+          phone: "0000000000",
+          password: doc.password,
+        }).returning();
+        pairedUserId = newUser.id;
+      }
+    }
+
+    const updates: Record<string, any> = {};
+    if (pairedUserId) updates.userId = pairedUserId;
     if (!doc.displayCode) {
-      const code = formatExpertDisplayCode({
+      updates.displayCode = formatExpertDisplayCode({
         expertType: doc.expertType,
         year: new Date(doc.createdAt).getFullYear(),
         serial: doc.id,
       });
+    }
+    if (Object.keys(updates).length > 0) {
       const [updated] = await db.update(doctors)
-        .set({ displayCode: code })
+        .set(updates)
         .where(eq(doctors.id, doc.id))
         .returning();
       return updated;
@@ -796,6 +856,45 @@ export const storage = {
       }
       taken.add(candidate.toLowerCase());
       await db.update(doctors).set({ email: candidate }).where(eq(doctors.id, r.id));
+    }
+  },
+
+  // Pair every expert with a patient profile under one login. Idempotent:
+  //   * Doctors already carrying a userId are skipped.
+  //   * Doctors whose email is the synthetic placeholder
+  //     (`<doctorId>@no-email.imperfectly.local`) are skipped — pairing them
+  //     would seed bogus patient rows. An admin needs to set a real email
+  //     first; the next boot then pairs them automatically.
+  //   * Doctors whose email matches an existing user link to that user
+  //     (no duplicate row created).
+  //   * Otherwise a new patient row is created with the doctor's name,
+  //     email, and the SAME already-hashed password (both tables hash with
+  //     the same SESSION_SECRET, so logins on either side validate
+  //     identically). Phone is required by `users` but we don't have one
+  //     for the expert — we use an obvious placeholder the user can update
+  //     from the patient profile screen.
+  async pairExpertsWithPatientProfiles(): Promise<void> {
+    const unpaired = await db.select().from(doctors).where(isNull(doctors.userId));
+    for (const doc of unpaired) {
+      if (!doc.email || !doc.password) continue;
+      if (isSyntheticDoctorEmail(doc.email)) continue;
+
+      const [existingUser] = await db.select().from(users).where(eq(users.email, doc.email));
+      let userId: string;
+      if (existingUser) {
+        userId = existingUser.id;
+      } else {
+        // Insert directly (not via createUser) because the doctor's password
+        // is already hashed — re-hashing would lock the user out.
+        const [newUser] = await db.insert(users).values({
+          fullName: doc.name,
+          email: doc.email,
+          phone: "0000000000",
+          password: doc.password,
+        }).returning();
+        userId = newUser.id;
+      }
+      await db.update(doctors).set({ userId }).where(eq(doctors.id, doc.id));
     }
   },
 
@@ -884,6 +983,13 @@ export const storage = {
     return doc;
   },
 
+  // Reverse lookup used during login to discover whether the user account
+  // is paired to an expert profile (so we can issue both tokens up-front).
+  async getDoctorByUserId(userId: string): Promise<Doctor | undefined> {
+    const [doc] = await db.select().from(doctors).where(eq(doctors.userId, userId));
+    return doc;
+  },
+
   async validateDoctor(email: string, password: string): Promise<Doctor | null> {
     const doc = await this.getDoctorByEmail(email);
     if (!doc || !doc.password) return null;
@@ -895,6 +1001,7 @@ export const storage = {
   async updateDoctorPassword(id: number, newPassword: string): Promise<void> {
     const hashed = hashPassword(newPassword);
     await db.update(doctors).set({ password: hashed }).where(eq(doctors.id, id));
+    await this.syncPairedPasswordFromDoctor(id, hashed);
   },
 
   async storeDoctorPasswordResetToken(email: string, hashedToken: string, expiry: Date): Promise<void> {
@@ -932,6 +1039,9 @@ export const storage = {
         ),
       )
       .returning();
+    if (updated) {
+      await this.syncPairedPasswordFromDoctor(updated.id, hashed);
+    }
     return updated || null;
   },
 

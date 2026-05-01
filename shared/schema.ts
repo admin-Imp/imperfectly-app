@@ -127,6 +127,14 @@ export const doctors = pgTable("doctors", {
   status: text("status").default("active").notNull(),
   passwordResetToken: text("password_reset_token"),
   passwordResetExpiry: timestamp("password_reset_expiry"),
+  // Optional pairing to a patient row in `users`. When populated the same
+  // person can switch between Expert Mode and Patient Mode under one login;
+  // each side keeps its own data via the existing per-table FKs (data
+  // isolation is preserved automatically). Nullable so old expert rows that
+  // haven't been paired yet still load — the boot-time pairing routine
+  // (pairExpertsWithPatientProfiles) creates or links the matching user
+  // row, then sets this column.
+  userId: varchar("user_id").references(() => users.id),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

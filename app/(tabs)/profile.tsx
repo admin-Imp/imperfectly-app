@@ -12,6 +12,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
 import { expertDisplayLabel } from "@/lib/expert";
 import TopBar from "@/components/TopBar";
+import { RoleSwitcher } from "@/components/RoleSwitcher";
 
 const BUILTIN_ASSESSMENT_NAMES: Record<string, string> = {
   "adult-depression": "Adult Depression Screening",
@@ -386,6 +387,10 @@ export default function ProfileScreen() {
             </TouchableOpacity>
           ))}
         </View>
+
+        {/* Visible only to dual-role accounts (experts paired with a
+            patient profile). Solo patients see nothing. */}
+        <RoleSwitcher from="user" />
 
         <TouchableOpacity
           style={styles.walletCard}

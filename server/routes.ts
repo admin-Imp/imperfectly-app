@@ -130,6 +130,32 @@ function expertAuth(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
+// Helpers used by the login endpoints to look up the "other half" of a
+// paired account and return both an auth token and a sanitised account
+// object. They return an empty object for solo accounts so the response
+// shape stays backwards compatible with old client builds (which simply
+// ignore the new fields).
+async function buildPairedExpertSlot(userId: string): Promise<Record<string, any>> {
+  const doc = await storage.getDoctorByUserId(userId);
+  if (!doc) return {};
+  const { password: _, ...safeDoc } = doc as any;
+  return {
+    expertToken: generateExpertToken(doc.id),
+    expert: safeDoc,
+  };
+}
+
+async function buildPairedUserSlot(doctorUserId: string | null | undefined): Promise<Record<string, any>> {
+  if (!doctorUserId) return {};
+  const user = await storage.getUserById(doctorUserId);
+  if (!user) return {};
+  const { password: _, ...safeUser } = user as any;
+  return {
+    userToken: generateUserToken(String(user.id)),
+    user: safeUser,
+  };
+}
+
 const adminTokens = new Set<string>();
 
 const appSettings: { bookingWhatsApp: string } = {
@@ -156,6 +182,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Assign the public IMP… display code to any expert that doesn't have
   // one yet (existing/seeded rows). Idempotent on subsequent boots.
   await storage.backfillDoctorDisplayCodes();
+  // Pair every expert with a patient profile so a single login can switch
+  // between Expert Mode and Patient Mode. Runs after the email back-fill so
+  // synthetic placeholder rows are skipped automatically.
+  await storage.pairExpertsWithPatientProfiles();
   await storage.seedDoctorServicesAndPackages();
   await storage.seedServiceCatalogueIfEmpty();
 
@@ -258,7 +288,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const { password: _, ...safeUser } = user;
       const token = generateUserToken(String(safeUser.id));
-      res.json({ ...safeUser, token });
+      // If this user is paired with an expert profile, hand back the expert
+      // token + sanitised expert object too so the client can switch modes
+      // without a second login round-trip. Solo patient accounts get the
+      // legacy single-token shape unchanged.
+      const pair = await buildPairedExpertSlot(String(safeUser.id));
+      res.json({ ...safeUser, token, ...pair });
     } catch (error: any) {
       res.status(500).json({ error: error.message || "Login failed" });
     }
@@ -283,14 +318,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (user) {
         const { password: _, ...safeUser } = user;
         const token = generateUserToken(String(safeUser.id));
-        return res.json({ ...safeUser, token, role: "user" });
+        // Paired expert (if any) — adds `expertToken` + `expert`. Solo
+        // patients get the legacy single-token shape.
+        const pair = await buildPairedExpertSlot(String(safeUser.id));
+        return res.json({ ...safeUser, token, role: "user", ...pair });
       }
 
       const doc = await storage.validateDoctor(normalized, password);
       if (doc) {
         const { password: _, ...safeDoc } = doc;
         const token = generateExpertToken(doc.id);
-        return res.json({ ...safeDoc, token, role: "expert" });
+        // Paired patient (if any) — adds `userToken` + `user`.
+        const pair = await buildPairedUserSlot(doc.userId);
+        return res.json({ ...safeDoc, token, role: "expert", ...pair });
       }
 
       // Single generic 401 — never leak which table the email exists in.
@@ -309,7 +349,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!doc) return res.status(401).json({ error: "Invalid email or password" });
       const { password: _, ...safeDoc } = doc;
       const token = generateExpertToken(doc.id);
-      res.json({ ...safeDoc, token });
+      // Paired patient profile, if one exists. Empty for solo experts so
+      // the response stays backwards compatible.
+      const pair = await buildPairedUserSlot(doc.userId);
+      res.json({ ...safeDoc, token, ...pair });
     } catch (error: any) {
       res.status(500).json({ error: error.message || "Login failed" });
     }

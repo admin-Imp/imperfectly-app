@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { getApiUrl } from "@/lib/query-client";
+import { RoleSwitcher } from "@/components/RoleSwitcher";
 
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -74,6 +75,10 @@ export default function ExpertProfile() {
           <Text style={styles.role}>{expert?.expertType}</Text>
           {expert?.email ? <Text style={styles.email}>{expert.email}</Text> : null}
         </View>
+
+        {/* Role switcher — only renders when this expert is also paired
+            with a patient profile (single-login dual access). */}
+        <RoleSwitcher from="expert" />
 
         {/* Quick stats */}
         <View style={styles.statsRow}>
