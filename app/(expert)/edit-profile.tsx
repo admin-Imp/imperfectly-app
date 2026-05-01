@@ -11,6 +11,28 @@ import { apiRequest, getApiUrl } from "@/lib/query-client";
 
 const EXPERT_TYPES = ["Psychiatrist", "Psychologist", "Therapist", "Counselor", "Coach"];
 const MODE_OPTIONS = ["Video Call", "Audio Call", "Chat", "In Clinic", "Home Visit"];
+const SYNTHETIC_EMAIL_DOMAIN = "no-email.imperfectly.local";
+
+function isSyntheticEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  return email.toLowerCase().endsWith("@" + SYNTHETIC_EMAIL_DOMAIN);
+}
+
+// apiRequest throws errors shaped as `${status}: ${responseBody}`. The body
+// is normally JSON like `{"error":"..."}`. Pull just the human-readable
+// message out so alerts don't surface raw status codes / JSON to the user.
+function extractErrorMessage(err: any, fallback: string): string {
+  const raw = err?.message ?? "";
+  const match = String(raw).match(/^\d{3}:\s*(.*)$/s);
+  const body = match ? match[1] : raw;
+  try {
+    const parsed = JSON.parse(body);
+    if (parsed && typeof parsed.error === "string") return parsed.error;
+  } catch {
+    // body wasn't JSON — fall through to using it as-is
+  }
+  return body || fallback;
+}
 
 function arrayToText(arr: string[] | undefined | null): string {
   return (arr ?? []).join(", ");
@@ -44,6 +66,13 @@ export default function ExpertEditProfile() {
   const [specialties, setSpecialties] = useState(arrayToText(expert?.specialties));
   const [languages, setLanguages] = useState(arrayToText(expert?.languages));
   const [modes, setModes] = useState<string[]>(expert?.consultationModes ?? []);
+
+  // Surface the synthetic placeholder as a blank field so the expert sees
+  // the prompt to add a real address rather than the unreachable `<id>@no-email…`
+  // string they could otherwise re-submit by accident.
+  const initialEmail = isSyntheticEmail(expert?.email) ? "" : (expert?.email ?? "");
+  const [email, setEmail] = useState(initialEmail);
+  const hasSyntheticEmail = isSyntheticEmail(expert?.email);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -82,7 +111,24 @@ export default function ExpertEditProfile() {
       showAlert("Saved", "Your profile has been updated.");
       router.back();
     },
-    onError: (e: any) => showAlert("Error", e?.message || "Failed to save profile"),
+    onError: (e: any) => showAlert("Error", extractErrorMessage(e, "Failed to save profile")),
+  });
+
+  const emailMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("PATCH", "/api/expert/me", { email: email.trim() });
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      const { password: _, ...safe } = data ?? {};
+      updateExpert(safe);
+      qc.invalidateQueries({ queryKey: ["/api/expert/me"] });
+      // Re-sync the local input with the canonical (lowercased) value the
+      // server persisted, so the field reflects what's actually stored.
+      if (typeof safe.email === "string") setEmail(safe.email);
+      showAlert("Email Updated", "Password-reset links will now go to this address.");
+    },
+    onError: (e: any) => showAlert("Error", extractErrorMessage(e, "Failed to update email")),
   });
 
   const passwordMutation = useMutation({
@@ -99,7 +145,7 @@ export default function ExpertEditProfile() {
       setConfirmPassword("");
       showAlert("Password Updated", "Your password has been changed.");
     },
-    onError: (e: any) => showAlert("Error", e?.message || "Failed to change password"),
+    onError: (e: any) => showAlert("Error", extractErrorMessage(e, "Failed to change password")),
   });
 
   const handleSaveProfile = () => {
@@ -108,12 +154,35 @@ export default function ExpertEditProfile() {
     profileMutation.mutate();
   };
 
+  const handleSaveEmail = () => {
+    const trimmed = email.trim();
+    if (!trimmed) {
+      return showAlert("Missing field", "Email is required so you can receive password-reset links.");
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      return showAlert("Invalid email", "Please enter a valid email address.");
+    }
+    if (isSyntheticEmail(trimmed)) {
+      return showAlert("Invalid email", "Please use a real email address.");
+    }
+    if (trimmed.toLowerCase() === (expert?.email ?? "").toLowerCase()) {
+      return showAlert("No change", "That's already your email address.");
+    }
+    emailMutation.mutate();
+  };
+
   const handleChangePassword = () => {
+    if (!currentPassword) {
+      return showAlert("Missing field", "Enter your current password to confirm the change.");
+    }
     if (!newPassword || newPassword.length < 6) {
       return showAlert("Weak password", "Password must be at least 6 characters.");
     }
     if (newPassword !== confirmPassword) {
       return showAlert("Mismatch", "New password and confirmation do not match.");
+    }
+    if (currentPassword === newPassword) {
+      return showAlert("No change", "New password must be different from your current password.");
     }
     passwordMutation.mutate();
   };
@@ -141,6 +210,46 @@ export default function ExpertEditProfile() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        {/* Account email — kept above the rest because experts who were
+            back-filled with a synthetic placeholder email need to fix it
+            before the password-reset flow will work for them. */}
+        <Section title="Account">
+          {hasSyntheticEmail ? (
+            <View style={styles.warningBanner}>
+              <Ionicons name="warning-outline" size={16} color="#8A4B00" />
+              <Text style={styles.warningText}>
+                Your account doesn't have a real email yet. Add one so you can
+                receive password-reset links.
+              </Text>
+            </View>
+          ) : null}
+          <Field
+            label="Email *"
+            value={email}
+            onChangeText={setEmail}
+            placeholder="you@example.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            hint="Used to sign in and to receive password-reset links."
+          />
+          <TouchableOpacity
+            style={[styles.inlineSaveBtn, emailMutation.isPending && styles.btnDisabled]}
+            onPress={handleSaveEmail}
+            disabled={emailMutation.isPending}
+            activeOpacity={0.85}
+            testID="expert-save-email"
+          >
+            {emailMutation.isPending ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <>
+                <Ionicons name="mail-outline" size={16} color="#fff" />
+                <Text style={styles.inlineSaveBtnText}>Update Email</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </Section>
+
         {/* Photo preview */}
         <View style={styles.photoSection}>
           {photoPreview ? (
@@ -247,10 +356,10 @@ export default function ExpertEditProfile() {
         {/* Change password */}
         <Section title="Change Password">
           <Field
-            label="Current Password"
+            label="Current Password *"
             value={currentPassword}
             onChangeText={setCurrentPassword}
-            placeholder="Optional — for your records"
+            placeholder="Required to confirm the change"
             secureTextEntry
             autoCapitalize="none"
           />
@@ -373,6 +482,10 @@ const styles = StyleSheet.create({
   chipTextActive: { color: "#fff" },
   saveBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 16, marginTop: 4 },
   saveBtnText: { color: "#fff", fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  inlineSaveBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 12, marginTop: 4 },
+  inlineSaveBtnText: { color: "#fff", fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  warningBanner: { flexDirection: "row", alignItems: "flex-start", gap: 8, backgroundColor: "#FFF4E5", borderWidth: 1, borderColor: "#FFB74D", borderRadius: 10, padding: 12 },
+  warningText: { flex: 1, fontSize: 12, fontFamily: "Inter_500Medium", color: "#8A4B00", lineHeight: 17 },
   passwordBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#fff", borderRadius: 14, paddingVertical: 16, marginTop: 4, borderWidth: 1.5, borderColor: Colors.primary },
   passwordBtnText: { color: Colors.primary, fontSize: 15, fontFamily: "Inter_600SemiBold" },
   btnDisabled: { opacity: 0.6 },

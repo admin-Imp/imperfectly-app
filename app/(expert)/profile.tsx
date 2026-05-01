@@ -8,6 +8,13 @@ import { useAuth } from "@/contexts/AuthContext";
 import { getApiUrl } from "@/lib/query-client";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
 
+const SYNTHETIC_EMAIL_DOMAIN = "no-email.imperfectly.local";
+
+function isSyntheticEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  return email.toLowerCase().endsWith("@" + SYNTHETIC_EMAIL_DOMAIN);
+}
+
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
   if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) return url;
@@ -73,8 +80,38 @@ export default function ExpertProfile() {
           )}
           <Text style={styles.name}>{expert?.name || "Expert"}</Text>
           <Text style={styles.role}>{expert?.expertType}</Text>
-          {expert?.email ? <Text style={styles.email}>{expert.email}</Text> : null}
+          {expert?.email && !isSyntheticEmail(expert.email) ? (
+            <Text style={styles.email}>{expert.email}</Text>
+          ) : null}
+          <TouchableOpacity
+            style={styles.editProfileBtn}
+            onPress={() => router.push("/(expert)/edit-profile" as any)}
+            activeOpacity={0.85}
+            testID="expert-edit-profile-btn"
+          >
+            <Ionicons name="create-outline" size={14} color={Colors.primary} />
+            <Text style={styles.editProfileText}>Edit Profile</Text>
+          </TouchableOpacity>
         </View>
+
+        {isSyntheticEmail(expert?.email) ? (
+          <TouchableOpacity
+            style={styles.emailWarning}
+            onPress={() => router.push("/(expert)/edit-profile" as any)}
+            activeOpacity={0.85}
+            testID="expert-add-email-banner"
+          >
+            <Ionicons name="warning-outline" size={18} color="#8A4B00" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.emailWarningTitle}>Add a real email address</Text>
+              <Text style={styles.emailWarningBody}>
+                Your account uses a placeholder. Add your email so you can
+                receive password-reset links.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#8A4B00" />
+          </TouchableOpacity>
+        ) : null}
 
         {/* Role switcher — only renders when this expert is also paired
             with a patient profile (single-login dual access). */}
@@ -184,6 +221,11 @@ const styles = StyleSheet.create({
   name: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary, textAlign: "center" },
   role: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 4 },
   email: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 6 },
+  editProfileBtn: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: "#FFF0E6", borderRadius: 18 },
+  editProfileText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  emailWarning: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#FFF4E5", borderWidth: 1, borderColor: "#FFB74D", borderRadius: 12, padding: 14, marginBottom: 16 },
+  emailWarningTitle: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#8A4B00" },
+  emailWarningBody: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#8A4B00", marginTop: 2, lineHeight: 16 },
   statsRow: { flexDirection: "row", gap: 10, marginBottom: 16 },
   statCard: { flex: 1, backgroundColor: "#fff", borderRadius: 14, paddingVertical: 14, alignItems: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 },
   statValue: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary },

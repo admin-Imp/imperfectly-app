@@ -451,13 +451,88 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put("/api/expert/password", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;
-      const { newPassword } = req.body;
-      if (!newPassword || newPassword.length < 6) {
-        return res.status(400).json({ error: "Password must be at least 6 characters" });
+      const { currentPassword, newPassword } = req.body || {};
+      if (typeof currentPassword !== "string" || !currentPassword) {
+        return res.status(400).json({ error: "Current password is required" });
+      }
+      if (typeof newPassword !== "string" || newPassword.length < 6) {
+        return res.status(400).json({ error: "New password must be at least 6 characters" });
+      }
+      // Verify the current password against the stored hash before letting
+      // the expert rotate it. Without this check, anyone with a valid expert
+      // token (e.g. a stolen device or shared session) could silently change
+      // the password and lock out the real expert.
+      const doc = await storage.getDoctorById(doctorId);
+      if (!doc || !doc.password) {
+        return res.status(404).json({ error: "Expert not found" });
+      }
+      if (doc.password !== hashPassword(currentPassword)) {
+        return res.status(400).json({ error: "Current password is incorrect" });
+      }
+      if (currentPassword === newPassword) {
+        return res.status(400).json({ error: "New password must be different from the current password" });
       }
       await storage.updateDoctorPassword(doctorId, newPassword);
       res.json({ message: "Password updated" });
     } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Self-service email update for the signed-in expert. Mirrors the admin
+  // edit endpoint's validation (format + lowercase normalization + uniqueness)
+  // so the synthetic-placeholder badge in the admin UI clears the moment the
+  // expert sets a real address. We deliberately keep this on a separate route
+  // from `/api/expert/profile` so the email path can require its own checks
+  // (and so the existing profile editor can't accidentally alter the login
+  // identity by including `email` in its payload).
+  app.patch("/api/expert/me", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const raw = req.body?.email;
+      if (typeof raw !== "string") {
+        return res.status(400).json({ error: "Email is required" });
+      }
+      const email = raw.trim().toLowerCase();
+      if (!email) {
+        return res.status(400).json({ error: "Email is required" });
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ error: "Please enter a valid email address" });
+      }
+      // Block the synthetic placeholder domain explicitly — accepting it
+      // would let an expert "change" their email back to the unreachable
+      // placeholder and silently re-disable password-reset delivery.
+      if (isSyntheticDoctorEmail(email)) {
+        return res.status(400).json({ error: "Please use a real email address" });
+      }
+      const existing = await storage.getDoctorById(doctorId);
+      if (!existing) return res.status(404).json({ error: "Expert not found" });
+
+      // Uniqueness pre-check (the DB unique constraint is the ultimate
+      // source of truth — we still catch and translate that below — but
+      // checking here lets us return a friendlier message before hitting
+      // the constraint).
+      if (email !== (existing.email || "").toLowerCase()) {
+        const clash = await storage.getDoctorByEmail(email);
+        if (clash && clash.id !== doctorId) {
+          return res.status(409).json({ error: "Another expert is already using this email" });
+        }
+      }
+
+      const updated = await storage.updateDoctor(doctorId, { email });
+      const { password: _, ...safe } = updated as any;
+      res.json(safe);
+    } catch (error: any) {
+      // Narrow detection for the email-uniqueness violation. We match on the
+      // constraint name (`doctors_email_unique`), the qualified column
+      // (`doctors.email`), or Postgres's standard `Key (email)=...` form —
+      // but NOT the bare token "email", which would misclassify any unrelated
+      // error message that happens to mention email as a 409 conflict.
+      const msg = String(error?.message || "");
+      if (/doctors_email_unique|doctors\.email|\(email\)=/i.test(msg)) {
+        return res.status(409).json({ error: "Another expert is already using this email" });
+      }
       res.status(500).json({ error: error.message });
     }
   });
