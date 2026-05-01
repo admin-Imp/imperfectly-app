@@ -1204,19 +1204,27 @@ async function loadCatalogue() {
   const data = await apiFetch(API+'/service-categories');
   if (!data) return;
   const cats = Array.isArray(data) ? data : [];
-  const sections = await Promise.all(cats.map(async c => {
+  const sections = await Promise.all(cats.map(async (c, ci) => {
     const subs = await apiFetch(API+'/service-categories/'+c.id+'/subcategories') || [];
-    const subRows = subs.length ? subs.map(s => `
+    const isFirstCat = ci === 0;
+    const isLastCat = ci === cats.length - 1;
+    const subRows = subs.length ? subs.map((s, si) => {
+      const isFirstSub = si === 0;
+      const isLastSub = si === subs.length - 1;
+      return `
       <tr style="${s.isActive ? '' : 'opacity:0.5'}">
         <td><strong>${s.name}</strong>${s.description ? '<br><small style="color:#666">'+s.description+'</small>' : ''}</td>
         <td>₹${s.fee}</td>
         <td>${s.durationMins} min</td>
         <td>${s.isActive ? '<span class="badge badge-Happy">Active</span>' : '<span class="badge">Inactive</span>'}</td>
         <td class="actions">
+          <button class="btn btn-outline btn-sm" title="Move up" onclick="moveSubcategory(${s.id}, ${c.id}, 'up')" ${isFirstSub ? 'disabled style="opacity:0.4;cursor:not-allowed"' : ''}>▲</button>
+          <button class="btn btn-outline btn-sm" title="Move down" onclick="moveSubcategory(${s.id}, ${c.id}, 'down')" ${isLastSub ? 'disabled style="opacity:0.4;cursor:not-allowed"' : ''}>▼</button>
           <button class="btn btn-outline btn-sm" onclick="editSubcategory(${s.id})">Edit</button>
           <button class="btn btn-danger btn-sm" onclick="deleteSubcategory(${s.id})">Delete</button>
         </td>
-      </tr>`).join('') : '<tr><td colspan="5" class="empty-state">No services in this category yet</td></tr>';
+      </tr>`;
+    }).join('') : '<tr><td colspan="5" class="empty-state">No services in this category yet</td></tr>';
     return `
       <div class="card" style="margin-bottom:18px">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px">
@@ -1226,6 +1234,8 @@ async function loadCatalogue() {
             <small style="color:#999">Icon: ${c.icon || '-'} · Sort: ${c.sortOrder}</small>
           </div>
           <div class="actions">
+            <button class="btn btn-outline btn-sm" title="Move category up" onclick="moveCategory(${c.id}, 'up')" ${isFirstCat ? 'disabled style="opacity:0.4;cursor:not-allowed"' : ''}>▲</button>
+            <button class="btn btn-outline btn-sm" title="Move category down" onclick="moveCategory(${c.id}, 'down')" ${isLastCat ? 'disabled style="opacity:0.4;cursor:not-allowed"' : ''}>▼</button>
             <button class="btn btn-primary btn-sm" onclick="showSubcategoryForm(null, ${c.id})">+ Add Service</button>
             <button class="btn btn-outline btn-sm" onclick="editCategory(${c.id})">Edit Category</button>
             <button class="btn btn-danger btn-sm" onclick="deleteCategory(${c.id})">Delete</button>
@@ -1243,6 +1253,44 @@ async function loadCatalogue() {
       <button class="btn btn-primary btn-sm" onclick="showCategoryForm()">+ Add Category</button>
     </div>
     ${sections.join('') || '<div class="card empty-state">No categories yet. Add one to get started.</div>'}`;
+}
+
+async function moveCategory(id, direction) {
+  const cats = await apiFetch(API+'/service-categories');
+  if (!Array.isArray(cats)) return;
+  const idx = cats.findIndex(c => c.id === id);
+  if (idx === -1) return;
+  const newIdx = direction === 'up' ? idx - 1 : idx + 1;
+  if (newIdx < 0 || newIdx >= cats.length) return;
+  const reordered = cats.slice();
+  [reordered[idx], reordered[newIdx]] = [reordered[newIdx], reordered[idx]];
+  for (let i = 0; i < reordered.length; i++) {
+    if (reordered[i].sortOrder !== i + 1) {
+      await apiFetch(API+'/service-categories/'+reordered[i].id, {
+        method: 'PUT', body: JSON.stringify({ sortOrder: i + 1 }),
+      });
+    }
+  }
+  loadCatalogue();
+}
+
+async function moveSubcategory(id, categoryId, direction) {
+  const subs = await apiFetch(API+'/service-categories/'+categoryId+'/subcategories');
+  if (!Array.isArray(subs)) return;
+  const idx = subs.findIndex(s => s.id === id);
+  if (idx === -1) return;
+  const newIdx = direction === 'up' ? idx - 1 : idx + 1;
+  if (newIdx < 0 || newIdx >= subs.length) return;
+  const reordered = subs.slice();
+  [reordered[idx], reordered[newIdx]] = [reordered[newIdx], reordered[idx]];
+  for (let i = 0; i < reordered.length; i++) {
+    if (reordered[i].sortOrder !== i + 1) {
+      await apiFetch(API+'/service-subcategories/'+reordered[i].id, {
+        method: 'PUT', body: JSON.stringify({ sortOrder: i + 1 }),
+      });
+    }
+  }
+  loadCatalogue();
 }
 
 function showCategoryForm(cat) {
