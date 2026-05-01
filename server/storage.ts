@@ -814,6 +814,18 @@ export const storage = {
       const [existingUser] = await db.select().from(users).where(eq(users.email, doc.email));
       if (existingUser) {
         pairedUserId = existingUser.id;
+        // SECURITY: pre-existing user might have a DIFFERENT password than
+        // the new expert row. Without this sync, the patient side would keep
+        // its old credential while the expert side accepts the new one — and
+        // because login-unified issues BOTH tokens once the rows are linked,
+        // the old patient password would silently grant the expert token.
+        // Force the patient row to adopt the expert's (already-hashed)
+        // canonical password so "one login, one credential" actually holds.
+        if (existingUser.password !== doc.password) {
+          await db.update(users)
+            .set({ password: doc.password })
+            .where(eq(users.id, existingUser.id));
+        }
       } else {
         const [newUser] = await db.insert(users).values({
           fullName: doc.name,
@@ -903,6 +915,16 @@ export const storage = {
       let userId: string;
       if (existingUser) {
         userId = existingUser.id;
+        // See SECURITY note in createDoctor: when boot-time backfill links
+        // an existing user row, force the user's password to adopt the
+        // expert-side canonical hash. Otherwise the patient row keeps a
+        // potentially older/weaker password that would still grant the
+        // expert token via the paired-login flow.
+        if (existingUser.password !== doc.password) {
+          await db.update(users)
+            .set({ password: doc.password })
+            .where(eq(users.id, existingUser.id));
+        }
       } else {
         // Insert directly (not via createUser) because the doctor's password
         // is already hashed — re-hashing would lock the user out.

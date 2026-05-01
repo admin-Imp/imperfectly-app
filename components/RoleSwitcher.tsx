@@ -1,5 +1,5 @@
 import React from "react";
-import { TouchableOpacity, Text, StyleSheet, View, Platform, Alert } from "react-native";
+import { TouchableOpacity, Text, StyleSheet, View, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -24,25 +24,13 @@ export function RoleSwitcher({ from }: { from: "user" | "expert" }) {
   const targetIcon: keyof typeof Ionicons.glyphMap = target === "expert" ? "briefcase" : "person";
   const targetRoute = target === "expert" ? "/(expert)" : "/(tabs)";
 
+  // One-tap switch: no confirm dialog. The switch is fully reversible by
+  // tapping again, and the destination shows a clear hero/header so users
+  // can see where they landed. A confirmation dialog would defeat the
+  // "instant toggle" requirement.
   const handle = async () => {
-    const proceed = async () => {
-      await switchRole(target);
-      router.replace(targetRoute as any);
-    };
-    if (Platform.OS === "web") {
-      await proceed();
-    } else {
-      Alert.alert(
-        `Switch to ${targetLabel}?`,
-        target === "expert"
-          ? "You'll see your expert dashboard, appointments, and availability."
-          : "You'll see your personal mood, journal, and bookings.",
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: "Switch", style: "default", onPress: proceed },
-        ],
-      );
-    }
+    await switchRole(target);
+    router.replace(targetRoute as any);
   };
 
   return (
@@ -109,25 +97,12 @@ export function GlobalRoleBadge() {
   const targetLabel = isExpert ? "Patient Mode" : "Expert Mode";
   const targetRoute = isExpert ? "/(tabs)" : "/(expert)";
 
-  const handle = () => {
-    const proceed = async () => {
-      await switchRole(target);
-      router.replace(targetRoute as any);
-    };
-    if (Platform.OS === "web") {
-      void proceed();
-    } else {
-      Alert.alert(
-        `Switch to ${targetLabel}?`,
-        isExpert
-          ? "You'll see your personal mood, journal, and bookings."
-          : "You'll see your expert dashboard, appointments, and availability.",
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: "Switch", style: "default", onPress: proceed },
-        ],
-      );
-    }
+  // One-tap switch: tapping the badge flips immediately. No confirm step —
+  // the badge itself is the toggle, and tapping again returns to where you
+  // were. See matching note in RoleSwitcher above.
+  const handle = async () => {
+    await switchRole(target);
+    router.replace(targetRoute as any);
   };
 
   return (
