@@ -17,7 +17,6 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { queryClient } from "@/lib/query-client";
 import { AuthProvider } from "@/contexts/AuthContext";
-import { GlobalRoleBadge } from "@/components/RoleSwitcher";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -183,13 +182,6 @@ export default function RootLayout() {
             <KeyboardProvider>
               <View style={{ flex: 1 }}>
                 <RootLayoutNav />
-                {/* App-wide mode indicator. Floats above ALL stack screens
-                    (tabs, modals, detail pages) for dual-role accounts;
-                    renders null for everyone else. Mounted here — not in
-                    the per-section tab layouts — so the badge stays
-                    visible on stack routes that aren't inside a tab
-                    layout (e.g. assessment modal, package detail). */}
-                <GlobalRoleBadge />
               </View>
             </KeyboardProvider>
           </GestureHandlerRootView>
