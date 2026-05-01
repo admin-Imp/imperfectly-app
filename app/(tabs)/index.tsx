@@ -10,6 +10,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { getApiUrl } from "@/lib/query-client";
 import { expertDisplayLabel } from "@/lib/expert";
 import TopBar from "@/components/TopBar";
+import { RoleSwitcher } from "@/components/RoleSwitcher";
 
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -142,6 +143,9 @@ export default function HomeScreen() {
         <View style={styles.greetingSection}>
           <Text style={styles.greetingText}>Hello, {firstName}</Text>
         </View>
+
+        {/* Dual-role switcher (only renders for paired accounts) */}
+        <RoleSwitcher from="user" />
 
         <View style={styles.quoteCard}>
           <Ionicons name="chatbubble-ellipses-outline" size={28} color={Colors.primary} style={styles.quoteIcon} />

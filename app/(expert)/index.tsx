@@ -10,6 +10,7 @@ import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { getApiUrl } from "@/lib/query-client";
 import { expertDisplayLabel } from "@/lib/expert";
+import { RoleSwitcher } from "@/components/RoleSwitcher";
 
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -128,6 +129,9 @@ export default function ExpertDashboard() {
             <Ionicons name="arrow-forward" size={16} color={Colors.textPrimary} />
           </TouchableOpacity>
         </LinearGradient>
+
+        {/* Dual-role switcher (only renders for paired accounts) */}
+        <RoleSwitcher from="expert" />
 
         {/* Stats row */}
         <View style={styles.statsRow}>
