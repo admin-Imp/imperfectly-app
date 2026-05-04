@@ -435,7 +435,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put("/api/expert/profile", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;
-      const allowed = ["name", "photoUrl", "area", "city", "pincode", "experienceYears", "skills", "consultationModes", "specialties", "languages", "consultationFee", "expertType"];
+      const allowed = ["name", "photoUrl", "area", "city", "pincode", "experienceYears", "skills", "consultationModes", "specialties", "languages", "consultationFee", "expertType", "qualifications"];
       const updates: Record<string, any> = {};
       for (const key of allowed) {
         if (key in req.body) updates[key] = req.body[key];
@@ -1688,6 +1688,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (typeof data.consultationModes === "string") try { data.consultationModes = JSON.parse(data.consultationModes); } catch { data.consultationModes = []; }
       if (typeof data.specialties === "string") try { data.specialties = JSON.parse(data.specialties); } catch { data.specialties = []; }
       if (typeof data.languages === "string") try { data.languages = JSON.parse(data.languages); } catch { data.languages = []; }
+      if (typeof data.qualifications === "string") try { data.qualifications = JSON.parse(data.qualifications); } catch { data.qualifications = []; }
       const doc = await storage.createDoctor(data);
       res.status(201).json(doc);
     } catch (error: any) {
@@ -1755,6 +1756,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (typeof data.consultationModes === "string") try { data.consultationModes = JSON.parse(data.consultationModes); } catch { data.consultationModes = []; }
       if (typeof data.specialties === "string") try { data.specialties = JSON.parse(data.specialties); } catch { data.specialties = []; }
       if (typeof data.languages === "string") try { data.languages = JSON.parse(data.languages); } catch { data.languages = []; }
+      if (typeof data.qualifications === "string") try { data.qualifications = JSON.parse(data.qualifications); } catch { data.qualifications = []; }
       const doc = await storage.updateDoctor(id, data);
       res.json(doc);
     } catch (error: any) {

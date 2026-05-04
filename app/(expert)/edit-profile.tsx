@@ -65,6 +65,7 @@ export default function ExpertEditProfile() {
   const [skills, setSkills] = useState(arrayToText(expert?.skills));
   const [specialties, setSpecialties] = useState(arrayToText(expert?.specialties));
   const [languages, setLanguages] = useState(arrayToText(expert?.languages));
+  const [qualifications, setQualifications] = useState(arrayToText(expert?.qualifications));
   const [modes, setModes] = useState<string[]>(expert?.consultationModes ?? []);
 
   // Surface the synthetic placeholder as a blank field so the expert sees
@@ -95,6 +96,7 @@ export default function ExpertEditProfile() {
         skills: textToArray(skills),
         specialties: textToArray(specialties),
         languages: textToArray(languages),
+        qualifications: textToArray(qualifications),
         consultationModes: modes,
       };
       const yrs = parseInt(experienceYears, 10);
@@ -314,6 +316,13 @@ export default function ExpertEditProfile() {
             })}
           </View>
 
+          <Field
+            label="Qualifications"
+            value={qualifications}
+            onChangeText={setQualifications}
+            placeholder="MBBS, MD Psychiatry, PhD"
+            hint="Comma-separated (e.g. MBBS, MD, PhD)"
+          />
           <Field
             label="Specialties"
             value={specialties}

@@ -34,6 +34,7 @@ interface Expert {
   consultationModes?: string[];
   specialties?: string[];
   languages?: string[];
+  qualifications?: string[];
   rating?: string;
   consultationFee?: number;
   status?: string;

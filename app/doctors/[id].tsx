@@ -48,6 +48,7 @@ export default function DoctorDetailScreen() {
   const specialties = Array.isArray(doctor.specialties) ? doctor.specialties : [];
   const skills = Array.isArray(doctor.skills) ? doctor.skills : [];
   const languages = Array.isArray(doctor.languages) ? doctor.languages : [];
+  const qualifications = Array.isArray(doctor.qualifications) ? doctor.qualifications : [];
   const availability = (doctor.availability && typeof doctor.availability === "object" && !Array.isArray(doctor.availability)) ? doctor.availability : {};
   const availDays = Object.keys(availability).filter(day => availability[day]?.length > 0);
   const rating = parseFloat(doctor.rating) || 0;
@@ -107,6 +108,20 @@ export default function DoctorDetailScreen() {
             <Text style={styles.statLabel}>Modes</Text>
           </View>
         </View>
+
+        {qualifications.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Qualifications</Text>
+            <View style={styles.chipsRow}>
+              {qualifications.map((q: string, i: number) => (
+                <View key={i} style={styles.qualChip}>
+                  <Ionicons name="school-outline" size={13} color="#4A148C" />
+                  <Text style={styles.qualText}>{q}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
 
         {modes.length > 0 && (
           <View style={styles.section}>
@@ -231,6 +246,8 @@ const styles = StyleSheet.create({
   skillText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#2E7D32" },
   langChip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#E3F2FD", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 },
   langText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#1565C0" },
+  qualChip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#F3E5F5", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 },
+  qualText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#4A148C" },
   ratingRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 },
   ratingText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#F59E0B" },
   availCard: { backgroundColor: "#fff", borderRadius: 14, padding: 14, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 4, elevation: 1 },

@@ -895,7 +895,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
                 />
                 <DetailRow icon="cash-outline" label="Consultation fee" value={`₹${fee}`} />
                 {expert.qualifications && (
-                  <DetailRow icon="school-outline" label="Qualifications" value={expert.qualifications} />
+                  <DetailRow icon="school-outline" label="Qualifications" value={Array.isArray(expert.qualifications) ? expert.qualifications.join(", ") : expert.qualifications} />
                 )}
                 {Array.isArray(expert.languages) && expert.languages.length > 0 && (
                   <DetailRow icon="language-outline" label="Languages" value={expert.languages.join(", ")} />
