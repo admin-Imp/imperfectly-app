@@ -560,7 +560,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         name: name.trim(),
         phone: phone.trim(),
         email: email.trim(),
-        age: parseInt(age, 10),
+        age: age ? parseInt(String(age), 10) : undefined,
         gender: gender.trim(),
         notes: notes?.trim() || undefined,
       });
@@ -623,7 +623,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (name   !== undefined) updates.name   = name.trim();
       if (phone  !== undefined) updates.phone  = phone.trim();
       if (email  !== undefined) updates.email  = email.trim();
-      if (age    !== undefined) updates.age    = parseInt(age, 10);
+      if (age    !== undefined) updates.age    = age ? parseInt(String(age), 10) : null;
       if (gender !== undefined) updates.gender = gender.trim();
       if (notes  !== undefined) updates.notes  = notes?.trim() || null;
       const updated = await storage.updateExpertPrivatePatient(id, doctorId, updates);

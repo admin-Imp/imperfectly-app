@@ -2306,7 +2306,7 @@ export const storage = {
 
   async createExpertPrivatePatient(doctorId: number, data: {
     name: string; phone?: string; email?: string;
-    age?: string; gender?: string; notes?: string;
+    age?: number; gender?: string; notes?: string;
   }) {
     const [row] = await db.insert(expertPrivatePatients).values({ doctorId, ...data }).returning();
     return row;
@@ -2314,7 +2314,7 @@ export const storage = {
 
   async updateExpertPrivatePatient(id: number, doctorId: number, data: {
     name?: string; phone?: string | null; email?: string | null;
-    age?: string | null; gender?: string | null; notes?: string | null;
+    age?: number | null; gender?: string | null; notes?: string | null;
   }) {
     const [row] = await db.update(expertPrivatePatients)
       .set(data)
