@@ -61,13 +61,14 @@ type FormState = {
 };
 const EMPTY_FORM: FormState = { name: "", phone: "", email: "", age: "", gender: "", notes: "" };
 const GENDERS = ["Male", "Female", "Other"];
+const AGE_RANGES = ["0-12", "13-17", "18-25", "26-35", "36-45", "46-55", "56-65", "65+"];
 
 function patientToForm(p: DisplayPatient): FormState {
   return {
     name: p.name,
     phone: p.phone ?? "",
     email: p.email ?? "",
-    age: p.age != null ? String(p.age) : "",
+    age: p.age ?? "",
     gender: p.gender ?? "",
     notes: p.notes ?? "",
   };
@@ -177,34 +178,32 @@ function PatientFormModal({
               autoCapitalize="none"
             />
 
-            <View style={modal.row}>
-              <View style={{ flex: 1 }}>
-                <Text style={modal.label}>Age *</Text>
-                <TextInput
-                  style={modal.input}
-                  placeholder="Age"
-                  placeholderTextColor={Colors.textLight}
-                  value={form.age}
-                  onChangeText={set("age")}
-                  keyboardType="number-pad"
-                />
-              </View>
-              <View style={{ width: 12 }} />
-              <View style={{ flex: 2 }}>
-                <Text style={modal.label}>Gender *</Text>
-                <View style={modal.genderRow}>
-                  {GENDERS.map(g => (
-                    <TouchableOpacity
-                      key={g}
-                      onPress={() => set("gender")(form.gender === g ? "" : g)}
-                      style={[modal.genderChip, form.gender === g && modal.genderChipActive]}
-                      activeOpacity={0.85}
-                    >
-                      <Text style={[modal.genderText, form.gender === g && modal.genderTextActive]}>{g}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
+            <Text style={modal.label}>Age *</Text>
+            <View style={modal.genderRow}>
+              {AGE_RANGES.map(a => (
+                <TouchableOpacity
+                  key={a}
+                  onPress={() => set("age")(form.age === a ? "" : a)}
+                  style={[modal.genderChip, form.age === a && modal.genderChipActive]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={[modal.genderText, form.age === a && modal.genderTextActive]}>{a}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={modal.label}>Gender *</Text>
+            <View style={modal.genderRow}>
+              {GENDERS.map(g => (
+                <TouchableOpacity
+                  key={g}
+                  onPress={() => set("gender")(form.gender === g ? "" : g)}
+                  style={[modal.genderChip, form.gender === g && modal.genderChipActive]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={[modal.genderText, form.gender === g && modal.genderTextActive]}>{g}</Text>
+                </TouchableOpacity>
+              ))}
             </View>
 
             <Text style={modal.label}>Notes</Text>
