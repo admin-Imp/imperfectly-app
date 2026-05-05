@@ -53,15 +53,7 @@ export default function ExpertLayout() {
           ),
         }}
       />
-      <Tabs.Screen
-        name="availability"
-        options={{
-          title: "Schedule",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="time-outline" size={size} color={color} />
-          ),
-        }}
-      />
+      <Tabs.Screen name="availability" options={{ href: null }} />
       <Tabs.Screen
         name="portal"
         options={{
