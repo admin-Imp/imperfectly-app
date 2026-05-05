@@ -62,6 +62,7 @@ function RootLayoutNav() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="(expert)" options={{ headerShown: false }} />
       <Stack.Screen name="assessment/index" options={{ headerShown: false, presentation: "modal" }} />
+      <Stack.Screen name="assessment/wellness" options={{ headerShown: false, presentation: "modal" }} />
       <Stack.Screen name="doctors/index" options={{ headerShown: false }} />
       <Stack.Screen name="doctors/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="appointments/book" options={{ headerShown: false }} />
