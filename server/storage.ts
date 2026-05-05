@@ -2270,7 +2270,21 @@ export const storage = {
   },
 
   async getAllExpertPrivatePatients() {
-    return db.select().from(expertPrivatePatients)
+    return db
+      .select({
+        id: expertPrivatePatients.id,
+        doctorId: expertPrivatePatients.doctorId,
+        name: expertPrivatePatients.name,
+        phone: expertPrivatePatients.phone,
+        email: expertPrivatePatients.email,
+        age: expertPrivatePatients.age,
+        gender: expertPrivatePatients.gender,
+        notes: expertPrivatePatients.notes,
+        createdAt: expertPrivatePatients.createdAt,
+        doctorName: doctors.name,
+      })
+      .from(expertPrivatePatients)
+      .leftJoin(doctors, eq(expertPrivatePatients.doctorId, doctors.id))
       .orderBy(desc(expertPrivatePatients.createdAt));
   },
 

@@ -2677,8 +2677,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/admin/private-patients", adminAuth, async (_req: Request, res: Response) => {
     try {
-      const patients = await storage.getAllExpertPrivatePatients();
-      res.json(patients);
+      const expertPatients = await storage.getAllExpertPrivatePatients();
+      const selfUsers      = await storage.getAllUsers();
+
+      const combined = [
+        ...selfUsers.map((u: any) => ({
+          id:           u.id,
+          source:       "self",
+          name:         u.fullName,
+          email:        u.email,
+          phone:        u.phone || null,
+          age:          u.age   || null,
+          gender:       null,
+          notes:        null,
+          createdAt:    u.createdAt,
+          registeredBy: "Self",
+        })),
+        ...expertPatients.map((p: any) => ({
+          id:           p.id,
+          source:       "expert",
+          name:         p.name,
+          email:        p.email || null,
+          phone:        p.phone || null,
+          age:          p.age   || null,
+          gender:       p.gender || null,
+          notes:        p.notes || null,
+          createdAt:    p.createdAt,
+          registeredBy: p.doctorName || "Unknown Expert",
+        })),
+      ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+      res.json(combined);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

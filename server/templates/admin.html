@@ -147,6 +147,7 @@ table tr:hover{background:#fafafa}
 <nav>
 <a href="#" class="active" onclick="showSection('overview')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Dashboard</span></a>
 <a href="#" onclick="showSection('users')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Users</span></a>
+<a href="#" onclick="showSection('patients')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="9" y1="13.5" x2="15" y2="13.5"/></svg><span>Patients</span></a>
 <a href="#" onclick="showSection('moods')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg><span>Moods</span></a>
 <a href="#" onclick="showSection('journals')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><span>Journals</span></a>
 <a href="#" onclick="showSection('music')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Music</span></a>
@@ -168,6 +169,7 @@ table tr:hover{background:#fafafa}
 <div class="main">
 <div id="section-overview"></div>
 <div id="section-users" style="display:none"></div>
+<div id="section-patients" style="display:none"></div>
 <div id="section-moods" style="display:none"></div>
 <div id="section-journals" style="display:none"></div>
 <div id="section-music" style="display:none"></div>
@@ -421,7 +423,7 @@ async function showDashboard() {
 }
 
 async function showSection(name) {
-  ['overview','users','moods','journals','music','assessments','doctors','catalogue','services','packages','appointments','coupons','transactions','email','settings'].forEach(s => {
+  ['overview','users','patients','moods','journals','music','assessments','doctors','catalogue','services','packages','appointments','coupons','transactions','email','settings'].forEach(s => {
     document.getElementById('section-'+s).style.display = s === name ? 'block' : 'none';
   });
   document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
@@ -429,6 +431,7 @@ async function showSection(name) {
   
   if (name === 'overview') await loadOverview();
   if (name === 'users') await loadUsers();
+  if (name === 'patients') await loadPatients();
   if (name === 'moods') await loadMoods();
   if (name === 'journals') await loadJournals();
   if (name === 'music') await loadMusic();
@@ -473,6 +476,30 @@ async function deleteUser(id) {
   if (!confirm('Are you sure you want to delete this user and all their data?')) return;
   await apiFetch(API+'/users/'+id, { method: 'DELETE' });
   loadUsers();
+}
+
+async function loadPatients() {
+  const data = await apiFetch(API+'/private-patients');
+  if (!data) return;
+  const selfCount   = data.filter(p => p.source === 'self').length;
+  const expertCount = data.filter(p => p.source === 'expert').length;
+  document.getElementById('section-patients').innerHTML = `
+    <div class="header"><h2>Patients (${data.length})</h2><div style="font-size:13px;color:#888">${selfCount} self-registered &nbsp;·&nbsp; ${expertCount} expert-registered</div></div>
+    <div class="card"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Age</th><th>Gender</th><th>Registered By</th><th>Joined</th></tr></thead>
+    <tbody>${data.length ? data.map(p => {
+      const badge = p.source === 'self'
+        ? `<span style="display:inline-block;background:#E8F5E9;color:#2E7D32;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">Self</span>`
+        : `<span style="display:inline-block;background:#FFF0E6;color:#E55A1B;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">${p.registeredBy}</span>`;
+      return `<tr>
+        <td><strong>${p.name||'-'}</strong></td>
+        <td>${p.email||'-'}</td>
+        <td>${p.phone||'-'}</td>
+        <td>${p.age||'-'}</td>
+        <td>${p.gender||'-'}</td>
+        <td>${badge}</td>
+        <td>${new Date(p.createdAt).toLocaleDateString()}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="7" class="empty-state">No patients yet</td></tr>'}</tbody></table></div>`;
 }
 
 async function loadMoods() {
