@@ -11,7 +11,7 @@ import {
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
 } from "@shared/schema";
-import { eq, desc, and, gte, lte, lt, sql, count, ilike, or, isNotNull, isNull } from "drizzle-orm";
+import { eq, desc, and, gte, lte, lt, sql, count, ilike, or, isNotNull, isNull, inArray } from "drizzle-orm";
 import { createHash } from "crypto";
 
 export function hashPassword(password: string): string {
@@ -1141,7 +1141,17 @@ export const storage = {
       .leftJoin(doctorPackages, eq(appointments.packageId, doctorPackages.id))
       .leftJoin(serviceSubcategories, eq(appointments.subcategoryId, serviceSubcategories.id))
       .leftJoin(serviceCategories, eq(serviceSubcategories.categoryId, serviceCategories.id))
-      .where(eq(appointments.doctorId, doctorId))
+      .where(or(
+        eq(appointments.doctorId, doctorId),
+        inArray(
+          appointments.serviceId,
+          db.select({ id: doctorServices.id }).from(doctorServices).where(eq(doctorServices.doctorId, doctorId))
+        ),
+        inArray(
+          appointments.packageId,
+          db.select({ id: doctorPackages.id }).from(doctorPackages).where(eq(doctorPackages.doctorId, doctorId))
+        ),
+      ))
       .orderBy(desc(appointments.appointmentDate), desc(appointments.appointmentTime));
     return rows;
   },

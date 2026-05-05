@@ -2291,9 +2291,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Paid bookings must be paid from your wallet. Please use the wallet checkout flow." });
       }
 
+      // Resolve doctorId from service/package so the appointment always appears on the expert's dashboard
+      let resolvedDoctorId: number | null = doctorId ? parseInt(doctorId) : null;
+      if (!resolvedDoctorId && serviceId) {
+        const svc = await storage.getServiceById(parseInt(serviceId));
+        if (svc?.doctorId) resolvedDoctorId = svc.doctorId;
+      }
+      if (!resolvedDoctorId && packageId) {
+        const pk = await storage.getPackageById(parseInt(packageId));
+        if (pk?.doctorId) resolvedDoctorId = (pk as any).doctorId;
+      }
+
       const appt = await storage.createAppointment({
         userId,
-        doctorId: doctorId ? parseInt(doctorId) : null,
+        doctorId: resolvedDoctorId,
         serviceId: serviceId ? parseInt(serviceId) : null,
         packageId: packageId ? parseInt(packageId) : null,
         subcategoryId: subcategoryId ? parseInt(subcategoryId) : null,
@@ -2467,10 +2478,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // 5. Create appointment
+      // 5. Create appointment — resolve doctorId from service/package when not directly provided
+      let resolvedDoctorIdPay: number | null = doctorId ? parseInt(doctorId) : null;
+      if (!resolvedDoctorIdPay && serviceId) {
+        const svc = await storage.getServiceById(parseInt(serviceId));
+        if (svc?.doctorId) resolvedDoctorIdPay = svc.doctorId;
+      }
+      if (!resolvedDoctorIdPay && packageId) {
+        const pk = await storage.getPackageById(parseInt(packageId));
+        if (pk?.doctorId) resolvedDoctorIdPay = (pk as any).doctorId;
+      }
+
       const appt = await storage.createAppointment({
         userId,
-        doctorId: doctorId ? parseInt(doctorId) : null,
+        doctorId: resolvedDoctorIdPay,
         serviceId: serviceId ? parseInt(serviceId) : null,
         packageId: packageId ? parseInt(packageId) : null,
         subcategoryId: subcategoryId ? parseInt(subcategoryId) : null,
