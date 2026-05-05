@@ -568,6 +568,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Expert books an appointment on behalf of one of their private patients.
+  // Uses the doctor's own linked userId as the appointment's user (the expert
+  // is the one initiating the session). The patient's name is prepended to
+  // the notes field so it's always visible in the appointment list.
+  app.post("/api/expert/book-for-patient", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { privatePatientId, appointmentDate, appointmentTime, mode, notes } = req.body || {};
+      if (!privatePatientId || !appointmentDate || !appointmentTime || !mode) {
+        return res.status(400).json({ error: "privatePatientId, appointmentDate, appointmentTime, and mode are required" });
+      }
+      // Confirm private patient belongs to this doctor
+      const patient = await storage.getExpertPrivatePatientById(parseInt(privatePatientId), doctorId);
+      if (!patient) return res.status(404).json({ error: "Patient not found" });
+      // Resolve the doctor's linked userId (set at boot by pairExpertsWithPatientProfiles)
+      const doctor = await storage.getDoctorById(doctorId);
+      if (!doctor?.userId) {
+        return res.status(400).json({ error: "Your expert account is not linked to a user profile. Please contact support." });
+      }
+      const combinedNotes = notes?.trim()
+        ? `[For: ${patient.name}] ${notes.trim()}`
+        : `[For: ${patient.name}]`;
+      const appt = await storage.createAppointment({
+        userId: doctor.userId,
+        doctorId,
+        appointmentDate,
+        appointmentTime,
+        mode,
+        notes: combinedNotes,
+        status: "Confirmed",
+        paymentStatus: "Paid",
+      });
+      res.status(201).json({ appointment: appt });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.put("/api/expert/private-patients/:id", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;

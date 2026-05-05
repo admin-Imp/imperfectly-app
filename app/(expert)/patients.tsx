@@ -7,7 +7,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { format, parseISO } from "date-fns";
+import { format, parseISO, addDays } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
 
@@ -301,12 +301,205 @@ function PatientFormModal({
   );
 }
 
+// ── Booking modal ─────────────────────────────────────────────────────────────
+
+function generateTimeSlots(): string[] {
+  const slots: string[] = [];
+  let cur = 9 * 60; // 9:00 AM
+  const end = 19 * 60; // 7:00 PM
+  while (cur < end) {
+    const h = Math.floor(cur / 60);
+    const m = cur % 60;
+    const ampm = h >= 12 ? "PM" : "AM";
+    const hh = h % 12 === 0 ? 12 : h % 12;
+    const mm = m.toString().padStart(2, "0");
+    slots.push(`${hh}:${mm} ${ampm}`);
+    cur += 30;
+  }
+  return slots;
+}
+
+const TIME_SLOTS = generateTimeSlots();
+const MODES = ["In-person", "Video", "Phone"];
+
+function getNextDates(days = 14): { label: string; sub: string; value: string }[] {
+  const out = [];
+  for (let i = 0; i < days; i++) {
+    const d = addDays(new Date(), i + 1);
+    out.push({
+      label: format(d, "EEE"),
+      sub: format(d, "d MMM"),
+      value: format(d, "yyyy-MM-dd"),
+    });
+  }
+  return out;
+}
+
+const DATES = getNextDates();
+
+function BookingModal({
+  visible, patient, onClose, onBooked,
+}: {
+  visible: boolean;
+  patient: DisplayPatient | null;
+  onClose: () => void;
+  onBooked: () => void;
+}) {
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [mode, setMode] = useState("");
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState("");
+  const qc = useQueryClient();
+
+  useEffect(() => {
+    if (visible) { setDate(""); setTime(""); setMode(""); setNotes(""); setError(""); }
+  }, [visible]);
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      if (!date) throw new Error("Please select a date");
+      if (!time) throw new Error("Please select a time slot");
+      if (!mode) throw new Error("Please select a consultation mode");
+      const res = await apiRequest("POST", "/api/expert/book-for-patient", {
+        privatePatientId: patient!.privateId,
+        appointmentDate: date,
+        appointmentTime: time,
+        mode,
+        notes: notes.trim() || undefined,
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error((body as any).error || "Failed to book appointment");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["/api/expert/appointments"] });
+      onBooked();
+    },
+    onError: (e: any) => setError(e.message || "Something went wrong"),
+  });
+
+  if (!patient) return null;
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <View style={modal.container}>
+          <View style={modal.header}>
+            <View>
+              <Text style={modal.title}>Book Appointment</Text>
+              <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 }}>
+                for {patient.name}
+              </Text>
+            </View>
+            <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <Ionicons name="close" size={22} color={Colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={[modal.body, { gap: 0 }]} keyboardShouldPersistTaps="handled">
+            {error ? (
+              <View style={modal.errorBox}>
+                <Ionicons name="alert-circle-outline" size={14} color="#C62828" />
+                <Text style={modal.errorText}>{error}</Text>
+              </View>
+            ) : null}
+
+            {/* Date */}
+            <Text style={modal.label}>Date *</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 4 }} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
+              {DATES.map(d => (
+                <TouchableOpacity
+                  key={d.value}
+                  onPress={() => setDate(d.value)}
+                  style={[bk.dateChip, date === d.value && bk.dateChipActive]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={[bk.dateDay, date === d.value && bk.dateTextActive]}>{d.label}</Text>
+                  <Text style={[bk.dateSub, date === d.value && bk.dateTextActive]}>{d.sub}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            {/* Time */}
+            <Text style={[modal.label, { marginTop: 18 }]}>Time *</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 4 }} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
+              {TIME_SLOTS.map(t => (
+                <TouchableOpacity
+                  key={t}
+                  onPress={() => setTime(t)}
+                  style={[bk.timeChip, time === t && bk.timeChipActive]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={[bk.timeText, time === t && bk.timeTextActive]}>{t}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            {/* Mode */}
+            <Text style={[modal.label, { marginTop: 18 }]}>Mode *</Text>
+            <View style={{ flexDirection: "row", gap: 10, marginBottom: 4 }}>
+              {MODES.map(m => (
+                <TouchableOpacity
+                  key={m}
+                  onPress={() => setMode(m)}
+                  style={[bk.modeChip, mode === m && bk.modeChipActive]}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons
+                    name={m === "Video" ? "videocam-outline" : m === "Phone" ? "call-outline" : "person-outline"}
+                    size={14}
+                    color={mode === m ? "#fff" : Colors.textSecondary}
+                  />
+                  <Text style={[bk.modeText, mode === m && bk.modeTextActive]}>{m}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Notes */}
+            <Text style={[modal.label, { marginTop: 18 }]}>Notes</Text>
+            <TextInput
+              style={[modal.input, modal.textArea]}
+              placeholder="Session notes or reason for appointment…"
+              placeholderTextColor={Colors.textLight}
+              value={notes}
+              onChangeText={setNotes}
+              multiline
+              numberOfLines={3}
+              textAlignVertical="top"
+            />
+          </ScrollView>
+
+          <View style={modal.footer}>
+            <TouchableOpacity style={modal.cancelBtn} onPress={onClose} activeOpacity={0.85}>
+              <Text style={modal.cancelText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[modal.saveBtn, mutation.isPending && { opacity: 0.6 }]}
+              onPress={() => mutation.mutate()}
+              disabled={mutation.isPending}
+              activeOpacity={0.85}
+            >
+              {mutation.isPending
+                ? <ActivityIndicator color="#fff" size="small" />
+                : <Text style={modal.saveText}>Book Appointment</Text>}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
 // ── Kebab action sheet ────────────────────────────────────────────────────────
 
 function KebabSheet({
-  patient, onEdit, onDelete, onClose,
+  patient, onBook, onEdit, onDelete, onClose,
 }: {
   patient: DisplayPatient | null;
+  onBook: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onClose: () => void;
@@ -319,6 +512,13 @@ function KebabSheet({
           <View style={sheet.handle} />
           <Text style={sheet.menuName} numberOfLines={1}>{patient.name}</Text>
           <View style={sheet.divider} />
+          <TouchableOpacity style={sheet.item} onPress={onBook} activeOpacity={0.85}>
+            <View style={[sheet.iconWrap, { backgroundColor: "#E8F5E9" }]}>
+              <Ionicons name="calendar-outline" size={18} color="#43A047" />
+            </View>
+            <Text style={sheet.itemText}>Book Appointment</Text>
+            <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
+          </TouchableOpacity>
           <TouchableOpacity style={sheet.item} onPress={onEdit} activeOpacity={0.85}>
             <View style={[sheet.iconWrap, { backgroundColor: "#EEF2FF" }]}>
               <Ionicons name="create-outline" size={18} color="#5C6BC0" />
@@ -352,6 +552,7 @@ export default function ExpertPatients() {
     visible: false, patient: null,
   });
   const [menuPatient, setMenuPatient] = useState<DisplayPatient | null>(null);
+  const [bookingPatient, setBookingPatient] = useState<DisplayPatient | null>(null);
   const qc = useQueryClient();
 
   const { data: appointments = [], isLoading: loadingAppts } = useQuery<Appointment[]>({
@@ -392,6 +593,11 @@ export default function ExpertPatients() {
   const handleEdit = (p: DisplayPatient) => {
     setMenuPatient(null);
     setFormModal({ visible: true, patient: p });
+  };
+
+  const handleBook = (p: DisplayPatient) => {
+    setMenuPatient(null);
+    setBookingPatient(p);
   };
 
   const openRegister = () => setFormModal({ visible: true, patient: null });
@@ -570,9 +776,20 @@ export default function ExpertPatients() {
 
       <KebabSheet
         patient={menuPatient}
+        onBook={() => menuPatient && handleBook(menuPatient)}
         onEdit={() => menuPatient && handleEdit(menuPatient)}
         onDelete={() => menuPatient && handleDelete(menuPatient)}
         onClose={() => setMenuPatient(null)}
+      />
+
+      <BookingModal
+        visible={!!bookingPatient}
+        patient={bookingPatient}
+        onClose={() => setBookingPatient(null)}
+        onBooked={() => {
+          setBookingPatient(null);
+          Alert.alert("Booked", "Appointment has been scheduled successfully.");
+        }}
       />
     </View>
   );
@@ -638,6 +855,22 @@ const modal = StyleSheet.create({
   cancelText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
   saveBtn: { flex: 2, paddingVertical: 14, alignItems: "center", borderRadius: 12, backgroundColor: Colors.primary },
   saveText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
+});
+
+const bk = StyleSheet.create({
+  dateChip: { alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1.5, borderColor: Colors.borderLight, backgroundColor: "#fff", minWidth: 58 },
+  dateChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  dateDay: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
+  dateSub: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 2 },
+  dateTextActive: { color: "#fff" },
+  timeChip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1.5, borderColor: Colors.borderLight, backgroundColor: "#fff" },
+  timeChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  timeText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  timeTextActive: { color: "#fff" },
+  modeChip: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 12, borderRadius: 12, borderWidth: 1.5, borderColor: Colors.borderLight, backgroundColor: "#fff" },
+  modeChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  modeText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  modeTextActive: { color: "#fff" },
 });
 
 const sheet = StyleSheet.create({

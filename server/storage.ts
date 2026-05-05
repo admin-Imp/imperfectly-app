@@ -2274,6 +2274,12 @@ export const storage = {
       .orderBy(desc(expertPrivatePatients.createdAt));
   },
 
+  async getExpertPrivatePatientById(id: number, doctorId: number) {
+    const [row] = await db.select().from(expertPrivatePatients)
+      .where(and(eq(expertPrivatePatients.id, id), eq(expertPrivatePatients.doctorId, doctorId)));
+    return row;
+  },
+
   async createExpertPrivatePatient(doctorId: number, data: {
     name: string; phone?: string; email?: string;
     age?: number; gender?: string; notes?: string;
