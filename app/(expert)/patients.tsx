@@ -433,23 +433,11 @@ export default function ExpertPatients() {
       <View style={styles.cardBody}>
         <View style={styles.cardRow}>
           <Text style={styles.patientName} numberOfLines={1}>{p.name}</Text>
-          <View style={styles.badgeRow}>
-            {p.source === "registered" ? null : (
-              <View style={[styles.statusPill, { backgroundColor: statusColor(p.lastStatus ?? "") + "22" }]}>
-                <Text style={[styles.statusText, { color: statusColor(p.lastStatus ?? "") }]}>{p.lastStatus}</Text>
-              </View>
-            )}
-            {p.source === "registered" && (
-              <TouchableOpacity
-                style={styles.kebabBtn}
-                onPress={() => setMenuPatient(p)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="ellipsis-vertical" size={16} color={Colors.textSecondary} />
-              </TouchableOpacity>
-            )}
-          </View>
+          {p.source === "appointment" && (
+            <View style={[styles.statusPill, { backgroundColor: statusColor(p.lastStatus ?? "") + "22" }]}>
+              <Text style={[styles.statusText, { color: statusColor(p.lastStatus ?? "") }]}>{p.lastStatus}</Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.metaRow}>
@@ -495,6 +483,17 @@ export default function ExpertPatients() {
           ) : null}
         </View>
       </View>
+
+      {p.source === "registered" && (
+        <TouchableOpacity
+          style={styles.kebabBtn}
+          onPress={() => setMenuPatient(p)}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="ellipsis-vertical" size={18} color={Colors.textSecondary} />
+        </TouchableOpacity>
+      )}
     </View>
   );
 
@@ -592,7 +591,7 @@ const styles = StyleSheet.create({
   searchIcon: { marginRight: 8 },
   searchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, padding: 0 },
   list: { paddingHorizontal: 20, paddingBottom: 24, gap: 10 },
-  card: { flexDirection: "row", alignItems: "flex-start", backgroundColor: "#fff", borderRadius: 16, padding: 14, gap: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 1 },
+  card: { flexDirection: "row", alignItems: "center", backgroundColor: "#fff", borderRadius: 16, padding: 14, gap: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 1 },
   avatar: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   avatarText: { fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" },
   cardBody: { flex: 1, gap: 4 },
