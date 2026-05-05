@@ -37,7 +37,7 @@ The system comprises a React Native (Expo) mobile frontend and a Node.js/Express
 - **Database:** PostgreSQL.
 - **ORM:** Drizzle ORM with `drizzle-zod` for schema validation.
 - **Schema:** Defined in `shared/schema.ts`, shared between client and server.
-- **Tables:** `users`, `mood_entries`, `journal_entries`, `music_tracks`, `favorites`, `assessments`, `assessment_submissions`, `doctors`, `admin_users`, `conversations`, `messages`.
+- **Tables:** `users`, `mood_entries`, `journal_entries`, `music_tracks`, `favorites`, `assessments`, `assessment_submissions`, `doctors`, `admin_users`, `conversations`, `messages`, `corporate_companies`, `corporate_wellness_results`.
 - **Migrations:** Managed with Drizzle Kit.
 
 ### API Design
@@ -46,7 +46,8 @@ A RESTful JSON API handles various functionalities:
 - **Authentication:** `/api/auth/register`, `/api/auth/login`.
 - **User Management:** `/api/users/:id`.
 - **Content Management:** CRUD operations for mood entries (`/api/mood`), journal entries (`/api/journal`), music tracks (`/api/music`), and assessment submissions (`/api/assessment`).
-- **Admin Endpoints:** `/api/admin/*` for managing users, content, assessment templates, and doctors.
+- **Admin Endpoints:** `/api/admin/*` for managing users, content, assessment templates, doctors, and corporate programs (including per-company wellness results).
+- **Corporate Wellness Gate:** `POST /api/corporate/validate-code` validates a company's unique 6-char access code and returns company info; `POST /api/corporate/wellness-result` saves a completed wellness assessment result under the company. The Corporate Employee Wellness Assessment is not visible in the general assessment list — it is only accessible after successfully entering a valid corporate code from the Home → Corporate Programs section. Results are viewable per-company in the admin dashboard Corporate Programs tab.
 - **Public Endpoints:** `/api/assessments` for active custom assessments and `/api/doctors` for doctor listings.
 - **File Uploads:** `/api/admin/upload` for thumbnails, with `/uploads/*` serving static files.
 

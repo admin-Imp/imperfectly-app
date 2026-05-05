@@ -78,11 +78,21 @@ export default function HomeScreen() {
   const handleCorpCodeSubmit = async () => {
     if (!corpCode.trim()) { Alert.alert("Enter Code", "Please enter your unique corporate code."); return; }
     setCorpLoading(true);
-    await new Promise(r => setTimeout(r, 800));
-    setCorpLoading(false);
-    Alert.alert("Code Submitted", "Your corporate code has been submitted. Our team will reach out shortly.", [
-      { text: "OK", onPress: () => { setCorpModalVisible(false); setCorpCode(""); } },
-    ]);
+    try {
+      const resp = await apiRequest("POST", "/api/corporate/validate-code", { code: corpCode.trim().toUpperCase() });
+      const company = await resp.json();
+      setCorpLoading(false);
+      setCorpModalVisible(false);
+      setCorpCode("");
+      router.push({ pathname: "/assessment/wellness" as any, params: { companyId: String(company.id), companyName: company.name } });
+    } catch (err: any) {
+      setCorpLoading(false);
+      let msg = "The code you entered is not valid. Please check with your HR team and try again.";
+      if (err?.message) {
+        try { const j = JSON.parse(err.message.replace(/^\d+: /, "")); if (j?.error) msg = j.error; } catch {}
+      }
+      Alert.alert("Invalid Code", msg);
+    }
   };
   const previewSubcategories = useMemo(() => {
     const flat: any[] = [];

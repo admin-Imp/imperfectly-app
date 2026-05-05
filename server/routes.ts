@@ -3296,6 +3296,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/corporate/validate-code", userAuth, async (req: Request, res: Response) => {
+    try {
+      const { code } = req.body || {};
+      if (!code || !code.trim()) return res.status(400).json({ error: "Code is required" });
+      const company = await storage.getCorporateCompanyByCode(code.trim());
+      if (!company) return res.status(404).json({ error: "Invalid code. Please check with your HR team and try again." });
+      res.json({ id: company.id, name: company.name });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/corporate/wellness-result", userAuth, async (req: Request, res: Response) => {
+    try {
+      const { companyId, userName, userEmail, overallPct, overallLabel, categoryResults } = req.body || {};
+      if (!companyId || !userName || overallPct === undefined || !overallLabel || !categoryResults) {
+        return res.status(400).json({ error: "Missing required fields" });
+      }
+      const userId = (req as any).userId ?? null;
+      const row = await storage.createCorporateWellnessResult({
+        companyId: parseInt(companyId, 10),
+        userId,
+        userName,
+        userEmail: userEmail || null,
+        overallPct: Math.round(overallPct),
+        overallLabel,
+        categoryResults: typeof categoryResults === "string" ? categoryResults : JSON.stringify(categoryResults),
+      });
+      res.status(201).json(row);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/corporate-companies/:id/results", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const results = await storage.getCorporateWellnessResults(parseInt(req.params.id, 10));
+      res.json(results);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.get("/api/admin/corporate-companies", adminAuth, async (_req: Request, res: Response) => {
     try {
       res.json(await storage.getCorporateCompanies());

@@ -399,6 +399,18 @@ export const corporateCompanies = pgTable("corporate_companies", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+export const corporateWellnessResults = pgTable("corporate_wellness_results", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull().references(() => corporateCompanies.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "set null" }),
+  userName: text("user_name").notNull(),
+  userEmail: text("user_email"),
+  overallPct: integer("overall_pct").notNull(),
+  overallLabel: text("overall_label").notNull(),
+  categoryResults: text("category_results").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
 export const insertMoodSchema = createInsertSchema(moodEntries).omit({ id: true, createdAt: true });
 export const insertJournalSchema = createInsertSchema(journalEntries).omit({ id: true, createdAt: true, updatedAt: true });

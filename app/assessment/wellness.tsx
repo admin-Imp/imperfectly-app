@@ -4,7 +4,7 @@ import {
   ActivityIndicator, Alert, Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { useMutation } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
@@ -235,6 +235,9 @@ export default function WellnessAssessmentScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ companyId?: string; companyName?: string }>();
+  const companyId = params.companyId ? parseInt(params.companyId, 10) : null;
+  const companyName = params.companyName ?? null;
 
   const [phase, setPhase] = useState<Phase>("category-start");
   const [catIdx, setCatIdx] = useState(0);
@@ -258,6 +261,16 @@ export default function WellnessAssessmentScreen() {
         score: Math.round(r.overallPct),
         result: r.overallLabel,
       });
+      if (companyId) {
+        await apiRequest("POST", "/api/corporate/wellness-result", {
+          companyId,
+          userName: user?.fullName || (user as any)?.name || "Anonymous",
+          userEmail: (user as any)?.email || null,
+          overallPct: Math.round(r.overallPct),
+          overallLabel: r.overallLabel,
+          categoryResults: JSON.stringify(r.categoryResults),
+        });
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/assessment", user?.id] });
@@ -352,6 +365,12 @@ export default function WellnessAssessmentScreen() {
     return (
       <View style={[styles.container, Platform.OS === "web" && { paddingTop: topPad }]}>
         <TopBar title="Wellness Report" showBack onBack={handleBack} />
+        {companyName ? (
+          <View style={styles.companyBanner}>
+            <Ionicons name="business" size={14} color="#0D7377" />
+            <Text style={styles.companyBannerText}>{companyName}</Text>
+          </View>
+        ) : null}
         <ScrollView contentContainerStyle={[styles.resultScroll, { paddingBottom: botPad + 32 }]} showsVerticalScrollIndicator={false}>
           <View style={[styles.overallCard, { borderColor: results.overallColor }]}>
             <Text style={styles.overallEmoji}>{results.overallEmoji}</Text>
@@ -423,6 +442,12 @@ export default function WellnessAssessmentScreen() {
     return (
       <View style={[styles.container, Platform.OS === "web" && { paddingTop: topPad }]}>
         <TopBar title="Wellness Assessment" showBack onBack={handleBack} />
+        {companyName ? (
+          <View style={styles.companyBanner}>
+            <Ionicons name="business" size={14} color="#0D7377" />
+            <Text style={styles.companyBannerText}>{companyName}</Text>
+          </View>
+        ) : null}
         <View style={styles.overallProgressBg}>
           <View style={[styles.overallProgressFill, { width: `${(totalAnswered / TOTAL_QUESTIONS) * 100}%` as any }]} />
         </View>
@@ -558,6 +583,9 @@ const styles = StyleSheet.create({
   scaleLabel: { fontSize: 9, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center" },
   beginBtn: { borderRadius: 16, paddingVertical: 16, flexDirection: "row", alignItems: "center", justifyContent: "center" },
   beginBtnText: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: "#fff" },
+
+  companyBanner: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#E8F8F7", paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#C8EDEA" },
+  companyBannerText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#0D7377" },
 
   progressSection: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4, gap: 6 },
   progressLabels: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },

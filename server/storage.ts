@@ -6,7 +6,7 @@ import {
   medicalRecords, emergencyContacts, patientNotes, expertPrivatePatients,
   doctorServices, doctorPackages,
   serviceCategories, serviceSubcategories,
-  userPushTokens, corporateCompanies,
+  userPushTokens, corporateCompanies, corporateWellnessResults,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
@@ -2318,6 +2318,38 @@ export const storage = {
 
   async deleteCorporateCompany(id: number) {
     await db.delete(corporateCompanies).where(eq(corporateCompanies.id, id));
+  },
+
+  async getCorporateCompanyByCode(code: string) {
+    const [row] = await db.select().from(corporateCompanies).where(eq(corporateCompanies.uniqueCode, code.toUpperCase()));
+    return row ?? null;
+  },
+
+  async createCorporateWellnessResult(data: {
+    companyId: number;
+    userId?: string | null;
+    userName: string;
+    userEmail?: string | null;
+    overallPct: number;
+    overallLabel: string;
+    categoryResults: string;
+  }) {
+    const [row] = await db.insert(corporateWellnessResults).values({
+      companyId: data.companyId,
+      userId: data.userId ?? null,
+      userName: data.userName,
+      userEmail: data.userEmail ?? null,
+      overallPct: data.overallPct,
+      overallLabel: data.overallLabel,
+      categoryResults: data.categoryResults,
+    }).returning();
+    return row;
+  },
+
+  async getCorporateWellnessResults(companyId: number) {
+    return db.select().from(corporateWellnessResults)
+      .where(eq(corporateWellnessResults.companyId, companyId))
+      .orderBy(desc(corporateWellnessResults.createdAt));
   },
 
   async createExpertPrivatePatient(doctorId: number, data: {
