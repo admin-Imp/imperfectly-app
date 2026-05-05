@@ -55,6 +55,15 @@ export default function ExpertLayout() {
       />
       <Tabs.Screen name="availability" options={{ href: null }} />
       <Tabs.Screen
+        name="patients"
+        options={{
+          title: "Patients",
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="people-outline" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="portal"
         options={{
           title: "Portal",
