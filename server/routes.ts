@@ -642,6 +642,85 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ── Expert Wallet ────────────────────────────────────────────────────────────
+  app.get("/api/expert/wallet", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const doc = await storage.getDoctorById(doctorId);
+      if (!doc || !doc.userId) return res.status(404).json({ error: "Expert account not linked to a user" });
+      const wallet = await storage.getOrCreateWallet(doc.userId);
+      const transactions = await storage.getTransactions(doc.userId);
+      res.json({ balance: wallet.balance, transactions });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/expert/payment/create-order", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const { amount } = req.body;
+      if (!amount || amount <= 0) return res.status(400).json({ error: "Invalid amount" });
+      const rzpKey = process.env.RAZORPAY_KEY_ID;
+      const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
+      if (rzpKey && rzpSecret) {
+        const auth = Buffer.from(`${rzpKey}:${rzpSecret}`).toString("base64");
+        const rzpRes = await fetch("https://api.razorpay.com/v1/orders", {
+          method: "POST",
+          headers: { "Authorization": `Basic ${auth}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ amount, currency: "INR", receipt: "rcpt_exp_" + Date.now() }),
+        });
+        const order = await rzpRes.json() as any;
+        if (!order.id) return res.status(502).json({ error: order?.error?.description || "Razorpay order creation failed" });
+        return res.json({ orderId: order.id, amount, currency: "INR", keyId: rzpKey, mock: false });
+      }
+      res.json({ orderId: "mock_order_" + Date.now().toString(36), amount, currency: "INR", keyId: null, mock: true });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/expert/wallet/topup", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const doc = await storage.getDoctorById(doctorId);
+      if (!doc || !doc.userId) return res.status(404).json({ error: "Expert account not linked to a user" });
+      const userId = doc.userId;
+      const { orderId, paymentId, signature, amount: clientAmount } = req.body;
+      if (!clientAmount || clientAmount < 1) return res.status(400).json({ error: "Invalid amount" });
+      const rzpKeyId  = process.env.RAZORPAY_KEY_ID;
+      const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
+      let verifiedAmount: number = clientAmount;
+      if (rzpSecret && rzpKeyId) {
+        if (!orderId || !paymentId || !signature) return res.status(400).json({ error: "Missing Razorpay credentials" });
+        const { createHmac: _hmac } = await import("crypto");
+        const expected = _hmac("sha256", rzpSecret).update(`${orderId}|${paymentId}`).digest("hex");
+        if (expected !== signature) return res.status(400).json({ error: "Razorpay signature verification failed" });
+        const auth = Buffer.from(`${rzpKeyId}:${rzpSecret}`).toString("base64");
+        const rzpPayment = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}`, {
+          headers: { Authorization: `Basic ${auth}` },
+        });
+        const payData = await rzpPayment.json() as any;
+        if (!payData.id || payData.status !== "captured") return res.status(400).json({ error: "Payment not captured by Razorpay" });
+        if (payData.order_id !== orderId) return res.status(400).json({ error: "Payment does not belong to this order" });
+        verifiedAmount = payData.amount;
+      } else {
+        if (orderId && !String(orderId).startsWith("mock_order_")) return res.status(400).json({ error: "Invalid order ID for demo mode" });
+      }
+      if (paymentId) {
+        const existing = await storage.getWalletTransactionByPaymentId(paymentId);
+        if (existing) {
+          const wallet = await storage.getOrCreateWallet(userId);
+          return res.json({ success: true, balance: wallet.balance, transaction: existing, verifiedAmount, replay: true });
+        }
+      }
+      const tx = await storage.addToWallet(userId, verifiedAmount, "Wallet top-up", { razorpayOrderId: orderId, razorpayPaymentId: paymentId });
+      const wallet = await storage.getOrCreateWallet(userId);
+      res.json({ success: true, balance: wallet.balance, transaction: tx, verifiedAmount });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.post("/api/expert/forgot-password", async (req: Request, res: Response) => {
     try {
       const { email } = req.body || {};

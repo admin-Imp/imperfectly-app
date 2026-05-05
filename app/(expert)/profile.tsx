@@ -359,6 +359,20 @@ export default function ExpertProfile() {
         </View>
         {/* ─────────────────────────────────────────────────────────────── */}
 
+        <TouchableOpacity
+          style={styles.walletBtn}
+          onPress={() => router.push("/(expert)/wallet" as any)}
+          activeOpacity={0.85}
+        >
+          <View style={styles.walletBtnLeft}>
+            <View style={styles.walletBtnIcon}>
+              <Ionicons name="wallet-outline" size={18} color={Colors.primary} />
+            </View>
+            <Text style={styles.walletBtnText}>My Wallet</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={Colors.textLight} />
+        </TouchableOpacity>
+
         <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.85}>
           <Ionicons name="log-out-outline" size={18} color={Colors.error} />
           <Text style={styles.logoutText}>Sign Out</Text>
@@ -399,6 +413,10 @@ const styles = StyleSheet.create({
   tagsBox: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   tag: { backgroundColor: "#fff", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: Colors.border },
   tagText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+  walletBtn: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#fff", borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16, marginBottom: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
+  walletBtnLeft: { flexDirection: "row", alignItems: "center", gap: 12 },
+  walletBtnIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
+  walletBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   logoutBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#fff", borderWidth: 1, borderColor: "#FFEBEE", borderRadius: 14, paddingVertical: 14, marginTop: 8 },
   logoutText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.error },
   // Schedule styles
