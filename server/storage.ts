@@ -6,7 +6,7 @@ import {
   medicalRecords, emergencyContacts, patientNotes, expertPrivatePatients,
   doctorServices, doctorPackages,
   serviceCategories, serviceSubcategories,
-  userPushTokens,
+  userPushTokens, corporateCompanies,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
@@ -2302,6 +2302,22 @@ export const storage = {
     const [row] = await db.select().from(expertPrivatePatients)
       .where(and(eq(expertPrivatePatients.id, id), eq(expertPrivatePatients.doctorId, doctorId)));
     return row;
+  },
+
+  async getCorporateCompanies() {
+    return db.select().from(corporateCompanies).orderBy(desc(corporateCompanies.createdAt));
+  },
+
+  async createCorporateCompany(data: { name: string; details?: string | null }) {
+    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    let code = "IMP-";
+    for (let i = 0; i < 8; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    const [row] = await db.insert(corporateCompanies).values({ name: data.name, details: data.details ?? null, uniqueCode: code }).returning();
+    return row;
+  },
+
+  async deleteCorporateCompany(id: number) {
+    await db.delete(corporateCompanies).where(eq(corporateCompanies.id, id));
   },
 
   async createExpertPrivatePatient(doctorId: number, data: {

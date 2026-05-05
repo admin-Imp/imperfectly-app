@@ -3202,6 +3202,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/admin/corporate-companies", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      res.json(await storage.getCorporateCompanies());
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/admin/corporate-companies", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { name, details } = req.body || {};
+      if (!name || !name.trim()) return res.status(400).json({ error: "Company name is required" });
+      const company = await storage.createCorporateCompany({ name: name.trim(), details: details?.trim() || null });
+      res.status(201).json(company);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/admin/corporate-companies/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      await storage.deleteCorporateCompany(parseInt(req.params.id, 10));
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.get("/api/admin/coupons", adminAuth, async (_req: Request, res: Response) => {
     try {
       res.json(await storage.getAllCoupons());

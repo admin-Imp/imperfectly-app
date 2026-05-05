@@ -1,0 +1,117 @@
+.
+
+CORPORATE EMPLOYEE WELLNESS ASSESSMENT
+📊 Response Scale (for all sections)
+Use a 5-point Likert scale: 1 = Never 2 = Rarely 3 = Sometimes 4 = Often 5 = Always
+
+1️⃣ STRESS / ANXIETY / DEPRESSION (15 Questions)
+Questions:
+1. I feel overwhelmed by my workload
+2. I find it difficult to relax after work
+3. I experience frequent worry or overthinking
+4. I feel low or unmotivated without clear reason
+5. I have trouble sleeping due to stress
+6. I feel emotionally exhausted
+7. I struggle to focus due to mental pressure
+8. I feel anxious about work performance
+9. I avoid tasks due to stress
+10. I feel irritable or easily frustrated
+11. I experience physical symptoms (headache, fatigue) due to stress
+12. I feel disconnected or withdrawn
+13. I feel a lack of control over work demands
+14. I feel mentally drained even before the day starts
+15. I struggle to maintain work-life balance
+🔢 Scoring:
+* 15–30 → Low
+* 31–50 → Moderate
+* 51–75 → High
+
+2️⃣ BURNOUT & WORK FATIGUE (10 Questions)
+Questions:
+1. I feel exhausted at the end of the workday
+2. I feel disengaged from my work
+3. I feel my work lacks meaning
+4. I feel drained even after rest
+5. I struggle to maintain productivity
+6. I feel cynical about my job
+7. I feel physically tired most of the time
+8. I feel emotionally detached from colleagues
+9. I feel I am working beyond my capacity
+10. I feel a constant lack of energy
+🔢 Scoring:
+* 10–20 → Low burnout
+* 21–35 → Moderate burnout
+* 36–50 → High burnout
+
+3️⃣ EMOTIONAL INTELLIGENCE (10 Questions)
+Questions:
+1. I understand my emotions clearly
+2. I manage my emotions effectively
+3. I stay calm under pressure
+4. I empathize with colleagues
+5. I handle conflicts constructively
+6. I adapt to changes easily
+7. I communicate my feelings clearly
+8. I am aware of others’ emotions
+9. I maintain positive relationships at work
+10. I take feedback without defensiveness
+🔢 Scoring:
+* 10–25 → Low EI
+* 26–40 → Moderate EI
+* 41–50 → High EI
+
+4️⃣ PERSONALITY & BEHAVIOUR ASSESSMENT (10 Questions)
+Questions:
+1. I am proactive in my work
+2. I take responsibility for my actions
+3. I am open to feedback and learning
+4. I collaborate well with others
+5. I handle criticism professionally
+6. I maintain discipline and consistency
+7. I manage time effectively
+8. I show initiative in problem-solving
+9. I maintain a positive attitude
+10. I adapt to workplace challenges
+🔢 Scoring:
+* 10–25 → Needs Development
+* 26–40 → Functional
+* 41–50 → Strong
+
+📊 OVERALL COMPOSITE SCORING
+Step:
+Convert each section into a percentage score:
+* Stress Score (%) = (Obtained / 75) × 100
+* Burnout Score (%) = (Obtained / 50) × 100
+* EI Score (%) = (Obtained / 50) × 100
+* Personality Score (%) = (Obtained / 50) × 100
+🧮 Final Score:
+Overall Wellness Score = Average of all 4 percentages
+
+🎯 OVERALL SCORE INTERPRETATION
+Score %	Category	Meaning
+80–100%	🌟 Thriving	Excellent mental & emotional health
+60–79%	👍 Stable	Generally well, some improvements needed
+40–59%	⚠️ At Risk	Noticeable concerns, intervention needed
+Below 40%	🚨 Critical	Immediate support required
+🧾 AUTO-GENERATED ADVICE (FOR REPORTS)
+🌟 80–100% (Thriving)
+* Continue current habits and routines
+* Consider leadership or mentoring roles
+* Focus on growth, creativity, and innovation
+
+👍 60–79% (Stable)
+* Improve stress management (breaks, boundaries)
+* Work on emotional awareness and communication
+* Introduce structured self-care routines
+
+⚠️ 40–59% (At Risk)
+* Recommend guided counseling sessions
+* Introduce workload restructuring or support
+* Practice emotional regulation techniques
+* Encourage regular check-ins with HR/wellness teams
+
+🚨 Below 40% (Critical)
+* Strong recommendation for professional psychological support
+* Immediate workload reassessment
+* Introduce burnout recovery plan
+* Frequent monitoring (weekly check-ins)

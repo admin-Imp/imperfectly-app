@@ -391,6 +391,14 @@ export const expertPrivatePatients = pgTable("expert_private_patients", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+export const corporateCompanies = pgTable("corporate_companies", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  details: text("details"),
+  uniqueCode: text("unique_code").notNull().unique(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
 export const insertMoodSchema = createInsertSchema(moodEntries).omit({ id: true, createdAt: true });
 export const insertJournalSchema = createInsertSchema(journalEntries).omit({ id: true, createdAt: true, updatedAt: true });
