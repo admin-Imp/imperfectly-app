@@ -13,6 +13,7 @@ import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
 import { expertDisplayLabel } from "@/lib/expert";
 import TopBar from "@/components/TopBar";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
+import { SwitchHintBanner } from "@/components/SwitchHintBanner";
 
 const BUILTIN_ASSESSMENT_NAMES: Record<string, string> = {
   "adult-depression": "Adult Depression Screening",
@@ -390,6 +391,10 @@ export default function ProfileScreen() {
         {/* Visible only to dual-role accounts (experts paired with a
             patient profile). Solo patients see nothing. */}
         <RoleSwitcher from="user" />
+
+        {/* First-time-only coach-mark explaining that this side has its
+            own data. No-op for solo patients and after first dismissal. */}
+        <SwitchHintBanner forRole="user" />
 
         <TouchableOpacity
           style={styles.walletCard}

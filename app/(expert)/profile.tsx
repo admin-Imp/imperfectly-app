@@ -11,6 +11,7 @@ import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { getApiUrl, apiRequest } from "@/lib/query-client";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
+import { SwitchHintBanner } from "@/components/SwitchHintBanner";
 
 const SYNTHETIC_EMAIL_DOMAIN = "no-email.imperfectly.local";
 
@@ -208,6 +209,10 @@ export default function ExpertProfile() {
 
         {/* Role switcher */}
         <RoleSwitcher from="expert" />
+
+        {/* First-time-only coach-mark explaining that this is the expert
+            side of the account. Auto-hidden after first dismissal. */}
+        <SwitchHintBanner forRole="expert" />
 
         {/* Quick stats */}
         <View style={styles.statsRow}>

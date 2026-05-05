@@ -61,6 +61,13 @@ interface AuthContextType {
   updateProfile: (data: Partial<User>) => Promise<void>;
   updateExpert: (data: Partial<Expert>) => void;
   switchRole: (target: "user" | "expert") => Promise<void>;
+  // First-time onboarding hint surfaced after a role switch. Set to the
+  // target role on the first switch into that mode (per device, gated by
+  // AsyncStorage), null otherwise. The destination profile screen renders
+  // a coach-mark when this matches its own role and calls
+  // `dismissSwitchHint` to acknowledge it.
+  pendingSwitchHint: "user" | "expert" | null;
+  dismissSwitchHint: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -77,6 +84,8 @@ const AuthContext = createContext<AuthContextType>({
   updateProfile: async () => {},
   updateExpert: () => {},
   switchRole: async () => {},
+  pendingSwitchHint: null,
+  dismissSwitchHint: async () => {},
 });
 
 // AsyncStorage keys. The two *Token keys hold per-role tokens so a paired
@@ -91,6 +100,11 @@ const KEY_USER = "user";
 const KEY_EXPERT = "expert";
 const LEGACY_TOKEN = "authToken";
 const LEGACY_ROLE = "role";
+// One-shot onboarding flags for the first switch into each mode. Stored
+// per device (not per account) — a coach-mark explaining the patient/expert
+// data separation only needs to be seen once.
+const KEY_HINT_SEEN_USER = "switchHintSeen:user";
+const KEY_HINT_SEEN_EXPERT = "switchHintSeen:expert";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -99,6 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [expertToken, setExpertTokenState] = useState<string | null>(null);
   const [role, setRole] = useState<Role>(null);
   const [loading, setLoading] = useState(true);
+  const [pendingSwitchHint, setPendingSwitchHint] = useState<"user" | "expert" | null>(null);
 
   // Hydrate from AsyncStorage on cold-boot. Handles three shapes:
   //   1. Brand-new install — nothing stored, stays logged out.
@@ -352,6 +367,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUserTokenState(null);
     setExpertTokenState(null);
     setRole(null);
+    // Drop any unacknowledged onboarding hint so it doesn't carry over
+    // into the next account that signs in on this device.
+    setPendingSwitchHint(null);
     await AsyncStorage.multiRemove([
       KEY_USER_TOKEN, KEY_EXPERT_TOKEN, KEY_USER, KEY_EXPERT, KEY_ACTIVE_ROLE,
       // Sweep the legacy keys too in case a stale install still carries them.
@@ -398,7 +416,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // expert dashboard or vice-versa). Each subsequent screen re-fetches
     // with the freshly-swapped Authorization header.
     queryClient.clear();
+    // First-time hint: if the user has never landed on `target`'s side
+    // before (per device), surface a coach-mark on the destination profile
+    // explaining that this is a separate dataset. Subsequent switches in
+    // the same direction are silent.
+    try {
+      const hintKey = target === "expert" ? KEY_HINT_SEEN_EXPERT : KEY_HINT_SEEN_USER;
+      const seen = await AsyncStorage.getItem(hintKey);
+      if (!seen) setPendingSwitchHint(target);
+    } catch {
+      // Storage failures are non-fatal — at worst the user sees the hint
+      // again on a future switch, which is acceptable.
+    }
   }, [role, userToken, expertToken, user, expert]);
+
+  const dismissSwitchHint = useCallback(async () => {
+    const target = pendingSwitchHint;
+    if (!target) return;
+    setPendingSwitchHint(null);
+    try {
+      const hintKey = target === "expert" ? KEY_HINT_SEEN_EXPERT : KEY_HINT_SEEN_USER;
+      await AsyncStorage.setItem(hintKey, "1");
+    } catch {
+      // If persistence fails the hint may resurface next time — harmless.
+    }
+  }, [pendingSwitchHint]);
 
   const isDualRole = !!user && !!expert && !!userToken && !!expertToken;
 
@@ -407,6 +449,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user, expert, role, isDualRole, loading,
       login, loginExpert, loginUnified, register, logout,
       updateProfile, updateExpert, switchRole,
+      pendingSwitchHint, dismissSwitchHint,
     }}>
       {children}
     </AuthContext.Provider>
