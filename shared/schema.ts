@@ -385,7 +385,7 @@ export const expertPrivatePatients = pgTable("expert_private_patients", {
   name: text("name").notNull(),
   phone: text("phone"),
   email: text("email"),
-  age: integer("age"),
+  age: text("age"),
   gender: text("gender"),
   notes: text("notes"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
