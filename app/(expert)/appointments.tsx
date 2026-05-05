@@ -155,8 +155,7 @@ export default function ExpertAppointments() {
                 <View style={styles.cardRow}>
                   <Ionicons name="calendar-outline" size={14} color={Colors.textSecondary} />
                   <Text style={styles.cardRowText}>{formatDate(a.appointmentDate)} · {a.appointmentTime}</Text>
-                </View>
-                <View style={styles.cardRow}>
+                  <Text style={styles.cardRowDivider}>·</Text>
                   <Ionicons name={modeIcon(a.mode)} size={14} color={Colors.textSecondary} />
                   <Text style={styles.cardRowText}>{a.mode}</Text>
                 </View>
@@ -247,7 +246,8 @@ const styles = StyleSheet.create({
   cardMeta: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 1 },
   statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
   statusText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  cardRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 },
+  cardRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3, flexWrap: "nowrap" },
+  cardRowDivider: { fontSize: 12, color: Colors.textSecondary, marginHorizontal: 2 },
   cardRowText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
   notesBox: { backgroundColor: "#FBF7F4", borderRadius: 8, padding: 8, marginTop: 8 },
   notesText: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
