@@ -177,28 +177,34 @@ function PatientFormModal({
               autoCapitalize="none"
             />
 
-            <Text style={modal.label}>Age *</Text>
-            <TextInput
-              style={modal.input}
-              placeholder="e.g. 28"
-              placeholderTextColor={Colors.textLight}
-              value={form.age}
-              onChangeText={set("age")}
-              keyboardType="number-pad"
-            />
-
-            <Text style={modal.label}>Gender *</Text>
-            <View style={modal.genderRow}>
-              {GENDERS.map(g => (
-                <TouchableOpacity
-                  key={g}
-                  onPress={() => set("gender")(form.gender === g ? "" : g)}
-                  style={[modal.genderChip, form.gender === g && modal.genderChipActive]}
-                  activeOpacity={0.85}
-                >
-                  <Text style={[modal.genderText, form.gender === g && modal.genderTextActive]}>{g}</Text>
-                </TouchableOpacity>
-              ))}
+            <View style={modal.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={modal.label}>Age *</Text>
+                <TextInput
+                  style={modal.input}
+                  placeholder="e.g. 28"
+                  placeholderTextColor={Colors.textLight}
+                  value={form.age}
+                  onChangeText={set("age")}
+                  keyboardType="number-pad"
+                />
+              </View>
+              <View style={{ width: 12 }} />
+              <View style={{ flex: 2 }}>
+                <Text style={modal.label}>Gender *</Text>
+                <View style={modal.genderRow}>
+                  {GENDERS.map(g => (
+                    <TouchableOpacity
+                      key={g}
+                      onPress={() => set("gender")(form.gender === g ? "" : g)}
+                      style={[modal.genderChip, form.gender === g && modal.genderChipActive]}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={[modal.genderText, form.gender === g && modal.genderTextActive]}>{g}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
             </View>
 
             <Text style={modal.label}>Notes</Text>
