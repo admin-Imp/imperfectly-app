@@ -2320,6 +2320,11 @@ export const storage = {
     await db.delete(corporateCompanies).where(eq(corporateCompanies.id, id));
   },
 
+  async getCorporateCompanyById(id: number) {
+    const [row] = await db.select().from(corporateCompanies).where(eq(corporateCompanies.id, id));
+    return row ?? null;
+  },
+
   async getCorporateCompanyByCode(code: string) {
     const [row] = await db.select().from(corporateCompanies).where(eq(corporateCompanies.uniqueCode, code.toUpperCase()));
     return row ?? null;

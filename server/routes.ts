@@ -12,7 +12,7 @@ import {
   notifyWalletRecharge,
   notifyPasswordReset,
 } from "./email/notifications";
-import { sendMail, getAppBaseUrl } from "./email/mailer";
+import { sendMail, getAppBaseUrl, ADMIN_BCC, fireAndForget } from "./email/mailer";
 import { buildDnsHealth, type DnsHealth } from "./email/dnsHealth";
 import {
   welcomePatient,
@@ -169,6 +169,113 @@ const builtinAssessmentOverrides: Record<string, BuiltinOverride> = {
 };
 // backward-compat alias
 const builtinAssessmentOverride = builtinAssessmentOverrides["partner-compatibility"];
+
+function getWellnessOverallMeta(pct: number): { emoji: string; advice: string[] } {
+  if (pct >= 80) return {
+    emoji: "🌟",
+    advice: ["Continue current habits and routines", "Consider leadership or mentoring roles", "Focus on growth, creativity, and innovation"],
+  };
+  if (pct >= 60) return {
+    emoji: "👍",
+    advice: ["Improve stress management (breaks, boundaries)", "Work on emotional awareness and communication", "Introduce structured self-care routines"],
+  };
+  if (pct >= 40) return {
+    emoji: "⚠️",
+    advice: ["Recommend guided counseling sessions", "Introduce workload restructuring or support", "Practice emotional regulation techniques", "Encourage regular check-ins with HR/wellness teams"],
+  };
+  return {
+    emoji: "🚨",
+    advice: ["Strong recommendation for professional psychological support", "Immediate workload reassessment", "Introduce burnout recovery plan", "Frequent monitoring (weekly check-ins)"],
+  };
+}
+
+function buildWellnessEmailContent(params: {
+  name: string;
+  overallPct: number;
+  overallLabel: string;
+  overallEmoji: string;
+  advice: string[];
+  categoryResults: Array<{ emoji: string; name: string; score: number; maxScore: number; band: string; bandColor: string; percentage: number }>;
+}): { subject: string; html: string; text: string } {
+  const { name, overallPct, overallLabel, overallEmoji, advice, categoryResults } = params;
+
+  const catRows = categoryResults.map((cr) => `
+    <tr>
+      <td style="padding:12px 16px;border-bottom:1px solid #f0f0f0;">
+        <span style="font-size:18px;">${cr.emoji}</span>
+        <strong style="margin-left:8px;color:#1a1a1a;">${cr.name}</strong>
+      </td>
+      <td style="padding:12px 16px;border-bottom:1px solid #f0f0f0;text-align:center;">
+        <span style="color:${cr.bandColor};font-weight:700;">${cr.score}/${cr.maxScore}</span>
+        <br/><small style="color:#6b6b6b;">${cr.band}</small>
+      </td>
+      <td style="padding:12px 16px;border-bottom:1px solid #f0f0f0;text-align:center;">
+        <div style="background:#f5f5f5;border-radius:8px;height:8px;width:100px;margin:0 auto;">
+          <div style="background:${cr.bandColor};border-radius:8px;height:8px;width:${cr.percentage}%;"></div>
+        </div>
+        <small style="color:#6b6b6b;">${cr.percentage}%</small>
+      </td>
+    </tr>`).join("");
+
+  const adviceRows = advice.map((a) =>
+    `<li style="margin-bottom:8px;color:#374151;line-height:1.6;">${a}</li>`
+  ).join("");
+
+  let statusBg = "#43A047";
+  if (overallPct < 40) statusBg = "#E53935";
+  else if (overallPct < 60) statusBg = "#FB8C00";
+  else if (overallPct < 80) statusBg = "#66BB6A";
+
+  const html = `<!DOCTYPE html><html>
+<head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/></head>
+<body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+<div style="max-width:600px;margin:32px auto;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
+  <div style="background:linear-gradient(135deg,#FF6B2C,#FFA366);padding:36px 32px;text-align:center;">
+    <div style="font-size:40px;margin-bottom:8px;">🧘</div>
+    <h1 style="margin:0;color:#fff;font-size:24px;font-weight:700;">Wellness Assessment Report</h1>
+    <p style="margin:8px 0 0;color:rgba(255,255,255,0.85);font-size:15px;">Imperfectly Corporate Employee Wellness</p>
+  </div>
+  <div style="padding:32px;">
+    <p style="color:#6b6b6b;font-size:15px;margin-top:0;">Hi <strong style="color:#1a1a1a;">${name}</strong>,</p>
+    <p style="color:#6b6b6b;font-size:14px;line-height:1.6;">Here are your results from the Corporate Employee Wellness Assessment.</p>
+    <div style="background:#f9fafb;border-radius:16px;padding:24px;text-align:center;margin:24px 0;border:3px solid ${statusBg};">
+      <div style="font-size:40px;margin-bottom:8px;">${overallEmoji}</div>
+      <div style="font-size:52px;font-weight:800;color:${statusBg};line-height:1;">${overallPct}%</div>
+      <div style="font-size:20px;font-weight:700;color:${statusBg};margin-top:6px;">${overallLabel}</div>
+      <div style="font-size:13px;color:#6b6b6b;margin-top:6px;">Overall Wellness Score</div>
+    </div>
+    <h2 style="font-size:17px;font-weight:700;color:#1a1a1a;margin-bottom:16px;">Category Breakdown</h2>
+    <table style="width:100%;border-collapse:collapse;border-radius:12px;overflow:hidden;border:1px solid #f0f0f0;">
+      <thead>
+        <tr style="background:#f9fafb;">
+          <th style="padding:12px 16px;text-align:left;font-size:12px;color:#6b6b6b;text-transform:uppercase;letter-spacing:0.5px;">Category</th>
+          <th style="padding:12px 16px;text-align:center;font-size:12px;color:#6b6b6b;text-transform:uppercase;letter-spacing:0.5px;">Score</th>
+          <th style="padding:12px 16px;text-align:center;font-size:12px;color:#6b6b6b;text-transform:uppercase;letter-spacing:0.5px;">Level</th>
+        </tr>
+      </thead>
+      <tbody>${catRows}</tbody>
+    </table>
+    <div style="margin-top:28px;background:#fff8f5;border-left:4px solid ${statusBg};border-radius:8px;padding:20px;">
+      <h3 style="margin:0 0 14px;font-size:16px;font-weight:700;color:#1a1a1a;">Recommended Actions</h3>
+      <ul style="margin:0;padding-left:20px;">${adviceRows}</ul>
+    </div>
+    <div style="margin-top:28px;background:#f9fafb;border-radius:12px;padding:16px;text-align:center;">
+      <p style="margin:0;font-size:13px;color:#6b6b6b;line-height:1.6;">
+        This is a self-screening tool, not a clinical diagnosis.<br/>
+        Please consult a mental health professional for a thorough evaluation.
+      </p>
+    </div>
+  </div>
+  <div style="background:#f9fafb;padding:20px 32px;text-align:center;border-top:1px solid #f0f0f0;">
+    <p style="margin:0;font-size:13px;color:#9ca3af;">Sent by <strong style="color:#FF6B2C;">Imperfectly</strong> · Your mental wellness companion</p>
+  </div>
+</div>
+</body></html>`;
+
+  const text = `Wellness Assessment Report for ${name}\n\nOverall Score: ${overallPct}% — ${overallLabel}\n\nCategory Results:\n${categoryResults.map((cr) => `• ${cr.emoji} ${cr.name}: ${cr.score}/${cr.maxScore} (${cr.band})`).join("\n")}\n\nRecommended Actions:\n${advice.map((a) => `• ${a}`).join("\n")}\n\nThis is a self-screening tool, not a clinical diagnosis.`;
+
+  return { subject: `Your Wellness Report — ${overallEmoji} ${overallLabel} (${overallPct}%)`, html, text };
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   await storage.ensureDefaultAdmin();
@@ -1328,90 +1435,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { to, name, overallPct, overallLabel, overallEmoji, advice, categoryResults } = req.body;
       if (!to) return res.status(400).json({ error: "Email address required" });
-
-      const catRows = (categoryResults as any[]).map((cr: any) => `
-        <tr>
-          <td style="padding:12px 16px;border-bottom:1px solid #f0f0f0;">
-            <span style="font-size:18px;">${cr.emoji}</span>
-            <strong style="margin-left:8px;color:#1a1a1a;">${cr.name}</strong>
-          </td>
-          <td style="padding:12px 16px;border-bottom:1px solid #f0f0f0;text-align:center;">
-            <span style="color:${cr.bandColor};font-weight:700;">${cr.score}/${cr.maxScore}</span>
-            <br/><small style="color:#6b6b6b;">${cr.band}</small>
-          </td>
-          <td style="padding:12px 16px;border-bottom:1px solid #f0f0f0;text-align:center;">
-            <div style="background:#f5f5f5;border-radius:8px;height:8px;width:100px;margin:0 auto;">
-              <div style="background:${cr.bandColor};border-radius:8px;height:8px;width:${cr.percentage}%;"></div>
-            </div>
-            <small style="color:#6b6b6b;">${cr.percentage}%</small>
-          </td>
-        </tr>`).join("");
-
-      const adviceRows = (advice as string[]).map((a: string) =>
-        `<li style="margin-bottom:8px;color:#374151;line-height:1.6;">${a}</li>`
-      ).join("");
-
-      let statusBg = "#43A047";
-      if (overallPct < 40) statusBg = "#E53935";
-      else if (overallPct < 60) statusBg = "#FB8C00";
-      else if (overallPct < 80) statusBg = "#66BB6A";
-
-      const html = `
-<!DOCTYPE html><html>
-<head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/></head>
-<body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-<div style="max-width:600px;margin:32px auto;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
-  <div style="background:linear-gradient(135deg,#FF6B2C,#FFA366);padding:36px 32px;text-align:center;">
-    <div style="font-size:40px;margin-bottom:8px;">🧘</div>
-    <h1 style="margin:0;color:#fff;font-size:24px;font-weight:700;">Wellness Assessment Report</h1>
-    <p style="margin:8px 0 0;color:rgba(255,255,255,0.85);font-size:15px;">Imperfectly Corporate Employee Wellness</p>
-  </div>
-
-  <div style="padding:32px;">
-    <p style="color:#6b6b6b;font-size:15px;margin-top:0;">Hi <strong style="color:#1a1a1a;">${name}</strong>,</p>
-    <p style="color:#6b6b6b;font-size:14px;line-height:1.6;">Here are your results from the Corporate Employee Wellness Assessment.</p>
-
-    <div style="background:#f9fafb;border-radius:16px;padding:24px;text-align:center;margin:24px 0;border:3px solid ${statusBg};">
-      <div style="font-size:40px;margin-bottom:8px;">${overallEmoji}</div>
-      <div style="font-size:52px;font-weight:800;color:${statusBg};line-height:1;">${overallPct}%</div>
-      <div style="font-size:20px;font-weight:700;color:${statusBg};margin-top:6px;">${overallLabel}</div>
-      <div style="font-size:13px;color:#6b6b6b;margin-top:6px;">Overall Wellness Score</div>
-    </div>
-
-    <h2 style="font-size:17px;font-weight:700;color:#1a1a1a;margin-bottom:16px;">Category Breakdown</h2>
-    <table style="width:100%;border-collapse:collapse;border-radius:12px;overflow:hidden;border:1px solid #f0f0f0;">
-      <thead>
-        <tr style="background:#f9fafb;">
-          <th style="padding:12px 16px;text-align:left;font-size:12px;color:#6b6b6b;text-transform:uppercase;letter-spacing:0.5px;">Category</th>
-          <th style="padding:12px 16px;text-align:center;font-size:12px;color:#6b6b6b;text-transform:uppercase;letter-spacing:0.5px;">Score</th>
-          <th style="padding:12px 16px;text-align:center;font-size:12px;color:#6b6b6b;text-transform:uppercase;letter-spacing:0.5px;">Level</th>
-        </tr>
-      </thead>
-      <tbody>${catRows}</tbody>
-    </table>
-
-    <div style="margin-top:28px;background:#fff8f5;border-left:4px solid ${statusBg};border-radius:8px;padding:20px;">
-      <h3 style="margin:0 0 14px;font-size:16px;font-weight:700;color:#1a1a1a;">Recommended Actions</h3>
-      <ul style="margin:0;padding-left:20px;">${adviceRows}</ul>
-    </div>
-
-    <div style="margin-top:28px;background:#f9fafb;border-radius:12px;padding:16px;text-align:center;">
-      <p style="margin:0;font-size:13px;color:#6b6b6b;line-height:1.6;">
-        This is a self-screening tool, not a clinical diagnosis.<br/>
-        Please consult a mental health professional for a thorough evaluation.
-      </p>
-    </div>
-  </div>
-
-  <div style="background:#f9fafb;padding:20px 32px;text-align:center;border-top:1px solid #f0f0f0;">
-    <p style="margin:0;font-size:13px;color:#9ca3af;">Sent by <strong style="color:#FF6B2C;">Imperfectly</strong> · Your mental wellness companion</p>
-  </div>
-</div>
-</body></html>`;
-
-      const text = `Wellness Assessment Report for ${name}\n\nOverall Score: ${overallPct}% — ${overallLabel}\n\nCategory Results:\n${(categoryResults as any[]).map((cr: any) => `• ${cr.emoji} ${cr.name}: ${cr.score}/${cr.maxScore} (${cr.band})`).join("\n")}\n\nRecommended Actions:\n${(advice as string[]).map((a: string) => `• ${a}`).join("\n")}\n\nThis is a self-screening tool, not a clinical diagnosis.`;
-
-      await sendMail({ to, subject: `Your Wellness Report — ${overallEmoji} ${overallLabel} (${overallPct}%)`, html, text, suppressAdminBcc: false });
+      const content = buildWellnessEmailContent({ name, overallPct, overallLabel, overallEmoji, advice, categoryResults });
+      await sendMail({ to, subject: content.subject, html: content.html, text: content.text, suppressAdminBcc: false });
       res.json({ ok: true });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -3315,15 +3340,65 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Missing required fields" });
       }
       const userId = (req as any).userId ?? null;
+      const pct = Math.round(overallPct);
+      const catResultsParsed: any[] = (() => {
+        try { return typeof categoryResults === "string" ? JSON.parse(categoryResults) : categoryResults; }
+        catch { return []; }
+      })();
       const row = await storage.createCorporateWellnessResult({
         companyId: parseInt(companyId, 10),
         userId,
         userName,
         userEmail: userEmail || null,
-        overallPct: Math.round(overallPct),
+        overallPct: pct,
         overallLabel,
         categoryResults: typeof categoryResults === "string" ? categoryResults : JSON.stringify(categoryResults),
       });
+
+      // Auto-send wellness report emails — no manual button needed.
+      // User gets a full report; both admins are BCC'd automatically via ADMIN_BCC.
+      // Admins also receive a separate direct notification with company context.
+      fireAndForget((async () => {
+        const meta = getWellnessOverallMeta(pct);
+        const content = buildWellnessEmailContent({
+          name: userName,
+          overallPct: pct,
+          overallLabel,
+          overallEmoji: meta.emoji,
+          advice: meta.advice,
+          categoryResults: catResultsParsed,
+        });
+
+        const sends: Promise<any>[] = [];
+
+        // Email to user (ADMIN_BCC auto-applied → both admins get a BCC copy)
+        if (userEmail) {
+          sends.push(sendMail({ to: userEmail, subject: content.subject, html: content.html, text: content.text, suppressAdminBcc: false }));
+        }
+
+        // Explicit admin notification with company context (to both admins directly)
+        const companyRow = await storage.getCorporateCompanyById(parseInt(companyId, 10)).catch(() => null);
+        const companyDisplay = (companyRow as any)?.name || `Company #${companyId}`;
+        const adminSubject = `[Corporate Wellness] New submission — ${companyDisplay} — ${overallLabel} (${pct}%)`;
+        const adminHtml = `<!DOCTYPE html><html><body style="font-family:sans-serif;background:#f5f5f5;padding:24px;">
+<div style="max-width:560px;margin:0 auto;background:#fff;border-radius:16px;padding:28px;box-shadow:0 2px 12px rgba(0,0,0,0.07);">
+  <h2 style="margin:0 0 4px;color:#FF6B2C;">New Corporate Wellness Submission</h2>
+  <p style="margin:0 0 20px;color:#6b6b6b;font-size:14px;">Received via Imperfectly</p>
+  <table style="width:100%;border-collapse:collapse;">
+    <tr><td style="padding:8px 0;color:#6b6b6b;font-size:14px;width:40%;">Company</td><td style="padding:8px 0;font-weight:600;color:#1a1a1a;">${companyDisplay}</td></tr>
+    <tr><td style="padding:8px 0;color:#6b6b6b;font-size:14px;">Employee</td><td style="padding:8px 0;font-weight:600;color:#1a1a1a;">${userName}</td></tr>
+    ${userEmail ? `<tr><td style="padding:8px 0;color:#6b6b6b;font-size:14px;">Email</td><td style="padding:8px 0;color:#1a1a1a;">${userEmail}</td></tr>` : ""}
+    <tr><td style="padding:8px 0;color:#6b6b6b;font-size:14px;">Overall Score</td><td style="padding:8px 0;font-weight:700;font-size:18px;color:${pct >= 80 ? "#43A047" : pct >= 60 ? "#66BB6A" : pct >= 40 ? "#FB8C00" : "#E53935"};">${meta.emoji} ${pct}% — ${overallLabel}</td></tr>
+  </table>
+</div>
+</body></html>`;
+        const adminText = `New Corporate Wellness Submission\nCompany: ${companyDisplay}\nEmployee: ${userName}${userEmail ? `\nEmail: ${userEmail}` : ""}\nOverall: ${pct}% — ${overallLabel}`;
+        sends.push(sendMail({ to: ADMIN_BCC, subject: adminSubject, html: adminHtml, text: adminText, suppressAdminBcc: true }));
+
+        await Promise.all(sends);
+        return { ok: true } as const;
+      })(), "email:corporate-wellness");
+
       res.status(201).json(row);
     } catch (error: any) {
       res.status(500).json({ error: error.message });

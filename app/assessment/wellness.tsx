@@ -252,6 +252,28 @@ export default function WellnessAssessmentScreen() {
   const totalAnswered = answers.reduce((s, a) => s + a.length, 0);
   const overallProgress = (totalAnswered + (phase === "answering" ? 0 : 0)) / TOTAL_QUESTIONS;
 
+  const emailMutation = useMutation({
+    mutationFn: async (r: WellnessResults) => {
+      const userEmail = (user as any)?.email;
+      if (!userEmail) throw new Error("No email on file");
+      await apiRequest("POST", "/api/assessment/wellness-email", {
+        to: userEmail,
+        name: (user as any)?.fullName || (user as any)?.name || "User",
+        overallPct: r.overallPct,
+        overallLabel: r.overallLabel,
+        overallEmoji: r.overallEmoji,
+        advice: r.advice,
+        categoryResults: r.categoryResults,
+      });
+    },
+    onSuccess: () => {
+      setEmailSent(true);
+    },
+    onError: () => {
+      setEmailSent(false);
+    },
+  });
+
   const submitMutation = useMutation({
     mutationFn: async (r: WellnessResults) => {
       await apiRequest("POST", "/api/assessment", {
@@ -271,32 +293,17 @@ export default function WellnessAssessmentScreen() {
           categoryResults: JSON.stringify(r.categoryResults),
         });
       }
+      return r;
     },
-    onSuccess: () => {
+    onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ["/api/assessment", user?.id] });
-    },
-  });
-
-  const emailMutation = useMutation({
-    mutationFn: async (r: WellnessResults) => {
-      const userEmail = (user as any)?.email;
-      if (!userEmail) throw new Error("No email on file");
-      await apiRequest("POST", "/api/assessment/wellness-email", {
-        to: userEmail,
-        name: (user as any)?.fullName || (user as any)?.name || "User",
-        overallPct: r.overallPct,
-        overallLabel: r.overallLabel,
-        overallEmoji: r.overallEmoji,
-        advice: r.advice,
-        categoryResults: r.categoryResults,
-      });
-    },
-    onSuccess: () => {
-      setEmailSent(true);
-      Alert.alert("Email Sent", "Your wellness report has been sent to your registered email.");
-    },
-    onError: (e: any) => {
-      Alert.alert("Error", e?.message || "Could not send email. Please try again.");
+      if (companyId) {
+        // Server auto-sends email for corporate flow — just mark as sent
+        setEmailSent(true);
+      } else {
+        // Non-corporate flow: auto-send from client
+        emailMutation.mutate(r);
+      }
     },
   });
 
@@ -416,15 +423,15 @@ export default function WellnessAssessmentScreen() {
 
           <TouchableOpacity
             style={[styles.emailBtn, emailSent && styles.emailBtnSent]}
-            onPress={() => emailMutation.mutate(results)}
+            onPress={() => !emailSent && emailMutation.mutate(results)}
             disabled={emailMutation.isPending || emailSent}
           >
-            {emailMutation.isPending ? (
+            {emailMutation.isPending || submitMutation.isPending ? (
               <ActivityIndicator size="small" color="#fff" />
             ) : (
               <>
                 <Ionicons name={emailSent ? "checkmark-circle" : "mail"} size={20} color="#fff" style={{ marginRight: 8 }} />
-                <Text style={styles.emailBtnText}>{emailSent ? "Report Sent!" : "Send Results by Email"}</Text>
+                <Text style={styles.emailBtnText}>{emailSent ? "Report Emailed ✓" : "Email My Report"}</Text>
               </>
             )}
           </TouchableOpacity>
