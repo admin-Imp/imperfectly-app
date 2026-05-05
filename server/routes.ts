@@ -721,6 +721,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/expert/invoices", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const doc = await storage.getDoctorById(doctorId);
+      if (!doc || !doc.userId) return res.status(404).json({ error: "Expert account not linked to a user" });
+      const invoiceList = await storage.getInvoicesByUser(doc.userId);
+      res.json(invoiceList);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.post("/api/expert/forgot-password", async (req: Request, res: Response) => {
     try {
       const { email } = req.body || {};

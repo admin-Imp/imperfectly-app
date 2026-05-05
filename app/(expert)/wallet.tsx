@@ -11,6 +11,7 @@ import { format } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest } from "@/lib/query-client";
+import { openInvoiceDownload } from "@/lib/invoice-download";
 
 const TOPUP_AMOUNTS = [100, 200, 500, 1000, 2000];
 
@@ -69,6 +70,7 @@ export default function ExpertWalletScreen() {
   const topPad  = Platform.OS === "web" ? 67 : insets.top;
   const qc      = useQueryClient();
 
+  const [activeTab, setActiveTab]               = useState<"transactions" | "invoices">("transactions");
   const [showAddMoney, setShowAddMoney]         = useState(false);
   const [customAmount, setCustomAmount]         = useState("");
   const [selectedAmount, setSelectedAmount]     = useState<number | null>(null);
@@ -84,6 +86,10 @@ export default function ExpertWalletScreen() {
 
   const { data: walletData, isLoading } = useQuery<{ balance: number; transactions: any[] }>({
     queryKey: ["/api/expert/wallet"],
+  });
+
+  const { data: invoiceList = [] } = useQuery<any[]>({
+    queryKey: ["/api/expert/invoices"],
   });
 
   const createOrderMutation = useMutation({
@@ -258,37 +264,92 @@ export default function ExpertWalletScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Transaction history */}
-        <Text style={styles.sectionTitle}>Transactions</Text>
-        {isLoading ? (
-          <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />
-        ) : transactions.length === 0 ? (
-          <View style={styles.emptyWrap}>
-            <Ionicons name="receipt-outline" size={36} color={Colors.textLight} />
-            <Text style={styles.emptyText}>No transactions yet</Text>
-            <Text style={styles.emptySubText}>Add money to get started</Text>
-          </View>
-        ) : (
-          <View style={styles.listCard}>
-            {transactions.map((tx: any, i: number) => {
-              const meta = TX_META[tx.type as TxType] ?? TX_META.payment;
-              const sign = tx.type === "payment" ? "-" : "+";
-              return (
-                <View key={tx.id} style={[styles.txRow, i === transactions.length - 1 && { borderBottomWidth: 0 }]}>
-                  <View style={[styles.txIcon, { backgroundColor: meta.color + "18" }]}>
-                    <Ionicons name={meta.icon} size={22} color={meta.color} />
+        {/* Tab switcher */}
+        <View style={styles.tabRow}>
+          <TouchableOpacity
+            style={[styles.tabBtn, activeTab === "transactions" && styles.tabBtnActive]}
+            onPress={() => setActiveTab("transactions")}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.tabBtnText, activeTab === "transactions" && styles.tabBtnTextActive]}>Transactions</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabBtn, activeTab === "invoices" && styles.tabBtnActive]}
+            onPress={() => setActiveTab("invoices")}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.tabBtnText, activeTab === "invoices" && styles.tabBtnTextActive]}>Invoices</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Transactions */}
+        {activeTab === "transactions" && (
+          isLoading ? (
+            <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />
+          ) : transactions.length === 0 ? (
+            <View style={styles.emptyWrap}>
+              <Ionicons name="receipt-outline" size={36} color={Colors.textLight} />
+              <Text style={styles.emptyText}>No transactions yet</Text>
+              <Text style={styles.emptySubText}>Add money to get started</Text>
+            </View>
+          ) : (
+            <View style={styles.listCard}>
+              {transactions.map((tx: any, i: number) => {
+                const meta = TX_META[tx.type as TxType] ?? TX_META.payment;
+                const sign = tx.type === "payment" ? "-" : "+";
+                return (
+                  <View key={tx.id} style={[styles.txRow, i === transactions.length - 1 && { borderBottomWidth: 0 }]}>
+                    <View style={[styles.txIcon, { backgroundColor: meta.color + "18" }]}>
+                      <Ionicons name={meta.icon} size={22} color={meta.color} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.txDesc} numberOfLines={1}>{tx.description || meta.label}</Text>
+                      <Text style={styles.txDate}>{format(new Date(tx.createdAt), "MMM d, yyyy · h:mm a")}</Text>
+                    </View>
+                    <Text style={[styles.txAmount, { color: meta.color }]}>
+                      {sign}{fmt(tx.amount)}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          )
+        )}
+
+        {/* Invoices */}
+        {activeTab === "invoices" && (
+          invoiceList.length === 0 ? (
+            <View style={styles.emptyWrap}>
+              <Ionicons name="document-text-outline" size={36} color={Colors.textLight} />
+              <Text style={styles.emptyText}>No invoices yet</Text>
+              <Text style={styles.emptySubText}>Invoices appear after completed sessions</Text>
+            </View>
+          ) : (
+            <View style={styles.listCard}>
+              {invoiceList.map((inv: any, i: number) => (
+                <View key={inv.id} style={[styles.txRow, i === invoiceList.length - 1 && { borderBottomWidth: 0 }]}>
+                  <View style={[styles.txIcon, { backgroundColor: "#E8F5E918" }]}>
+                    <Ionicons name="document-text-outline" size={22} color="#43A047" />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.txDesc} numberOfLines={1}>{tx.description || meta.label}</Text>
-                    <Text style={styles.txDate}>{format(new Date(tx.createdAt), "MMM d, yyyy · h:mm a")}</Text>
+                    <Text style={styles.txDesc} numberOfLines={1}>Invoice #{inv.id}</Text>
+                    <Text style={styles.txDate}>
+                      {inv.createdAt ? format(new Date(inv.createdAt), "MMM d, yyyy") : "—"}
+                      {inv.status ? ` · ${inv.status.charAt(0).toUpperCase() + inv.status.slice(1)}` : ""}
+                    </Text>
                   </View>
-                  <Text style={[styles.txAmount, { color: meta.color }]}>
-                    {sign}{fmt(tx.amount)}
-                  </Text>
+                  <TouchableOpacity
+                    style={styles.invDownloadBtn}
+                    onPress={() => openInvoiceDownload(inv.id)}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="download-outline" size={16} color={Colors.primary} />
+                    <Text style={styles.invDownloadText}>PDF</Text>
+                  </TouchableOpacity>
                 </View>
-              );
-            })}
-          </View>
+              ))}
+            </View>
+          )
         )}
 
         <View style={{ height: Platform.OS === "web" ? 34 : insets.bottom + 20 }} />
@@ -511,6 +572,15 @@ const styles = StyleSheet.create({
   txDesc:           { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   txDate:           { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
   txAmount:         { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+
+  tabRow:           { flexDirection: "row", backgroundColor: "#F0EBE8", borderRadius: 12, padding: 3, marginBottom: 14 },
+  tabBtn:           { flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: "center" },
+  tabBtnActive:     { backgroundColor: "#fff", shadowColor: "#000", shadowOpacity: 0.07, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  tabBtnText:       { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  tabBtnTextActive: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
+
+  invDownloadBtn:   { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#FFF0E6", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
+  invDownloadText:  { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
 
   modalOverlay:     { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.45)" },
   modalSheet:       { backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 40, minHeight: 320 },
