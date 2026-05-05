@@ -4,9 +4,10 @@ import { View, Text, ActivityIndicator, StyleSheet, Platform } from 'react-nativ
 export default function AdminRedirect() {
   useEffect(() => {
     if (Platform.OS === 'web') {
-      const raw = process.env.EXPO_PUBLIC_DOMAIN ?? '';
-      const host = raw.includes(':') ? raw.split(':')[0] : raw;
-      window.location.replace(`https://${host}/admin`);
+      const domain = process.env.EXPO_PUBLIC_DOMAIN ?? '';
+      if (domain) {
+        window.location.replace(`https://${domain}/admin`);
+      }
     }
   }, []);
 
