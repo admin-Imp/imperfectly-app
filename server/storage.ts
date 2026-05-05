@@ -3,7 +3,7 @@ import {
   users, moodEntries, journalEntries, musicTracks, favorites, 
   assessments, assessmentSubmissions, adminUsers, doctors, appointments,
   wallets, walletTransactions, invoices, coupons, couponRedemptions,
-  medicalRecords, emergencyContacts, patientNotes,
+  medicalRecords, emergencyContacts, patientNotes, expertPrivatePatients,
   doctorServices, doctorPackages,
   serviceCategories, serviceSubcategories,
   userPushTokens,
@@ -2261,5 +2261,29 @@ export const storage = {
       ...c,
       subcategories: subs.filter(s => s.categoryId === c.id),
     }));
+  },
+
+  async getExpertPrivatePatients(doctorId: number) {
+    return db.select().from(expertPrivatePatients)
+      .where(eq(expertPrivatePatients.doctorId, doctorId))
+      .orderBy(desc(expertPrivatePatients.createdAt));
+  },
+
+  async getAllExpertPrivatePatients() {
+    return db.select().from(expertPrivatePatients)
+      .orderBy(desc(expertPrivatePatients.createdAt));
+  },
+
+  async createExpertPrivatePatient(doctorId: number, data: {
+    name: string; phone?: string; email?: string;
+    age?: number; gender?: string; notes?: string;
+  }) {
+    const [row] = await db.insert(expertPrivatePatients).values({ doctorId, ...data }).returning();
+    return row;
+  },
+
+  async deleteExpertPrivatePatient(id: number, doctorId: number) {
+    await db.delete(expertPrivatePatients)
+      .where(and(eq(expertPrivatePatients.id, id), eq(expertPrivatePatients.doctorId, doctorId)));
   },
 };

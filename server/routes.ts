@@ -537,6 +537,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/expert/private-patients", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const patients = await storage.getExpertPrivatePatients(doctorId);
+      res.json(patients);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/expert/private-patients", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { name, phone, email, age, gender, notes } = req.body || {};
+      if (!name || typeof name !== "string" || !name.trim()) {
+        return res.status(400).json({ error: "Patient name is required" });
+      }
+      const patient = await storage.createExpertPrivatePatient(doctorId, {
+        name: name.trim(),
+        phone: phone?.trim() || undefined,
+        email: email?.trim() || undefined,
+        age: age ? parseInt(age, 10) : undefined,
+        gender: gender?.trim() || undefined,
+        notes: notes?.trim() || undefined,
+      });
+      res.status(201).json(patient);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/expert/private-patients/:id", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      await storage.deleteExpertPrivatePatient(id, doctorId);
+      res.status(204).send();
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.post("/api/expert/forgot-password", async (req: Request, res: Response) => {
     try {
       const { email } = req.body || {};
@@ -2474,6 +2517,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       await storage.deleteAppointment(parseInt(req.params.id));
       res.status(204).send();
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/private-patients", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const patients = await storage.getAllExpertPrivatePatients();
+      res.json(patients);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
