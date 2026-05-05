@@ -297,31 +297,25 @@ export default function HomeScreen() {
         </TouchableOpacity>
 
         {/* ---------- Corporate Programs ---------- */}
-        <View style={styles.corpShadow}>
+        <TouchableOpacity activeOpacity={0.9} style={styles.corpShadow}>
           <LinearGradient
             colors={["#0D7377", "#14A085", "#1ABC9C"] as any}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
-            style={styles.corpCard}
+            style={styles.ctaCard}
           >
-            <View style={styles.corpTopRow}>
-              <View style={styles.corpIconWrap}>
-                <Ionicons name="business" size={22} color="#fff" />
-              </View>
-              <View style={styles.corpBadge}>
-                <Text style={styles.corpBadgeText}>NEW</Text>
-              </View>
+            <View style={styles.ctaIconWrap}>
+              <Ionicons name="business" size={24} color="#fff" />
             </View>
-            <Text style={styles.corpTitle}>Corporate Programs</Text>
-            <Text style={styles.corpDesc}>
-              Empower your team with tailored mental wellness programs — stress management, resilience coaching & group therapy designed for the modern workplace.
-            </Text>
-            <TouchableOpacity style={styles.corpBtn} activeOpacity={0.85}>
-              <Text style={styles.corpBtnText}>Join Now</Text>
-              <Ionicons name="arrow-forward" size={15} color="#0D7377" />
-            </TouchableOpacity>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.ctaTitle}>Corporate Programs</Text>
+              <Text style={styles.ctaSub}>Wellness plans for teams — coaching, therapy & resilience programs.</Text>
+            </View>
+            <View style={styles.corpJoinBtn}>
+              <Text style={styles.corpJoinText}>Join Now</Text>
+            </View>
           </LinearGradient>
-        </View>
+        </TouchableOpacity>
 
         {/* ---------- Experts (hidden on home per request — kept for easy re-enable) ---------- */}
         {false && (<>
@@ -589,33 +583,16 @@ const styles = StyleSheet.create({
     alignItems: "center", justifyContent: "center",
   },
   corpShadow: {
-    marginBottom: 14, borderRadius: 22,
-    shadowColor: "#0D7377", shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 7 },
-    elevation: 8,
+    marginBottom: 14, borderRadius: 20,
+    shadowColor: "#0D7377", shadowOpacity: 0.28, shadowRadius: 14, shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
   },
-  corpCard: { borderRadius: 22, padding: 22 },
-  corpTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
-  corpIconWrap: {
-    width: 46, height: 46, borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.22)",
-    alignItems: "center", justifyContent: "center",
-    borderWidth: 1, borderColor: "rgba(255,255,255,0.35)",
-  },
-  corpBadge: {
-    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20,
+  corpJoinBtn: {
+    paddingHorizontal: 13, paddingVertical: 8, borderRadius: 12,
     backgroundColor: "rgba(255,255,255,0.25)",
-    borderWidth: 1, borderColor: "rgba(255,255,255,0.4)",
+    borderWidth: 1, borderColor: "rgba(255,255,255,0.45)",
   },
-  corpBadgeText: { fontSize: 11, fontFamily: "Inter_700Bold", color: "#fff", letterSpacing: 1 },
-  corpTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff", letterSpacing: 0.2, marginBottom: 8 },
-  corpDesc: { fontSize: 13.5, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.92)", lineHeight: 20, marginBottom: 20 },
-  corpBtn: {
-    flexDirection: "row", alignItems: "center", gap: 6,
-    alignSelf: "flex-start",
-    backgroundColor: "#fff", borderRadius: 14,
-    paddingHorizontal: 20, paddingVertical: 11,
-  },
-  corpBtnText: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#0D7377" },
+  corpJoinText: { fontSize: 12, fontFamily: "Inter_700Bold", color: "#fff" },
   portalCard: { borderRadius: 20, padding: 24, marginBottom: 24, overflow: "hidden" },
   portalTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff", marginBottom: 6 },
   portalSubtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", lineHeight: 20, marginBottom: 20 },
