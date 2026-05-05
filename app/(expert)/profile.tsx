@@ -191,6 +191,21 @@ export default function ExpertProfile() {
           </TouchableOpacity>
         ) : null}
 
+        {/* Wallet */}
+        <TouchableOpacity
+          style={styles.walletBtn}
+          onPress={() => router.push("/(expert)/wallet" as any)}
+          activeOpacity={0.85}
+        >
+          <View style={styles.walletBtnLeft}>
+            <View style={styles.walletBtnIcon}>
+              <Ionicons name="wallet-outline" size={18} color={Colors.primary} />
+            </View>
+            <Text style={styles.walletBtnText}>My Wallet</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={Colors.textLight} />
+        </TouchableOpacity>
+
         {/* Role switcher */}
         <RoleSwitcher from="expert" />
 
@@ -358,20 +373,6 @@ export default function ExpertProfile() {
           </View>
         </View>
         {/* ─────────────────────────────────────────────────────────────── */}
-
-        <TouchableOpacity
-          style={styles.walletBtn}
-          onPress={() => router.push("/(expert)/wallet" as any)}
-          activeOpacity={0.85}
-        >
-          <View style={styles.walletBtnLeft}>
-            <View style={styles.walletBtnIcon}>
-              <Ionicons name="wallet-outline" size={18} color={Colors.primary} />
-            </View>
-            <Text style={styles.walletBtnText}>My Wallet</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={Colors.textLight} />
-        </TouchableOpacity>
 
         <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.85}>
           <Ionicons name="log-out-outline" size={18} color={Colors.error} />
