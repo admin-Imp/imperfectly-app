@@ -1,27 +1,12 @@
 import { useEffect } from 'react';
 import { View, Text, ActivityIndicator, StyleSheet, Platform } from 'react-native';
 
-function getAdminUrl(): string {
-  const raw = process.env.EXPO_PUBLIC_DOMAIN ?? '';
-  if (raw.includes(':')) {
-    const colonIdx = raw.lastIndexOf(':');
-    const host = raw.slice(0, colonIdx);
-    const port = raw.slice(colonIdx + 1);
-    const dotIdx = host.indexOf('.');
-    if (dotIdx !== -1) {
-      const subdomain = host.slice(0, dotIdx);
-      const rest = host.slice(dotIdx + 1);
-      return `https://${subdomain}-${port}.${rest}/admin`;
-    }
-    return `https://${host}/admin`;
-  }
-  return `https://${raw}/admin`;
-}
-
 export default function AdminRedirect() {
   useEffect(() => {
     if (Platform.OS === 'web') {
-      window.location.replace(getAdminUrl());
+      const raw = process.env.EXPO_PUBLIC_DOMAIN ?? '';
+      const host = raw.includes(':') ? raw.split(':')[0] : raw;
+      window.location.replace(`https://${host}/admin`);
     }
   }, []);
 
