@@ -259,7 +259,7 @@ export default function ExpertWalletScreen() {
             </View>
           </View>
           <TouchableOpacity style={styles.addMoneyBtn} onPress={() => setShowAddMoney(true)} activeOpacity={0.85}>
-            <Ionicons name="add-circle-outline" size={18} color={Colors.primary} />
+            <Ionicons name="add-circle-outline" size={18} color="#fff" />
             <Text style={styles.addMoneyText}>Add Money</Text>
           </TouchableOpacity>
         </View>
@@ -559,8 +559,8 @@ const styles = StyleSheet.create({
   walletIconWrap:   { width: 48, height: 48, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" },
   balanceLabel:     { fontSize: 13, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.8)", marginBottom: 4 },
   balanceAmount:    { fontSize: 32, fontFamily: "Inter_700Bold", color: "#fff" },
-  addMoneyBtn:      { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#fff", borderRadius: 12, paddingVertical: 12, paddingHorizontal: 20, alignSelf: "flex-start" },
-  addMoneyText:     { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  addMoneyBtn:      { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(255,255,255,0.22)", borderRadius: 12, paddingVertical: 12, paddingHorizontal: 20, alignSelf: "flex-start", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)" },
+  addMoneyText:     { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
   emptyWrap:        { alignItems: "center", paddingVertical: 40 },
   emptyText:        { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginTop: 12 },
