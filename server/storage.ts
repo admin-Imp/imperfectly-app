@@ -2310,7 +2310,7 @@ export const storage = {
 
   async createCorporateCompany(data: { name: string; details?: string | null }) {
     const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    let code = "IMP-";
+    let code = "";
     for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
     const [row] = await db.insert(corporateCompanies).values({ name: data.name, details: data.details ?? null, uniqueCode: code }).returning();
     return row;
