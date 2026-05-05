@@ -311,8 +311,8 @@ export default function HomeScreen() {
               <Text style={styles.ctaTitle}>Corporate Programs</Text>
               <Text style={styles.ctaSub}>Quick employee stress and wellbeing assessment.</Text>
             </View>
-            <View style={styles.corpJoinBtn}>
-              <Text style={styles.corpJoinText}>Join Now</Text>
+            <View style={styles.ctaChevron}>
+              <Ionicons name="chevron-forward" size={18} color="#fff" />
             </View>
           </LinearGradient>
         </TouchableOpacity>
