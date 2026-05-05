@@ -199,11 +199,11 @@ export default function ExpertProfile() {
         >
           <View style={styles.walletBtnLeft}>
             <View style={styles.walletBtnIcon}>
-              <Ionicons name="wallet-outline" size={18} color={Colors.primary} />
+              <Ionicons name="wallet-outline" size={18} color="#fff" />
             </View>
             <Text style={styles.walletBtnText}>My Wallet</Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color={Colors.textLight} />
+          <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.7)" />
         </TouchableOpacity>
 
         {/* Role switcher */}
@@ -414,10 +414,10 @@ const styles = StyleSheet.create({
   tagsBox: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   tag: { backgroundColor: "#fff", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: Colors.border },
   tagText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
-  walletBtn: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#fff", borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16, marginBottom: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
+  walletBtn: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16, marginBottom: 10, shadowColor: Colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 4 },
   walletBtnLeft: { flexDirection: "row", alignItems: "center", gap: 12 },
-  walletBtnIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
-  walletBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  walletBtnIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" },
+  walletBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
   logoutBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#fff", borderWidth: 1, borderColor: "#FFEBEE", borderRadius: 14, paddingVertical: 14, marginTop: 8 },
   logoutText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.error },
   // Schedule styles
