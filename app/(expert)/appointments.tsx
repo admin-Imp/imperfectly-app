@@ -52,6 +52,18 @@ export default function ExpertAppointments() {
     return c;
   }, [appointments]);
 
+  // When the expert books for a private patient, notes are prefixed with "[For: PatientName]".
+  // Extract the real patient name from that prefix, falling back to userName.
+  const resolvePatientName = (a: any): string => {
+    const match = (a.notes ?? "").match(/^\[For:\s*(.+?)\]/);
+    if (match) return match[1].trim();
+    return a.userName ?? "Patient";
+  };
+
+  const resolveNotes = (a: any): string => {
+    return (a.notes ?? "").replace(/^\[For:\s*.+?\]\s*/, "").trim();
+  };
+
   const formatDate = (iso: string): string => {
     try {
       const d = parseISO(iso);
@@ -130,7 +142,7 @@ export default function ExpertAppointments() {
               <View key={a.id} style={styles.card}>
                 <View style={styles.cardHeader}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.cardPatient} numberOfLines={1}>{a.userName ?? "Patient"}</Text>
+                    <Text style={styles.cardPatient} numberOfLines={1}>{resolvePatientName(a)}</Text>
                     {a.userPhone ? (
                       <Text style={styles.cardMeta}>{a.userPhone}</Text>
                     ) : null}
@@ -148,9 +160,9 @@ export default function ExpertAppointments() {
                   <Ionicons name={modeIcon(a.mode)} size={14} color={Colors.textSecondary} />
                   <Text style={styles.cardRowText}>{a.mode}</Text>
                 </View>
-                {a.notes ? (
+                {resolveNotes(a) ? (
                   <View style={styles.notesBox}>
-                    <Text style={styles.notesText}>{a.notes}</Text>
+                    <Text style={styles.notesText}>{resolveNotes(a)}</Text>
                   </View>
                 ) : null}
 

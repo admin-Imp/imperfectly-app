@@ -7,23 +7,11 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { format, parseISO, addDays } from "date-fns";
+import { format, addDays } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
-
-type Appointment = {
-  id: number;
-  userId: string;
-  userName?: string;
-  userPhone?: string;
-  userEmail?: string;
-  appointmentDate: string;
-  appointmentTime: string;
-  status: string;
-  consultationMode?: string;
-};
 
 type PrivatePatient = {
   id: number;
@@ -42,60 +30,13 @@ type DisplayPatient = {
   name: string;
   phone?: string;
   email?: string;
-  totalSessions?: number;
-  lastDate?: string;
-  lastStatus?: string;
-  lastMode?: string;
-  source: "appointment" | "registered";
-  privateId?: number;
+  privateId: number;
   age?: number | null;
   gender?: string | null;
   notes?: string | null;
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-function deriveFromAppointments(appts: Appointment[]): DisplayPatient[] {
-  const map = new Map<string, DisplayPatient>();
-  const sorted = [...appts].sort((a, b) =>
-    `${b.appointmentDate} ${b.appointmentTime}`.localeCompare(
-      `${a.appointmentDate} ${a.appointmentTime}`
-    )
-  );
-  for (const appt of sorted) {
-    const key = `appt-${appt.userId ?? appt.userName ?? "unknown"}`;
-    const existing = map.get(key);
-    if (!existing) {
-      map.set(key, {
-        key,
-        name: appt.userName ?? "Patient",
-        phone: appt.userPhone,
-        email: appt.userEmail,
-        totalSessions: 1,
-        lastDate: appt.appointmentDate,
-        lastStatus: appt.status,
-        lastMode: appt.consultationMode,
-        source: "appointment",
-      });
-    } else {
-      existing.totalSessions = (existing.totalSessions ?? 0) + 1;
-    }
-  }
-  return Array.from(map.values());
-}
-
-function formatDate(iso: string): string {
-  try { return format(parseISO(iso), "MMM d, yyyy"); }
-  catch { return iso; }
-}
-
-function statusColor(status: string): string {
-  if (status === "Confirmed") return "#43A047";
-  if (status === "Pending") return "#FB8C00";
-  if (status === "Completed") return Colors.primary;
-  if (status === "Cancelled") return "#E53935";
-  return Colors.textSecondary;
-}
 
 function initials(name: string): string {
   return name.split(" ").filter(Boolean).slice(0, 2).map(p => p[0]).join("").toUpperCase();
@@ -555,14 +496,9 @@ export default function ExpertPatients() {
   const [bookingPatient, setBookingPatient] = useState<DisplayPatient | null>(null);
   const qc = useQueryClient();
 
-  const { data: appointments = [], isLoading: loadingAppts } = useQuery<Appointment[]>({
-    queryKey: ["/api/expert/appointments"],
-  });
-  const { data: privatePatients = [], isLoading: loadingPrivate } = useQuery<PrivatePatient[]>({
+  const { data: privatePatients = [], isLoading } = useQuery<PrivatePatient[]>({
     queryKey: ["/api/expert/private-patients"],
   });
-
-  const isLoading = loadingAppts || loadingPrivate;
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
@@ -579,7 +515,7 @@ export default function ExpertPatients() {
 
   const handleDelete = (p: DisplayPatient) => {
     setMenuPatient(null);
-    const doDelete = () => deleteMutation.mutate(p.privateId!);
+    const doDelete = () => deleteMutation.mutate(p.privateId);
     if (Platform.OS === "web") {
       if (window.confirm(`Remove ${p.name} from your private patient list?`)) doDelete();
     } else {
@@ -603,21 +539,18 @@ export default function ExpertPatients() {
   const openRegister = () => setFormModal({ visible: true, patient: null });
   const closeForm = () => setFormModal({ visible: false, patient: null });
 
-  const allPatients = useMemo((): DisplayPatient[] => {
-    const fromAppts = deriveFromAppointments(appointments);
-    const fromPrivate: DisplayPatient[] = privatePatients.map(p => ({
+  const allPatients = useMemo((): DisplayPatient[] =>
+    privatePatients.map(p => ({
       key: `priv-${p.id}`,
       name: p.name,
       phone: p.phone ?? undefined,
       email: p.email ?? undefined,
-      source: "registered" as const,
       privateId: p.id,
       age: p.age,
       gender: p.gender,
       notes: p.notes,
-    }));
-    return [...fromPrivate, ...fromAppts];
-  }, [appointments, privatePatients]);
+    })),
+  [privatePatients]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -639,11 +572,6 @@ export default function ExpertPatients() {
       <View style={styles.cardBody}>
         <View style={styles.cardRow}>
           <Text style={styles.patientName} numberOfLines={1}>{p.name}</Text>
-          {p.source === "appointment" && (
-            <View style={[styles.statusPill, { backgroundColor: statusColor(p.lastStatus ?? "") + "22" }]}>
-              <Text style={[styles.statusText, { color: statusColor(p.lastStatus ?? "") }]}>{p.lastStatus}</Text>
-            </View>
-          )}
         </View>
 
         <View style={styles.metaRow}>
@@ -653,7 +581,7 @@ export default function ExpertPatients() {
               <Text style={styles.metaText}>{p.phone}</Text>
             </View>
           ) : null}
-          {p.source === "registered" && (p.age || p.gender) ? (
+          {p.age || p.gender ? (
             <View style={styles.metaItem}>
               <Ionicons name="person-outline" size={12} color={Colors.textSecondary} />
               <Text style={styles.metaText}>
@@ -661,45 +589,21 @@ export default function ExpertPatients() {
               </Text>
             </View>
           ) : null}
-          {p.source === "appointment" && p.lastMode ? (
-            <View style={styles.metaItem}>
-              <Ionicons name="videocam-outline" size={12} color={Colors.textSecondary} />
-              <Text style={styles.metaText}>{p.lastMode}</Text>
-            </View>
-          ) : null}
         </View>
 
-        <View style={styles.footerRow}>
-          {p.source === "appointment" && p.lastDate ? (
-            <View style={styles.metaItem}>
-              <Ionicons name="calendar-outline" size={12} color={Colors.textSecondary} />
-              <Text style={styles.metaText}>Last: {formatDate(p.lastDate)}</Text>
-            </View>
-          ) : p.notes ? (
-            <Text style={styles.notesText} numberOfLines={1}>{p.notes}</Text>
-          ) : (
-            <View />
-          )}
-          {p.source === "appointment" ? (
-            <View style={styles.sessionBadge}>
-              <Text style={styles.sessionText}>
-                {p.totalSessions} session{p.totalSessions !== 1 ? "s" : ""}
-              </Text>
-            </View>
-          ) : null}
-        </View>
+        {p.notes ? (
+          <Text style={styles.notesText} numberOfLines={1}>{p.notes}</Text>
+        ) : null}
       </View>
 
-      {p.source === "registered" && (
-        <TouchableOpacity
-          style={styles.kebabBtn}
-          onPress={() => setMenuPatient(p)}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="ellipsis-vertical" size={18} color={Colors.textSecondary} />
-        </TouchableOpacity>
-      )}
+      <TouchableOpacity
+        style={styles.kebabBtn}
+        onPress={() => setMenuPatient(p)}
+        hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+        activeOpacity={0.7}
+      >
+        <Ionicons name="ellipsis-vertical" size={18} color={Colors.textSecondary} />
+      </TouchableOpacity>
     </View>
   );
 
