@@ -3497,15 +3497,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   const adminTemplatePath = path.resolve(process.cwd(), "server", "templates", "admin.html");
   if (fs.existsSync(adminTemplatePath)) {
-    const adminHtml = fs.readFileSync(adminTemplatePath, "utf-8");
     app.get("/admin", (_req: Request, res: Response) => {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
-      // Defeat browser/proxy caching so iterations on the admin SPA (and
-      // Playwright-based tests) always see the latest markup + JS.
       res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
       res.setHeader("Pragma", "no-cache");
       res.setHeader("Expires", "0");
-      res.send(adminHtml);
+      res.send(fs.readFileSync(adminTemplatePath, "utf-8"));
     });
   }
 
