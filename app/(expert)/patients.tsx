@@ -60,7 +60,7 @@ type FormState = {
   age: string; gender: string; notes: string;
 };
 const EMPTY_FORM: FormState = { name: "", phone: "", email: "", age: "", gender: "", notes: "" };
-const GENDERS = ["Male", "Female", "Non-binary", "Other"];
+const GENDERS = ["Male", "Female", "Other"];
 
 function patientToForm(p: DisplayPatient): FormState {
   return {
