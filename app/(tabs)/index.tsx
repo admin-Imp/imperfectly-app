@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, FlatList, Image } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, FlatList, Image, Modal, TextInput, KeyboardAvoidingView, Alert, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -70,6 +70,20 @@ export default function HomeScreen() {
     queryKey: ["/api/service-categories"],
   });
   const previewExperts = useMemo(() => (doctors ?? []).slice(0, 6), [doctors]);
+
+  const [corpModalVisible, setCorpModalVisible] = useState(false);
+  const [corpCode, setCorpCode] = useState("");
+  const [corpLoading, setCorpLoading] = useState(false);
+
+  const handleCorpCodeSubmit = async () => {
+    if (!corpCode.trim()) { Alert.alert("Enter Code", "Please enter your unique corporate code."); return; }
+    setCorpLoading(true);
+    await new Promise(r => setTimeout(r, 800));
+    setCorpLoading(false);
+    Alert.alert("Code Submitted", "Your corporate code has been submitted. Our team will reach out shortly.", [
+      { text: "OK", onPress: () => { setCorpModalVisible(false); setCorpCode(""); } },
+    ]);
+  };
   const previewSubcategories = useMemo(() => {
     const flat: any[] = [];
     for (const cat of serviceCatalogue) {
@@ -297,7 +311,7 @@ export default function HomeScreen() {
         </TouchableOpacity>
 
         {/* ---------- Corporate Programs ---------- */}
-        <TouchableOpacity activeOpacity={0.9} style={styles.corpShadow}>
+        <TouchableOpacity activeOpacity={0.9} style={styles.corpShadow} onPress={() => setCorpModalVisible(true)}>
           <LinearGradient
             colors={["#0D7377", "#14A085", "#1ABC9C"] as any}
             start={{ x: 0, y: 0 }}
@@ -527,6 +541,44 @@ export default function HomeScreen() {
 
         <View style={{ height: 32 }} />
       </ScrollView>
+
+      {/* ---------- Corporate Code Modal ---------- */}
+      <Modal visible={corpModalVisible} animationType="fade" transparent onRequestClose={() => setCorpModalVisible(false)}>
+        <KeyboardAvoidingView style={styles.corpOverlay} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          <TouchableOpacity style={StyleSheet.absoluteFillObject} activeOpacity={1} onPress={() => setCorpModalVisible(false)} />
+          <View style={styles.corpModal}>
+            <View style={styles.corpModalHeader}>
+              <View style={styles.corpModalIcon}>
+                <Ionicons name="business" size={22} color="#0D7377" />
+              </View>
+              <TouchableOpacity onPress={() => setCorpModalVisible(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <Ionicons name="close" size={22} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.corpModalTitle}>Corporate Programs</Text>
+            <Text style={styles.corpModalSub}>Enter the unique code provided by your organisation to access your corporate wellness program.</Text>
+            <TextInput
+              style={styles.corpCodeInput}
+              placeholder="Enter your unique code"
+              placeholderTextColor={Colors.textLight}
+              value={corpCode}
+              onChangeText={setCorpCode}
+              autoCapitalize="characters"
+              autoCorrect={false}
+            />
+            <TouchableOpacity
+              style={[styles.corpSubmitBtn, corpLoading && { opacity: 0.7 }]}
+              onPress={handleCorpCodeSubmit}
+              disabled={corpLoading}
+              activeOpacity={0.85}
+            >
+              {corpLoading
+                ? <ActivityIndicator color="#fff" size="small" />
+                : <Text style={styles.corpSubmitText}>Submit Code</Text>}
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -587,12 +639,33 @@ const styles = StyleSheet.create({
     shadowColor: "#0D7377", shadowOpacity: 0.28, shadowRadius: 14, shadowOffset: { width: 0, height: 6 },
     elevation: 6,
   },
-  corpJoinBtn: {
-    paddingHorizontal: 13, paddingVertical: 8, borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.25)",
-    borderWidth: 1, borderColor: "rgba(255,255,255,0.45)",
+  corpOverlay: {
+    flex: 1, backgroundColor: "rgba(0,0,0,0.45)",
+    justifyContent: "center", alignItems: "center", padding: 24,
   },
-  corpJoinText: { fontSize: 12, fontFamily: "Inter_700Bold", color: "#fff" },
+  corpModal: {
+    backgroundColor: "#fff", borderRadius: 24, padding: 24, width: "100%",
+    shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 20, shadowOffset: { width: 0, height: 10 },
+    elevation: 12,
+  },
+  corpModalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16 },
+  corpModalIcon: {
+    width: 46, height: 46, borderRadius: 14,
+    backgroundColor: "#E8F8F7", alignItems: "center", justifyContent: "center",
+  },
+  corpModalTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 8 },
+  corpModalSub: { fontSize: 13.5, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 20, marginBottom: 20 },
+  corpCodeInput: {
+    backgroundColor: "#F7F7F7", borderWidth: 1.5, borderColor: Colors.borderLight,
+    borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14,
+    fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary,
+    letterSpacing: 2, marginBottom: 16,
+  },
+  corpSubmitBtn: {
+    backgroundColor: "#0D7377", borderRadius: 14,
+    paddingVertical: 15, alignItems: "center",
+  },
+  corpSubmitText: { fontSize: 15, fontFamily: "Inter_700Bold", color: "#fff" },
   portalCard: { borderRadius: 20, padding: 24, marginBottom: 24, overflow: "hidden" },
   portalTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff", marginBottom: 6 },
   portalSubtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", lineHeight: 20, marginBottom: 20 },
