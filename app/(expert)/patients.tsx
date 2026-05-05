@@ -1,8 +1,8 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
   Platform, ActivityIndicator, TextInput, Modal,
-  ScrollView, Alert, KeyboardAvoidingView,
+  ScrollView, Alert, KeyboardAvoidingView, Pressable,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -55,9 +55,9 @@ type DisplayPatient = {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function deriveFromAppointments(appointments: Appointment[]): DisplayPatient[] {
+function deriveFromAppointments(appts: Appointment[]): DisplayPatient[] {
   const map = new Map<string, DisplayPatient>();
-  const sorted = [...appointments].sort((a, b) =>
+  const sorted = [...appts].sort((a, b) =>
     `${b.appointmentDate} ${b.appointmentTime}`.localeCompare(
       `${a.appointmentDate} ${a.appointmentTime}`
     )
@@ -112,60 +112,82 @@ function avatarColor(key: string): string {
   return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
 }
 
-// ── Register modal ─────────────────────────────────────────────────────────────
+// ── Patient form modal (create + edit) ────────────────────────────────────────
 
 type FormState = {
   name: string; phone: string; email: string;
   age: string; gender: string; notes: string;
 };
-
 const EMPTY_FORM: FormState = { name: "", phone: "", email: "", age: "", gender: "", notes: "" };
-const GENDERS = ["Male", "Female", "Non-binary", "Prefer not to say"];
+const GENDERS = ["Male", "Female", "Non-binary", "Other"];
 
-function RegisterModal({
-  visible, onClose, onSaved,
-}: { visible: boolean; onClose: () => void; onSaved: () => void }) {
+function patientToForm(p: DisplayPatient): FormState {
+  return {
+    name: p.name,
+    phone: p.phone ?? "",
+    email: p.email ?? "",
+    age: p.age != null ? String(p.age) : "",
+    gender: p.gender ?? "",
+    notes: p.notes ?? "",
+  };
+}
+
+function PatientFormModal({
+  visible, onClose, onSaved, editPatient,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+  editPatient: DisplayPatient | null;
+}) {
+  const isEdit = editPatient !== null;
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [error, setError] = useState("");
-
   const qc = useQueryClient();
+
+  useEffect(() => {
+    if (visible) {
+      setForm(isEdit && editPatient ? patientToForm(editPatient) : EMPTY_FORM);
+      setError("");
+    }
+  }, [visible, editPatient]);
+
   const mutation = useMutation({
     mutationFn: async () => {
       if (!form.name.trim()) throw new Error("Patient name is required");
-      const res = await apiRequest("POST", "/api/expert/private-patients", {
+      const body = {
         name: form.name.trim(),
         phone: form.phone.trim() || undefined,
         email: form.email.trim() || undefined,
         age: form.age ? parseInt(form.age, 10) : undefined,
         gender: form.gender || undefined,
         notes: form.notes.trim() || undefined,
-      });
+      };
+      const res = isEdit
+        ? await apiRequest("PUT", `/api/expert/private-patients/${editPatient!.privateId}`, body)
+        : await apiRequest("POST", "/api/expert/private-patients", body);
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error((body as any).error || "Failed to register patient");
+        const data = await res.json().catch(() => ({}));
+        throw new Error((data as any).error || "Failed to save patient");
       }
       return res.json();
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
-      setForm(EMPTY_FORM);
-      setError("");
       onSaved();
     },
     onError: (e: any) => setError(e.message || "Something went wrong"),
   });
 
-  const set = (key: keyof FormState) => (val: string) => setForm(f => ({ ...f, [key]: val }));
+  const set = (key: keyof FormState) => (val: string) =>
+    setForm(f => ({ ...f, [key]: val }));
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <View style={modal.container}>
           <View style={modal.header}>
-            <Text style={modal.title}>Register Patient</Text>
+            <Text style={modal.title}>{isEdit ? "Edit Patient" : "Register Patient"}</Text>
             <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <Ionicons name="close" size={22} color={Colors.textSecondary} />
             </TouchableOpacity>
@@ -233,9 +255,7 @@ function RegisterModal({
                       style={[modal.genderChip, form.gender === g && modal.genderChipActive]}
                       activeOpacity={0.85}
                     >
-                      <Text style={[modal.genderText, form.gender === g && modal.genderTextActive]}>
-                        {g === "Prefer not to say" ? "Other" : g}
-                      </Text>
+                      <Text style={[modal.genderText, form.gender === g && modal.genderTextActive]}>{g}</Text>
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -256,9 +276,7 @@ function RegisterModal({
 
             <View style={modal.notice}>
               <Ionicons name="lock-closed-outline" size={13} color={Colors.textSecondary} />
-              <Text style={modal.noticeText}>
-                Only you and the admin can see patients you register here.
-              </Text>
+              <Text style={modal.noticeText}>Only you and the admin can see patients you register here.</Text>
             </View>
           </ScrollView>
 
@@ -274,11 +292,52 @@ function RegisterModal({
             >
               {mutation.isPending
                 ? <ActivityIndicator color="#fff" size="small" />
-                : <Text style={modal.saveText}>Register Patient</Text>}
+                : <Text style={modal.saveText}>{isEdit ? "Save Changes" : "Register Patient"}</Text>}
             </TouchableOpacity>
           </View>
         </View>
       </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+// ── Kebab action sheet ────────────────────────────────────────────────────────
+
+function KebabSheet({
+  patient, onEdit, onDelete, onClose,
+}: {
+  patient: DisplayPatient | null;
+  onEdit: () => void;
+  onDelete: () => void;
+  onClose: () => void;
+}) {
+  if (!patient) return null;
+  return (
+    <Modal visible={!!patient} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={sheet.backdrop} onPress={onClose}>
+        <Pressable style={sheet.menu} onPress={e => e.stopPropagation()}>
+          <View style={sheet.handle} />
+          <Text style={sheet.menuName} numberOfLines={1}>{patient.name}</Text>
+          <View style={sheet.divider} />
+          <TouchableOpacity style={sheet.item} onPress={onEdit} activeOpacity={0.85}>
+            <View style={[sheet.iconWrap, { backgroundColor: "#EEF2FF" }]}>
+              <Ionicons name="create-outline" size={18} color="#5C6BC0" />
+            </View>
+            <Text style={sheet.itemText}>Edit Details</Text>
+            <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
+          </TouchableOpacity>
+          <TouchableOpacity style={sheet.item} onPress={onDelete} activeOpacity={0.85}>
+            <View style={[sheet.iconWrap, { backgroundColor: "#FFEBEE" }]}>
+              <Ionicons name="trash-outline" size={18} color="#E53935" />
+            </View>
+            <Text style={[sheet.itemText, { color: "#E53935" }]}>Delete Patient</Text>
+            <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
+          </TouchableOpacity>
+          <TouchableOpacity style={[sheet.item, { borderTopWidth: 1, borderTopColor: Colors.borderLight, marginTop: 4 }]} onPress={onClose} activeOpacity={0.85}>
+            <Text style={[sheet.itemText, { textAlign: "center", flex: 1, color: Colors.textSecondary }]}>Cancel</Text>
+          </TouchableOpacity>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }
@@ -289,7 +348,10 @@ export default function ExpertPatients() {
   const insets = useSafeAreaInsets();
   const topInset = Platform.OS === "web" ? 67 : insets.top;
   const [search, setSearch] = useState("");
-  const [showModal, setShowModal] = useState(false);
+  const [formModal, setFormModal] = useState<{ visible: boolean; patient: DisplayPatient | null }>({
+    visible: false, patient: null,
+  });
+  const [menuPatient, setMenuPatient] = useState<DisplayPatient | null>(null);
   const qc = useQueryClient();
 
   const { data: appointments = [], isLoading: loadingAppts } = useQuery<Appointment[]>({
@@ -314,17 +376,26 @@ export default function ExpertPatients() {
     },
   });
 
-  const handleDelete = (id: number, name: string) => {
-    const doDelete = () => deleteMutation.mutate(id);
+  const handleDelete = (p: DisplayPatient) => {
+    setMenuPatient(null);
+    const doDelete = () => deleteMutation.mutate(p.privateId!);
     if (Platform.OS === "web") {
-      if (window.confirm(`Remove ${name} from your private patient list?`)) doDelete();
+      if (window.confirm(`Remove ${p.name} from your private patient list?`)) doDelete();
     } else {
-      Alert.alert("Remove Patient", `Remove ${name} from your private patient list?`, [
+      Alert.alert("Delete Patient", `Remove ${p.name} from your private list? This cannot be undone.`, [
         { text: "Cancel", style: "cancel" },
-        { text: "Remove", style: "destructive", onPress: doDelete },
+        { text: "Delete", style: "destructive", onPress: doDelete },
       ]);
     }
   };
+
+  const handleEdit = (p: DisplayPatient) => {
+    setMenuPatient(null);
+    setFormModal({ visible: true, patient: p });
+  };
+
+  const openRegister = () => setFormModal({ visible: true, patient: null });
+  const closeForm = () => setFormModal({ visible: false, patient: null });
 
   const allPatients = useMemo((): DisplayPatient[] => {
     const fromAppts = deriveFromAppointments(appointments);
@@ -358,6 +429,7 @@ export default function ExpertPatients() {
       <View style={[styles.avatar, { backgroundColor: avatarColor(p.key) }]}>
         <Text style={styles.avatarText}>{initials(p.name)}</Text>
       </View>
+
       <View style={styles.cardBody}>
         <View style={styles.cardRow}>
           <Text style={styles.patientName} numberOfLines={1}>{p.name}</Text>
@@ -372,6 +444,16 @@ export default function ExpertPatients() {
                 <Text style={[styles.statusText, { color: statusColor(p.lastStatus ?? "") }]}>{p.lastStatus}</Text>
               </View>
             )}
+            {p.source === "registered" && (
+              <TouchableOpacity
+                style={styles.kebabBtn}
+                onPress={() => setMenuPatient(p)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="ellipsis-vertical" size={16} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            )}
           </View>
         </View>
 
@@ -382,10 +464,12 @@ export default function ExpertPatients() {
               <Text style={styles.metaText}>{p.phone}</Text>
             </View>
           ) : null}
-          {p.source === "registered" && p.age ? (
+          {p.source === "registered" && (p.age || p.gender) ? (
             <View style={styles.metaItem}>
               <Ionicons name="person-outline" size={12} color={Colors.textSecondary} />
-              <Text style={styles.metaText}>{p.age} yrs{p.gender ? ` · ${p.gender}` : ""}</Text>
+              <Text style={styles.metaText}>
+                {[p.age ? `${p.age} yrs` : null, p.gender].filter(Boolean).join(" · ")}
+              </Text>
             </View>
           ) : null}
           {p.source === "appointment" && p.lastMode ? (
@@ -413,15 +497,7 @@ export default function ExpertPatients() {
                 {p.totalSessions} session{p.totalSessions !== 1 ? "s" : ""}
               </Text>
             </View>
-          ) : (
-            <TouchableOpacity
-              onPress={() => handleDelete(p.privateId!, p.name)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              disabled={deleteMutation.isPending}
-            >
-              <Ionicons name="trash-outline" size={15} color="#E53935" />
-            </TouchableOpacity>
-          )}
+          ) : null}
         </View>
       </View>
     </View>
@@ -438,7 +514,7 @@ export default function ExpertPatients() {
         </View>
         <TouchableOpacity
           style={styles.addBtn}
-          onPress={() => setShowModal(true)}
+          onPress={openRegister}
           activeOpacity={0.85}
           testID="register-patient-btn"
         >
@@ -491,10 +567,18 @@ export default function ExpertPatients() {
         />
       )}
 
-      <RegisterModal
-        visible={showModal}
-        onClose={() => setShowModal(false)}
-        onSaved={() => setShowModal(false)}
+      <PatientFormModal
+        visible={formModal.visible}
+        editPatient={formModal.patient}
+        onClose={closeForm}
+        onSaved={closeForm}
+      />
+
+      <KebabSheet
+        patient={menuPatient}
+        onEdit={() => menuPatient && handleEdit(menuPatient)}
+        onDelete={() => menuPatient && handleDelete(menuPatient)}
+        onClose={() => setMenuPatient(null)}
       />
     </View>
   );
@@ -524,6 +608,7 @@ const styles = StyleSheet.create({
   statusText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
   privateBadge: { flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "#FFF0E6", paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8 },
   privateBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  kebabBtn: { padding: 2 },
   metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 2 },
   footerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 2 },
   metaItem: { flexDirection: "row", alignItems: "center", gap: 4 },
@@ -559,4 +644,15 @@ const modal = StyleSheet.create({
   cancelText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
   saveBtn: { flex: 2, paddingVertical: 14, alignItems: "center", borderRadius: 12, backgroundColor: Colors.primary },
   saveText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
+});
+
+const sheet = StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
+  menu: { backgroundColor: "#fff", borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 32, paddingTop: 12 },
+  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: "#E0E0E0", alignSelf: "center", marginBottom: 14 },
+  menuName: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, paddingHorizontal: 20, marginBottom: 12 },
+  divider: { height: 1, backgroundColor: Colors.borderLight, marginBottom: 4 },
+  item: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 20, paddingVertical: 14 },
+  iconWrap: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  itemText: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textPrimary, flex: 1 },
 });

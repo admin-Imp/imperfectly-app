@@ -2282,6 +2282,17 @@ export const storage = {
     return row;
   },
 
+  async updateExpertPrivatePatient(id: number, doctorId: number, data: {
+    name?: string; phone?: string | null; email?: string | null;
+    age?: number | null; gender?: string | null; notes?: string | null;
+  }) {
+    const [row] = await db.update(expertPrivatePatients)
+      .set(data)
+      .where(and(eq(expertPrivatePatients.id, id), eq(expertPrivatePatients.doctorId, doctorId)))
+      .returning();
+    return row;
+  },
+
   async deleteExpertPrivatePatient(id: number, doctorId: number) {
     await db.delete(expertPrivatePatients)
       .where(and(eq(expertPrivatePatients.id, id), eq(expertPrivatePatients.doctorId, doctorId)));

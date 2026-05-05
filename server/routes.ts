@@ -568,6 +568,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.put("/api/expert/private-patients/:id", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const { name, phone, email, age, gender, notes } = req.body || {};
+      if (name !== undefined && (!name || !name.trim())) {
+        return res.status(400).json({ error: "Patient name cannot be empty" });
+      }
+      const updates: Record<string, any> = {};
+      if (name !== undefined) updates.name = name.trim();
+      if (phone !== undefined) updates.phone = phone?.trim() || null;
+      if (email !== undefined) updates.email = email?.trim() || null;
+      if (age !== undefined) updates.age = age ? parseInt(age, 10) : null;
+      if (gender !== undefined) updates.gender = gender?.trim() || null;
+      if (notes !== undefined) updates.notes = notes?.trim() || null;
+      const updated = await storage.updateExpertPrivatePatient(id, doctorId, updates);
+      if (!updated) return res.status(404).json({ error: "Patient not found" });
+      res.json(updated);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.delete("/api/expert/private-patients/:id", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;
