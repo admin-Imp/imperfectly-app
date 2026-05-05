@@ -611,26 +611,6 @@ export default function AssessmentScreen() {
       <ScrollView contentContainerStyle={styles.selectContent}>
         <Text style={styles.selectSubtitle}>Choose an assessment to evaluate your mental well-being</Text>
 
-        {/* Corporate Wellness Assessment — featured card */}
-        <TouchableOpacity
-          style={styles.wellnessCard}
-          onPress={() => router.push("/assessment/wellness")}
-          testID="assessment-corporate-wellness"
-        >
-          <View style={styles.wellnessBadge}>
-            <Text style={styles.wellnessBadgeText}>CORPORATE</Text>
-          </View>
-          <View style={styles.wellnessCardBody}>
-            <Text style={styles.wellnessEmoji}>🧘</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.wellnessTitle}>Employee Wellness Assessment</Text>
-              <Text style={styles.wellnessDesc}>Stress, burnout, emotional intelligence & personality — all in one comprehensive report</Text>
-              <Text style={styles.wellnessMeta}>45 questions · 4 categories · ~15 min</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color="#FF6B2C" />
-          </View>
-        </TouchableOpacity>
-
         {isLoading && (
           <ActivityIndicator size="small" color={Colors.primary} style={{ marginBottom: 16 }} />
         )}
@@ -720,12 +700,4 @@ const styles = StyleSheet.create({
   bookDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 18 },
   bookBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", backgroundColor: "#25D366", borderRadius: 12, paddingVertical: 13, paddingHorizontal: 20 },
   bookBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
-  wellnessCard: { backgroundColor: "#fff", borderRadius: 16, marginBottom: 16, overflow: "hidden", shadowColor: "#000", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.1, shadowRadius: 12, elevation: 4, borderWidth: 1.5, borderColor: "#FF6B2C30" },
-  wellnessBadge: { backgroundColor: "#FF6B2C", paddingVertical: 5, paddingHorizontal: 14, alignSelf: "flex-start" },
-  wellnessBadgeText: { fontSize: 10, fontFamily: "Inter_700Bold", color: "#fff", letterSpacing: 1.2 },
-  wellnessCardBody: { flexDirection: "row", alignItems: "center", padding: 16, gap: 12 },
-  wellnessEmoji: { fontSize: 36 },
-  wellnessTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary, lineHeight: 20 },
-  wellnessDesc: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 4, lineHeight: 17 },
-  wellnessMeta: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#FF6B2C", marginTop: 6 },
 });
