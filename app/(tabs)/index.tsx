@@ -309,7 +309,7 @@ export default function HomeScreen() {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.ctaTitle}>Corporate Programs</Text>
-              <Text style={styles.ctaSub}>Quick confidential assessment for employee stress, wellbeing, and work-life balance.</Text>
+              <Text style={styles.ctaSub}>Quick employee stress and wellbeing assessment.</Text>
             </View>
             <View style={styles.corpJoinBtn}>
               <Text style={styles.corpJoinText}>Join Now</Text>
