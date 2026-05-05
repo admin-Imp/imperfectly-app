@@ -64,6 +64,12 @@ export default function ExpertAppointments() {
     return (a.notes ?? "").replace(/^\[For:\s*.+?\]\s*/, "").trim();
   };
 
+  // Hide the phone for expert-booked appointments — it would show the doctor's own placeholder number
+  const resolvePhone = (a: any): string | null => {
+    if (/^\[For:/.test(a.notes ?? "")) return null;
+    return a.userPhone ?? null;
+  };
+
   const formatDate = (iso: string): string => {
     try {
       const d = parseISO(iso);
@@ -143,8 +149,8 @@ export default function ExpertAppointments() {
                 <View style={styles.cardHeader}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.cardPatient} numberOfLines={1}>{resolvePatientName(a)}</Text>
-                    {a.userPhone ? (
-                      <Text style={styles.cardMeta}>{a.userPhone}</Text>
+                    {resolvePhone(a) ? (
+                      <Text style={styles.cardMeta}>{resolvePhone(a)}</Text>
                     ) : null}
                   </View>
                   <View style={[styles.statusPill, statusStyle(a.status)]}>
