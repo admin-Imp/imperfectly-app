@@ -551,15 +551,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const doctorId = (req as any).doctorId as number;
       const { name, phone, email, age, gender, notes } = req.body || {};
-      if (!name || typeof name !== "string" || !name.trim()) {
-        return res.status(400).json({ error: "Patient name is required" });
-      }
+      if (!name  || typeof name  !== "string" || !name.trim())  return res.status(400).json({ error: "Full name is required" });
+      if (!phone || typeof phone !== "string" || !phone.trim()) return res.status(400).json({ error: "Mobile number is required" });
+      if (!email || typeof email !== "string" || !email.trim()) return res.status(400).json({ error: "Email ID is required" });
+      if (!age)                                                  return res.status(400).json({ error: "Age is required" });
+      if (!gender || typeof gender !== "string" || !gender.trim()) return res.status(400).json({ error: "Gender is required" });
       const patient = await storage.createExpertPrivatePatient(doctorId, {
         name: name.trim(),
-        phone: phone?.trim() || undefined,
-        email: email?.trim() || undefined,
-        age: age ? parseInt(age, 10) : undefined,
-        gender: gender?.trim() || undefined,
+        phone: phone.trim(),
+        email: email.trim(),
+        age: parseInt(age, 10),
+        gender: gender.trim(),
         notes: notes?.trim() || undefined,
       });
       res.status(201).json(patient);
@@ -612,16 +614,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const id = parseInt(req.params.id, 10);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
       const { name, phone, email, age, gender, notes } = req.body || {};
-      if (name !== undefined && (!name || !name.trim())) {
-        return res.status(400).json({ error: "Patient name cannot be empty" });
-      }
+      if (name   !== undefined && (!name   || !name.trim()))   return res.status(400).json({ error: "Full name is required" });
+      if (phone  !== undefined && (!phone  || !phone.trim()))  return res.status(400).json({ error: "Mobile number is required" });
+      if (email  !== undefined && (!email  || !email.trim()))  return res.status(400).json({ error: "Email ID is required" });
+      if (age    !== undefined && !age)                        return res.status(400).json({ error: "Age is required" });
+      if (gender !== undefined && (!gender || !gender.trim())) return res.status(400).json({ error: "Gender is required" });
       const updates: Record<string, any> = {};
-      if (name !== undefined) updates.name = name.trim();
-      if (phone !== undefined) updates.phone = phone?.trim() || null;
-      if (email !== undefined) updates.email = email?.trim() || null;
-      if (age !== undefined) updates.age = age ? parseInt(age, 10) : null;
-      if (gender !== undefined) updates.gender = gender?.trim() || null;
-      if (notes !== undefined) updates.notes = notes?.trim() || null;
+      if (name   !== undefined) updates.name   = name.trim();
+      if (phone  !== undefined) updates.phone  = phone.trim();
+      if (email  !== undefined) updates.email  = email.trim();
+      if (age    !== undefined) updates.age    = parseInt(age, 10);
+      if (gender !== undefined) updates.gender = gender.trim();
+      if (notes  !== undefined) updates.notes  = notes?.trim() || null;
       const updated = await storage.updateExpertPrivatePatient(id, doctorId, updates);
       if (!updated) return res.status(404).json({ error: "Patient not found" });
       res.json(updated);

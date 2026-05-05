@@ -95,13 +95,17 @@ function PatientFormModal({
 
   const mutation = useMutation({
     mutationFn: async () => {
-      if (!form.name.trim()) throw new Error("Patient name is required");
+      if (!form.name.trim())  throw new Error("Full name is required");
+      if (!form.phone.trim()) throw new Error("Mobile number is required");
+      if (!form.email.trim()) throw new Error("Email ID is required");
+      if (!form.age.trim())   throw new Error("Age is required");
+      if (!form.gender)       throw new Error("Gender is required");
       const body = {
         name: form.name.trim(),
-        phone: form.phone.trim() || undefined,
-        email: form.email.trim() || undefined,
-        age: form.age ? parseInt(form.age, 10) : undefined,
-        gender: form.gender || undefined,
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+        age: parseInt(form.age, 10),
+        gender: form.gender,
         notes: form.notes.trim() || undefined,
       };
       const res = isEdit
@@ -152,7 +156,7 @@ function PatientFormModal({
               autoCapitalize="words"
             />
 
-            <Text style={modal.label}>Phone</Text>
+            <Text style={modal.label}>Mobile Number *</Text>
             <TextInput
               style={modal.input}
               placeholder="+91 98765 43210"
@@ -162,7 +166,7 @@ function PatientFormModal({
               keyboardType="phone-pad"
             />
 
-            <Text style={modal.label}>Email</Text>
+            <Text style={modal.label}>Email ID *</Text>
             <TextInput
               style={modal.input}
               placeholder="patient@example.com"
@@ -175,7 +179,7 @@ function PatientFormModal({
 
             <View style={modal.row}>
               <View style={{ flex: 1 }}>
-                <Text style={modal.label}>Age</Text>
+                <Text style={modal.label}>Age *</Text>
                 <TextInput
                   style={modal.input}
                   placeholder="Age"
@@ -187,7 +191,7 @@ function PatientFormModal({
               </View>
               <View style={{ width: 12 }} />
               <View style={{ flex: 2 }}>
-                <Text style={modal.label}>Gender</Text>
+                <Text style={modal.label}>Gender *</Text>
                 <View style={modal.genderRow}>
                   {GENDERS.map(g => (
                     <TouchableOpacity
