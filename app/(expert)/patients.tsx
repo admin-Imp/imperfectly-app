@@ -434,12 +434,7 @@ export default function ExpertPatients() {
         <View style={styles.cardRow}>
           <Text style={styles.patientName} numberOfLines={1}>{p.name}</Text>
           <View style={styles.badgeRow}>
-            {p.source === "registered" ? (
-              <View style={styles.privateBadge}>
-                <Ionicons name="lock-closed-outline" size={9} color={Colors.primary} />
-                <Text style={styles.privateBadgeText}>Private</Text>
-              </View>
-            ) : (
+            {p.source === "registered" ? null : (
               <View style={[styles.statusPill, { backgroundColor: statusColor(p.lastStatus ?? "") + "22" }]}>
                 <Text style={[styles.statusText, { color: statusColor(p.lastStatus ?? "") }]}>{p.lastStatus}</Text>
               </View>
