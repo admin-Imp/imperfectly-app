@@ -233,7 +233,7 @@ export default function ExpertWalletScreen() {
     <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => router.canGoBack() ? router.back() : router.replace("/(expert)/profile" as any)}
+          onPress={() => router.replace("/(expert)/profile" as any)}
           style={styles.backBtn}
         >
           <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
