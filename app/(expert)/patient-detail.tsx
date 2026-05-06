@@ -333,9 +333,7 @@ export default function PatientDetail() {
             <Ionicons name="chevron-back" size={22} color="#fff" />
           </TouchableOpacity>
           <Text style={s.heroTitle}>Patient Profile</Text>
-          <TouchableOpacity onPress={confirmDelete} style={s.iconBtn} hitSlop={{ top:10,bottom:10,left:10,right:10 }}>
-            <Ionicons name="trash-outline" size={18} color="#FFD0C4" />
-          </TouchableOpacity>
+          <View style={s.iconBtn} />
         </View>
 
         {/* Avatar + info — 2-column row */}
