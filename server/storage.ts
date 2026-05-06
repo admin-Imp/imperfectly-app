@@ -2491,17 +2491,20 @@ export const storage = {
     if (wallet.balance < opts.price) throw new Error("Insufficient wallet balance");
 
     return db.transaction(async (tx) => {
-      // 1. Deduct from wallet
-      await tx.update(wallets)
+      // 1. Deduct from wallet — the WHERE includes balance >= price so a concurrent
+      // deduction that drains funds first will cause 0 rows to match. RETURNING
+      // lets us detect that case: if no row comes back, balance was insufficient
+      // (or a race beat us) and we abort the whole transaction.
+      const [deductedWallet] = await tx.update(wallets)
         .set({ balance: sql`${wallets.balance} - ${opts.price}`, updatedAt: new Date() })
-        .where(and(eq(wallets.userId, opts.buyerUserId), gte(wallets.balance, opts.price)));
+        .where(and(eq(wallets.userId, opts.buyerUserId), gte(wallets.balance, opts.price)))
+        .returning({ balance: wallets.balance });
 
-      // Re-read balance to confirm deduction succeeded (guards against
-      // concurrent purchases draining the wallet between check and update)
-      const [updatedWallet] = await tx.select({ balance: wallets.balance })
-        .from(wallets)
-        .where(eq(wallets.userId, opts.buyerUserId));
-      if (!updatedWallet) throw new Error("Wallet not found after update");
+      if (!deductedWallet) {
+        // Either balance fell below price between our pre-check and the UPDATE,
+        // or the wallet doesn't exist. Both are treated as insufficient funds.
+        throw new Error("Insufficient wallet balance");
+      }
 
       // 2. Wallet transaction record
       await tx.insert(walletTransactions).values({
@@ -2521,7 +2524,7 @@ export const storage = {
         idempotencyKey: opts.idempotencyKey,
       }).returning();
 
-      return { purchaseId: purchase.id, newBalance: updatedWallet.balance };
+      return { purchaseId: purchase.id, newBalance: deductedWallet.balance };
     });
   },
 };

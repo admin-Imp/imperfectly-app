@@ -3994,6 +3994,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!tool) return res.status(404).json({ error: "Tool not found" });
       if (!tool.isActive) return res.status(400).json({ error: "Tool is not active" });
 
+      // Enforce audience at purchase time (not just listing)
+      const buyerRole = doctor ? "expert" : "patient";
+      if (tool.audience === "patients" && buyerRole !== "patient") {
+        return res.status(403).json({ error: "This tool is only available to patients" });
+      }
+      if (tool.audience === "experts" && buyerRole !== "expert") {
+        return res.status(403).json({ error: "This tool is only available to experts" });
+      }
+
       // Attempt atomic purchase (validates balance inside)
       try {
         const result = await storage.purchasePortalTool({
