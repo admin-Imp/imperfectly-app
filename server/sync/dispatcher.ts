@@ -266,7 +266,7 @@ export async function getRecentEvents(limit = 50): Promise<typeof outboundEvents
   return db
     .select()
     .from(outboundEvents)
-    .orderBy(outboundEvents.id)
+    .orderBy(desc(outboundEvents.id))
     .limit(limit);
 }
 

@@ -623,13 +623,16 @@ module.exports = function createBridgeRouter(config = {}) {
     markSyncEventId,          // deprecated legacy
   } = config || {};
 
-  const _hasAtomicGuard = !!withSyncEventGuard;
+  // handleSyncEvent is required in both paths: for legacy it applies events directly;
+  // for the atomic guard path, the guard calls it inside the DB transaction.
+  const _hasAtomicGuard = !!(withSyncEventGuard && handleSyncEvent);
   const _hasLegacyDedup = !!(hasSyncEventId && markSyncEventId && handleSyncEvent);
   const _syncMisconfigured = !_hasAtomicGuard && !_hasLegacyDedup;
 
   if (_syncMisconfigured) {
     const missing = [
-      !withSyncEventGuard && !_hasLegacyDedup && 'withSyncEventGuard (preferred) or hasSyncEventId+markSyncEventId+handleSyncEvent (legacy)',
+      !handleSyncEvent && 'handleSyncEvent',
+      !withSyncEventGuard && !_hasLegacyDedup && 'withSyncEventGuard (preferred) or hasSyncEventId+markSyncEventId (legacy)',
     ].filter(Boolean).join(', ');
     console.error(
       `[portal-sync] MISCONFIGURED: required callback(s) missing — ${missing}. ` +
