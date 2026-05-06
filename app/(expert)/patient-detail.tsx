@@ -12,7 +12,7 @@ import { format, addDays, parseISO } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
 
-const TABS = ["Personal Details", "Appointments", "Case Details", "Tools"] as const;
+const TABS = ["Personal Details", "Appointments", "Case Details", "Tools", "Package"] as const;
 type Tab = typeof TABS[number];
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -444,6 +444,17 @@ export default function PatientDetail() {
               <Ionicons name="clipboard-outline" size={36} color={Colors.textLight} />
               <Text style={s.emptyTitle}>No tools yet</Text>
               <Text style={s.emptyDesc}>Tools assigned to this patient will appear here.</Text>
+            </View>
+          </View>
+        )}
+
+        {/* ── Package ── */}
+        {activeTab === "Package" && (
+          <View style={s.infoCard}>
+            <View style={s.emptyBox}>
+              <Ionicons name="cube-outline" size={36} color={Colors.textLight} />
+              <Text style={s.emptyTitle}>No packages yet</Text>
+              <Text style={s.emptyDesc}>Packages assigned to this patient will appear here.</Text>
             </View>
           </View>
         )}
