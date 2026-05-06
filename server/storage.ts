@@ -93,7 +93,7 @@ export const storage = {
     // password hash to the doctor row so "one login" stays true even
     // after a password change. Hash format is identical on both tables.
     if (updateData.password) {
-      await this.syncPairedPasswordFromUser(id, updateData.password);
+      await this.syncPairedPasswordFromUser(id, updateData.password, tx);
     }
     return user;
   },
@@ -104,20 +104,22 @@ export const storage = {
   // is needed (and re-hashing would actually break the mirror because
   // it would double-hash). Both helpers no-op when no pair exists, so
   // they are safe to call on solo accounts.
-  async syncPairedPasswordFromUser(userId: string, hashedPassword: string): Promise<void> {
-    await db
+  async syncPairedPasswordFromUser(userId: string, hashedPassword: string, tx?: DbOrTx): Promise<void> {
+    const qb = tx ?? db;
+    await qb
       .update(doctors)
       .set({ password: hashedPassword })
       .where(eq(doctors.userId, userId));
   },
 
-  async syncPairedPasswordFromDoctor(doctorId: number, hashedPassword: string): Promise<void> {
-    const [doc] = await db
+  async syncPairedPasswordFromDoctor(doctorId: number, hashedPassword: string, tx?: DbOrTx): Promise<void> {
+    const qb = tx ?? db;
+    const [doc] = await qb
       .select({ userId: doctors.userId })
       .from(doctors)
       .where(eq(doctors.id, doctorId));
     if (!doc?.userId) return;
-    await db
+    await qb
       .update(users)
       .set({ password: hashedPassword })
       .where(eq(users.id, doc.userId));
@@ -447,7 +449,7 @@ export const storage = {
       passwordResetExpiry: null,
     }).where(eq(users.email, email.trim().toLowerCase())).returning();
     if (updated) {
-      await this.syncPairedPasswordFromUser(updated.id, hashed);
+      await this.syncPairedPasswordFromUser(updated.id, hashed, tx);
     }
     return updated ? { id: updated.id, hash: hashed } : null;
   },
@@ -483,7 +485,7 @@ export const storage = {
       )
       .returning();
     if (updated) {
-      await this.syncPairedPasswordFromUser(updated.id, hashed);
+      await this.syncPairedPasswordFromUser(updated.id, hashed, tx);
     }
     return updated || null;
   },
@@ -823,7 +825,7 @@ export const storage = {
     // password. Skip silently for synthetic placeholder emails.
     let pairedUserId: string | null = null;
     if (doc.password && !isSyntheticDoctorEmail(doc.email)) {
-      const [existingUser] = await db.select().from(users).where(eq(users.email, doc.email));
+      const [existingUser] = await qb.select().from(users).where(eq(users.email, doc.email));
       if (existingUser) {
         pairedUserId = existingUser.id;
         // SECURITY: pre-existing user might have a DIFFERENT password than
@@ -834,12 +836,12 @@ export const storage = {
         // Force the patient row to adopt the expert's (already-hashed)
         // canonical password so "one login, one credential" actually holds.
         if (existingUser.password !== doc.password) {
-          await db.update(users)
+          await qb.update(users)
             .set({ password: doc.password })
             .where(eq(users.id, existingUser.id));
         }
       } else {
-        const [newUser] = await db.insert(users).values({
+        const [newUser] = await qb.insert(users).values({
           fullName: doc.name,
           email: doc.email,
           phone: "0000000000",
@@ -849,7 +851,7 @@ export const storage = {
       }
     }
 
-    const updates: Record<string, any> = {};
+    const updates: Record<string, unknown> = {};
     if (pairedUserId) updates.userId = pairedUserId;
     if (!doc.displayCode) {
       updates.displayCode = formatExpertDisplayCode({
@@ -859,7 +861,7 @@ export const storage = {
       });
     }
     if (Object.keys(updates).length > 0) {
-      const [updated] = await db.update(doctors)
+      const [updated] = await qb.update(doctors)
         .set(updates)
         .where(eq(doctors.id, doc.id))
         .returning();
@@ -1071,7 +1073,7 @@ export const storage = {
     const qb = tx ?? db;
     const hashed = hashPassword(newPassword);
     await qb.update(doctors).set({ password: hashed }).where(eq(doctors.id, id));
-    await this.syncPairedPasswordFromDoctor(id, hashed);
+    await this.syncPairedPasswordFromDoctor(id, hashed, tx);
     return hashed; // return hash so callers can include it in sync event payload
   },
 
@@ -1113,7 +1115,7 @@ export const storage = {
       )
       .returning();
     if (updated) {
-      await this.syncPairedPasswordFromDoctor(updated.id, hashed);
+      await this.syncPairedPasswordFromDoctor(updated.id, hashed, tx);
     }
     // Return hash alongside doctor so callers can include it in sync event payload
     return updated ? { ...updated, _newHash: hashed } : null;
@@ -1481,10 +1483,11 @@ export const storage = {
     return rows.map((r) => r.token).filter((t): t is string => !!t);
   },
 
-  async getOrCreateWallet(userId: string) {
-    let [wallet] = await db.select().from(wallets).where(eq(wallets.userId, userId));
+  async getOrCreateWallet(userId: string, tx?: DbOrTx) {
+    const qb = tx ?? db;
+    let [wallet] = await qb.select().from(wallets).where(eq(wallets.userId, userId));
     if (!wallet) {
-      [wallet] = await db.insert(wallets).values({ userId, balance: 0 }).returning();
+      [wallet] = await qb.insert(wallets).values({ userId, balance: 0 }).returning();
     }
     return wallet;
   },
@@ -1497,7 +1500,7 @@ export const storage = {
 
   async addToWallet(userId: string, amount: number, description: string, opts: { razorpayOrderId?: string; razorpayPaymentId?: string } = {}, tx?: DbOrTx) {
     const qb = tx ?? db;
-    await this.getOrCreateWallet(userId);
+    await this.getOrCreateWallet(userId, tx);
     await qb.update(wallets).set({
       balance: sql`${wallets.balance} + ${amount}`,
       updatedAt: new Date(),
@@ -1516,7 +1519,7 @@ export const storage = {
 
   async deductFromWallet(userId: string, amount: number, description: string, appointmentId?: number, tx?: DbOrTx) {
     const qb = tx ?? db;
-    const wallet = await this.getOrCreateWallet(userId);
+    const wallet = await this.getOrCreateWallet(userId, tx);
     if (wallet.balance < amount) throw new Error("Insufficient wallet balance");
     await qb.update(wallets).set({
       balance: sql`${wallets.balance} - ${amount}`,
@@ -1533,7 +1536,7 @@ export const storage = {
 
   async refundToWallet(userId: string, amount: number, description: string, appointmentId?: number, tx?: DbOrTx) {
     const qb = tx ?? db;
-    await this.getOrCreateWallet(userId);
+    await this.getOrCreateWallet(userId, tx);
     await qb.update(wallets).set({
       balance: sql`${wallets.balance} + ${amount}`,
       updatedAt: new Date(),
