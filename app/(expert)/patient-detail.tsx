@@ -370,7 +370,7 @@ export default function PatientDetail() {
       </ScrollView>
 
       {/* Tab content */}
-      <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} key={activeTab}>
+      <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
 
         {/* ── Personal Details ── */}
         {activeTab === "Personal Details" && (
