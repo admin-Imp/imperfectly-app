@@ -489,7 +489,7 @@ const s = StyleSheet.create({
   headerTitle: { flex: 1, textAlign: "center", fontSize: 17, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   deleteBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
 
-  profileCard: { flexDirection: "row", alignItems: "center", backgroundColor: "#fff", marginHorizontal: 16, borderRadius: 18, padding: 16, marginBottom: 4, gap: 14, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  profileCard: { flexDirection: "row", alignItems: "center", backgroundColor: "#fff", marginHorizontal: 16, borderRadius: 18, padding: 16, marginBottom: 0, gap: 14, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   avatar: { width: 58, height: 58, borderRadius: 29, alignItems: "center", justifyContent: "center" },
   avatarText: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff" },
   name: { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
@@ -498,14 +498,14 @@ const s = StyleSheet.create({
   quickActions: { flexDirection: "row", gap: 8 },
   quickBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
 
-  tabBar: { marginTop: 12, marginBottom: 4 },
-  tabBarContent: { paddingHorizontal: 16, gap: 8, alignItems: "center" },
+  tabBar: { marginTop: 10, marginBottom: 0 },
+  tabBarContent: { paddingHorizontal: 16, paddingVertical: 10, gap: 8, alignItems: "center" },
   tabPill: { paddingHorizontal: 18, paddingVertical: 9, borderRadius: 20, backgroundColor: "#EFEFEF" },
   tabPillActive: { backgroundColor: Colors.primary },
   tabLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
   tabLabelActive: { color: "#fff", fontFamily: "Inter_700Bold" },
 
-  scroll: { paddingHorizontal: 16, paddingTop: 16 },
+  scroll: { paddingHorizontal: 16, paddingTop: 10 },
   sectionTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 10, marginTop: 4 },
 
   infoCard: { backgroundColor: "#fff", borderRadius: 16, paddingHorizontal: 16, marginBottom: 20, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
