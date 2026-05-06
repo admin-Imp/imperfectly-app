@@ -123,8 +123,9 @@ export const storage = {
       .where(eq(users.id, doc.userId));
   },
 
-  async getAllUsers(): Promise<User[]> {
-    return db.select().from(users).orderBy(desc(users.createdAt));
+  async getAllUsers(opts?: { limit?: number; offset?: number }): Promise<User[]> {
+    const q = db.select().from(users).orderBy(desc(users.createdAt));
+    return opts?.limit != null ? q.limit(opts.limit).offset(opts.offset ?? 0) : q;
   },
 
   async deleteUser(id: string, tx?: DbOrTx): Promise<void> {
@@ -782,8 +783,9 @@ export const storage = {
     return db.select().from(doctors).where(eq(doctors.status, "active")).orderBy(desc(doctors.createdAt));
   },
 
-  async getAllDoctors(): Promise<Doctor[]> {
-    return db.select().from(doctors).orderBy(desc(doctors.createdAt));
+  async getAllDoctors(opts?: { limit?: number; offset?: number }): Promise<Doctor[]> {
+    const q = db.select().from(doctors).orderBy(desc(doctors.createdAt));
+    return opts?.limit != null ? q.limit(opts.limit).offset(opts.offset ?? 0) : q;
   },
 
   async getDoctorById(id: number): Promise<Doctor | undefined> {
@@ -1213,8 +1215,8 @@ export const storage = {
     return rows;
   },
 
-  async getAllAppointments(): Promise<any[]> {
-    const rows = await db
+  async getAllAppointments(opts?: { limit?: number; offset?: number }): Promise<any[]> {
+    const q = db
       .select({
         id: appointments.id,
         userId: appointments.userId,
@@ -1251,7 +1253,7 @@ export const storage = {
       .leftJoin(serviceSubcategories, eq(appointments.subcategoryId, serviceSubcategories.id))
       .leftJoin(serviceCategories, eq(serviceSubcategories.categoryId, serviceCategories.id))
       .orderBy(desc(appointments.createdAt));
-    return rows;
+    return opts?.limit != null ? q.limit(opts.limit).offset(opts.offset ?? 0) : q;
   },
 
   async getAppointmentById(id: number): Promise<Appointment | undefined> {
@@ -1548,8 +1550,8 @@ export const storage = {
     return db.select().from(walletTransactions).where(eq(walletTransactions.userId, userId)).orderBy(desc(walletTransactions.createdAt));
   },
 
-  async getAllTransactions() {
-    const rows = await db
+  async getAllTransactions(opts?: { limit?: number; offset?: number }) {
+    const q = db
       .select({
         id: walletTransactions.id,
         userId: walletTransactions.userId,
@@ -1567,7 +1569,7 @@ export const storage = {
       .from(walletTransactions)
       .leftJoin(users, eq(walletTransactions.userId, users.id))
       .orderBy(desc(walletTransactions.createdAt));
-    return rows;
+    return opts?.limit != null ? q.limit(opts.limit).offset(opts.offset ?? 0) : q;
   },
 
   async createInvoice(data: { userId: string; appointmentId?: number; amount: number; discount?: number; finalAmount: number; couponCode?: string; paymentMethod: string }, tx?: DbOrTx) {

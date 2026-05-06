@@ -641,7 +641,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const updated = await db.transaction(async (tx) => {
         const u = await storage.updateDoctor(doctorId, { availability }, tx);
         await enqueueEvent("doctor.updated", "doctor", String(doctorId), {
-          id: doctorId, availability, updatedAt: new Date().toISOString(),
+          id: (u as any).id, doctorId: (u as any).doctorId, name: (u as any).name,
+          email: (u as any).email, expertType: (u as any).expertType,
+          status: (u as any).status ?? "active",
+          photoUrl: (u as any).photoUrl ?? null, area: (u as any).area ?? null,
+          city: (u as any).city ?? null, pincode: (u as any).pincode ?? null,
+          experienceYears: (u as any).experienceYears ?? 0,
+          skills: (u as any).skills ?? [], consultationModes: (u as any).consultationModes ?? [],
+          specialties: (u as any).specialties ?? [], qualifications: (u as any).qualifications ?? [],
+          languages: (u as any).languages ?? [], consultationFee: (u as any).consultationFee ?? 0,
+          availability: (u as any).availability ?? {},
         }, tx);
         return u;
       });
@@ -663,7 +672,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const updated = await db.transaction(async (tx) => {
         const u = await storage.updateDoctor(doctorId, updates, tx);
         await enqueueEvent("doctor.updated", "doctor", String(doctorId), {
-          id: doctorId, ...updates, updatedAt: new Date().toISOString(),
+          id: (u as any).id, doctorId: (u as any).doctorId, name: (u as any).name,
+          email: (u as any).email, expertType: (u as any).expertType,
+          status: (u as any).status ?? "active",
+          photoUrl: (u as any).photoUrl ?? null, area: (u as any).area ?? null,
+          city: (u as any).city ?? null, pincode: (u as any).pincode ?? null,
+          experienceYears: (u as any).experienceYears ?? 0,
+          skills: (u as any).skills ?? [], consultationModes: (u as any).consultationModes ?? [],
+          specialties: (u as any).specialties ?? [], qualifications: (u as any).qualifications ?? [],
+          languages: (u as any).languages ?? [], consultationFee: (u as any).consultationFee ?? 0,
+          availability: (u as any).availability ?? {},
         }, tx);
         return u;
       });
@@ -754,7 +772,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const updated = await db.transaction(async (tx) => {
         const u = await storage.updateDoctor(doctorId, { email }, tx);
         await enqueueEvent("doctor.updated", "doctor", String(doctorId), {
-          id: doctorId, email, updatedAt: new Date().toISOString(),
+          id: (u as any).id, doctorId: (u as any).doctorId, name: (u as any).name,
+          email: (u as any).email, expertType: (u as any).expertType,
+          status: (u as any).status ?? "active",
+          photoUrl: (u as any).photoUrl ?? null, area: (u as any).area ?? null,
+          city: (u as any).city ?? null, pincode: (u as any).pincode ?? null,
+          experienceYears: (u as any).experienceYears ?? 0,
+          skills: (u as any).skills ?? [], consultationModes: (u as any).consultationModes ?? [],
+          specialties: (u as any).specialties ?? [], qualifications: (u as any).qualifications ?? [],
+          languages: (u as any).languages ?? [], consultationFee: (u as any).consultationFee ?? 0,
+          availability: (u as any).availability ?? {},
         }, tx);
         return u;
       });
@@ -1078,15 +1105,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const combinedNotes = notes?.trim()
         ? `[For: ${patient.name}] ${notes.trim()}`
         : `[For: ${patient.name}]`;
-      const appt = await storage.createAppointment({
-        userId: doctor.userId,
-        doctorId,
-        appointmentDate,
-        appointmentTime,
-        mode,
-        notes: combinedNotes,
-        status: "Confirmed",
-        paymentStatus: "Paid",
+      const appt = await db.transaction(async (tx) => {
+        const a = await storage.createAppointment({
+          userId: doctor.userId,
+          doctorId,
+          appointmentDate,
+          appointmentTime,
+          mode,
+          notes: combinedNotes,
+          status: "Confirmed",
+          paymentStatus: "Paid",
+        }, tx);
+        await enqueueEvent("appointment.created", "appointment", String(a.id), {
+          id: a.id, userId: a.userId, doctorId: a.doctorId ?? null,
+          appointmentDate: a.appointmentDate, appointmentTime: a.appointmentTime,
+          mode: a.mode, status: "Confirmed", paymentStatus: "Paid",
+          notes: a.notes ?? null,
+          createdAt: (a.createdAt as Date | null)?.toISOString?.() ?? null,
+        }, tx);
+        return a;
       });
       res.status(201).json({ appointment: appt });
 
@@ -2240,9 +2277,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/admin/users", adminAuth, async (_req: Request, res: Response) => {
+  app.get("/api/admin/users", adminAuth, async (req: Request, res: Response) => {
     try {
-      const allUsers = await storage.getAllUsers();
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : undefined;
+      const offset = req.query.offset ? parseInt(req.query.offset as string) : undefined;
+      const allUsers = await storage.getAllUsers(limit != null ? { limit, offset } : undefined);
       const safeUsers = allUsers.map(({ password, ...u }) => u);
       res.json(safeUsers);
     } catch (error: any) {
@@ -2432,9 +2471,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/admin/doctors", adminAuth, async (_req: Request, res: Response) => {
+  app.get("/api/admin/doctors", adminAuth, async (req: Request, res: Response) => {
     try {
-      const docs = await storage.getAllDoctors();
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : undefined;
+      const offset = req.query.offset ? parseInt(req.query.offset as string) : undefined;
+      const docs = await storage.getAllDoctors(limit != null ? { limit, offset } : undefined);
       res.json(docs);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -2480,14 +2521,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doc = await db.transaction(async (tx) => {
         const d = await storage.createDoctor(data, tx);
         await enqueueEvent("doctor.created", "doctor", String(d.id), {
-          id: d.id,
-          doctorId: (d as any).doctorId,
-          name: (d as any).name,
-          email: (d as any).email,
-          expertType: (d as any).expertType,
+          id: (d as any).id, doctorId: (d as any).doctorId, name: (d as any).name,
+          email: (d as any).email, expertType: (d as any).expertType,
           status: (d as any).status ?? "active",
-          consultationFee: (d as any).consultationFee ?? 0,
-          city: (d as any).city ?? null,
+          photoUrl: (d as any).photoUrl ?? null, area: (d as any).area ?? null,
+          city: (d as any).city ?? null, pincode: (d as any).pincode ?? null,
+          experienceYears: (d as any).experienceYears ?? 0,
+          skills: (d as any).skills ?? [], consultationModes: (d as any).consultationModes ?? [],
+          specialties: (d as any).specialties ?? [], qualifications: (d as any).qualifications ?? [],
+          languages: (d as any).languages ?? [], consultationFee: (d as any).consultationFee ?? 0,
+          availability: (d as any).availability ?? {},
           createdAt: ((d as any).createdAt as Date | null)?.toISOString?.() ?? null,
         }, tx);
         return d;
@@ -2562,14 +2605,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doc = await db.transaction(async (tx) => {
         const d = await storage.updateDoctor(id, data, tx);
         await enqueueEvent("doctor.updated", "doctor", String(id), {
-          id,
-          doctorId: (d as any).doctorId,
-          name: (d as any).name,
-          email: (d as any).email,
-          expertType: (d as any).expertType,
-          status: (d as any).status,
-          consultationFee: (d as any).consultationFee ?? 0,
-          city: (d as any).city ?? null,
+          id: (d as any).id, doctorId: (d as any).doctorId, name: (d as any).name,
+          email: (d as any).email, expertType: (d as any).expertType,
+          status: (d as any).status ?? "active",
+          photoUrl: (d as any).photoUrl ?? null, area: (d as any).area ?? null,
+          city: (d as any).city ?? null, pincode: (d as any).pincode ?? null,
+          experienceYears: (d as any).experienceYears ?? 0,
+          skills: (d as any).skills ?? [], consultationModes: (d as any).consultationModes ?? [],
+          specialties: (d as any).specialties ?? [], qualifications: (d as any).qualifications ?? [],
+          languages: (d as any).languages ?? [], consultationFee: (d as any).consultationFee ?? 0,
+          availability: (d as any).availability ?? {},
         }, tx);
         return d;
       });
@@ -3186,6 +3231,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
             }, tx);
           }
 
+          if (inv?.id) {
+            await enqueueEvent("invoice.created", "invoice", String(inv.id), {
+              id: inv.id, userId: (inv as any).userId,
+              appointmentId: (inv as any).appointmentId ?? null,
+              invoiceNumber: (inv as any).invoiceNumber ?? null,
+              amount: (inv as any).amount, discount: (inv as any).discount ?? 0,
+              finalAmount: (inv as any).finalAmount,
+              paymentMethod: (inv as any).paymentMethod,
+              couponCode: (inv as any).couponCode ?? null,
+              status: (inv as any).status ?? "paid",
+              createdAt: ((inv as any).createdAt as Date | null)?.toISOString?.() ?? null,
+            }, tx);
+          }
+
           return {
             appt: { ...newAppt, paymentStatus: "Paid" },
             invoice: inv,
@@ -3330,9 +3389,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/admin/appointments", adminAuth, async (_req: Request, res: Response) => {
+  app.get("/api/admin/appointments", adminAuth, async (req: Request, res: Response) => {
     try {
-      const appts = await storage.getAllAppointments();
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : undefined;
+      const offset = req.query.offset ? parseInt(req.query.offset as string) : undefined;
+      const appts = await storage.getAllAppointments(limit != null ? { limit, offset } : undefined);
       res.json(appts);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -3569,28 +3630,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
       try {
-        const walletTx = await db.transaction(async (tx) => {
+        // Single atomic transaction: deduct + invoice + coupon + paymentStatus + outbox events.
+        // No window between committed business writes and their outbox entries.
+        const { walletTx, invoice, newBalance } = await db.transaction(async (tx) => {
           const t = await storage.deductFromWallet(userId, finalAmount, description || "Appointment payment", appointmentId, tx);
+          const inv = await storage.createInvoice({
+            userId, appointmentId, amount, discount, finalAmount,
+            couponCode: couponCode || undefined, paymentMethod: "wallet",
+          }, tx);
+          if (couponId) {
+            await storage.incrementCouponUse(couponId, tx);
+            if (inv?.id) {
+              await storage.attachInvoiceToCouponRedemption(userId, couponId, inv.id, tx);
+            }
+          }
+          if (appointmentId) await storage.updateAppointment(appointmentId, { paymentStatus: "Paid" }, tx);
           await enqueueEvent("wallet.transaction", "wallet_transaction", String(t?.id ?? `wallet-pay-${Date.now()}`), {
             userId, type: "payment", amount: finalAmount, description: description || "Appointment payment",
             appointmentId: appointmentId ?? null, status: "completed", balanceAfter: t.newBalance,
           }, tx);
-          return t;
-        });
-        const invoice = await storage.createInvoice({
-          userId, appointmentId, amount, discount, finalAmount,
-          couponCode: couponCode || undefined, paymentMethod: "wallet",
-        });
-        if (couponId) {
-          await storage.incrementCouponUse(couponId);
-          if (invoice?.id) {
-            await storage.attachInvoiceToCouponRedemption(userId, couponId, invoice.id);
-            couponFinalized = true;
+          if (appointmentId) {
+            await enqueueEvent("appointment.updated", "appointment", String(appointmentId), {
+              id: appointmentId, paymentStatus: "Paid",
+            }, tx);
           }
-        }
-        if (appointmentId) await storage.updateAppointment(appointmentId, { paymentStatus: "Paid" });
-        const wallet = await storage.getOrCreateWallet(userId);
-        res.json({ success: true, balance: wallet.balance, invoice, discount, finalAmount, transaction: walletTx });
+          if (inv?.id) {
+            await enqueueEvent("invoice.created", "invoice", String(inv.id), {
+              id: inv.id, userId: (inv as any).userId,
+              appointmentId: (inv as any).appointmentId ?? null,
+              invoiceNumber: (inv as any).invoiceNumber ?? null,
+              amount: (inv as any).amount, discount: (inv as any).discount ?? 0,
+              finalAmount: (inv as any).finalAmount,
+              paymentMethod: (inv as any).paymentMethod,
+              couponCode: (inv as any).couponCode ?? null,
+              status: (inv as any).status ?? "paid",
+              createdAt: ((inv as any).createdAt as Date | null)?.toISOString?.() ?? null,
+            }, tx);
+          }
+          return { walletTx: t, invoice: inv, newBalance: t.newBalance };
+        });
+        if (couponId) couponFinalized = true;
+        res.json({ success: true, balance: newBalance, invoice, discount, finalAmount, transaction: walletTx });
       } catch (innerErr) {
         await releaseCouponIfReserved();
         throw innerErr;
@@ -3889,9 +3969,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/admin/wallet/transactions", adminAuth, async (_req: Request, res: Response) => {
+  app.get("/api/admin/wallet/transactions", adminAuth, async (req: Request, res: Response) => {
     try {
-      const txns = await storage.getAllTransactions();
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : undefined;
+      const offset = req.query.offset ? parseInt(req.query.offset as string) : undefined;
+      const txns = await storage.getAllTransactions(limit != null ? { limit, offset } : undefined);
       res.json(txns);
     } catch (error: any) {
       res.status(500).json({ error: error.message });

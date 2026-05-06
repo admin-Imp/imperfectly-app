@@ -3,26 +3,31 @@
  * portal-bridge/backfill.js
  *
  * One-shot backfill tool. Run this ONCE at cutover to replay every existing
- * user, doctor, appointment, and wallet transaction from the app into the
- * portal's /api/sync/intake endpoint (same handler as the live outbox).
+ * user, doctor, appointment, wallet transaction, and invoice from the app into
+ * the portal's /api/sync/intake endpoint (same handler as the live outbox).
  *
  * Usage:
  *   node portal-bridge/backfill.js \
  *     --app-url   https://<your-repl>.replit.app \
  *     --app-token <admin-jwt-from-app-login> \
  *     [--portal-url https://portal.imperfectly.co] \
+ *     [--page-size 200] \
  *     [--dry-run]
  *
- * The script reads from four paginated app endpoints, builds a synthetic
- * event envelope for each record, signs it with PORTAL_SYNC_SECRET (env var),
- * and POSTs to the portal's intake.  It outputs progress to stdout and writes
- * a JSON summary to backfill-results-<timestamp>.json.
+ * The script reads from paginated app admin endpoints (limit + offset), builds
+ * a synthetic event envelope for each record, signs it with PORTAL_SYNC_SECRET
+ * (env var), and POSTs to the portal's intake endpoint.  It outputs progress
+ * to stdout and writes a JSON summary to backfill-results-<timestamp>.json.
  *
  * Required env var:
  *   PORTAL_SYNC_SECRET   — HMAC signing key (same as app's PORTAL_SYNC_SECRET)
  *
  * The portal intake handler is idempotent (dedups on eventId), so re-running
  * this script is safe even if it was interrupted.
+ *
+ * At the end a row-count parity check compares records processed against the
+ * totals returned by the admin summary endpoint; a mismatch is flagged as a
+ * warning so operators can investigate before cutover.
  */
 
 'use strict';
@@ -39,11 +44,12 @@ function getArg(flag) {
   return i !== -1 ? args[i + 1] : undefined;
 }
 
-const APP_URL = (getArg('--app-url') || process.env.BACKFILL_APP_URL || '').replace(/\/$/, '');
-const APP_TOKEN = getArg('--app-token') || process.env.BACKFILL_APP_TOKEN || '';
-const PORTAL_URL = (getArg('--portal-url') || process.env.PORTAL_BASE_URL || 'https://portal.imperfectly.co').replace(/\/$/, '');
-const DRY_RUN = args.includes('--dry-run');
+const APP_URL    = (getArg('--app-url')    || process.env.BACKFILL_APP_URL    || '').replace(/\/$/, '');
+const APP_TOKEN  =  getArg('--app-token')  || process.env.BACKFILL_APP_TOKEN  || '';
+const PORTAL_URL = (getArg('--portal-url') || process.env.PORTAL_BASE_URL     || 'https://portal.imperfectly.co').replace(/\/$/, '');
+const DRY_RUN    = args.includes('--dry-run');
 const SYNC_SECRET = process.env.PORTAL_SYNC_SECRET || process.env.PORTAL_BRIDGE_SECRET || '';
+const PAGE_SIZE  = parseInt(getArg('--page-size') || '200', 10);
 
 if (!APP_URL) {
   console.error('[backfill] ERROR: --app-url is required (e.g. https://my-app.replit.app)');
@@ -59,9 +65,10 @@ if (!SYNC_SECRET) {
 }
 
 const INTAKE_URL = `${PORTAL_URL}/api/sync/intake`;
-console.log(`[backfill] app     : ${APP_URL}`);
-console.log(`[backfill] intake  : ${INTAKE_URL}`);
-console.log(`[backfill] dry-run : ${DRY_RUN}`);
+console.log(`[backfill] app      : ${APP_URL}`);
+console.log(`[backfill] intake   : ${INTAKE_URL}`);
+console.log(`[backfill] page-size: ${PAGE_SIZE}`);
+console.log(`[backfill] dry-run  : ${DRY_RUN}`);
 console.log();
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -70,16 +77,31 @@ function sign(body) {
   return 'sha256=' + crypto.createHmac('sha256', SYNC_SECRET).update(body).digest('hex');
 }
 
-function uuid() {
-  return crypto.randomUUID ? crypto.randomUUID() : require('crypto').randomUUID();
-}
-
 async function appGet(path) {
   const resp = await fetch(`${APP_URL}${path}`, {
     headers: { Authorization: `Bearer ${APP_TOKEN}` },
   });
   if (!resp.ok) throw new Error(`app GET ${path} → HTTP ${resp.status}`);
   return resp.json();
+}
+
+/**
+ * Fetch all pages from a paginated admin endpoint.
+ * Endpoints accept ?limit=N&offset=N and return a JSON array.
+ * Stops when a page returns fewer than PAGE_SIZE records.
+ */
+async function fetchAllPages(basePath) {
+  const all = [];
+  let offset = 0;
+  while (true) {
+    const sep = basePath.includes('?') ? '&' : '?';
+    const page = await appGet(`${basePath}${sep}limit=${PAGE_SIZE}&offset=${offset}`);
+    if (!Array.isArray(page)) throw new Error(`Expected array from ${basePath}, got ${typeof page}`);
+    all.push(...page);
+    if (page.length < PAGE_SIZE) break;
+    offset += PAGE_SIZE;
+  }
+  return all;
 }
 
 async function sendEvent(envelope) {
@@ -102,13 +124,39 @@ async function sendEvent(envelope) {
   return data;
 }
 
+// ── Canonical payload builders ────────────────────────────────────────────────
+
+function doctorPayload(d) {
+  return {
+    id: d.id,
+    doctorId: d.doctorId,
+    name: d.name,
+    email: d.email,
+    expertType: d.expertType,
+    status: d.status ?? 'active',
+    photoUrl: d.photoUrl ?? null,
+    area: d.area ?? null,
+    city: d.city ?? null,
+    pincode: d.pincode ?? null,
+    experienceYears: d.experienceYears ?? 0,
+    skills: d.skills ?? [],
+    consultationModes: d.consultationModes ?? [],
+    specialties: d.specialties ?? [],
+    qualifications: d.qualifications ?? [],
+    languages: d.languages ?? [],
+    consultationFee: d.consultationFee ?? 0,
+    availability: d.availability ?? {},
+    createdAt: d.createdAt ?? null,
+  };
+}
+
 // ── Backfill sections ──────────────────────────────────────────────────────────
 
-const results = { users: 0, doctors: 0, appointments: 0, walletTx: 0, errors: [] };
+const results = { users: 0, doctors: 0, appointments: 0, walletTx: 0, invoices: 0, errors: [] };
 
 async function backfillUsers() {
   console.log('[backfill] === Users ===');
-  const users = await appGet('/api/admin/users');
+  const users = await fetchAllPages('/api/admin/users');
   for (const u of users) {
     try {
       await sendEvent({
@@ -142,7 +190,7 @@ async function backfillUsers() {
 
 async function backfillDoctors() {
   console.log('[backfill] === Doctors ===');
-  const doctors = await appGet('/api/admin/doctors');
+  const doctors = await fetchAllPages('/api/admin/doctors');
   for (const d of doctors) {
     try {
       await sendEvent({
@@ -151,17 +199,7 @@ async function backfillDoctors() {
         entityType: 'doctor',
         entityId: String(d.id),
         occurredAt: d.createdAt || new Date().toISOString(),
-        payload: {
-          id: d.id,
-          doctorId: d.doctorId,
-          name: d.name,
-          email: d.email,
-          expertType: d.expertType,
-          status: d.status ?? 'active',
-          consultationFee: d.consultationFee ?? 0,
-          city: d.city ?? null,
-          createdAt: d.createdAt ?? null,
-        },
+        payload: doctorPayload(d),
       });
       results.doctors++;
       process.stdout.write('.');
@@ -170,12 +208,12 @@ async function backfillDoctors() {
       process.stdout.write('E');
     }
   }
-  console.log(`\n[backfill] doctors: ${results.doctors} ok`);
+  console.log(`\n[backfill] doctors: ${results.doctors} ok, ${results.errors.filter(e => e.entity === 'doctor').length} errors`);
 }
 
 async function backfillAppointments() {
   console.log('[backfill] === Appointments ===');
-  const appts = await appGet('/api/admin/appointments');
+  const appts = await fetchAllPages('/api/admin/appointments');
   for (const a of appts) {
     try {
       await sendEvent({
@@ -204,12 +242,12 @@ async function backfillAppointments() {
       process.stdout.write('E');
     }
   }
-  console.log(`\n[backfill] appointments: ${results.appointments} ok`);
+  console.log(`\n[backfill] appointments: ${results.appointments} ok, ${results.errors.filter(e => e.entity === 'appointment').length} errors`);
 }
 
 async function backfillWalletTransactions() {
   console.log('[backfill] === Wallet Transactions ===');
-  const txs = await appGet('/api/admin/transactions');
+  const txs = await fetchAllPages('/api/admin/wallet/transactions');
   for (const tx of txs) {
     try {
       await sendEvent({
@@ -236,7 +274,75 @@ async function backfillWalletTransactions() {
       process.stdout.write('E');
     }
   }
-  console.log(`\n[backfill] wallet transactions: ${results.walletTx} ok`);
+  console.log(`\n[backfill] wallet transactions: ${results.walletTx} ok, ${results.errors.filter(e => e.entity === 'wallet_tx').length} errors`);
+}
+
+async function backfillInvoices() {
+  console.log('[backfill] === Invoices ===');
+  const invs = await fetchAllPages('/api/admin/wallet/invoices');
+  for (const inv of invs) {
+    try {
+      await sendEvent({
+        eventId: `backfill-invoice-${inv.id}`,
+        eventType: 'invoice.created',
+        entityType: 'invoice',
+        entityId: String(inv.id),
+        occurredAt: inv.createdAt || new Date().toISOString(),
+        payload: {
+          id: inv.id,
+          userId: inv.userId,
+          appointmentId: inv.appointmentId ?? null,
+          invoiceNumber: inv.invoiceNumber ?? null,
+          amount: inv.amount,
+          discount: inv.discount ?? 0,
+          finalAmount: inv.finalAmount,
+          paymentMethod: inv.paymentMethod,
+          couponCode: inv.couponCode ?? null,
+          status: inv.status ?? 'paid',
+          createdAt: inv.createdAt ?? null,
+        },
+      });
+      results.invoices++;
+      process.stdout.write('.');
+    } catch (e) {
+      results.errors.push({ entity: 'invoice', id: inv.id, error: e.message });
+      process.stdout.write('E');
+    }
+  }
+  console.log(`\n[backfill] invoices: ${results.invoices} ok, ${results.errors.filter(e => e.entity === 'invoice').length} errors`);
+}
+
+// ── Row-count parity check ────────────────────────────────────────────────────
+
+async function checkParity() {
+  console.log('\n[backfill] === Parity Check ===');
+  try {
+    // We use a lightweight admin stats endpoint if available; otherwise skip gracefully.
+    const stats = await appGet('/api/admin/stats').catch(() => null);
+    if (!stats) {
+      console.log('[backfill] /api/admin/stats not available — skipping parity check');
+      return;
+    }
+    const checks = [
+      { label: 'users',        sent: results.users,       total: stats.totalUsers       },
+      { label: 'doctors',      sent: results.doctors,     total: stats.totalDoctors     },
+      { label: 'appointments', sent: results.appointments, total: stats.totalAppointments },
+    ];
+    let ok = true;
+    for (const c of checks) {
+      if (c.total != null && c.sent !== c.total) {
+        console.warn(`[backfill] PARITY MISMATCH: ${c.label} sent=${c.sent}, app total=${c.total}`);
+        ok = false;
+      } else if (c.total != null) {
+        console.log(`[backfill] parity ok: ${c.label} ${c.sent}/${c.total}`);
+      }
+    }
+    if (!ok) {
+      console.warn('[backfill] WARNING: parity mismatches detected — investigate before cutover');
+    }
+  } catch (e) {
+    console.warn('[backfill] parity check failed:', e.message);
+  }
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────────
@@ -247,12 +353,13 @@ async function backfillWalletTransactions() {
     await backfillUsers();
     await backfillDoctors();
     await backfillAppointments();
-    // Wallet transactions endpoint may not exist — skip gracefully
-    try {
-      await backfillWalletTransactions();
-    } catch (e) {
+    try { await backfillWalletTransactions(); } catch (e) {
       console.warn('[backfill] wallet transactions skipped:', e.message);
     }
+    try { await backfillInvoices(); } catch (e) {
+      console.warn('[backfill] invoices skipped:', e.message);
+    }
+    await checkParity();
   } catch (e) {
     console.error('[backfill] FATAL:', e.message);
   }
@@ -264,6 +371,7 @@ async function backfillWalletTransactions() {
   console.log(`[backfill] Doctors:       ${results.doctors}`);
   console.log(`[backfill] Appointments:  ${results.appointments}`);
   console.log(`[backfill] Wallet txs:    ${results.walletTx}`);
+  console.log(`[backfill] Invoices:      ${results.invoices}`);
   console.log(`[backfill] Errors:        ${results.errors.length}`);
   console.log(`[backfill] Time:          ${elapsed}s`);
   console.log(`[backfill] ═══════════════════════════════`);
