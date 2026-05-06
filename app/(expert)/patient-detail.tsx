@@ -22,6 +22,7 @@ type PrivatePatient = {
   phone?: string | null; email?: string | null;
   age?: number | null; gender?: string | null; notes?: string | null;
   address?: string | null;
+  chiefComplaint?: string | null;
   emergencyContactName?: string | null;
   emergencyContactPhone?: string | null;
   emergencyContactRelation?: string | null;
@@ -294,6 +295,8 @@ export default function PatientDetail() {
   const [activeTab, setActiveTab] = useState<Tab>("Personal Details");
   const [editVisible, setEditVisible] = useState(false);
   const [bookVisible, setBookVisible] = useState(false);
+  const [complaint, setComplaint] = useState("");
+  const [complaintSaved, setComplaintSaved] = useState(false);
   const qc = useQueryClient();
 
   const { data: patients = [], isLoading } = useQuery<PrivatePatient[]>({
@@ -304,6 +307,26 @@ export default function PatientDetail() {
   });
 
   const patient = patients.find(p => p.id === patientId) ?? null;
+
+  useEffect(() => {
+    if (patient) {
+      setComplaint(patient.chiefComplaint ?? "");
+      setComplaintSaved(false);
+    }
+  }, [patient?.id]);
+
+  const saveComplaint = async () => {
+    if (!patient) return;
+    try {
+      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { chiefComplaint: complaint });
+      if (res.ok) {
+        qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
+        setComplaintSaved(true);
+        setTimeout(() => setComplaintSaved(false), 2000);
+      }
+    } catch {}
+  };
+
   const patientAppts = allAppts.filter(a =>
     patient && (a.patientName?.toLowerCase() === patient.name.toLowerCase())
   ).sort((a, b) => b.appointmentDate.localeCompare(a.appointmentDate));
@@ -475,7 +498,35 @@ export default function PatientDetail() {
 
         {/* Case Details */}
         {activeTab === "Case Details" && (
-          <EmptyState icon="folder-open-outline" title="No case details yet" desc="Clinical notes and case history will appear here." />
+          <>
+            <Text style={s.sectionLabel}>Chief Complaint</Text>
+            <View style={s.card}>
+              <TextInput
+                style={s.complaintInput}
+                placeholder="Describe the patient's primary complaint or reason for seeking care…"
+                placeholderTextColor={Colors.textLight}
+                value={complaint}
+                onChangeText={(v) => { setComplaint(v); setComplaintSaved(false); }}
+                multiline
+                numberOfLines={6}
+                textAlignVertical="top"
+              />
+              <TouchableOpacity
+                style={[s.complaintSaveBtn, complaintSaved && s.complaintSaveBtnDone]}
+                onPress={saveComplaint}
+                activeOpacity={0.85}
+              >
+                <Ionicons
+                  name={complaintSaved ? "checkmark-circle" : "save-outline"}
+                  size={16}
+                  color={complaintSaved ? "#2E7D32" : Colors.primary}
+                />
+                <Text style={[s.complaintSaveBtnText, complaintSaved && { color: "#2E7D32" }]}>
+                  {complaintSaved ? "Saved" : "Save"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </>
         )}
 
         {/* Tools */}
@@ -552,6 +603,19 @@ const s = StyleSheet.create({
   heroName: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff" },
   heroSub: { fontSize: 14, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", marginTop: 4 },
   heroDuration: { fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.65)", marginTop: 4 },
+
+  complaintInput: {
+    fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary,
+    minHeight: 130, paddingTop: 4, paddingBottom: 8,
+  },
+  complaintSaveBtn: {
+    flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-end",
+    paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20,
+    borderWidth: 1, borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "10",
+    marginTop: 8,
+  },
+  complaintSaveBtnDone: { borderColor: "#2E7D32" + "40", backgroundColor: "#2E7D3210" },
+  complaintSaveBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
 
   editRowBtn: {
     flexDirection: "row", alignItems: "center", gap: 8,
