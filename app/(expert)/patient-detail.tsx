@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   Platform, ActivityIndicator, Alert, Modal,
-  KeyboardAvoidingView, TextInput,
+  KeyboardAvoidingView, TextInput, Animated, Dimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -11,6 +11,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { format, addDays, parseISO } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
+
+const SCREEN_W = Dimensions.get("window").width;
+const TABS = ["Personal Details", "Appointments", "Assessments"] as const;
+type Tab = typeof TABS[number];
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -256,34 +260,36 @@ export default function PatientDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const patientId = Number(id);
 
+  const [activeTab, setActiveTab] = useState<Tab>("Personal Details");
+  const indicatorAnim = useRef(new Animated.Value(0)).current;
   const [editVisible, setEditVisible] = useState(false);
   const [bookVisible, setBookVisible] = useState(false);
-
   const qc = useQueryClient();
 
   const { data: patients = [], isLoading } = useQuery<PrivatePatient[]>({
     queryKey: ["/api/expert/private-patients"],
   });
-
   const { data: allAppts = [] } = useQuery<Appointment[]>({
     queryKey: ["/api/expert/appointments"],
   });
 
   const patient = patients.find(p => p.id === patientId) ?? null;
-
   const patientAppts = allAppts.filter(a =>
     patient && (a.patientName?.toLowerCase() === patient.name.toLowerCase())
   ).sort((a, b) => b.appointmentDate.localeCompare(a.appointmentDate));
+
+  const switchTab = (tab: Tab) => {
+    const idx = TABS.indexOf(tab);
+    Animated.spring(indicatorAnim, { toValue: idx, useNativeDriver: true, tension: 180, friction: 20 }).start();
+    setActiveTab(tab);
+  };
 
   const deleteMutation = useMutation({
     mutationFn: async () => {
       const res = await apiRequest("DELETE", `/api/expert/private-patients/${patientId}`);
       if (!res.ok && res.status !== 204) throw new Error("Failed to delete");
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
-      router.back();
-    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] }); router.back(); },
     onError: (e: any) => {
       const msg = e?.message || "Could not delete patient";
       if (Platform.OS === "web") window.alert(msg);
@@ -294,7 +300,7 @@ export default function PatientDetail() {
   const confirmDelete = () => {
     const doDelete = () => deleteMutation.mutate();
     if (Platform.OS === "web") {
-      if (window.confirm(`Remove ${patient?.name} from your private patient list?`)) doDelete();
+      if (window.confirm(`Remove ${patient?.name}?`)) doDelete();
     } else {
       Alert.alert("Delete Patient", `Remove ${patient?.name}? This cannot be undone.`, [
         { text: "Cancel", style: "cancel" },
@@ -306,13 +312,8 @@ export default function PatientDetail() {
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   if (isLoading) {
-    return (
-      <View style={[s.center, { paddingTop: topPad }]}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-      </View>
-    );
+    return <View style={[s.center, { paddingTop: topPad }]}><ActivityIndicator size="large" color={Colors.primary} /></View>;
   }
-
   if (!patient) {
     return (
       <View style={[s.center, { paddingTop: topPad }]}>
@@ -326,11 +327,14 @@ export default function PatientDetail() {
   }
 
   const color = avatarColor(`priv-${patient.id}`);
-  const statusColor = (st: string) => {
-    if (st === "confirmed") return "#43A047";
-    if (st === "cancelled") return "#E53935";
-    return Colors.primary;
-  };
+  const statusColor = (st: string) => st === "confirmed" ? "#43A047" : st === "cancelled" ? "#E53935" : Colors.primary;
+
+  // Tab indicator width and position
+  const tabW = SCREEN_W / TABS.length;
+  const indicatorX = indicatorAnim.interpolate({
+    inputRange: [0, 1, 2],
+    outputRange: [0, tabW, tabW * 2],
+  });
 
   return (
     <View style={[s.container, { paddingTop: topPad }]}>
@@ -345,97 +349,111 @@ export default function PatientDetail() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
-        {/* Avatar + name */}
-        <View style={s.profileCard}>
-          <View style={[s.avatar, { backgroundColor: color }]}>
-            <Text style={s.avatarText}>{initials(patient.name)}</Text>
-          </View>
-          <Text style={s.name}>{patient.name}</Text>
+      {/* Avatar card */}
+      <View style={s.profileCard}>
+        <View style={[s.avatar, { backgroundColor: color }]}>
+          <Text style={s.avatarText}>{initials(patient.name)}</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.name} numberOfLines={1}>{patient.name}</Text>
           {patient.gender || patient.age ? (
-            <Text style={s.subInfo}>
-              {[patient.gender, patient.age ? `${patient.age} yrs` : null].filter(Boolean).join(" · ")}
-            </Text>
+            <Text style={s.subInfo}>{[patient.gender, patient.age ? `${patient.age} yrs` : null].filter(Boolean).join(" · ")}</Text>
           ) : null}
-          <Text style={s.memberSince}>Patient since {format(parseISO(patient.createdAt), "d MMM yyyy")}</Text>
+          <Text style={s.memberSince}>Since {format(parseISO(patient.createdAt), "d MMM yyyy")}</Text>
         </View>
-
-        {/* Action buttons */}
-        <View style={s.actions}>
-          <TouchableOpacity style={s.actionBtn} onPress={() => setBookVisible(true)} activeOpacity={0.85}>
-            <View style={[s.actionIcon, { backgroundColor: "#E8F5E9" }]}>
-              <Ionicons name="calendar-outline" size={20} color="#43A047" />
-            </View>
-            <Text style={s.actionLabel}>Book Appointment</Text>
+        <View style={s.quickActions}>
+          <TouchableOpacity style={s.quickBtn} onPress={() => setBookVisible(true)} activeOpacity={0.8}>
+            <Ionicons name="calendar-outline" size={18} color={Colors.primary} />
           </TouchableOpacity>
-          <TouchableOpacity style={s.actionBtn} onPress={() => setEditVisible(true)} activeOpacity={0.85}>
-            <View style={[s.actionIcon, { backgroundColor: "#EEF2FF" }]}>
-              <Ionicons name="create-outline" size={20} color="#5C6BC0" />
-            </View>
-            <Text style={s.actionLabel}>Edit Details</Text>
+          <TouchableOpacity style={s.quickBtn} onPress={() => setEditVisible(true)} activeOpacity={0.8}>
+            <Ionicons name="create-outline" size={18} color={Colors.primary} />
           </TouchableOpacity>
         </View>
+      </View>
 
-        {/* Contact details */}
-        <Text style={s.sectionTitle}>Personal Details</Text>
-        <View style={s.infoCard}>
-          <DetailRow icon="call-outline" label="Phone" value={patient.phone || "—"} />
-          <View style={s.divider} />
-          <DetailRow icon="mail-outline" label="Email" value={patient.email || "—"} />
-          <View style={s.divider} />
-          <DetailRow icon="person-outline" label="Age" value={patient.age ? `${patient.age} years` : "—"} />
-          <View style={s.divider} />
-          <DetailRow icon="transgender-outline" label="Gender" value={patient.gender || "—"} />
-        </View>
+      {/* Sliding tab bar */}
+      <View style={s.tabBar}>
+        {TABS.map(tab => (
+          <TouchableOpacity key={tab} style={s.tabItem} onPress={() => switchTab(tab)} activeOpacity={0.8}>
+            <Text style={[s.tabLabel, activeTab === tab && s.tabLabelActive]}>{tab}</Text>
+          </TouchableOpacity>
+        ))}
+        <Animated.View style={[s.tabIndicator, { width: tabW - 32, transform: [{ translateX: Animated.add(indicatorX, new Animated.Value(16)) }] }]} />
+      </View>
 
-        {/* Notes */}
-        {patient.notes ? (
+      {/* Tab content */}
+      <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} key={activeTab}>
+
+        {/* ── Personal Details ── */}
+        {activeTab === "Personal Details" && (
           <>
-            <Text style={s.sectionTitle}>Notes</Text>
-            <View style={s.notesCard}>
-              <Text style={s.notesText}>{patient.notes}</Text>
+            <View style={s.infoCard}>
+              <DetailRow icon="call-outline" label="Phone" value={patient.phone || "—"} />
+              <View style={s.divider} />
+              <DetailRow icon="mail-outline" label="Email" value={patient.email || "—"} />
+              <View style={s.divider} />
+              <DetailRow icon="person-outline" label="Age" value={patient.age ? `${patient.age} years` : "—"} />
+              <View style={s.divider} />
+              <DetailRow icon="transgender-outline" label="Gender" value={patient.gender || "—"} />
             </View>
-          </>
-        ) : null}
 
-        {/* Appointments */}
-        <Text style={s.sectionTitle}>Appointments ({patientAppts.length})</Text>
-        {patientAppts.length === 0 ? (
-          <View style={s.emptyAppts}>
-            <Ionicons name="calendar-outline" size={28} color={Colors.textLight} />
-            <Text style={s.emptyText}>No appointments yet</Text>
-          </View>
-        ) : (
-          patientAppts.map(a => (
-            <View key={a.id} style={s.apptCard}>
-              <View style={s.apptLeft}>
-                <Text style={s.apptDate}>{format(parseISO(a.appointmentDate), "d MMM yyyy")}</Text>
-                <Text style={s.apptTime}>{a.appointmentTime} · {a.mode}</Text>
-                {a.notes ? <Text style={s.apptNotes} numberOfLines={1}>{a.notes}</Text> : null}
-              </View>
-              <View style={[s.statusBadge, { backgroundColor: statusColor(a.status) + "18" }]}>
-                <Text style={[s.statusText, { color: statusColor(a.status) }]}>{a.status}</Text>
-              </View>
-            </View>
-          ))
+            {patient.notes ? (
+              <>
+                <Text style={s.sectionTitle}>Notes</Text>
+                <View style={s.notesCard}>
+                  <Text style={s.notesText}>{patient.notes}</Text>
+                </View>
+              </>
+            ) : null}
+          </>
         )}
 
-        <View style={{ height: 32 }} />
+        {/* ── Appointments ── */}
+        {activeTab === "Appointments" && (
+          <>
+            <TouchableOpacity style={s.bookBanner} onPress={() => setBookVisible(true)} activeOpacity={0.85}>
+              <Ionicons name="add-circle-outline" size={18} color="#fff" />
+              <Text style={s.bookBannerText}>Book New Appointment</Text>
+            </TouchableOpacity>
+
+            {patientAppts.length === 0 ? (
+              <View style={s.emptyBox}>
+                <Ionicons name="calendar-outline" size={36} color={Colors.textLight} />
+                <Text style={s.emptyTitle}>No appointments yet</Text>
+                <Text style={s.emptyDesc}>Tap the button above to schedule one.</Text>
+              </View>
+            ) : (
+              patientAppts.map(a => (
+                <View key={a.id} style={s.apptCard}>
+                  <View style={[s.apptAccent, { backgroundColor: statusColor(a.status) }]} />
+                  <View style={s.apptLeft}>
+                    <Text style={s.apptDate}>{format(parseISO(a.appointmentDate), "d MMM yyyy")}</Text>
+                    <Text style={s.apptTime}>{a.appointmentTime} · {a.mode}</Text>
+                    {a.notes ? <Text style={s.apptNotes} numberOfLines={1}>{a.notes}</Text> : null}
+                  </View>
+                  <View style={[s.statusBadge, { backgroundColor: statusColor(a.status) + "18" }]}>
+                    <Text style={[s.statusText, { color: statusColor(a.status) }]}>{a.status}</Text>
+                  </View>
+                </View>
+              ))
+            )}
+          </>
+        )}
+
+        {/* ── Assessments ── */}
+        {activeTab === "Assessments" && (
+          <View style={s.emptyBox}>
+            <Ionicons name="clipboard-outline" size={36} color={Colors.textLight} />
+            <Text style={s.emptyTitle}>No assessments yet</Text>
+            <Text style={s.emptyDesc}>Assessment results submitted by this patient will appear here.</Text>
+          </View>
+        )}
+
+        <View style={{ height: 40 }} />
       </ScrollView>
 
-      <EditModal
-        visible={editVisible}
-        patient={patient}
-        onClose={() => setEditVisible(false)}
-        onSaved={() => setEditVisible(false)}
-      />
-      <BookingModal
-        visible={bookVisible}
-        patientId={patient.id}
-        patientName={patient.name}
-        onClose={() => setBookVisible(false)}
-        onBooked={() => setBookVisible(false)}
-      />
+      <EditModal visible={editVisible} patient={patient} onClose={() => setEditVisible(false)} onSaved={() => setEditVisible(false)} />
+      <BookingModal visible={bookVisible} patientId={patient.id} patientName={patient.name} onClose={() => setBookVisible(false)} onBooked={() => setBookVisible(false)} />
     </View>
   );
 }
@@ -466,27 +484,50 @@ const s = StyleSheet.create({
   backBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   headerTitle: { flex: 1, textAlign: "center", fontSize: 17, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   deleteBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
-  scroll: { paddingHorizontal: 16, paddingTop: 8 },
 
-  profileCard: { alignItems: "center", backgroundColor: "#fff", borderRadius: 20, padding: 28, marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  avatar: { width: 80, height: 80, borderRadius: 40, alignItems: "center", justifyContent: "center", marginBottom: 14 },
-  avatarText: { fontSize: 28, fontFamily: "Inter_700Bold", color: "#fff" },
-  name: { fontSize: 22, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 4 },
-  subInfo: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 4 },
-  memberSince: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 4 },
+  profileCard: { flexDirection: "row", alignItems: "center", backgroundColor: "#fff", marginHorizontal: 16, borderRadius: 18, padding: 16, marginBottom: 4, gap: 14, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  avatar: { width: 58, height: 58, borderRadius: 29, alignItems: "center", justifyContent: "center" },
+  avatarText: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff" },
+  name: { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  subInfo: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  memberSince: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 3 },
+  quickActions: { flexDirection: "row", gap: 8 },
+  quickBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
 
-  actions: { flexDirection: "row", gap: 12, marginBottom: 24 },
-  actionBtn: { flex: 1, backgroundColor: "#fff", borderRadius: 16, padding: 16, alignItems: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
-  actionIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", marginBottom: 8 },
-  actionLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, textAlign: "center" },
+  tabBar: { flexDirection: "row", backgroundColor: "#fff", marginTop: 12, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
+  tabItem: { flex: 1, alignItems: "center", paddingVertical: 13 },
+  tabLabel: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textLight },
+  tabLabelActive: { color: Colors.primary, fontFamily: "Inter_700Bold" },
+  tabIndicator: { position: "absolute", bottom: 0, height: 2.5, backgroundColor: Colors.primary, borderRadius: 2 },
 
-  sectionTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 10 },
+  scroll: { paddingHorizontal: 16, paddingTop: 16 },
+  sectionTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 10, marginTop: 4 },
+
   infoCard: { backgroundColor: "#fff", borderRadius: 16, paddingHorizontal: 16, marginBottom: 20, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
   detailRow: { flexDirection: "row", alignItems: "center", paddingVertical: 14, gap: 12 },
   detailIconWrap: { width: 32, height: 32, borderRadius: 16, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
   detailLabel: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textLight, marginBottom: 2, textTransform: "uppercase", letterSpacing: 0.5 },
   detailValue: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
   divider: { height: 1, backgroundColor: Colors.borderLight },
+
+  notesCard: { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 20, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
+  notesText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 22 },
+
+  bookBanner: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 13, marginBottom: 16 },
+  bookBannerText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
+
+  emptyBox: { alignItems: "center", justifyContent: "center", paddingVertical: 52, gap: 10 },
+  emptyTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
+  emptyDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", maxWidth: 260 },
+
+  apptCard: { backgroundColor: "#fff", borderRadius: 14, flexDirection: "row", alignItems: "center", marginBottom: 10, overflow: "hidden", shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
+  apptAccent: { width: 4, alignSelf: "stretch" },
+  apptLeft: { flex: 1, padding: 14 },
+  apptDate: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 2 },
+  apptTime: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  apptNotes: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 4 },
+  statusBadge: { marginRight: 14, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
+  statusText: { fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "capitalize" },
 
   notesCard: { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 20, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
   notesText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 22 },
