@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   Platform, ActivityIndicator, Alert, Modal,
-  KeyboardAvoidingView, TextInput,
+  KeyboardAvoidingView, TextInput, Animated,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -258,6 +258,7 @@ export default function PatientDetail() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const patientId = Number(id);
+  const tabScrollRef = useRef<ScrollView>(null);
 
   const [activeTab, setActiveTab] = useState<Tab>("Personal Details");
   const [editVisible, setEditVisible] = useState(false);
@@ -275,8 +276,6 @@ export default function PatientDetail() {
   const patientAppts = allAppts.filter(a =>
     patient && (a.patientName?.toLowerCase() === patient.name.toLowerCase())
   ).sort((a, b) => b.appointmentDate.localeCompare(a.appointmentDate));
-
-  const switchTab = (tab: Tab) => setActiveTab(tab);
 
   const deleteMutation = useMutation({
     mutationFn: async () => {
@@ -321,61 +320,80 @@ export default function PatientDetail() {
   }
 
   const color = avatarColor(`priv-${patient.id}`);
-  const statusColor = (st: string) => st === "confirmed" ? "#43A047" : st === "cancelled" ? "#E53935" : Colors.primary;
+  const statusColor = (st: string) => st === "confirmed" ? "#22C55E" : st === "cancelled" ? "#EF4444" : Colors.primary;
 
   return (
     <View style={[s.container, { paddingTop: topPad }]}>
-      {/* Header */}
-      <View style={s.header}>
-        <TouchableOpacity onPress={() => router.back()} style={s.backBtn} hitSlop={{ top:10,bottom:10,left:10,right:10 }}>
-          <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={s.headerTitle}>Patient Profile</Text>
-        <TouchableOpacity onPress={confirmDelete} style={s.deleteBtn} hitSlop={{ top:10,bottom:10,left:10,right:10 }}>
-          <Ionicons name="trash-outline" size={20} color="#E53935" />
-        </TouchableOpacity>
-      </View>
 
-      {/* Avatar card */}
-      <View style={s.profileCard}>
-        <View style={[s.avatar, { backgroundColor: color }]}>
-          <Text style={s.avatarText}>{initials(patient.name)}</Text>
+      {/* ── Hero Header ── */}
+      <View style={s.hero}>
+        {/* Top bar */}
+        <View style={s.topBar}>
+          <TouchableOpacity onPress={() => router.back()} style={s.iconBtn} hitSlop={{ top:10,bottom:10,left:10,right:10 }}>
+            <Ionicons name="chevron-back" size={22} color="#fff" />
+          </TouchableOpacity>
+          <Text style={s.heroTitle}>Patient Profile</Text>
+          <TouchableOpacity onPress={confirmDelete} style={s.iconBtn} hitSlop={{ top:10,bottom:10,left:10,right:10 }}>
+            <Ionicons name="trash-outline" size={18} color="#FFD0C4" />
+          </TouchableOpacity>
         </View>
-        <View style={{ flex: 1 }}>
-          <Text style={s.name} numberOfLines={1}>{patient.name}</Text>
-          {patient.gender || patient.age ? (
-            <Text style={s.subInfo}>{[patient.gender, patient.age ? `${patient.age} yrs` : null].filter(Boolean).join(" · ")}</Text>
+
+        {/* Avatar + info */}
+        <View style={s.heroBody}>
+          <View style={[s.avatar, { backgroundColor: color }]}>
+            <Text style={s.avatarText}>{initials(patient.name)}</Text>
+          </View>
+          <Text style={s.heroName}>{patient.name}</Text>
+          {(patient.gender || patient.age) ? (
+            <Text style={s.heroSub}>
+              {[patient.gender, patient.age ? `${patient.age} yrs` : null].filter(Boolean).join("  ·  ")}
+            </Text>
           ) : null}
-          <Text style={s.memberSince}>Since {format(parseISO(patient.createdAt), "d MMM yyyy")}</Text>
-        </View>
-        <View style={s.quickActions}>
-          <TouchableOpacity style={s.quickBtn} onPress={() => setBookVisible(true)} activeOpacity={0.8}>
-            <Ionicons name="calendar-outline" size={18} color={Colors.primary} />
-          </TouchableOpacity>
+          <Text style={s.heroDuration}>Patient since {format(parseISO(patient.createdAt), "d MMM yyyy")}</Text>
+
+          {/* Action buttons */}
+          <View style={s.heroActions}>
+            <TouchableOpacity style={s.actionBtn} onPress={() => setEditVisible(true)} activeOpacity={0.85}>
+              <Ionicons name="create-outline" size={16} color={Colors.primary} />
+              <Text style={s.actionBtnText}>Edit</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[s.actionBtn, s.actionBtnPrimary]} onPress={() => setBookVisible(true)} activeOpacity={0.85}>
+              <Ionicons name="calendar-outline" size={16} color="#fff" />
+              <Text style={[s.actionBtnText, { color: "#fff" }]}>Book Appointment</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
 
-      {/* Pill tab bar */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.tabBar} contentContainerStyle={s.tabBarContent}>
-        {TABS.map(tab => (
-          <TouchableOpacity
-            key={tab}
-            style={[s.tabPill, activeTab === tab && s.tabPillActive]}
-            onPress={() => switchTab(tab)}
-            activeOpacity={0.8}
-          >
-            <Text style={[s.tabLabel, activeTab === tab && s.tabLabelActive]}>{tab}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+      {/* ── Underline Tab Bar ── */}
+      <View style={s.tabBarWrap}>
+        <ScrollView
+          ref={tabScrollRef}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.tabBarContent}
+        >
+          {TABS.map(tab => (
+            <TouchableOpacity
+              key={tab}
+              style={s.tabItem}
+              onPress={() => setActiveTab(tab)}
+              activeOpacity={0.7}
+            >
+              <Text style={[s.tabLabel, activeTab === tab && s.tabLabelActive]}>{tab}</Text>
+              {activeTab === tab && <View style={s.tabUnderline} />}
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
 
-      {/* Tab content */}
+      {/* ── Tab Content ── */}
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
 
-        {/* ── Personal Details ── */}
+        {/* Personal Details */}
         {activeTab === "Personal Details" && (
           <>
-            <View style={s.infoCard}>
+            <View style={s.card}>
               <DetailRow icon="call-outline" label="Phone" value={patient.phone || "—"} />
               <View style={s.divider} />
               <DetailRow icon="mail-outline" label="Email" value={patient.email || "—"} />
@@ -385,81 +403,55 @@ export default function PatientDetail() {
               <DetailRow icon="transgender-outline" label="Gender" value={patient.gender || "—"} />
             </View>
 
-            <Text style={s.sectionTitle}>Notes</Text>
-            <View style={s.infoCard}>
-              <Text style={s.notesText}>{patient.notes?.trim() || "NA"}</Text>
+            <Text style={s.sectionLabel}>Notes</Text>
+            <View style={s.card}>
+              <Text style={s.notesText}>{patient.notes?.trim() || "No notes added yet."}</Text>
             </View>
           </>
         )}
 
-        {/* ── Appointments ── */}
+        {/* Appointments */}
         {activeTab === "Appointments" && (
-          <>
-            {patientAppts.length === 0 ? (
-              <View style={s.infoCard}>
-                <View style={s.emptyBox}>
-                  <Ionicons name="calendar-outline" size={36} color={Colors.textLight} />
-                  <Text style={s.emptyTitle}>No appointments yet</Text>
-                  <Text style={s.emptyDesc}>Tap the button above to schedule one.</Text>
-                </View>
-              </View>
-            ) : (
-              <View style={s.infoCard}>
-                {patientAppts.map((a, i) => (
-                  <View key={a.id}>
-                    {i > 0 && <View style={s.divider} />}
-                    <View style={s.apptRow}>
-                      <View style={[s.apptAccentDot, { backgroundColor: statusColor(a.status) }]} />
-                      <View style={s.apptLeft}>
-                        <Text style={s.apptDate}>{format(parseISO(a.appointmentDate), "d MMM yyyy")}</Text>
-                        <Text style={s.apptTime}>{a.appointmentTime} · {a.mode}</Text>
-                        {a.notes ? <Text style={s.apptNotes} numberOfLines={1}>{a.notes}</Text> : null}
-                      </View>
-                      <View style={[s.statusBadge, { backgroundColor: statusColor(a.status) + "18" }]}>
-                        <Text style={[s.statusText, { color: statusColor(a.status) }]}>{a.status}</Text>
-                      </View>
+          patientAppts.length === 0 ? (
+            <EmptyState icon="calendar-outline" title="No appointments yet" desc="Book an appointment using the button above." />
+          ) : (
+            <View style={s.card}>
+              {patientAppts.map((a, i) => (
+                <View key={a.id}>
+                  {i > 0 && <View style={s.divider} />}
+                  <View style={s.apptRow}>
+                    <View style={[s.statusDot, { backgroundColor: statusColor(a.status) }]} />
+                    <View style={s.apptInfo}>
+                      <Text style={s.apptDate}>{format(parseISO(a.appointmentDate), "d MMM yyyy")}</Text>
+                      <Text style={s.apptMeta}>{a.appointmentTime} · {a.mode}</Text>
+                      {a.notes ? <Text style={s.apptNotes} numberOfLines={1}>{a.notes}</Text> : null}
+                    </View>
+                    <View style={[s.badge, { backgroundColor: statusColor(a.status) + "1A" }]}>
+                      <Text style={[s.badgeText, { color: statusColor(a.status) }]}>{a.status}</Text>
                     </View>
                   </View>
-                ))}
-              </View>
-            )}
-          </>
+                </View>
+              ))}
+            </View>
+          )
         )}
 
-        {/* ── Case Details ── */}
+        {/* Case Details */}
         {activeTab === "Case Details" && (
-          <View style={s.infoCard}>
-            <View style={s.emptyBox}>
-              <Ionicons name="folder-open-outline" size={36} color={Colors.textLight} />
-              <Text style={s.emptyTitle}>No case details yet</Text>
-              <Text style={s.emptyDesc}>Case notes and clinical details will appear here.</Text>
-            </View>
-          </View>
+          <EmptyState icon="folder-open-outline" title="No case details yet" desc="Clinical notes and case history will appear here." />
         )}
 
-        {/* ── Tools ── */}
+        {/* Tools */}
         {activeTab === "Tools" && (
-          <View style={s.infoCard}>
-            <View style={s.emptyBox}>
-              <Ionicons name="clipboard-outline" size={36} color={Colors.textLight} />
-              <Text style={s.emptyTitle}>No tools yet</Text>
-              <Text style={s.emptyDesc}>Tools assigned to this patient will appear here.</Text>
-            </View>
-          </View>
+          <EmptyState icon="construct-outline" title="No tools assigned" desc="Tools assigned to this patient will appear here." />
         )}
 
-        {/* ── Package ── */}
+        {/* Package */}
         {activeTab === "Package" && (
-          <View style={s.infoCard}>
-            <View style={s.emptyBox}>
-              <Ionicons name="cube-outline" size={36} color={Colors.textLight} />
-              <Text style={s.emptyTitle}>No packages yet</Text>
-              <Text style={s.emptyDesc}>Packages assigned to this patient will appear here.</Text>
-            </View>
-          </View>
+          <EmptyState icon="cube-outline" title="No packages yet" desc="Packages assigned to this patient will appear here." />
         )}
 
-        <View style={{ height: 40 }} />
+        <View style={{ height: 48 }} />
       </ScrollView>
 
       <EditModal visible={editVisible} patient={patient} onClose={() => setEditVisible(false)} onSaved={() => setEditVisible(false)} />
@@ -468,11 +460,13 @@ export default function PatientDetail() {
   );
 }
 
+// ── Sub-components ────────────────────────────────────────────────────────────
+
 function DetailRow({ icon, label, value }: { icon: any; label: string; value: string }) {
   return (
     <View style={s.detailRow}>
-      <View style={s.detailIconWrap}>
-        <Ionicons name={icon} size={16} color={Colors.primary} />
+      <View style={s.detailIcon}>
+        <Ionicons name={icon} size={17} color={Colors.primary} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={s.detailLabel}>{label}</Text>
@@ -482,63 +476,99 @@ function DetailRow({ icon, label, value }: { icon: any; label: string; value: st
   );
 }
 
+function EmptyState({ icon, title, desc }: { icon: any; title: string; desc: string }) {
+  return (
+    <View style={s.emptyCard}>
+      <View style={s.emptyIconWrap}>
+        <Ionicons name={icon} size={28} color={Colors.primary} />
+      </View>
+      <Text style={s.emptyTitle}>{title}</Text>
+      <Text style={s.emptyDesc}>{desc}</Text>
+    </View>
+  );
+}
+
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F7F3F0" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F7F3F0" },
+  container: { flex: 1, backgroundColor: "#F4F6F9" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F4F6F9" },
   notFoundText: { fontSize: 16, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 12 },
   backLink: { marginTop: 16 },
   backLinkText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, backgroundColor: "#F7F3F0" },
-  backBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
-  headerTitle: { flex: 1, textAlign: "center", fontSize: 17, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
-  deleteBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
 
-  profileCard: { flexDirection: "row", alignItems: "center", backgroundColor: "#fff", marginHorizontal: 16, borderRadius: 18, padding: 16, marginBottom: 0, gap: 14, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  avatar: { width: 58, height: 58, borderRadius: 29, alignItems: "center", justifyContent: "center" },
-  avatarText: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff" },
-  name: { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  subInfo: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
-  memberSince: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 3 },
-  quickActions: { flexDirection: "row", gap: 8 },
-  quickBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
+  // Hero
+  hero: {
+    backgroundColor: Colors.primary,
+    paddingBottom: 24,
+  },
+  topBar: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6,
+  },
+  iconBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+  heroTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff" },
+  heroBody: { alignItems: "center", paddingHorizontal: 24, paddingTop: 8 },
+  avatar: { width: 76, height: 76, borderRadius: 38, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "rgba(255,255,255,0.4)", marginBottom: 12 },
+  avatarText: { fontSize: 26, fontFamily: "Inter_700Bold", color: "#fff" },
+  heroName: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff", textAlign: "center" },
+  heroSub: { fontSize: 14, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.8)", marginTop: 4, textAlign: "center" },
+  heroDuration: { fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.6)", marginTop: 3, textAlign: "center" },
+  heroActions: { flexDirection: "row", gap: 10, marginTop: 18 },
+  actionBtn: {
+    flexDirection: "row", alignItems: "center", gap: 6,
+    backgroundColor: "#fff", borderRadius: 22,
+    paddingHorizontal: 18, paddingVertical: 9,
+  },
+  actionBtnPrimary: { backgroundColor: "rgba(0,0,0,0.25)" },
+  actionBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
 
-  tabBar: { marginTop: 0, marginBottom: 0 },
-  tabBarContent: { paddingHorizontal: 16, gap: 8, alignItems: "center" },
-  tabPill: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 20, backgroundColor: "#EFEFEF" },
-  tabPillActive: { backgroundColor: Colors.primary },
-  tabLabel: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textSecondary },
-  tabLabelActive: { color: "#fff" },
+  // Tab bar — underline style
+  tabBarWrap: { backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: "#EBEBEB" },
+  tabBarContent: { paddingHorizontal: 8 },
+  tabItem: { paddingHorizontal: 14, paddingVertical: 12, alignItems: "center", position: "relative" },
+  tabLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textLight },
+  tabLabelActive: { color: Colors.primary },
+  tabUnderline: { position: "absolute", bottom: 0, left: 14, right: 14, height: 2.5, borderRadius: 2, backgroundColor: Colors.primary },
 
-  scroll: { paddingHorizontal: 16, paddingTop: 8 },
-  sectionTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 10, marginTop: 4 },
+  // Content
+  scroll: { padding: 16 },
+  sectionLabel: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textSecondary, marginBottom: 8, marginTop: 4, textTransform: "uppercase", letterSpacing: 0.6 },
 
-  infoCard: { backgroundColor: "#fff", borderRadius: 16, paddingHorizontal: 16, marginBottom: 20, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
-  detailRow: { flexDirection: "row", alignItems: "center", paddingVertical: 14, gap: 12 },
-  detailIconWrap: { width: 32, height: 32, borderRadius: 16, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
-  detailLabel: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textLight, marginBottom: 2, textTransform: "uppercase", letterSpacing: 0.5 },
+  card: {
+    backgroundColor: "#fff", borderRadius: 16, paddingHorizontal: 16,
+    marginBottom: 16,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 1,
+  },
+  divider: { height: 1, backgroundColor: "#F0F0F0" },
+
+  detailRow: { flexDirection: "row", alignItems: "center", paddingVertical: 14, gap: 14 },
+  detailIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
+  detailLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textLight, marginBottom: 3, textTransform: "uppercase", letterSpacing: 0.5 },
   detailValue: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
-  divider: { height: 1, backgroundColor: Colors.borderLight },
 
   notesText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 22, paddingVertical: 14 },
 
-  bookBanner: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 13, marginBottom: 16 },
-  bookBannerText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
-
-  emptyBox: { alignItems: "center", justifyContent: "center", paddingVertical: 40, gap: 10 },
-  emptyTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
-  emptyDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", maxWidth: 260 },
-
   apptRow: { flexDirection: "row", alignItems: "center", paddingVertical: 14, gap: 12 },
-  apptAccentDot: { width: 8, height: 8, borderRadius: 4 },
-  apptLeft: { flex: 1 },
+  statusDot: { width: 9, height: 9, borderRadius: 5 },
+  apptInfo: { flex: 1 },
   apptDate: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 2 },
-  apptTime: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  apptNotes: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 4 },
-  statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
-  statusText: { fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "capitalize" },
+  apptMeta: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  apptNotes: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 3 },
+  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
+  badgeText: { fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "capitalize" },
+
+  emptyCard: {
+    backgroundColor: "#fff", borderRadius: 16, padding: 36,
+    alignItems: "center", marginBottom: 16,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 1,
+  },
+  emptyIconWrap: { width: 56, height: 56, borderRadius: 28, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center", marginBottom: 14 },
+  emptyTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 6, textAlign: "center" },
+  emptyDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", lineHeight: 20, maxWidth: 240 },
 });
+
+// ── Modal / Booking styles ────────────────────────────────────────────────────
 
 const m = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#fff" },
@@ -549,31 +579,31 @@ const m = StyleSheet.create({
   input: { borderWidth: 1, borderColor: Colors.borderLight, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, backgroundColor: "#FAFAFA" },
   textArea: { minHeight: 80, paddingTop: 12 },
   row: { flexDirection: "row", alignItems: "flex-start" },
-  genderRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
-  genderChip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20, borderWidth: 1, borderColor: Colors.borderLight, backgroundColor: "#fff" },
+  genderRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 2 },
+  genderChip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: Colors.borderLight, backgroundColor: "#FAFAFA" },
   genderChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   genderText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   genderTextActive: { color: "#fff" },
-  errorBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#FFEBEE", borderRadius: 10, padding: 12, marginBottom: 8 },
+  errorBox: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#FFEBEE", borderRadius: 10, padding: 12, marginBottom: 4 },
   errorText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#C62828", flex: 1 },
-  footer: { flexDirection: "row", padding: 16, gap: 12, borderTopWidth: 1, borderTopColor: Colors.borderLight },
-  cancelBtn: { flex: 1, paddingVertical: 14, borderRadius: 14, borderWidth: 1, borderColor: Colors.borderLight, alignItems: "center" },
+  footer: { flexDirection: "row", gap: 12, padding: 20, borderTopWidth: 1, borderTopColor: Colors.borderLight },
+  cancelBtn: { flex: 1, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: Colors.borderLight, alignItems: "center" },
   cancelText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
-  saveBtn: { flex: 2, paddingVertical: 14, borderRadius: 14, backgroundColor: Colors.primary, alignItems: "center" },
-  saveText: { fontSize: 15, fontFamily: "Inter_700Bold", color: "#fff" },
+  saveBtn: { flex: 2, paddingVertical: 13, borderRadius: 12, backgroundColor: Colors.primary, alignItems: "center" },
+  saveText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
 });
 
 const bk = StyleSheet.create({
-  dateChip: { width: 56, paddingVertical: 10, borderRadius: 14, alignItems: "center", backgroundColor: "#F5F5F5", borderWidth: 1, borderColor: Colors.borderLight },
+  dateChip: { alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: Colors.borderLight, backgroundColor: "#FAFAFA", minWidth: 60 },
   dateChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  dateDay: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
-  dateSub: { fontSize: 12, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginTop: 2 },
+  dateDay: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  dateSub: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginTop: 2 },
   dateTextActive: { color: "#fff" },
-  timeChip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20, backgroundColor: "#F5F5F5", borderWidth: 1, borderColor: Colors.borderLight },
+  timeChip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: Colors.borderLight, backgroundColor: "#FAFAFA" },
   timeChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   timeText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   timeTextActive: { color: "#fff" },
-  modeChip: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 10, borderRadius: 14, backgroundColor: "#F5F5F5", borderWidth: 1, borderColor: Colors.borderLight },
+  modeChip: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 11, borderRadius: 12, borderWidth: 1, borderColor: Colors.borderLight, backgroundColor: "#FAFAFA" },
   modeChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   modeText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   modeTextActive: { color: "#fff" },
