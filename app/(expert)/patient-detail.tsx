@@ -603,7 +603,7 @@ const s = StyleSheet.create({
 
   complaintInput: {
     fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary,
-    minHeight: 130, paddingTop: 4, paddingBottom: 8,
+    minHeight: 130, paddingTop: 12, paddingBottom: 8,
   },
   complaintHeader: { flexDirection: "row", alignItems: "center", gap: 8, paddingBottom: 10 },
   complaintTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
