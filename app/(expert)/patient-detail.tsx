@@ -510,7 +510,7 @@ const s = StyleSheet.create({
   tabBarWrap: { backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: "#EBEBEB" },
   tabBarContent: { paddingHorizontal: 8 },
   tabItem: { paddingHorizontal: 14, paddingVertical: 12, alignItems: "center", position: "relative" },
-  tabLabel: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textLight },
+  tabLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textLight },
   tabLabelActive: { color: Colors.primary },
   tabUnderline: { position: "absolute", bottom: 0, left: 14, right: 14, height: 2.5, borderRadius: 2, backgroundColor: Colors.primary },
 
