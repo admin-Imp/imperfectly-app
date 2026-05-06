@@ -108,7 +108,7 @@ async function consumeSsoToken(jti) {
  */
 function requireBridgeSecret(req, res, next) {
   if (!BRIDGE_SECRET) {
-    return res.status(503).json({ error: 'Bridge not configured on portal side' });
+    return res.status(401).json({ error: 'Unauthorized' });
   }
   const incoming = req.headers['x-bridge-secret'];
   if (!safeEqual(incoming || '', BRIDGE_SECRET)) {
