@@ -2382,18 +2382,31 @@ export const storage = {
       .where(and(eq(expertPrivatePatients.id, id), eq(expertPrivatePatients.doctorId, doctorId)));
   },
 
-  async createPortalSsoToken(jti: string, userId: string, expiresAt: Date) {
-    const [row] = await db.insert(portalSsoTokens).values({ jti, userId, expiresAt }).returning();
+  async createPortalSsoToken(jti: string, userId: string | null, expiresAt: Date) {
+    const [row] = await db.insert(portalSsoTokens).values({ jti, userId: userId ?? undefined, expiresAt }).returning();
     return row;
   },
 
   async consumePortalSsoToken(jti: string): Promise<"ok" | "not_found" | "already_used" | "expired"> {
+    // Atomic single-use consume: the WHERE clause checks both used=false and
+    // expiry in the same statement, so two concurrent requests can't both win.
+    const [updated] = await db
+      .update(portalSsoTokens)
+      .set({ used: true })
+      .where(
+        and(
+          eq(portalSsoTokens.jti, jti),
+          eq(portalSsoTokens.used, false),
+          gte(portalSsoTokens.expiresAt, new Date()),
+        ),
+      )
+      .returning();
+    if (updated) return "ok";
+    // Row exists but was already used or expired — distinguish for diagnostics
     const [row] = await db.select().from(portalSsoTokens).where(eq(portalSsoTokens.jti, jti));
     if (!row) return "not_found";
     if (row.used) return "already_used";
-    if (row.expiresAt < new Date()) return "expired";
-    await db.update(portalSsoTokens).set({ used: true }).where(eq(portalSsoTokens.jti, jti));
-    return "ok";
+    return "expired";
   },
 
   async cleanupExpiredPortalSsoTokens() {

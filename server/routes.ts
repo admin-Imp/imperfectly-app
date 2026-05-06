@@ -675,22 +675,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let name: string | null = null;
 
       const patientUserId = verifyUserToken(rawToken);
+      // dbUserId is stored in portal_sso_tokens.user_id (FK → users.id, nullable)
+      let dbUserId: string | null = null;
+      let payloadUserId: string   = "";
+
       if (patientUserId) {
-        userId = patientUserId;
-        role   = "client";
         const user = await storage.getUserById(patientUserId);
-        email = user?.email ?? null;
-        name  = user?.fullName ?? null;
+        if (!user) return res.status(401).json({ error: "User not found" });
+        userId    = patientUserId;
+        dbUserId  = patientUserId;     // valid FK
+        role      = "client";
+        email     = user.email;
+        name      = user.fullName;
+        payloadUserId = patientUserId;
       } else {
         // Try expert token
         const doctorId = verifyExpertToken(rawToken);
         if (doctorId) {
           const doctor = await storage.getDoctorById(doctorId);
           if (doctor) {
-            userId = String(doctor.id);
-            role   = "expert";
-            email  = doctor.email;
-            name   = doctor.name;
+            userId        = String(doctor.id);
+            dbUserId      = doctor.userId ?? null; // may be null — column is nullable
+            role          = "expert";
+            email         = doctor.email;
+            name          = doctor.name;
+            payloadUserId = String(doctor.id);     // numeric doctor PK for portal lookup
           }
         }
       }
@@ -706,13 +715,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const jti = randomBytes(16).toString("hex");
       const exp = Math.floor(Date.now() / 1000) + 5 * 60; // 5 minutes
-      const payload = { jti, userId, role, email, name, exp };
+      const payload = { jti, userId: payloadUserId, role, email, name, exp };
       const ssoToken = generatePortalSsoJwt(payload);
 
-      await storage.createPortalSsoToken(jti, userId, new Date(exp * 1000));
+      await storage.createPortalSsoToken(jti, dbUserId, new Date(exp * 1000));
 
-      // Opportunistically clean up stale tokens (fire-and-forget)
-      fireAndForget(() => storage.cleanupExpiredPortalSsoTokens());
+      // Opportunistically clean up stale tokens (non-blocking)
+      void storage.cleanupExpiredPortalSsoTokens().catch(e =>
+        console.error("[portal-sso] cleanup failed:", e?.message ?? e)
+      );
 
       return res.json({ token: ssoToken });
     } catch (error: any) {
@@ -721,43 +732,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Called by the portal backend to validate and consume an SSO token.
-  // Returns the payload so the portal can log the user in without its own DB lookup.
+  // The portal verifies the JWT signature itself (using PORTAL_BRIDGE_SECRET),
+  // then calls this endpoint with just the jti to enforce single-use in the DB.
+  // Separating verification from consumption keeps the consume path simple and
+  // ensures the DB write is the definitive single-use gate.
   app.post("/api/portal/sso-token/consume", async (req: Request, res: Response) => {
     try {
       const secret = req.headers["x-bridge-secret"];
       if (!PORTAL_BRIDGE_SECRET || secret !== PORTAL_BRIDGE_SECRET) {
         return res.status(401).json({ error: "Unauthorized" });
       }
-      const { token } = req.body || {};
-      if (!token || typeof token !== "string") {
-        return res.status(400).json({ error: "token is required" });
-      }
-      // Verify signature
-      const parts = token.split(".");
-      if (parts.length !== 2) return res.status(400).json({ error: "Malformed token" });
-      const [b64, sig] = parts;
-      const expectedSig = createHmac("sha256", PORTAL_BRIDGE_SECRET).update(b64).digest("hex");
-      if (expectedSig !== sig) return res.status(401).json({ error: "Invalid token signature" });
-
-      // Decode payload
-      let payload: any;
-      try {
-        payload = JSON.parse(Buffer.from(b64, "base64url").toString("utf8"));
-      } catch {
-        return res.status(400).json({ error: "Malformed token payload" });
-      }
-      if (!payload?.jti) return res.status(400).json({ error: "Missing jti" });
-      if (payload.exp && Math.floor(Date.now() / 1000) > payload.exp) {
-        return res.status(401).json({ error: "Token expired" });
+      const { jti } = req.body || {};
+      if (!jti || typeof jti !== "string") {
+        return res.status(400).json({ error: "jti is required" });
       }
 
-      // Consume single-use token from DB
-      const result = await storage.consumePortalSsoToken(payload.jti);
-      if (result === "not_found")   return res.status(404).json({ error: "Token not found" });
+      const result = await storage.consumePortalSsoToken(jti);
+      if (result === "not_found")    return res.status(404).json({ error: "Token not found" });
       if (result === "already_used") return res.status(409).json({ error: "Token already used" });
       if (result === "expired")      return res.status(401).json({ error: "Token expired" });
 
-      return res.json({ ok: true, payload });
+      return res.json({ ok: true });
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }
@@ -796,7 +791,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // find them there immediately. We suppress the call when no bridge secret
       // is configured or the expert has only a synthetic placeholder email.
       if (PORTAL_BRIDGE_SECRET) {
-        fireAndForget(async () => {
+        void (async () => {
           try {
             const doctor = await storage.getDoctorById(doctorId);
             const expertEmail = doctor?.email ?? null;
@@ -820,7 +815,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           } catch (e: any) {
             console.error("[portal-bridge] create-patient failed:", e?.message ?? e);
           }
-        });
+        })();
       }
     } catch (error: any) {
       res.status(500).json({ error: error.message });
