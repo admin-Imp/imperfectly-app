@@ -161,6 +161,7 @@ table tr:hover{background:#fafafa}
 <a href="#" onclick="showSection('appointments')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>Appointments</span></a>
 <a href="#" onclick="showSection('coupons')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg><span>Coupons</span></a>
 <a href="#" onclick="showSection('corporate')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/></svg><span>Corporate Programs</span></a>
+<a href="#" onclick="showSection('portal-tools')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><span>Portal Tools</span></a>
 <a href="#" onclick="showSection('transactions')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Wallet</span></a>
 <a href="#" onclick="showSection('email')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg><span>Email Health</span></a>
 <a href="#" onclick="showSection('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span></a>
@@ -184,6 +185,7 @@ table tr:hover{background:#fafafa}
 <div id="section-appointments" style="display:none"></div>
 <div id="section-coupons" style="display:none"></div>
 <div id="section-corporate" style="display:none"></div>
+<div id="section-portal-tools" style="display:none"></div>
 <div id="section-transactions" style="display:none"></div>
 <div id="section-email" style="display:none"></div>
 <div id="section-settings" style="display:none"></div>
@@ -427,7 +429,7 @@ async function showDashboard() {
 }
 
 async function showSection(name) {
-  ['overview','users','patients','moods','journals','music','assessments','doctors','catalogue','services','packages','appointments','coupons','corporate','transactions','email','settings'].forEach(s => {
+  ['overview','users','patients','moods','journals','music','assessments','doctors','catalogue','services','packages','appointments','coupons','corporate','portal-tools','transactions','email','settings'].forEach(s => {
     document.getElementById('section-'+s).style.display = s === name ? 'block' : 'none';
   });
   document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
@@ -447,6 +449,7 @@ async function showSection(name) {
   if (name === 'appointments') await loadAppointments();
   if (name === 'coupons') await loadCoupons();
   if (name === 'corporate') await loadCorporate();
+  if (name === 'portal-tools') await loadPortalTools();
   if (name === 'transactions') await loadTransactions();
   if (name === 'email') await loadEmailHealth();
   if (name === 'settings') await loadSettings();
@@ -2104,6 +2107,150 @@ async function deleteCompany(id, name) {
   if (!confirm('Delete company "'+name+'"? This cannot be undone.')) return;
   const res = await fetch(API+'/corporate-companies/'+id, { method:'DELETE', headers:{'Authorization':'Bearer '+localStorage.getItem('admin_token')} });
   if (res.ok) loadCorporate();
+}
+
+async function loadPortalTools() {
+  const el = document.getElementById('section-portal-tools');
+  el.innerHTML = `<div class="header"><h2>Portal Tools</h2><button class="btn btn-primary" style="width:auto" onclick="openCreatePortalTool()">+ Add Tool</button></div><div id="portal-tools-list"><p style="color:#6b6b6b">Loading…</p></div>`;
+  const tools = await apiFetch(API+'/portal-tools');
+  if (!tools) return;
+  const listEl = document.getElementById('portal-tools-list');
+  if (!tools.length) {
+    listEl.innerHTML = '<div class="card"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="#ccc" stroke-width="1.5" width="48" height="48" style="margin-bottom:12px"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><p>No portal tools yet. Add one to get started.</p></div></div>';
+    return;
+  }
+  const audienceBadge = (a) => {
+    const colors = { patients:'#1565C0:#E3F2FD', experts:'#2E7D32:#E8F5E9', both:'#6A1B9A:#F3E5F5' };
+    const [fg, bg] = (colors[a] || '#555:#eee').split(':');
+    return `<span style="background:${bg};color:${fg};border-radius:20px;padding:2px 9px;font-size:11px;font-weight:600;white-space:nowrap">${a}</span>`;
+  };
+  listEl.innerHTML = `<div class="card" style="padding:0;overflow:hidden">
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr style="background:#f9f9f9">
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Name</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Price</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Audience</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Category</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Status</th>
+        <th style="padding:12px 16px;text-align:right;font-size:13px;color:#6b6b6b;font-weight:600">Actions</th>
+      </tr></thead>
+      <tbody>${tools.map(t => `
+        <tr style="border-top:1px solid #f0f0f0">
+          <td style="padding:12px 16px">
+            <div style="font-weight:600;color:#1a1a1a">${t.name}</div>
+            <div style="font-size:12px;color:#6b6b6b;margin-top:2px;max-width:240px">${t.description || '—'}</div>
+          </td>
+          <td style="padding:12px 16px;font-weight:700;color:#FF6B2C">₹${(t.price/100).toLocaleString('en-IN')}</td>
+          <td style="padding:12px 16px">${audienceBadge(t.audience)}</td>
+          <td style="padding:12px 16px;font-size:13px;color:#6b6b6b">${t.category || '—'}</td>
+          <td style="padding:12px 16px">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
+              <input type="checkbox" ${t.isActive?'checked':''} onchange="togglePortalTool(${t.id}, this.checked)" style="accent-color:#FF6B2C">
+              ${t.isActive?'Active':'Inactive'}
+            </label>
+          </td>
+          <td style="padding:12px 16px;text-align:right;white-space:nowrap">
+            <button class="btn" style="width:auto;padding:5px 12px;font-size:12px;margin-right:6px" onclick="openEditPortalTool(${t.id})">Edit</button>
+            <button class="btn btn-danger" style="width:auto;padding:5px 12px;font-size:12px" onclick="deletePortalTool(${t.id},'${t.name.replace(/'/g,"\\'")}')">Delete</button>
+          </td>
+        </tr>`).join('')}
+      </tbody>
+    </table></div>`;
+}
+
+function openCreatePortalTool() {
+  document.getElementById('modal-content').innerHTML = `
+    <h2 style="margin:0 0 20px">Add Portal Tool</h2>
+    <label style="display:block;margin-bottom:6px;font-size:13px;font-weight:600">Name *</label>
+    <input id="pt-name" class="form-input" placeholder="e.g. ERP Workbook" style="width:100%;margin-bottom:12px">
+    <label style="display:block;margin-bottom:6px;font-size:13px;font-weight:600">Description</label>
+    <textarea id="pt-desc" class="form-input" rows="3" placeholder="Short description visible to users" style="width:100%;resize:vertical;margin-bottom:12px"></textarea>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+      <div>
+        <label style="display:block;margin-bottom:6px;font-size:13px;font-weight:600">Price (₹) *</label>
+        <input id="pt-price" class="form-input" type="number" min="0" step="0.01" placeholder="e.g. 199">
+      </div>
+      <div>
+        <label style="display:block;margin-bottom:6px;font-size:13px;font-weight:600">Audience *</label>
+        <select id="pt-audience" class="form-input">
+          <option value="both">Both (patients & experts)</option>
+          <option value="patients">Patients only</option>
+          <option value="experts">Experts only</option>
+        </select>
+      </div>
+    </div>
+    <label style="display:block;margin-bottom:6px;font-size:13px;font-weight:600">Category (optional)</label>
+    <input id="pt-category" class="form-input" placeholder="e.g. Workbooks, Programs" style="width:100%;margin-bottom:20px">
+    <button class="btn btn-primary" style="width:100%" onclick="createPortalTool()">Add Tool</button>`;
+  document.getElementById('modal').classList.add('show');
+}
+
+async function createPortalTool() {
+  const name = document.getElementById('pt-name').value.trim();
+  const desc = document.getElementById('pt-desc').value.trim();
+  const priceRupees = parseFloat(document.getElementById('pt-price').value);
+  const audience = document.getElementById('pt-audience').value;
+  const category = document.getElementById('pt-category').value.trim();
+  if (!name) return alert('Name is required');
+  if (isNaN(priceRupees) || priceRupees < 0) return alert('Enter a valid price');
+  const pricePaise = Math.round(priceRupees * 100);
+  const res = await apiFetch(API+'/portal-tools', { method:'POST', body: JSON.stringify({ name, description: desc, price: pricePaise, audience, category: category||null }) });
+  if (res) { closeModal(); loadPortalTools(); }
+}
+
+async function openEditPortalTool(id) {
+  const tools = await apiFetch(API+'/portal-tools');
+  if (!tools) return;
+  const t = tools.find(x => x.id === id);
+  if (!t) return alert('Tool not found');
+  document.getElementById('modal-content').innerHTML = `
+    <h2 style="margin:0 0 20px">Edit Portal Tool</h2>
+    <label style="display:block;margin-bottom:6px;font-size:13px;font-weight:600">Name *</label>
+    <input id="pt-name" class="form-input" value="${t.name.replace(/"/g,'&quot;')}" style="width:100%;margin-bottom:12px">
+    <label style="display:block;margin-bottom:6px;font-size:13px;font-weight:600">Description</label>
+    <textarea id="pt-desc" class="form-input" rows="3" style="width:100%;resize:vertical;margin-bottom:12px">${t.description||''}</textarea>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+      <div>
+        <label style="display:block;margin-bottom:6px;font-size:13px;font-weight:600">Price (₹) *</label>
+        <input id="pt-price" class="form-input" type="number" min="0" step="0.01" value="${(t.price/100).toFixed(2)}">
+      </div>
+      <div>
+        <label style="display:block;margin-bottom:6px;font-size:13px;font-weight:600">Audience *</label>
+        <select id="pt-audience" class="form-input">
+          <option value="both" ${t.audience==='both'?'selected':''}>Both (patients & experts)</option>
+          <option value="patients" ${t.audience==='patients'?'selected':''}>Patients only</option>
+          <option value="experts" ${t.audience==='experts'?'selected':''}>Experts only</option>
+        </select>
+      </div>
+    </div>
+    <label style="display:block;margin-bottom:6px;font-size:13px;font-weight:600">Category (optional)</label>
+    <input id="pt-category" class="form-input" value="${t.category||''}" style="width:100%;margin-bottom:20px">
+    <button class="btn btn-primary" style="width:100%" onclick="savePortalTool(${id})">Save Changes</button>`;
+  document.getElementById('modal').classList.add('show');
+}
+
+async function savePortalTool(id) {
+  const name = document.getElementById('pt-name').value.trim();
+  const desc = document.getElementById('pt-desc').value.trim();
+  const priceRupees = parseFloat(document.getElementById('pt-price').value);
+  const audience = document.getElementById('pt-audience').value;
+  const category = document.getElementById('pt-category').value.trim();
+  if (!name) return alert('Name is required');
+  if (isNaN(priceRupees) || priceRupees < 0) return alert('Enter a valid price');
+  const pricePaise = Math.round(priceRupees * 100);
+  const res = await apiFetch(API+'/portal-tools/'+id, { method:'PATCH', body: JSON.stringify({ name, description: desc, price: pricePaise, audience, category: category||null }) });
+  if (res) { closeModal(); loadPortalTools(); }
+}
+
+async function togglePortalTool(id, isActive) {
+  await apiFetch(API+'/portal-tools/'+id, { method:'PATCH', body: JSON.stringify({ isActive }) });
+  loadPortalTools();
+}
+
+async function deletePortalTool(id, name) {
+  if (!confirm('Delete portal tool "'+name+'"? This cannot be undone.')) return;
+  const res = await fetch(API+'/portal-tools/'+id, { method:'DELETE', headers:{'Authorization':'Bearer '+localStorage.getItem('admin_token')} });
+  if (res.ok) loadPortalTools();
 }
 
 async function loadTransactions() {

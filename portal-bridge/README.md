@@ -13,6 +13,159 @@ two-way appointment sync from the Imperfectly mobile app.
 | `POST /api/bridge/appointment` | Receives an app-booked appointment and creates it in the portal. Idempotent on `appAppointmentId`. Returns `{ portalAppointmentId }`. |
 | `PATCH /api/bridge/appointment/:id` | Updates the status of a portal appointment. Called when the expert changes status in the app. |
 
+### App-side bridge endpoints (called by the portal)
+
+The portal calls these endpoints on the **app backend**. All require `X-Bridge-Secret` header.
+
+| App Endpoint | Description |
+|---|---|
+| `GET /api/bridge/wallet-balance` | Returns `{ balance, currency }` for the user identified by `X-User-Email`. Balance is in paise (integer). |
+| `GET /api/bridge/portal-tools` | Returns active purchasable tools filtered by user role (inferred from `X-User-Email`). Each tool: `{ id, name, description, price, currency, audience, category }`. |
+| `POST /api/bridge/portal-tools/purchase` | Atomically deducts the buyer's wallet and records the purchase. Idempotent via `idempotencyKey`. |
+
+#### Purchase request body
+```json
+{
+  "userEmail": "patient@example.com",
+  "toolId": 3,
+  "forPatientEmail": null,
+  "idempotencyKey": "uuid-v4-generated-by-portal"
+}
+```
+
+#### Purchase response (200)
+```json
+{ "success": true, "newBalance": 45000, "purchaseId": 17 }
+```
+
+#### Insufficient balance (402)
+```json
+{ "error": "Insufficient wallet balance — please top up in the Imperfectly app" }
+```
+
+---
+
+## Step 6 — Portal Store UI (portal-side implementation)
+
+Add a Store page in the portal that uses the three app-side bridge endpoints above.
+No additional code is shipped in `bridge-router.js` for the UI — it's portal-specific.
+
+### Minimal store page (React example)
+
+```tsx
+import { useState, useEffect } from 'react';
+import { v4 as uuid } from 'uuid';
+
+const APP_URL = process.env.PORTAL_BRIDGE_APP_URL;   // e.g. https://<repl>.replit.app
+const SECRET  = process.env.PORTAL_BRIDGE_SECRET;
+
+async function bridgeFetch(path, opts = {}) {
+  const r = await fetch(`${APP_URL}${path}`, {
+    ...opts,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Bridge-Secret': SECRET,
+      ...(opts.headers || {}),
+    },
+  });
+  if (!r.ok) throw await r.json();
+  return r.json();
+}
+
+export default function StorePage({ currentUserEmail }) {
+  const [tools, setTools]       = useState([]);
+  const [balance, setBalance]   = useState(null);
+  const [buying, setBuying]     = useState(null);
+
+  async function load() {
+    const [t, b] = await Promise.all([
+      bridgeFetch('/api/bridge/portal-tools', { headers: { 'X-User-Email': currentUserEmail } }),
+      bridgeFetch('/api/bridge/wallet-balance', { headers: { 'X-User-Email': currentUserEmail } }),
+    ]);
+    setTools(t);
+    setBalance(b.balance);   // paise
+  }
+
+  useEffect(() => { load(); }, []);
+
+  async function handlePurchase(tool) {
+    if (!confirm(`Purchase "${tool.name}" for ₹${(tool.price / 100).toFixed(2)}?\nYour balance: ₹${(balance / 100).toFixed(2)}`)) return;
+    setBuying(tool.id);
+    try {
+      const result = await bridgeFetch('/api/bridge/portal-tools/purchase', {
+        method: 'POST',
+        body: JSON.stringify({
+          userEmail: currentUserEmail,
+          toolId: tool.id,
+          idempotencyKey: uuid(),
+        }),
+      });
+      setBalance(result.newBalance);
+      alert(`Purchased! New balance: ₹${(result.newBalance / 100).toFixed(2)}`);
+    } catch (err) {
+      if (err.error?.includes('Insufficient')) {
+        alert('Insufficient wallet balance — please top up in the Imperfectly app.');
+      } else {
+        alert('Purchase failed: ' + (err.error || 'Unknown error'));
+      }
+    } finally {
+      setBuying(null);
+    }
+  }
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h1>Store</h1>
+        {balance !== null && (
+          <div style={{ background: '#FFF3E0', padding: '6px 16px', borderRadius: 20 }}>
+            Wallet: ₹{(balance / 100).toLocaleString('en-IN')}
+          </div>
+        )}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(260px,1fr))', gap: 16 }}>
+        {tools.map(tool => (
+          <div key={tool.id} style={{ border: '1px solid #eee', borderRadius: 12, padding: 20 }}>
+            {tool.category && <div style={{ fontSize: 11, color: '#888', marginBottom: 4 }}>{tool.category}</div>}
+            <h3 style={{ margin: '0 0 6px' }}>{tool.name}</h3>
+            <p style={{ fontSize: 13, color: '#555', margin: '0 0 12px' }}>{tool.description}</p>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong>₹{(tool.price / 100).toLocaleString('en-IN')}</strong>
+              <button
+                disabled={buying === tool.id || balance < tool.price}
+                onClick={() => handlePurchase(tool)}
+              >
+                {balance < tool.price ? 'Top up required' : buying === tool.id ? 'Purchasing…' : 'Purchase'}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+```
+
+### Wallet balance chip in nav (React example)
+
+```tsx
+// In your portal nav component — fetch once on mount, refresh after purchases
+const [balance, setBalance] = useState(null);
+
+useEffect(() => {
+  bridgeFetch('/api/bridge/wallet-balance', {
+    headers: { 'X-User-Email': session.user.email },
+  }).then(b => setBalance(b.balance)).catch(() => {});
+}, []);
+
+// In JSX:
+{balance !== null && (
+  <span style={{ background: '#FFF3E0', padding: '4px 12px', borderRadius: 20, fontSize: 13 }}>
+    ₹{(balance / 100).toLocaleString('en-IN')}
+  </span>
+)}
+```
+
 ---
 
 ## Step 1 — Copy the bridge router

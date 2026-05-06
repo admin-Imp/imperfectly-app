@@ -425,6 +425,39 @@ export const portalSsoTokens = pgTable("portal_sso_tokens", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+// Purchasable tools/services sold inside the portal. Managed by admins via
+// the "Portal Tools" tab. Price is stored in the smallest currency unit
+// (paise for INR) to avoid floating-point errors — identical to how the
+// wallet and invoices tables store amounts.
+export const portalTools = pgTable("portal_tools", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  price: integer("price").notNull(),
+  currency: text("currency").notNull().default("INR"),
+  // Who can buy this tool: "patients" | "experts" | "both"
+  audience: text("audience").notNull().default("both"),
+  category: text("category"),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+// Records every tool purchase made via the portal bridge. The idempotency_key
+// (a client-generated UUID sent with each purchase request) is the single-use
+// dedup gate that prevents double-charges from browser double-submits or
+// network retries. The purchase atomically deducts the buyer's app wallet.
+export const portalToolPurchases = pgTable("portal_tool_purchases", {
+  id: serial("id").primaryKey(),
+  toolId: integer("tool_id").notNull().references(() => portalTools.id),
+  buyerUserId: varchar("buyer_user_id").notNull().references(() => users.id),
+  // Populated when an expert buys on behalf of a patient
+  forPatientId: varchar("for_patient_id").references(() => users.id),
+  amountCharged: integer("amount_charged").notNull(),
+  // Unique across the table — any duplicate key returns the existing row (idempotent)
+  idempotencyKey: text("idempotency_key").notNull().unique(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
 export const insertMoodSchema = createInsertSchema(moodEntries).omit({ id: true, createdAt: true });
 export const insertJournalSchema = createInsertSchema(journalEntries).omit({ id: true, createdAt: true, updatedAt: true });

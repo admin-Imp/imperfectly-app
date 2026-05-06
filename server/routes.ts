@@ -3805,6 +3805,226 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ── Admin: Portal Tools CRUD ──────────────────────────────────────────────
+  app.get("/api/admin/portal-tools", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      res.json(await storage.getAllPortalTools());
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/admin/portal-tools", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { name, description, price, currency, audience, category } = req.body || {};
+      if (!name  || typeof name !== "string" || !name.trim())  return res.status(400).json({ error: "name is required" });
+      if (price === undefined || price === null || isNaN(Number(price))) return res.status(400).json({ error: "price (integer paise) is required" });
+      const validAudiences = ["patients", "experts", "both"];
+      const aud = audience || "both";
+      if (!validAudiences.includes(aud)) return res.status(400).json({ error: `audience must be one of: ${validAudiences.join(", ")}` });
+      const tool = await storage.createPortalTool({
+        name: name.trim(),
+        description: (description || "").trim(),
+        price: Math.round(Number(price)),
+        currency: (currency || "INR").trim().toUpperCase(),
+        audience: aud,
+        category: category?.trim() || null,
+      });
+      res.status(201).json(tool);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.patch("/api/admin/portal-tools/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const { name, description, price, currency, audience, category, isActive } = req.body || {};
+      const updates: Record<string, any> = {};
+      if (name       !== undefined) updates.name        = String(name).trim();
+      if (description!== undefined) updates.description = String(description).trim();
+      if (price      !== undefined) updates.price       = Math.round(Number(price));
+      if (currency   !== undefined) updates.currency    = String(currency).trim().toUpperCase();
+      if (audience   !== undefined) updates.audience    = String(audience);
+      if (category   !== undefined) updates.category    = category ? String(category).trim() : null;
+      if (isActive   !== undefined) updates.isActive    = Boolean(isActive);
+      const tool = await storage.updatePortalTool(id, updates);
+      if (!tool) return res.status(404).json({ error: "Tool not found" });
+      res.json(tool);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/admin/portal-tools/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      await storage.deletePortalTool(id);
+      res.status(204).send();
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // ── Bridge: wallet balance (portal → app) ─────────────────────────────────
+  //
+  // Called by the portal to show the user's current app wallet balance in
+  // the store header / nav chip. Authenticated via X-Bridge-Secret.
+  // X-User-Email identifies whose balance to return.
+  app.get("/api/bridge/wallet-balance", async (req: Request, res: Response) => {
+    try {
+      const secret = req.headers["x-bridge-secret"];
+      if (!PORTAL_BRIDGE_SECRET || secret !== PORTAL_BRIDGE_SECRET) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const userEmail = req.headers["x-user-email"];
+      if (!userEmail || typeof userEmail !== "string") {
+        return res.status(400).json({ error: "X-User-Email header is required" });
+      }
+      // Support both patients (users table) and experts (doctors table)
+      const user = await storage.getUserByEmail(userEmail.trim().toLowerCase());
+      const doctor = !user ? await storage.getDoctorByEmail(userEmail.trim().toLowerCase()) : null;
+      let userId: string | null = null;
+      if (user) {
+        userId = user.id;
+      } else if (doctor?.userId) {
+        userId = doctor.userId;
+      }
+      if (!userId) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      const wallet = await storage.getOrCreateWallet(userId);
+      return res.json({ balance: wallet.balance, currency: "INR" });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // ── Bridge: list active portal tools (portal → app) ───────────────────────
+  //
+  // Returns tools filtered by the user's role (patient/expert/both).
+  // Role is inferred from X-User-Email: expert table match → "expert",
+  // user table match → "patient", dual-role → "expert" takes precedence.
+  app.get("/api/bridge/portal-tools", async (req: Request, res: Response) => {
+    try {
+      const secret = req.headers["x-bridge-secret"];
+      if (!PORTAL_BRIDGE_SECRET || secret !== PORTAL_BRIDGE_SECRET) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const userEmail = req.headers["x-user-email"];
+      if (!userEmail || typeof userEmail !== "string") {
+        return res.status(400).json({ error: "X-User-Email header is required" });
+      }
+      const normalizedEmail = userEmail.trim().toLowerCase();
+      // Determine role for audience filtering
+      let role: "patient" | "expert" = "patient";
+      const doctor = await storage.getDoctorByEmail(normalizedEmail);
+      if (doctor) role = "expert";
+      const tools = await storage.getActivePortalTools(role);
+      return res.json(tools);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // ── Bridge: purchase a portal tool (portal → app) ─────────────────────────
+  //
+  // Atomically deducts the buyer's app wallet and records the purchase.
+  // Idempotent via idempotencyKey — a duplicate key returns the existing
+  // purchase record without re-charging.
+  //
+  // Body: { userEmail, toolId, forPatientEmail?, idempotencyKey }
+  // Returns: { success, newBalance, purchaseId }
+  app.post("/api/bridge/portal-tools/purchase", async (req: Request, res: Response) => {
+    try {
+      const secret = req.headers["x-bridge-secret"];
+      if (!PORTAL_BRIDGE_SECRET || secret !== PORTAL_BRIDGE_SECRET) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { userEmail, toolId, forPatientEmail, idempotencyKey } = req.body || {};
+      if (!userEmail || typeof userEmail !== "string") {
+        return res.status(400).json({ error: "userEmail is required" });
+      }
+      if (!toolId || isNaN(Number(toolId))) {
+        return res.status(400).json({ error: "toolId is required" });
+      }
+      if (!idempotencyKey || typeof idempotencyKey !== "string") {
+        return res.status(400).json({ error: "idempotencyKey is required" });
+      }
+
+      const normalizedEmail = userEmail.trim().toLowerCase();
+
+      // Idempotency check — return existing purchase if key already used
+      const existingPurchase = await storage.getPortalToolPurchaseByIdempotencyKey(idempotencyKey);
+      if (existingPurchase) {
+        const wallet = await storage.getOrCreateWallet(existingPurchase.buyerUserId);
+        return res.json({
+          success: true,
+          newBalance: wallet.balance,
+          purchaseId: existingPurchase.id,
+          idempotent: true,
+        });
+      }
+
+      // Resolve buyer userId from email (patients or experts via userId link)
+      const user = await storage.getUserByEmail(normalizedEmail);
+      const doctor = !user ? await storage.getDoctorByEmail(normalizedEmail) : null;
+      let buyerUserId: string | null = null;
+      if (user) {
+        buyerUserId = user.id;
+      } else if (doctor?.userId) {
+        buyerUserId = doctor.userId;
+      }
+      if (!buyerUserId) {
+        return res.status(404).json({ error: "Buyer user not found" });
+      }
+
+      // Resolve optional forPatient
+      let forPatientId: string | null = null;
+      if (forPatientEmail && typeof forPatientEmail === "string") {
+        const patientUser = await storage.getUserByEmail(forPatientEmail.trim().toLowerCase());
+        if (!patientUser) return res.status(404).json({ error: "forPatientEmail user not found" });
+        forPatientId = patientUser.id;
+      }
+
+      // Validate tool
+      const tool = await storage.getPortalTool(Number(toolId));
+      if (!tool) return res.status(404).json({ error: "Tool not found" });
+      if (!tool.isActive) return res.status(400).json({ error: "Tool is not active" });
+
+      // Attempt atomic purchase (validates balance inside)
+      try {
+        const result = await storage.purchasePortalTool({
+          buyerUserId,
+          toolId: tool.id,
+          toolName: tool.name,
+          price: tool.price,
+          forPatientId,
+          idempotencyKey,
+        });
+        return res.json({ success: true, newBalance: result.newBalance, purchaseId: result.purchaseId });
+      } catch (purchaseErr: any) {
+        if (purchaseErr.message === "Insufficient wallet balance") {
+          return res.status(402).json({ error: "Insufficient wallet balance — please top up in the Imperfectly app" });
+        }
+        // Handle unique-constraint race on idempotency_key
+        if (purchaseErr.code === "23505") {
+          const race = await storage.getPortalToolPurchaseByIdempotencyKey(idempotencyKey);
+          if (race) {
+            const wallet = await storage.getOrCreateWallet(buyerUserId);
+            return res.json({ success: true, newBalance: wallet.balance, purchaseId: race.id, idempotent: true });
+          }
+        }
+        throw purchaseErr;
+      }
+    } catch (error: any) {
+      console.error("[portal-bridge] purchase error:", error?.message ?? error);
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
   // Medical Records
   app.get("/api/medical-records/:userId", userAuth, async (req: Request, res: Response) => {
     try {

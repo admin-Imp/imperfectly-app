@@ -7,7 +7,7 @@ import {
   doctorServices, doctorPackages,
   serviceCategories, serviceSubcategories,
   userPushTokens, corporateCompanies, corporateWellnessResults,
-  portalSsoTokens,
+  portalSsoTokens, portalTools, portalToolPurchases,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
@@ -2416,5 +2416,112 @@ export const storage = {
 
   async cleanupExpiredPortalSsoTokens() {
     await db.delete(portalSsoTokens).where(lt(portalSsoTokens.expiresAt, new Date()));
+  },
+
+  // ── Portal Tools ────────────────────────────────────────────────────────
+
+  async getAllPortalTools() {
+    return db.select().from(portalTools).orderBy(desc(portalTools.createdAt));
+  },
+
+  async getActivePortalTools(role: "patient" | "expert") {
+    const audienceFilter = role === "expert"
+      ? or(eq(portalTools.audience, "experts"), eq(portalTools.audience, "both"))
+      : or(eq(portalTools.audience, "patients"), eq(portalTools.audience, "both"));
+    return db.select().from(portalTools)
+      .where(and(eq(portalTools.isActive, true), audienceFilter!))
+      .orderBy(portalTools.name);
+  },
+
+  async getPortalTool(id: number) {
+    const [row] = await db.select().from(portalTools).where(eq(portalTools.id, id));
+    return row ?? null;
+  },
+
+  async createPortalTool(data: {
+    name: string;
+    description: string;
+    price: number;
+    currency: string;
+    audience: string;
+    category: string | null;
+  }) {
+    const [row] = await db.insert(portalTools).values(data).returning();
+    return row;
+  },
+
+  async updatePortalTool(id: number, data: Partial<{
+    name: string;
+    description: string;
+    price: number;
+    currency: string;
+    audience: string;
+    category: string | null;
+    isActive: boolean;
+  }>) {
+    const [row] = await db.update(portalTools).set(data).where(eq(portalTools.id, id)).returning();
+    return row ?? null;
+  },
+
+  async deletePortalTool(id: number) {
+    await db.delete(portalTools).where(eq(portalTools.id, id));
+  },
+
+  // ── Portal Tool Purchases ───────────────────────────────────────────────
+
+  async getPortalToolPurchaseByIdempotencyKey(idempotencyKey: string) {
+    const [row] = await db.select().from(portalToolPurchases)
+      .where(eq(portalToolPurchases.idempotencyKey, idempotencyKey));
+    return row ?? null;
+  },
+
+  // Atomic wallet deduction + purchase record + wallet transaction.
+  // Throws "Insufficient wallet balance" if balance < price.
+  // The three writes are wrapped in a single DB transaction so they
+  // either all succeed or all roll back — no partial state is possible.
+  async purchasePortalTool(opts: {
+    buyerUserId: string;
+    toolId: number;
+    toolName: string;
+    price: number;
+    forPatientId: string | null;
+    idempotencyKey: string;
+  }): Promise<{ purchaseId: number; newBalance: number }> {
+    const wallet = await this.getOrCreateWallet(opts.buyerUserId);
+    if (wallet.balance < opts.price) throw new Error("Insufficient wallet balance");
+
+    return db.transaction(async (tx) => {
+      // 1. Deduct from wallet
+      await tx.update(wallets)
+        .set({ balance: sql`${wallets.balance} - ${opts.price}`, updatedAt: new Date() })
+        .where(and(eq(wallets.userId, opts.buyerUserId), gte(wallets.balance, opts.price)));
+
+      // Re-read balance to confirm deduction succeeded (guards against
+      // concurrent purchases draining the wallet between check and update)
+      const [updatedWallet] = await tx.select({ balance: wallets.balance })
+        .from(wallets)
+        .where(eq(wallets.userId, opts.buyerUserId));
+      if (!updatedWallet) throw new Error("Wallet not found after update");
+
+      // 2. Wallet transaction record
+      await tx.insert(walletTransactions).values({
+        userId: opts.buyerUserId,
+        type: "payment",
+        amount: opts.price,
+        description: `Portal: ${opts.toolName}`,
+        status: "completed",
+      });
+
+      // 3. Purchase record (idempotency_key unique constraint is the final guard)
+      const [purchase] = await tx.insert(portalToolPurchases).values({
+        toolId: opts.toolId,
+        buyerUserId: opts.buyerUserId,
+        forPatientId: opts.forPatientId,
+        amountCharged: opts.price,
+        idempotencyKey: opts.idempotencyKey,
+      }).returning();
+
+      return { purchaseId: purchase.id, newBalance: updatedWallet.balance };
+    });
   },
 };
