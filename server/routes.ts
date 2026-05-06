@@ -641,20 +641,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const updated = await db.transaction(async (tx) => {
         const u = await storage.updateDoctor(doctorId, { availability }, tx);
         await enqueueEvent("doctor.updated", "doctor", String(doctorId), {
-          id: (u as any).id, doctorId: (u as any).doctorId, name: (u as any).name,
-          email: (u as any).email, expertType: (u as any).expertType,
-          status: (u as any).status ?? "active",
-          photoUrl: (u as any).photoUrl ?? null, area: (u as any).area ?? null,
-          city: (u as any).city ?? null, pincode: (u as any).pincode ?? null,
-          experienceYears: (u as any).experienceYears ?? 0,
-          skills: (u as any).skills ?? [], consultationModes: (u as any).consultationModes ?? [],
-          specialties: (u as any).specialties ?? [], qualifications: (u as any).qualifications ?? [],
-          languages: (u as any).languages ?? [], consultationFee: (u as any).consultationFee ?? 0,
-          availability: (u as any).availability ?? {},
+          id: u.id, doctorId: u.doctorId, name: u.name,
+          email: u.email, expertType: u.expertType,
+          status: u.status ?? "active",
+          photoUrl: u.photoUrl ?? null, area: u.area ?? null,
+          city: u.city ?? null, pincode: u.pincode ?? null,
+          experienceYears: u.experienceYears ?? 0,
+          skills: u.skills ?? [], consultationModes: u.consultationModes ?? [],
+          specialties: u.specialties ?? [], qualifications: u.qualifications ?? [],
+          languages: u.languages ?? [], consultationFee: u.consultationFee ?? 0,
+          availability: u.availability ?? {},
         }, tx);
         return u;
       });
-      const { password: _, ...safe } = updated as any;
+      const { password: _, ...safe } = updated;
       res.json(safe);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -672,20 +672,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const updated = await db.transaction(async (tx) => {
         const u = await storage.updateDoctor(doctorId, updates, tx);
         await enqueueEvent("doctor.updated", "doctor", String(doctorId), {
-          id: (u as any).id, doctorId: (u as any).doctorId, name: (u as any).name,
-          email: (u as any).email, expertType: (u as any).expertType,
-          status: (u as any).status ?? "active",
-          photoUrl: (u as any).photoUrl ?? null, area: (u as any).area ?? null,
-          city: (u as any).city ?? null, pincode: (u as any).pincode ?? null,
-          experienceYears: (u as any).experienceYears ?? 0,
-          skills: (u as any).skills ?? [], consultationModes: (u as any).consultationModes ?? [],
-          specialties: (u as any).specialties ?? [], qualifications: (u as any).qualifications ?? [],
-          languages: (u as any).languages ?? [], consultationFee: (u as any).consultationFee ?? 0,
-          availability: (u as any).availability ?? {},
+          id: u.id, doctorId: u.doctorId, name: u.name,
+          email: u.email, expertType: u.expertType,
+          status: u.status ?? "active",
+          photoUrl: u.photoUrl ?? null, area: u.area ?? null,
+          city: u.city ?? null, pincode: u.pincode ?? null,
+          experienceYears: u.experienceYears ?? 0,
+          skills: u.skills ?? [], consultationModes: u.consultationModes ?? [],
+          specialties: u.specialties ?? [], qualifications: u.qualifications ?? [],
+          languages: u.languages ?? [], consultationFee: u.consultationFee ?? 0,
+          availability: u.availability ?? {},
         }, tx);
         return u;
       });
-      const { password: _, ...safe } = updated as any;
+      const { password: _, ...safe } = updated;
       res.json(safe);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -772,20 +772,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const updated = await db.transaction(async (tx) => {
         const u = await storage.updateDoctor(doctorId, { email }, tx);
         await enqueueEvent("doctor.updated", "doctor", String(doctorId), {
-          id: (u as any).id, doctorId: (u as any).doctorId, name: (u as any).name,
-          email: (u as any).email, expertType: (u as any).expertType,
-          status: (u as any).status ?? "active",
-          photoUrl: (u as any).photoUrl ?? null, area: (u as any).area ?? null,
-          city: (u as any).city ?? null, pincode: (u as any).pincode ?? null,
-          experienceYears: (u as any).experienceYears ?? 0,
-          skills: (u as any).skills ?? [], consultationModes: (u as any).consultationModes ?? [],
-          specialties: (u as any).specialties ?? [], qualifications: (u as any).qualifications ?? [],
-          languages: (u as any).languages ?? [], consultationFee: (u as any).consultationFee ?? 0,
-          availability: (u as any).availability ?? {},
+          id: u.id, doctorId: u.doctorId, name: u.name,
+          email: u.email, expertType: u.expertType,
+          status: u.status ?? "active",
+          photoUrl: u.photoUrl ?? null, area: u.area ?? null,
+          city: u.city ?? null, pincode: u.pincode ?? null,
+          experienceYears: u.experienceYears ?? 0,
+          skills: u.skills ?? [], consultationModes: u.consultationModes ?? [],
+          specialties: u.specialties ?? [], qualifications: u.qualifications ?? [],
+          languages: u.languages ?? [], consultationFee: u.consultationFee ?? 0,
+          availability: u.availability ?? {},
         }, tx);
         return u;
       });
-      const { password: _, ...safe } = updated as any;
+      const { password: _, ...safe } = updated;
       res.json(safe);
     } catch (error: any) {
       // Narrow detection for the email-uniqueness violation. We match on the
@@ -1578,7 +1578,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const result = await storage.resetPasswordByToken(hashedToken, newPassword, tx);
           if (result) {
             await enqueueEvent("user.password_changed", "user", String(result.id), {
-              id: result.id, passwordHash: (result as any).password,
+              id: result.id, passwordHash: result.password,
               changedAt: new Date().toISOString(), method: "password-reset",
             }, tx);
           }
@@ -3234,15 +3234,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
           if (inv?.id) {
             await enqueueEvent("invoice.created", "invoice", String(inv.id), {
-              id: inv.id, userId: (inv as any).userId,
-              appointmentId: (inv as any).appointmentId ?? null,
-              invoiceNumber: (inv as any).invoiceNumber ?? null,
-              amount: (inv as any).amount, discount: (inv as any).discount ?? 0,
-              finalAmount: (inv as any).finalAmount,
-              paymentMethod: (inv as any).paymentMethod,
-              couponCode: (inv as any).couponCode ?? null,
-              status: (inv as any).status ?? "paid",
-              createdAt: ((inv as any).createdAt as Date | null)?.toISOString?.() ?? null,
+              id: inv.id, userId: inv.userId,
+              appointmentId: inv.appointmentId ?? null,
+              invoiceNumber: inv.invoiceNumber ?? null,
+              amount: inv.amount, discount: inv.discount ?? 0,
+              finalAmount: inv.finalAmount,
+              paymentMethod: inv.paymentMethod,
+              couponCode: inv.couponCode ?? null,
+              status: inv.status ?? "paid",
+              createdAt: inv.createdAt instanceof Date ? inv.createdAt.toISOString() : null,
             }, tx);
           }
 
@@ -3657,15 +3657,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
           if (inv?.id) {
             await enqueueEvent("invoice.created", "invoice", String(inv.id), {
-              id: inv.id, userId: (inv as any).userId,
-              appointmentId: (inv as any).appointmentId ?? null,
-              invoiceNumber: (inv as any).invoiceNumber ?? null,
-              amount: (inv as any).amount, discount: (inv as any).discount ?? 0,
-              finalAmount: (inv as any).finalAmount,
-              paymentMethod: (inv as any).paymentMethod,
-              couponCode: (inv as any).couponCode ?? null,
-              status: (inv as any).status ?? "paid",
-              createdAt: ((inv as any).createdAt as Date | null)?.toISOString?.() ?? null,
+              id: inv.id, userId: inv.userId,
+              appointmentId: inv.appointmentId ?? null,
+              invoiceNumber: inv.invoiceNumber ?? null,
+              amount: inv.amount, discount: inv.discount ?? 0,
+              finalAmount: inv.finalAmount,
+              paymentMethod: inv.paymentMethod,
+              couponCode: inv.couponCode ?? null,
+              status: inv.status ?? "paid",
+              createdAt: inv.createdAt instanceof Date ? inv.createdAt.toISOString() : null,
             }, tx);
           }
           return { walletTx: t, invoice: inv, newBalance: t.newBalance };

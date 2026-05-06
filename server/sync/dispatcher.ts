@@ -97,7 +97,7 @@ export async function enqueueEvent(
     eventType,
     entityType,
     entityId,
-    payload: payload as any,
+    payload: payload as Record<string, unknown>,
     status: "pending",
     attempts: 0,
   });
