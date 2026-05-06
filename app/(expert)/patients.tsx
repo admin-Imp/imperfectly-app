@@ -600,14 +600,6 @@ export default function ExpertPatients() {
         ) : null}
       </View>
 
-      <TouchableOpacity
-        style={styles.kebabBtn}
-        onPress={() => setMenuPatient(p)}
-        hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-        activeOpacity={0.7}
-      >
-        <Ionicons name="ellipsis-vertical" size={18} color={Colors.textSecondary} />
-      </TouchableOpacity>
     </View>
   );
 
