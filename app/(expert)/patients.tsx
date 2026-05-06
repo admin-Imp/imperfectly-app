@@ -7,6 +7,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 import { format, addDays } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
@@ -490,6 +491,7 @@ function KebabSheet({
 // ── Main screen ────────────────────────────────────────────────────────────────
 
 export default function ExpertPatients() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const topInset = Platform.OS === "web" ? 67 : insets.top;
   const [search, setSearch] = useState("");
@@ -568,7 +570,11 @@ export default function ExpertPatients() {
   }, [allPatients, search]);
 
   const renderItem = ({ item: p }: { item: DisplayPatient }) => (
-    <View style={styles.card}>
+    <TouchableOpacity
+      style={styles.card}
+      onPress={() => router.push(`/(expert)/patient-detail?id=${p.privateId}` as any)}
+      activeOpacity={0.8}
+    >
       <View style={[styles.avatar, { backgroundColor: avatarColor(p.key) }]}>
         <Text style={styles.avatarText}>{initials(p.name)}</Text>
       </View>
@@ -600,7 +606,8 @@ export default function ExpertPatients() {
         ) : null}
       </View>
 
-    </View>
+      <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
+    </TouchableOpacity>
   );
 
   return (
