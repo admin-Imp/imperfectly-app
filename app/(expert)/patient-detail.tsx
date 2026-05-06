@@ -603,11 +603,11 @@ const s = StyleSheet.create({
 
   complaintInput: {
     fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary,
-    minHeight: 130, paddingTop: 12, paddingBottom: 8,
+    minHeight: 130, paddingTop: 12, paddingBottom: 16,
   },
-  complaintHeader: { flexDirection: "row", alignItems: "center", gap: 8, paddingBottom: 10 },
+  complaintHeader: { flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 16, paddingBottom: 12 },
   complaintTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
-  complaintSavedBadge: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", marginTop: 6 },
+  complaintSavedBadge: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", marginTop: 4, marginBottom: 14 },
   complaintSavedText: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#2E7D32" },
 
   editRowBtn: {
