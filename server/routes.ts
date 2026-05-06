@@ -594,9 +594,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const updated = await db.transaction(async (tx) => {
         const u = await storage.updateAppointment(id, updates, tx);
         await enqueueEvent("appointment.updated", "appointment", String(id), {
-          id, status: updates.status ?? (u as any)?.status,
-          appointmentDate: updates.appointmentDate ?? (u as any)?.appointmentDate,
-          appointmentTime: updates.appointmentTime ?? (u as any)?.appointmentTime,
+          id, status: updates.status ?? u?.status,
+          appointmentDate: updates.appointmentDate ?? u?.appointmentDate,
+          appointmentTime: updates.appointmentTime ?? u?.appointmentTime,
           notes: updates.notes ?? null,
         }, tx);
         return u;
@@ -718,8 +718,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       await db.transaction(async (tx) => {
         const newHash = await storage.updateDoctorPassword(doctorId, newPassword, tx);
+        // passwordHash is SHA-256(SESSION_SECRET + ":" + plaintext) — this is the
+        // hashing scheme used throughout this codebase (not bcrypt). The portal
+        // must accept and store this value as-is; it must not re-hash it.
         await enqueueEvent("doctor.password_changed", "doctor", String(doctorId), {
           id: doctorId, passwordHash: newHash, changedAt: new Date().toISOString(), method: "self-service",
+          hashAlgorithm: "sha256-salted",
         }, tx);
       });
       res.json({ message: "Password updated" });
@@ -1412,9 +1416,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const updated = await db.transaction(async (tx) => {
         const result = await storage.resetDoctorPasswordByToken(hashedToken, newPassword, tx);
         if (result) {
+          // passwordHash is SHA-256(SESSION_SECRET + ":" + plaintext) — this codebase's
+          // intentional hashing scheme. The portal must store this value verbatim.
           await enqueueEvent("doctor.password_changed", "doctor", String(result.id), {
             id: result.id, passwordHash: result._newHash,
             changedAt: new Date().toISOString(), method: "password-reset",
+            hashAlgorithm: "sha256-salted",
           }, tx);
         }
         return result;
@@ -1577,9 +1584,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const updated = await db.transaction(async (tx) => {
           const result = await storage.resetPasswordByToken(hashedToken, newPassword, tx);
           if (result) {
+            // passwordHash is SHA-256(SESSION_SECRET + ":" + plaintext) — this codebase's
+            // intentional hashing scheme. The portal must store this value verbatim.
             await enqueueEvent("user.password_changed", "user", String(result.id), {
               id: result.id, passwordHash: result.password,
               changedAt: new Date().toISOString(), method: "password-reset",
+              hashAlgorithm: "sha256-salted",
             }, tx);
           }
           return result;
@@ -1609,9 +1619,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
           // ensuring the portal receives the same value as the DB row.
           const resetResult = await storage.resetPassword(String(email).trim().toLowerCase(), newPassword, tx);
           if (resetResult) {
+            // passwordHash is SHA-256(SESSION_SECRET + ":" + plaintext) — this codebase's
+            // intentional hashing scheme. The portal must store this value verbatim.
             await enqueueEvent("user.password_changed", "user", String(resetResult.id), {
               id: resetResult.id, passwordHash: resetResult.hash,
               changedAt: new Date().toISOString(), method: "password-reset-legacy",
+              hashAlgorithm: "sha256-salted",
             }, tx);
           }
         });
@@ -3321,9 +3334,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const updated = await db.transaction(async (tx) => {
         const u = await storage.updateAppointment(id, updates, tx);
         await enqueueEvent("appointment.updated", "appointment", String(id), {
-          id, status: updates.status ?? (u as any)?.status,
-          appointmentDate: updates.appointmentDate ?? (u as any)?.appointmentDate,
-          appointmentTime: updates.appointmentTime ?? (u as any)?.appointmentTime,
+          id, status: updates.status ?? u?.status,
+          appointmentDate: updates.appointmentDate ?? u?.appointmentDate,
+          appointmentTime: updates.appointmentTime ?? u?.appointmentTime,
           notes: updates.notes ?? null,
         }, tx);
         return u;
@@ -3416,9 +3429,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const updated = await db.transaction(async (tx) => {
         const u = await storage.updateAppointment(id, updates, tx);
         await enqueueEvent("appointment.updated", "appointment", String(id), {
-          id, status: updates.status ?? (u as any)?.status,
-          appointmentDate: updates.appointmentDate ?? (u as any)?.appointmentDate,
-          appointmentTime: updates.appointmentTime ?? (u as any)?.appointmentTime,
+          id, status: updates.status ?? u?.status,
+          appointmentDate: updates.appointmentDate ?? u?.appointmentDate,
+          appointmentTime: updates.appointmentTime ?? u?.appointmentTime,
           notes: updates.notes ?? null,
         }, tx);
         return u;

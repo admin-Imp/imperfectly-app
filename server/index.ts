@@ -310,11 +310,14 @@ function setupErrorHandler(app: express.Application) {
         !process.env.PORTAL_BRIDGE_SECRET &&
         process.env.PORTAL_SYNC_ENABLED !== "false"
       ) {
-        throw new Error(
+        // process.exit is the reliable way to hard-abort inside an async listen
+        // callback — throwing here can be swallowed by the event loop.
+        console.error(
           "[FATAL] PORTAL_SYNC_SECRET is not set in production. " +
           "Portal sync events will accumulate but never be delivered. " +
           "Set PORTAL_SYNC_SECRET, or set PORTAL_SYNC_ENABLED=false to explicitly disable sync.",
         );
+        process.exit(1);
       }
       startSyncDispatcher();
     },
