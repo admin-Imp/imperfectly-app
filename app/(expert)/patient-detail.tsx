@@ -356,12 +356,7 @@ export default function PatientDetail() {
       </View>
 
       {/* Pill tab bar */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={s.tabBar}
-        contentContainerStyle={s.tabBarContent}
-      >
+      <View style={s.tabBar}>
         {TABS.map(tab => (
           <TouchableOpacity
             key={tab}
@@ -372,7 +367,7 @@ export default function PatientDetail() {
             <Text style={[s.tabLabel, activeTab === tab && s.tabLabelActive]}>{tab}</Text>
           </TouchableOpacity>
         ))}
-      </ScrollView>
+      </View>
 
       {/* Tab content */}
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} key={activeTab}>
@@ -487,9 +482,9 @@ const s = StyleSheet.create({
   quickActions: { flexDirection: "row", gap: 8 },
   quickBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
 
-  tabBar: { marginTop: 14, marginBottom: 2 },
+  tabBar: { flexDirection: "row", marginTop: 14, marginHorizontal: 16, marginBottom: 2, gap: 8 },
   tabBarContent: { paddingHorizontal: 16, gap: 8 },
-  tabPill: { paddingHorizontal: 18, paddingVertical: 9, borderRadius: 24, backgroundColor: "#EFEFEF" },
+  tabPill: { flex: 1, alignItems: "center", paddingVertical: 11, borderRadius: 24, backgroundColor: "#EFEFEF" },
   tabPillActive: { backgroundColor: Colors.primary },
   tabLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
   tabLabelActive: { color: "#fff", fontFamily: "Inter_700Bold" },
