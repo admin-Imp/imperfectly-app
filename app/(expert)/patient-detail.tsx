@@ -503,6 +503,10 @@ export default function PatientDetail() {
               <View style={s.complaintHeader}>
                 <Ionicons name="document-text-outline" size={16} color={Colors.primary} />
                 <Text style={s.complaintTitle}>Chief Complaint</Text>
+                <TouchableOpacity style={s.complaintEditBtn} activeOpacity={0.7}>
+                  <Ionicons name="create-outline" size={15} color={Colors.primary} />
+                  <Text style={s.complaintEditBtnText}>Edit</Text>
+                </TouchableOpacity>
               </View>
               <View style={s.divider} />
               <TextInput
@@ -606,7 +610,9 @@ const s = StyleSheet.create({
     minHeight: 130, paddingTop: 12, paddingBottom: 16,
   },
   complaintHeader: { flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 16, paddingBottom: 12 },
-  complaintTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  complaintTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flex: 1 },
+  complaintEditBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, backgroundColor: Colors.primary + "15" },
+  complaintEditBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   complaintSavedBadge: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", marginTop: 4, marginBottom: 14 },
   complaintSavedText: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#2E7D32" },
 
