@@ -3,6 +3,8 @@ import type { Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupWellKnown } from "./wellKnown";
 import { startReminderCron } from "./email/cron";
+import { startSyncDispatcher } from "./sync/dispatcher";
+import { db } from "./db";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -271,9 +273,33 @@ function setupErrorHandler(app: express.Application) {
       host: "0.0.0.0",
       reusePort: true,
     },
-    () => {
+    async () => {
       log(`express server serving on port ${port}`);
       startReminderCron();
+      // Bootstrap outbound_events table if it doesn't exist yet
+      try {
+        await db.execute(`
+          CREATE TABLE IF NOT EXISTS outbound_events (
+            id SERIAL PRIMARY KEY,
+            event_id TEXT NOT NULL UNIQUE,
+            event_type TEXT NOT NULL,
+            entity_type TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            payload JSONB NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            last_attempt_at TIMESTAMP,
+            last_error TEXT,
+            next_retry_at TIMESTAMP,
+            occurred_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        ` as any);
+        log("[sync] outbound_events table ready");
+      } catch (e: any) {
+        log("[sync] outbound_events table bootstrap error:", e?.message ?? e);
+      }
+      startSyncDispatcher();
     },
   );
 })();

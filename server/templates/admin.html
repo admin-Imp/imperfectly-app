@@ -162,6 +162,7 @@ table tr:hover{background:#fafafa}
 <a href="#" onclick="showSection('coupons')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg><span>Coupons</span></a>
 <a href="#" onclick="showSection('corporate')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/></svg><span>Corporate Programs</span></a>
 <a href="#" onclick="showSection('portal-tools')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><span>Portal Tools</span></a>
+<a href="#" onclick="showSection('portal-sync')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg><span>Portal Sync</span></a>
 <a href="#" onclick="showSection('transactions')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Wallet</span></a>
 <a href="#" onclick="showSection('email')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg><span>Email Health</span></a>
 <a href="#" onclick="showSection('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span></a>
@@ -186,6 +187,7 @@ table tr:hover{background:#fafafa}
 <div id="section-coupons" style="display:none"></div>
 <div id="section-corporate" style="display:none"></div>
 <div id="section-portal-tools" style="display:none"></div>
+<div id="section-portal-sync" style="display:none"></div>
 <div id="section-transactions" style="display:none"></div>
 <div id="section-email" style="display:none"></div>
 <div id="section-settings" style="display:none"></div>
@@ -429,7 +431,7 @@ async function showDashboard() {
 }
 
 async function showSection(name) {
-  ['overview','users','patients','moods','journals','music','assessments','doctors','catalogue','services','packages','appointments','coupons','corporate','portal-tools','transactions','email','settings'].forEach(s => {
+  ['overview','users','patients','moods','journals','music','assessments','doctors','catalogue','services','packages','appointments','coupons','corporate','portal-tools','portal-sync','transactions','email','settings'].forEach(s => {
     document.getElementById('section-'+s).style.display = s === name ? 'block' : 'none';
   });
   document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
@@ -450,6 +452,7 @@ async function showSection(name) {
   if (name === 'coupons') await loadCoupons();
   if (name === 'corporate') await loadCorporate();
   if (name === 'portal-tools') await loadPortalTools();
+  if (name === 'portal-sync') await loadPortalSync();
   if (name === 'transactions') await loadTransactions();
   if (name === 'email') await loadEmailHealth();
   if (name === 'settings') await loadSettings();
@@ -2107,6 +2110,73 @@ async function deleteCompany(id, name) {
   if (!confirm('Delete company "'+name+'"? This cannot be undone.')) return;
   const res = await fetch(API+'/corporate-companies/'+id, { method:'DELETE', headers:{'Authorization':'Bearer '+localStorage.getItem('admin_token')} });
   if (res.ok) loadCorporate();
+}
+
+async function loadPortalSync() {
+  const el = document.getElementById('section-portal-sync');
+  el.innerHTML = `<div class="header"><h2>Portal Sync</h2><button class="btn btn-primary" style="width:auto" onclick="retryAllSyncEvents()">Retry All Failed</button></div><div id="portal-sync-stats" style="margin-bottom:16px"><p style="color:#6b6b6b">Loading stats…</p></div><div id="portal-sync-events"><p style="color:#6b6b6b">Loading events…</p></div>`;
+  await Promise.all([loadSyncStats(), loadSyncEvents()]);
+}
+
+async function loadSyncStats() {
+  const stats = await apiFetch(API+'/sync/stats');
+  const el = document.getElementById('portal-sync-stats');
+  if (!stats) { el.innerHTML='<p style="color:#e53935">Failed to load sync stats</p>'; return; }
+  const age = stats.oldestPendingAge != null ? (stats.oldestPendingAge < 60 ? stats.oldestPendingAge+'s' : stats.oldestPendingAge < 3600 ? Math.round(stats.oldestPendingAge/60)+'m' : Math.round(stats.oldestPendingAge/3600)+'h') : '—';
+  const lastSent = stats.lastDeliveredAt ? new Date(stats.lastDeliveredAt).toLocaleString() : 'Never';
+  el.innerHTML = `<div class="stats-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:0">
+    <div class="stat-card"><div class="label">Pending</div><div class="value ${stats.pending>0?'accent':''}">${stats.pending}</div></div>
+    <div class="stat-card"><div class="label">Delivered</div><div class="value" style="color:#2E7D32">${stats.delivered}</div></div>
+    <div class="stat-card"><div class="label">Failed</div><div class="value" style="color:${stats.failed>0?'#E53935':'#1a1a1a'}">${stats.failed}</div></div>
+    <div class="stat-card"><div class="label">Oldest Pending</div><div class="value" style="font-size:20px">${age}</div><div style="font-size:11px;color:#6b6b6b;margin-top:4px">Last sent: ${lastSent}</div></div>
+  </div>`;
+}
+
+async function loadSyncEvents() {
+  const events = await apiFetch(API+'/sync/events?limit=100');
+  const el = document.getElementById('portal-sync-events');
+  if (!events) { el.innerHTML='<p style="color:#e53935">Failed to load events</p>'; return; }
+  const statusColor = {pending:'#E65100:#FFF3E0', delivered:'#2E7D32:#E8F5E9', failed:'#C62828:#FFEBEE'};
+  const badge = s => { const [fg,bg]=(statusColor[s]||'#555:#eee').split(':'); return `<span style="background:${bg};color:${fg};border-radius:12px;padding:2px 8px;font-size:11px;font-weight:600">${s}</span>`; };
+  if (!events.length) { el.innerHTML='<div class="card"><div class="empty-state">No sync events yet. They appear here once a user registers, books an appointment, etc.</div></div>'; return; }
+  // Show newest first
+  const sorted = [...events].reverse();
+  el.innerHTML = `<div class="card" style="padding:0;overflow:hidden">
+    <div style="padding:16px 20px;border-bottom:1px solid #eee;display:flex;align-items:center;justify-content:space-between">
+      <strong>Recent Events (${events.length})</strong>
+      <button class="btn btn-outline btn-sm" onclick="loadSyncEvents()">Refresh</button>
+    </div>
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr style="background:#f9f9f9">
+        <th style="padding:10px 14px;text-align:left;font-size:12px;color:#6b6b6b;font-weight:600">Event Type</th>
+        <th style="padding:10px 14px;text-align:left;font-size:12px;color:#6b6b6b;font-weight:600">Entity</th>
+        <th style="padding:10px 14px;text-align:left;font-size:12px;color:#6b6b6b;font-weight:600">Status</th>
+        <th style="padding:10px 14px;text-align:left;font-size:12px;color:#6b6b6b;font-weight:600">Attempts</th>
+        <th style="padding:10px 14px;text-align:left;font-size:12px;color:#6b6b6b;font-weight:600">Occurred</th>
+        <th style="padding:10px 14px;text-align:left;font-size:12px;color:#6b6b6b;font-weight:600">Last Error</th>
+        <th style="padding:10px 14px;text-align:right;font-size:12px;color:#6b6b6b;font-weight:600">Action</th>
+      </tr></thead>
+      <tbody>${sorted.map(e=>`<tr style="border-top:1px solid #f5f5f5">
+        <td style="padding:10px 14px;font-weight:600;font-size:13px">${e.eventType}</td>
+        <td style="padding:10px 14px;font-size:12px;color:#555">${e.entityType} #${e.entityId}</td>
+        <td style="padding:10px 14px">${badge(e.status)}</td>
+        <td style="padding:10px 14px;font-size:13px;text-align:center">${e.attempts}</td>
+        <td style="padding:10px 14px;font-size:12px;color:#6b6b6b">${e.occurredAt ? new Date(e.occurredAt).toLocaleString() : '—'}</td>
+        <td style="padding:10px 14px;font-size:11px;color:#e53935;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${(e.lastError||'').replace(/"/g,'&quot;')}">${e.lastError||'—'}</td>
+        <td style="padding:10px 14px;text-align:right">${e.status==='failed'||e.status==='pending'?`<button class="btn btn-outline btn-sm" onclick="retrySyncEvent(${e.id})">Retry</button>`:''}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+  </div>`;
+}
+
+async function retryAllSyncEvents() {
+  const r = await apiFetch(API+'/sync/retry-all', {method:'POST'});
+  if (r) { alert(`Queued ${r.queued} failed event(s) for retry`); await loadPortalSync(); }
+}
+
+async function retrySyncEvent(id) {
+  const r = await apiFetch(API+'/sync/retry/'+id, {method:'POST'});
+  if (r) await loadPortalSync();
 }
 
 async function loadPortalTools() {

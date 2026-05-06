@@ -458,6 +458,32 @@ export const portalToolPurchases = pgTable("portal_tool_purchases", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+// Transactional outbox for portal sync. Every sync-relevant business write
+// appends a row here so events survive server restarts and portal downtime.
+// A background dispatcher reads pending rows, POSTs them to the portal's
+// /api/sync/intake endpoint (HMAC-signed), and marks them delivered on 2xx.
+// Failed deliveries retry with exponential backoff up to MAX_SYNC_ATTEMPTS.
+export const outboundEvents = pgTable("outbound_events", {
+  id: serial("id").primaryKey(),
+  // Stable UUID — the portal uses this as the idempotency key so replays are no-ops.
+  eventId: text("event_id").notNull().unique(),
+  // e.g. "user.created", "doctor.updated", "appointment.created", "wallet.transaction"
+  eventType: text("event_type").notNull(),
+  // e.g. "user", "doctor", "appointment", "wallet_transaction"
+  entityType: text("entity_type").notNull(),
+  entityId: text("entity_id").notNull(),
+  payload: jsonb("payload").notNull(),
+  // "pending" → being retried | "delivered" → 2xx from portal | "failed" → gave up
+  status: text("status").notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  lastAttemptAt: timestamp("last_attempt_at"),
+  lastError: text("last_error"),
+  // When the dispatcher should next try this event (null = try immediately)
+  nextRetryAt: timestamp("next_retry_at"),
+  occurredAt: timestamp("occurred_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
 export const insertMoodSchema = createInsertSchema(moodEntries).omit({ id: true, createdAt: true });
 export const insertJournalSchema = createInsertSchema(journalEntries).omit({ id: true, createdAt: true, updatedAt: true });

@@ -543,6 +543,108 @@ module.exports = function createBridgeRouter(config = {}) {
     }
   });
 
+  // ── POST /api/sync/intake ─────────────────────────────────────────────────
+  //
+  // Receives transactional outbox events from the Imperfectly app backend.
+  // Authenticated with HMAC-SHA256 signature on the request body
+  // (X-Sync-Signature: sha256=<hex>).  Idempotent: duplicate deliveries
+  // (same eventId) are acknowledged with 200 without double-processing.
+  //
+  // The portal must implement the config.handleSyncEvent(envelope) callback
+  // to apply each event to the portal database.  The envelope shape is:
+  //   { eventId, eventType, entityType, entityId, occurredAt, payload }
+  //
+  // Supported eventTypes (expand as needed in handleSyncEvent):
+  //   user.created / user.updated / user.deleted
+  //   doctor.created / doctor.updated / doctor.status_changed
+  //   appointment.created / appointment.updated
+  //   wallet.transaction
+  //
+  // Configuration extra (add to bridgeRouter config object):
+  //   config.handleSyncEvent  async (envelope) => void   — apply event to portal DB
+  //   config.hasSyncEventId   async (eventId) => boolean — dedup check (optional)
+  //   config.markSyncEventId  async (eventId) => void    — mark processed (optional)
+  router.post('/api/sync/intake', async (req, res) => {
+    // ── Verify HMAC-SHA256 signature ──────────────────────────────────────
+    const SYNC_SECRET = process.env.PORTAL_SYNC_SECRET || BRIDGE_SECRET;
+    if (!SYNC_SECRET) {
+      return res.status(503).json({ error: 'Sync secret not configured on portal' });
+    }
+
+    const sig = req.headers['x-sync-signature'];
+    if (!sig || typeof sig !== 'string') {
+      return res.status(401).json({ error: 'Missing X-Sync-Signature header' });
+    }
+
+    // rawBody must be available on req (same express.json({ verify }) pattern
+    // used in the app backend). Fall back to re-serialising the parsed body.
+    const rawBody =
+      typeof req.rawBody === 'string'
+        ? req.rawBody
+        : Buffer.isBuffer(req.rawBody)
+          ? req.rawBody.toString('utf8')
+          : JSON.stringify(req.body);
+
+    const expected =
+      'sha256=' + crypto.createHmac('sha256', SYNC_SECRET).update(rawBody).digest('hex');
+
+    if (!safeEqual(sig, expected)) {
+      return res.status(401).json({ error: 'Invalid signature' });
+    }
+
+    // ── Parse envelope ────────────────────────────────────────────────────
+    const { eventId, eventType, entityType, entityId, occurredAt, payload } = req.body || {};
+    if (!eventId || !eventType || !entityType || !entityId) {
+      return res.status(400).json({ error: 'Missing required envelope fields' });
+    }
+
+    // ── Idempotency dedup ─────────────────────────────────────────────────
+    const { hasSyncEventId, markSyncEventId, handleSyncEvent } = config || {};
+
+    if (typeof hasSyncEventId === 'function') {
+      try {
+        const already = await hasSyncEventId(eventId);
+        if (already) {
+          console.log(`[portal-sync] duplicate eventId ${eventId} — skipping`);
+          return res.json({ ok: true, duplicate: true });
+        }
+      } catch (e) {
+        console.warn(`[portal-sync] hasSyncEventId check failed for ${eventId}:`, e?.message ?? e);
+        // Continue — better to double-process than to drop an event
+      }
+    }
+
+    // ── Apply the event ───────────────────────────────────────────────────
+    const envelope = { eventId, eventType, entityType, entityId, occurredAt, payload };
+
+    if (typeof handleSyncEvent === 'function') {
+      try {
+        await handleSyncEvent(envelope);
+        console.log(`[portal-sync] processed ${eventType} ${eventId}`);
+      } catch (e) {
+        console.error(`[portal-sync] handleSyncEvent failed for ${eventType} ${eventId}:`, e?.message ?? e);
+        // Return 500 so the app retries (outbox guarantees at-least-once delivery)
+        return res.status(500).json({ error: 'Failed to apply sync event' });
+      }
+    } else {
+      // No handler configured — log and acknowledge so the outbox doesn't
+      // keep retrying. The portal operator should wire handleSyncEvent.
+      console.warn(`[portal-sync] no handleSyncEvent configured — event ${eventType} ${eventId} acknowledged but not applied`);
+    }
+
+    // ── Mark processed ────────────────────────────────────────────────────
+    if (typeof markSyncEventId === 'function') {
+      try {
+        await markSyncEventId(eventId);
+      } catch (e) {
+        console.warn(`[portal-sync] markSyncEventId failed for ${eventId}:`, e?.message ?? e);
+        // Non-fatal — worst case is a duplicate delivery on a future retry
+      }
+    }
+
+    return res.json({ ok: true });
+  });
+
   return router;
 };
 

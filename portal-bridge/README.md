@@ -451,6 +451,94 @@ App user taps "Login" on portal screen
        └─ Bridge redirects → /dashboard   (user is now logged in!)
 ```
 
+---
+
+## Portal Sync (transactional outbox — App → Portal one-way)
+
+The app now emits signed events to the portal for every sync-relevant business write. No event is lost on server restart or portal downtime — they queue in `outbound_events` and retry with exponential backoff.
+
+### Portal-side intake endpoint
+
+Add this route to your portal by passing the new config callbacks when calling `bridgeRouter(config)`:
+
+```javascript
+const router = bridgeRouter({
+  // existing SSO / appointment callbacks ...
+
+  // Called once per inbound sync event after signature is verified and dedup passes.
+  // Apply the event to your portal DB here.
+  // envelope = { eventId, eventType, entityType, entityId, occurredAt, payload }
+  handleSyncEvent: async (envelope) => {
+    const { eventType, entityId, payload } = envelope;
+    if (eventType === 'user.created' || eventType === 'user.updated') {
+      await upsertPortalPatient({ id: entityId, ...payload });
+    } else if (eventType === 'user.deleted') {
+      await softDeletePortalPatient(entityId);
+    } else if (eventType === 'doctor.created' || eventType === 'doctor.updated') {
+      await upsertPortalExpert({ id: entityId, ...payload });
+    } else if (eventType === 'doctor.status_changed') {
+      await setPortalExpertStatus(entityId, payload.status);
+    } else if (eventType === 'appointment.created' || eventType === 'appointment.updated') {
+      await upsertPortalAppointment({ id: entityId, ...payload });
+    } else if (eventType === 'wallet.transaction') {
+      await recordPortalWalletTransaction({ id: entityId, ...payload });
+    }
+  },
+
+  // Optional — idempotency dedup. Return true if you've already processed this eventId.
+  // Without this, duplicate delivery (network retry) may apply the event twice.
+  hasSyncEventId: async (eventId) => {
+    return db.exists('SELECT 1 FROM sync_events_seen WHERE event_id = $1', [eventId]);
+  },
+
+  // Optional — mark an eventId as processed after handleSyncEvent succeeds.
+  markSyncEventId: async (eventId) => {
+    await db.query('INSERT INTO sync_events_seen (event_id, seen_at) VALUES ($1, NOW()) ON CONFLICT DO NOTHING', [eventId]);
+  },
+});
+```
+
+### Endpoint added
+
+| Route | Auth | Description |
+|---|---|---|
+| `POST /api/sync/intake` | `X-Sync-Signature: sha256=<hex>` | Receives signed event envelopes from the app outbox dispatcher |
+
+### Signing / auth
+
+- Header: `X-Sync-Signature: sha256=<hex>`
+- Key used: `process.env.PORTAL_SYNC_SECRET` (falls back to `PORTAL_BRIDGE_SECRET`)
+- Algorithm: HMAC-SHA256 of the raw request body
+
+### App env vars
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORTAL_SYNC_URL` | `PORTAL_BASE_URL/api/sync/intake` | Portal intake endpoint |
+| `PORTAL_SYNC_SECRET` | falls back to `PORTAL_BRIDGE_SECRET` | Signing key |
+| `PORTAL_SYNC_ENABLED` | `true` when secret configured | Set to `false` to pause without redeploying |
+
+### Admin visibility
+
+The app's admin panel has a **Portal Sync** tab showing:
+- Pending / delivered / failed event counts
+- Oldest pending event age and last successful delivery time
+- Per-event retry button
+- "Retry All Failed" bulk button
+
+### Backfill tool
+
+Run `portal-bridge/backfill.js` once at cutover to replay all existing app data through the same intake handler:
+
+```
+node portal-bridge/backfill.js \
+  --app-url https://<repl>.replit.app \
+  --app-token <admin-token> \
+  --portal-url https://portal.imperfectly.co
+```
+
+---
+
 ## How patient sync works end-to-end
 
 ```
