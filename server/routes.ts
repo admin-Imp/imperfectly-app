@@ -1180,7 +1180,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doctorId = (req as any).doctorId as number;
       const id = parseInt(req.params.id, 10);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
-      const { name, phone, email, age, gender, notes } = req.body || {};
+      const { name, phone, email, age, gender, notes, address, emergencyContactName, emergencyContactPhone, emergencyContactRelation } = req.body || {};
       if (name   !== undefined && (!name   || !name.trim()))   return res.status(400).json({ error: "Full name is required" });
       if (phone  !== undefined && (!phone  || !phone.trim()))  return res.status(400).json({ error: "Mobile number is required" });
       if (email  !== undefined && (!email  || !email.trim()))  return res.status(400).json({ error: "Email ID is required" });
@@ -1193,6 +1193,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (age    !== undefined) updates.age    = age ? parseInt(String(age), 10) : null;
       if (gender !== undefined) updates.gender = gender.trim();
       if (notes  !== undefined) updates.notes  = notes?.trim() || null;
+      if (address !== undefined) updates.address = address?.trim() || null;
+      if (emergencyContactName !== undefined) updates.emergencyContactName = emergencyContactName?.trim() || null;
+      if (emergencyContactPhone !== undefined) updates.emergencyContactPhone = emergencyContactPhone?.trim() || null;
+      if (emergencyContactRelation !== undefined) updates.emergencyContactRelation = emergencyContactRelation?.trim() || null;
       const updated = await storage.updateExpertPrivatePatient(id, doctorId, updates);
       if (!updated) return res.status(404).json({ error: "Patient not found" });
       res.json(updated);

@@ -21,6 +21,10 @@ type PrivatePatient = {
   id: number; doctorId: number; name: string;
   phone?: string | null; email?: string | null;
   age?: number | null; gender?: string | null; notes?: string | null;
+  address?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactPhone?: string | null;
+  emergencyContactRelation?: string | null;
   createdAt: string;
 };
 
@@ -45,14 +49,18 @@ function avatarColor(key: string) {
 
 // ── Edit modal ────────────────────────────────────────────────────────────────
 
-type FormState = { name: string; phone: string; email: string; age: string; gender: string; notes: string; };
+type FormState = {
+  name: string; phone: string; email: string; age: string; gender: string; notes: string;
+  address: string;
+  emergencyContactName: string; emergencyContactPhone: string; emergencyContactRelation: string;
+};
 const GENDERS = ["Male", "Female", "Other"];
 
 function EditModal({ visible, patient, onClose, onSaved }: {
   visible: boolean; patient: PrivatePatient | null;
   onClose: () => void; onSaved: (updated: PrivatePatient) => void;
 }) {
-  const [form, setForm] = useState<FormState>({ name: "", phone: "", email: "", age: "", gender: "", notes: "" });
+  const [form, setForm] = useState<FormState>({ name: "", phone: "", email: "", age: "", gender: "", notes: "", address: "", emergencyContactName: "", emergencyContactPhone: "", emergencyContactRelation: "" });
   const [error, setError] = useState("");
   const qc = useQueryClient();
 
@@ -62,6 +70,10 @@ function EditModal({ visible, patient, onClose, onSaved }: {
         name: patient.name, phone: patient.phone ?? "", email: patient.email ?? "",
         age: patient.age != null ? String(patient.age) : "",
         gender: patient.gender ?? "", notes: patient.notes ?? "",
+        address: patient.address ?? "",
+        emergencyContactName: patient.emergencyContactName ?? "",
+        emergencyContactPhone: patient.emergencyContactPhone ?? "",
+        emergencyContactRelation: patient.emergencyContactRelation ?? "",
       });
       setError("");
     }
@@ -76,8 +88,14 @@ function EditModal({ visible, patient, onClose, onSaved }: {
       if (!form.email.trim()) throw new Error("Email is required");
       if (!form.age.trim())   throw new Error("Age is required");
       if (!form.gender)       throw new Error("Gender is required");
-      const body = { name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim(),
-        age: parseInt(form.age, 10), gender: form.gender, notes: form.notes.trim() || undefined };
+      const body = {
+        name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim(),
+        age: parseInt(form.age, 10), gender: form.gender, notes: form.notes.trim() || undefined,
+        address: form.address.trim() || undefined,
+        emergencyContactName: form.emergencyContactName.trim() || undefined,
+        emergencyContactPhone: form.emergencyContactPhone.trim() || undefined,
+        emergencyContactRelation: form.emergencyContactRelation.trim() || undefined,
+      };
       const res = await apiRequest("PUT", `/api/expert/private-patients/${patient!.id}`, body);
       if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error((d as any).error || "Failed to save"); }
       return res.json() as Promise<PrivatePatient>;
@@ -127,6 +145,17 @@ function EditModal({ visible, patient, onClose, onSaved }: {
                 </View>
               </View>
             </View>
+            <Text style={m.label}>Address</Text>
+            <TextInput style={[m.input, m.textArea]} placeholder="House / Flat, Street, City, PIN" placeholderTextColor={Colors.textLight} value={form.address} onChangeText={set("address")} multiline numberOfLines={2} textAlignVertical="top" />
+
+            <Text style={m.sectionHeading}>Emergency Contact</Text>
+            <Text style={m.label}>Contact Name</Text>
+            <TextInput style={m.input} placeholder="e.g. Priya Sharma" placeholderTextColor={Colors.textLight} value={form.emergencyContactName} onChangeText={set("emergencyContactName")} autoCapitalize="words" />
+            <Text style={m.label}>Contact Phone</Text>
+            <TextInput style={m.input} placeholder="+91 98765 43210" placeholderTextColor={Colors.textLight} value={form.emergencyContactPhone} onChangeText={set("emergencyContactPhone")} keyboardType="phone-pad" />
+            <Text style={m.label}>Relation</Text>
+            <TextInput style={m.input} placeholder="e.g. Spouse, Parent, Sibling" placeholderTextColor={Colors.textLight} value={form.emergencyContactRelation} onChangeText={set("emergencyContactRelation")} autoCapitalize="words" />
+
             <Text style={m.label}>Notes</Text>
             <TextInput style={[m.input, m.textArea]} placeholder="Any relevant notes…" placeholderTextColor={Colors.textLight} value={form.notes} onChangeText={set("notes")} multiline numberOfLines={3} textAlignVertical="top" />
           </ScrollView>
@@ -389,6 +418,7 @@ export default function PatientDetail() {
               <Ionicons name="chevron-forward" size={16} color={Colors.primary} style={{ marginLeft: "auto" }} />
             </TouchableOpacity>
 
+            <Text style={s.sectionLabel}>Basic Info</Text>
             <View style={s.card}>
               <DetailRow icon="call-outline" label="Phone" value={patient.phone || "—"} />
               <View style={s.divider} />
@@ -397,6 +427,17 @@ export default function PatientDetail() {
               <DetailRow icon="person-outline" label="Age" value={patient.age ? `${patient.age} years` : "—"} />
               <View style={s.divider} />
               <DetailRow icon="transgender-outline" label="Gender" value={patient.gender || "—"} />
+              <View style={s.divider} />
+              <DetailRow icon="location-outline" label="Address" value={patient.address || "—"} />
+            </View>
+
+            <Text style={s.sectionLabel}>Emergency Contact</Text>
+            <View style={s.card}>
+              <DetailRow icon="person-add-outline" label="Name" value={patient.emergencyContactName || "—"} />
+              <View style={s.divider} />
+              <DetailRow icon="call-outline" label="Phone" value={patient.emergencyContactPhone || "—"} />
+              <View style={s.divider} />
+              <DetailRow icon="heart-outline" label="Relation" value={patient.emergencyContactRelation || "—"} />
             </View>
 
             <Text style={s.sectionLabel}>Notes</Text>
@@ -578,6 +619,7 @@ const m = StyleSheet.create({
   textArea: { minHeight: 80, paddingTop: 12 },
   inputDisabled: { backgroundColor: "#F0F0F0", borderColor: "#E0E0E0", justifyContent: "center" },
   inputDisabledText: { fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textLight },
+  sectionHeading: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.primary, marginTop: 20, marginBottom: 2, textTransform: "uppercase", letterSpacing: 0.5 },
   row: { flexDirection: "row", alignItems: "flex-start" },
   genderRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 2 },
   genderChip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: Colors.borderLight, backgroundColor: "#FAFAFA" },
