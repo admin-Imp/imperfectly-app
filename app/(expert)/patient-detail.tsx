@@ -507,24 +507,17 @@ export default function PatientDetail() {
                 placeholderTextColor={Colors.textLight}
                 value={complaint}
                 onChangeText={(v) => { setComplaint(v); setComplaintSaved(false); }}
+                onBlur={saveComplaint}
                 multiline
                 numberOfLines={6}
                 textAlignVertical="top"
               />
-              <TouchableOpacity
-                style={[s.complaintSaveBtn, complaintSaved && s.complaintSaveBtnDone]}
-                onPress={saveComplaint}
-                activeOpacity={0.85}
-              >
-                <Ionicons
-                  name={complaintSaved ? "checkmark-circle" : "save-outline"}
-                  size={16}
-                  color={complaintSaved ? "#2E7D32" : Colors.primary}
-                />
-                <Text style={[s.complaintSaveBtnText, complaintSaved && { color: "#2E7D32" }]}>
-                  {complaintSaved ? "Saved" : "Save"}
-                </Text>
-              </TouchableOpacity>
+              {complaintSaved && (
+                <View style={s.complaintSavedBadge}>
+                  <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
+                  <Text style={s.complaintSavedText}>Saved</Text>
+                </View>
+              )}
             </View>
           </>
         )}
@@ -608,14 +601,8 @@ const s = StyleSheet.create({
     fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary,
     minHeight: 130, paddingTop: 4, paddingBottom: 8,
   },
-  complaintSaveBtn: {
-    flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-end",
-    paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20,
-    borderWidth: 1, borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "10",
-    marginTop: 8,
-  },
-  complaintSaveBtnDone: { borderColor: "#2E7D32" + "40", backgroundColor: "#2E7D3210" },
-  complaintSaveBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  complaintSavedBadge: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", marginTop: 6 },
+  complaintSavedText: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#2E7D32" },
 
   editRowBtn: {
     flexDirection: "row", alignItems: "center", gap: 8,
