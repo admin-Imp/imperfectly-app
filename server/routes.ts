@@ -3968,34 +3968,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Resolve buyer userId from email (patients or experts via userId link)
-      const user = await storage.getUserByEmail(normalizedEmail);
-      const doctor = !user ? await storage.getDoctorByEmail(normalizedEmail) : null;
+      // Resolve buyer identity — look up BOTH tables independently so that experts
+      // who also have a linked users row are still correctly identified as experts.
+      const [user, doctor] = await Promise.all([
+        storage.getUserByEmail(normalizedEmail),
+        storage.getDoctorByEmail(normalizedEmail),
+      ]);
+
+      // Role: expert takes precedence when a doctors row exists for this email.
+      const buyerRole: "expert" | "patient" = doctor ? "expert" : "patient";
+
+      // Wallet deductions always go through the users.id account:
+      //   experts have doctor.userId linking to their users row.
+      //   patients are identified directly by users.id.
       let buyerUserId: string | null = null;
-      if (user) {
-        buyerUserId = user.id;
-      } else if (doctor?.userId) {
+      if (doctor?.userId) {
         buyerUserId = doctor.userId;
+      } else if (user) {
+        buyerUserId = user.id;
       }
       if (!buyerUserId) {
         return res.status(404).json({ error: "Buyer user not found" });
       }
 
-      // Resolve optional forPatient
-      let forPatientId: string | null = null;
-      if (forPatientEmail && typeof forPatientEmail === "string") {
-        const patientUser = await storage.getUserByEmail(forPatientEmail.trim().toLowerCase());
-        if (!patientUser) return res.status(404).json({ error: "forPatientEmail user not found" });
-        forPatientId = patientUser.id;
-      }
-
-      // Validate tool
-      const tool = await storage.getPortalTool(Number(toolId));
+      // Validate tool (fetch in parallel with forPatientEmail resolution)
+      const [tool, patientUserForEmail] = await Promise.all([
+        storage.getPortalTool(Number(toolId)),
+        forPatientEmail && typeof forPatientEmail === "string"
+          ? storage.getUserByEmail(forPatientEmail.trim().toLowerCase())
+          : Promise.resolve(null),
+      ]);
       if (!tool) return res.status(404).json({ error: "Tool not found" });
       if (!tool.isActive) return res.status(400).json({ error: "Tool is not active" });
 
-      // Enforce audience at purchase time (not just listing)
-      const buyerRole = doctor ? "expert" : "patient";
+      // forPatientEmail is an expert-only field (experts buying on behalf of patients)
+      let forPatientId: string | null = null;
+      if (forPatientEmail && typeof forPatientEmail === "string") {
+        if (buyerRole !== "expert") {
+          return res.status(403).json({ error: "forPatientEmail is only valid for expert buyers" });
+        }
+        if (!patientUserForEmail) {
+          return res.status(404).json({ error: "forPatientEmail user not found" });
+        }
+        forPatientId = patientUserForEmail.id;
+      }
+
+      // Enforce audience at purchase time (not just at listing)
       if (tool.audience === "patients" && buyerRole !== "patient") {
         return res.status(403).json({ error: "This tool is only available to patients" });
       }
