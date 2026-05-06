@@ -385,14 +385,10 @@ export default function PatientDetail() {
               <DetailRow icon="transgender-outline" label="Gender" value={patient.gender || "—"} />
             </View>
 
-            {patient.notes ? (
-              <>
-                <Text style={s.sectionTitle}>Notes</Text>
-                <View style={s.notesCard}>
-                  <Text style={s.notesText}>{patient.notes}</Text>
-                </View>
-              </>
-            ) : null}
+            <Text style={s.sectionTitle}>Notes</Text>
+            <View style={s.infoCard}>
+              <Text style={s.notesText}>{patient.notes?.trim() || "NA"}</Text>
+            </View>
           </>
         )}
 
@@ -405,44 +401,55 @@ export default function PatientDetail() {
             </TouchableOpacity>
 
             {patientAppts.length === 0 ? (
-              <View style={s.emptyBox}>
-                <Ionicons name="calendar-outline" size={36} color={Colors.textLight} />
-                <Text style={s.emptyTitle}>No appointments yet</Text>
-                <Text style={s.emptyDesc}>Tap the button above to schedule one.</Text>
+              <View style={s.infoCard}>
+                <View style={s.emptyBox}>
+                  <Ionicons name="calendar-outline" size={36} color={Colors.textLight} />
+                  <Text style={s.emptyTitle}>No appointments yet</Text>
+                  <Text style={s.emptyDesc}>Tap the button above to schedule one.</Text>
+                </View>
               </View>
             ) : (
-              patientAppts.map(a => (
-                <View key={a.id} style={s.apptCard}>
-                  <View style={[s.apptAccent, { backgroundColor: statusColor(a.status) }]} />
-                  <View style={s.apptLeft}>
-                    <Text style={s.apptDate}>{format(parseISO(a.appointmentDate), "d MMM yyyy")}</Text>
-                    <Text style={s.apptTime}>{a.appointmentTime} · {a.mode}</Text>
-                    {a.notes ? <Text style={s.apptNotes} numberOfLines={1}>{a.notes}</Text> : null}
+              <View style={s.infoCard}>
+                {patientAppts.map((a, i) => (
+                  <View key={a.id}>
+                    {i > 0 && <View style={s.divider} />}
+                    <View style={s.apptRow}>
+                      <View style={[s.apptAccentDot, { backgroundColor: statusColor(a.status) }]} />
+                      <View style={s.apptLeft}>
+                        <Text style={s.apptDate}>{format(parseISO(a.appointmentDate), "d MMM yyyy")}</Text>
+                        <Text style={s.apptTime}>{a.appointmentTime} · {a.mode}</Text>
+                        {a.notes ? <Text style={s.apptNotes} numberOfLines={1}>{a.notes}</Text> : null}
+                      </View>
+                      <View style={[s.statusBadge, { backgroundColor: statusColor(a.status) + "18" }]}>
+                        <Text style={[s.statusText, { color: statusColor(a.status) }]}>{a.status}</Text>
+                      </View>
+                    </View>
                   </View>
-                  <View style={[s.statusBadge, { backgroundColor: statusColor(a.status) + "18" }]}>
-                    <Text style={[s.statusText, { color: statusColor(a.status) }]}>{a.status}</Text>
-                  </View>
-                </View>
-              ))
+                ))}
+              </View>
             )}
           </>
         )}
 
         {/* ── Case Details ── */}
         {activeTab === "Case Details" && (
-          <View style={s.emptyBox}>
-            <Ionicons name="folder-open-outline" size={36} color={Colors.textLight} />
-            <Text style={s.emptyTitle}>No case details yet</Text>
-            <Text style={s.emptyDesc}>Case notes and clinical details for this patient will appear here.</Text>
+          <View style={s.infoCard}>
+            <View style={s.emptyBox}>
+              <Ionicons name="folder-open-outline" size={36} color={Colors.textLight} />
+              <Text style={s.emptyTitle}>No case details yet</Text>
+              <Text style={s.emptyDesc}>Case notes and clinical details will appear here.</Text>
+            </View>
           </View>
         )}
 
         {/* ── Assessments ── */}
         {activeTab === "Assessments" && (
-          <View style={s.emptyBox}>
-            <Ionicons name="clipboard-outline" size={36} color={Colors.textLight} />
-            <Text style={s.emptyTitle}>No assessments yet</Text>
-            <Text style={s.emptyDesc}>Assessment results submitted by this patient will appear here.</Text>
+          <View style={s.infoCard}>
+            <View style={s.emptyBox}>
+              <Ionicons name="clipboard-outline" size={36} color={Colors.textLight} />
+              <Text style={s.emptyTitle}>No assessments yet</Text>
+              <Text style={s.emptyDesc}>Assessment results submitted by this patient will appear here.</Text>
+            </View>
           </View>
         )}
 
@@ -508,32 +515,17 @@ const s = StyleSheet.create({
   detailValue: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
   divider: { height: 1, backgroundColor: Colors.borderLight },
 
-  notesCard: { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 20, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
-  notesText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 22 },
+  notesText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 22, paddingVertical: 14 },
 
   bookBanner: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 13, marginBottom: 16 },
   bookBannerText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
-  emptyBox: { alignItems: "center", justifyContent: "center", paddingVertical: 52, gap: 10 },
+  emptyBox: { alignItems: "center", justifyContent: "center", paddingVertical: 40, gap: 10 },
   emptyTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
   emptyDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", maxWidth: 260 },
 
-  apptCard: { backgroundColor: "#fff", borderRadius: 14, flexDirection: "row", alignItems: "center", marginBottom: 10, overflow: "hidden", shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
-  apptAccent: { width: 4, alignSelf: "stretch" },
-  apptLeft: { flex: 1, padding: 14 },
-  apptDate: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 2 },
-  apptTime: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  apptNotes: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 4 },
-  statusBadge: { marginRight: 14, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
-  statusText: { fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "capitalize" },
-
-  notesCard: { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 20, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
-  notesText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 22 },
-
-  emptyAppts: { backgroundColor: "#fff", borderRadius: 16, padding: 28, alignItems: "center", marginBottom: 12, gap: 8 },
-  emptyText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textLight },
-
-  apptCard: { backgroundColor: "#fff", borderRadius: 14, padding: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
+  apptRow: { flexDirection: "row", alignItems: "center", paddingVertical: 14, gap: 12 },
+  apptAccentDot: { width: 8, height: 8, borderRadius: 4 },
   apptLeft: { flex: 1 },
   apptDate: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 2 },
   apptTime: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
