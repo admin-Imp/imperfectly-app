@@ -50,6 +50,7 @@ A RESTful JSON API handles various functionalities:
 - **Corporate Wellness Gate:** `POST /api/corporate/validate-code` validates a company's unique 6-char access code and returns company info; `POST /api/corporate/wellness-result` saves a completed wellness assessment result under the company. The Corporate Employee Wellness Assessment is not visible in the general assessment list — it is only accessible after successfully entering a valid corporate code from the Home → Corporate Programs section. Results are viewable per-company in the admin dashboard Corporate Programs tab.
 - **Public Endpoints:** `/api/assessments` for active custom assessments and `/api/doctors` for doctor listings.
 - **File Uploads:** `/api/admin/upload` for thumbnails, with `/uploads/*` serving static files.
+- **Portal SSO Bridge:** `GET /api/portal/sso-token` (patient or expert Bearer auth) issues a short-lived (5 min) single-use HMAC-SHA256 signed token stored in `portal_sso_tokens`. `POST /api/portal/sso-token/consume` (X-Bridge-Secret auth) validates, verifies, and single-use-marks the token — called by the portal backend. When `PORTAL_BRIDGE_SECRET` is unset the token endpoint returns `{ token: null }` and the app falls back to the direct portal URL gracefully. When an expert registers a new private patient via `POST /api/expert/private-patients`, a fire-and-forget call is made to `${PORTAL_BASE_URL}/api/bridge/create-patient` so the patient appears in the portal immediately.
 
 ### Email Notifications
 

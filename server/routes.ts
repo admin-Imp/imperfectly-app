@@ -46,6 +46,18 @@ if (!SESSION_SECRET) {
 }
 const _SESSION_SECRET = SESSION_SECRET || "dev-only-secret-do-not-use-in-prod";
 
+const PORTAL_BASE_URL = process.env.PORTAL_BASE_URL || "https://portal.imperfectly.co";
+const PORTAL_BRIDGE_SECRET = process.env.PORTAL_BRIDGE_SECRET;
+if (!PORTAL_BRIDGE_SECRET) {
+  console.warn("[WARN] PORTAL_BRIDGE_SECRET is not set — portal SSO bridge calls will be skipped.");
+}
+
+function generatePortalSsoJwt(payload: object): string {
+  const b64 = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig  = createHmac("sha256", PORTAL_BRIDGE_SECRET || "").update(b64).digest("hex");
+  return `${b64}.${sig}`;
+}
+
 function generateToken(data: string): string {
   return createHash("sha256").update(data + _SESSION_SECRET + Date.now()).digest("hex");
 }
@@ -644,6 +656,113 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ── Portal SSO Bridge ─────────────────────────────────────────────────────
+  // Generates a short-lived (5 min), single-use signed token that the portal
+  // can verify via POST /api/portal/sso-token/consume. Accepts both patient
+  // and expert Bearer tokens so both app contexts work through one endpoint.
+  app.get("/api/portal/sso-token", async (req: Request, res: Response) => {
+    try {
+      const bearer = req.headers.authorization;
+      if (!bearer?.startsWith("Bearer ")) {
+        return res.status(401).json({ error: "Authentication required" });
+      }
+      const rawToken = bearer.slice(7);
+
+      // Try patient token first
+      let userId: string | null = null;
+      let role: "client" | "expert" = "client";
+      let email: string | null = null;
+      let name: string | null = null;
+
+      const patientUserId = verifyUserToken(rawToken);
+      if (patientUserId) {
+        userId = patientUserId;
+        role   = "client";
+        const user = await storage.getUserById(patientUserId);
+        email = user?.email ?? null;
+        name  = user?.fullName ?? null;
+      } else {
+        // Try expert token
+        const doctorId = verifyExpertToken(rawToken);
+        if (doctorId) {
+          const doctor = await storage.getDoctorById(doctorId);
+          if (doctor) {
+            userId = String(doctor.id);
+            role   = "expert";
+            email  = doctor.email;
+            name   = doctor.name;
+          }
+        }
+      }
+
+      if (!userId || !email) {
+        return res.status(401).json({ error: "Invalid or expired token" });
+      }
+
+      if (!PORTAL_BRIDGE_SECRET) {
+        // Bridge not configured — return null token so client falls back to direct URL
+        return res.json({ token: null });
+      }
+
+      const jti = randomBytes(16).toString("hex");
+      const exp = Math.floor(Date.now() / 1000) + 5 * 60; // 5 minutes
+      const payload = { jti, userId, role, email, name, exp };
+      const ssoToken = generatePortalSsoJwt(payload);
+
+      await storage.createPortalSsoToken(jti, userId, new Date(exp * 1000));
+
+      // Opportunistically clean up stale tokens (fire-and-forget)
+      fireAndForget(() => storage.cleanupExpiredPortalSsoTokens());
+
+      return res.json({ token: ssoToken });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Called by the portal backend to validate and consume an SSO token.
+  // Returns the payload so the portal can log the user in without its own DB lookup.
+  app.post("/api/portal/sso-token/consume", async (req: Request, res: Response) => {
+    try {
+      const secret = req.headers["x-bridge-secret"];
+      if (!PORTAL_BRIDGE_SECRET || secret !== PORTAL_BRIDGE_SECRET) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { token } = req.body || {};
+      if (!token || typeof token !== "string") {
+        return res.status(400).json({ error: "token is required" });
+      }
+      // Verify signature
+      const parts = token.split(".");
+      if (parts.length !== 2) return res.status(400).json({ error: "Malformed token" });
+      const [b64, sig] = parts;
+      const expectedSig = createHmac("sha256", PORTAL_BRIDGE_SECRET).update(b64).digest("hex");
+      if (expectedSig !== sig) return res.status(401).json({ error: "Invalid token signature" });
+
+      // Decode payload
+      let payload: any;
+      try {
+        payload = JSON.parse(Buffer.from(b64, "base64url").toString("utf8"));
+      } catch {
+        return res.status(400).json({ error: "Malformed token payload" });
+      }
+      if (!payload?.jti) return res.status(400).json({ error: "Missing jti" });
+      if (payload.exp && Math.floor(Date.now() / 1000) > payload.exp) {
+        return res.status(401).json({ error: "Token expired" });
+      }
+
+      // Consume single-use token from DB
+      const result = await storage.consumePortalSsoToken(payload.jti);
+      if (result === "not_found")   return res.status(404).json({ error: "Token not found" });
+      if (result === "already_used") return res.status(409).json({ error: "Token already used" });
+      if (result === "expired")      return res.status(401).json({ error: "Token expired" });
+
+      return res.json({ ok: true, payload });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
   app.get("/api/expert/private-patients", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;
@@ -672,6 +791,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
         notes: notes?.trim() || undefined,
       });
       res.status(201).json(patient);
+
+      // Fire-and-forget: push new patient into the portal so the expert can
+      // find them there immediately. We suppress the call when no bridge secret
+      // is configured or the expert has only a synthetic placeholder email.
+      if (PORTAL_BRIDGE_SECRET) {
+        fireAndForget(async () => {
+          try {
+            const doctor = await storage.getDoctorById(doctorId);
+            const expertEmail = doctor?.email ?? null;
+            if (!expertEmail || isSyntheticDoctorEmail(expertEmail)) return;
+            const resp = await fetch(`${PORTAL_BASE_URL}/api/bridge/create-patient`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Bridge-Secret": PORTAL_BRIDGE_SECRET!,
+              },
+              body: JSON.stringify({
+                name:   patient.name,
+                email:  patient.email  ?? undefined,
+                phone:  patient.phone  ?? undefined,
+                age:    patient.age    ?? undefined,
+                gender: patient.gender ?? undefined,
+                expertEmail,
+              }),
+            });
+            console.log(`[portal-bridge] create-patient → HTTP ${resp.status}`);
+          } catch (e: any) {
+            console.error("[portal-bridge] create-patient failed:", e?.message ?? e);
+          }
+        });
+      }
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

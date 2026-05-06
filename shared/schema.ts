@@ -411,6 +411,15 @@ export const corporateWellnessResults = pgTable("corporate_wellness_results", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+export const portalSsoTokens = pgTable("portal_sso_tokens", {
+  id: serial("id").primaryKey(),
+  jti: text("jti").notNull().unique(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }),
+  used: boolean("used").default(false).notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
 export const insertMoodSchema = createInsertSchema(moodEntries).omit({ id: true, createdAt: true });
 export const insertJournalSchema = createInsertSchema(journalEntries).omit({ id: true, createdAt: true, updatedAt: true });

@@ -7,6 +7,7 @@ import {
   doctorServices, doctorPackages,
   serviceCategories, serviceSubcategories,
   userPushTokens, corporateCompanies, corporateWellnessResults,
+  portalSsoTokens,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
@@ -2379,5 +2380,23 @@ export const storage = {
   async deleteExpertPrivatePatient(id: number, doctorId: number) {
     await db.delete(expertPrivatePatients)
       .where(and(eq(expertPrivatePatients.id, id), eq(expertPrivatePatients.doctorId, doctorId)));
+  },
+
+  async createPortalSsoToken(jti: string, userId: string, expiresAt: Date) {
+    const [row] = await db.insert(portalSsoTokens).values({ jti, userId, expiresAt }).returning();
+    return row;
+  },
+
+  async consumePortalSsoToken(jti: string): Promise<"ok" | "not_found" | "already_used" | "expired"> {
+    const [row] = await db.select().from(portalSsoTokens).where(eq(portalSsoTokens.jti, jti));
+    if (!row) return "not_found";
+    if (row.used) return "already_used";
+    if (row.expiresAt < new Date()) return "expired";
+    await db.update(portalSsoTokens).set({ used: true }).where(eq(portalSsoTokens.jti, jti));
+    return "ok";
+  },
+
+  async cleanupExpiredPortalSsoTokens() {
+    await db.delete(portalSsoTokens).where(lt(portalSsoTokens.expiresAt, new Date()));
   },
 };

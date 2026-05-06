@@ -1,21 +1,42 @@
-import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Alert, Linking, Platform, ScrollView } from "react-native";
+import React, { useState } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, Alert, Linking, Platform, ScrollView, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import Colors from "@/constants/colors";
 import TopBar from "@/components/TopBar";
+import { apiRequest } from "@/lib/query-client";
+
+const PORTAL_BASE = "https://portal.imperfectly.co";
+
+async function fetchSsoToken(): Promise<string | null> {
+  try {
+    const res = await apiRequest("GET", "/api/portal/sso-token");
+    const data = await res.json();
+    return data?.token ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export default function ExpertPortalScreen() {
-  const openPortal = () => {
-    const url = "https://portal.imperfectly.co";
-    if (Platform.OS === "web") {
-      const confirmed = window.confirm("You are about to leave the app and visit the Imperfectly Expert Portal. Continue?");
-      if (confirmed) window.open(url, "_blank");
-    } else {
-      Alert.alert("Open Expert Portal", "You are about to leave the app and visit the Imperfectly Expert Portal.", [
-        { text: "Cancel", style: "cancel" },
-        { text: "Continue", onPress: () => Linking.openURL(url) },
-      ]);
+  const [loading, setLoading] = useState(false);
+
+  const openPortal = async () => {
+    setLoading(true);
+    try {
+      const token = await fetchSsoToken();
+      const url = token ? `${PORTAL_BASE}/bridge/sso?token=${encodeURIComponent(token)}` : PORTAL_BASE;
+      if (Platform.OS === "web") {
+        const confirmed = window.confirm("You are about to leave the app and visit the Imperfectly Expert Portal. Continue?");
+        if (confirmed) window.open(url, "_blank");
+      } else {
+        Alert.alert("Open Expert Portal", "You are about to leave the app and visit the Imperfectly Expert Portal.", [
+          { text: "Cancel", style: "cancel" },
+          { text: "Continue", onPress: () => Linking.openURL(url) },
+        ]);
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -37,9 +58,15 @@ export default function ExpertPortalScreen() {
           </View>
           <Text style={styles.heroTitle}>Access Your Portal</Text>
           <Text style={styles.heroDesc}>Manage appointments, notes, and patient communication securely from any browser.</Text>
-          <TouchableOpacity style={styles.heroBtn} onPress={openPortal}>
-            <Text style={styles.heroBtnText}>Login</Text>
-            <Ionicons name="arrow-forward" size={16} color={Colors.textPrimary} />
+          <TouchableOpacity style={styles.heroBtn} onPress={openPortal} disabled={loading}>
+            {loading ? (
+              <ActivityIndicator size="small" color={Colors.textPrimary} />
+            ) : (
+              <>
+                <Text style={styles.heroBtnText}>Login</Text>
+                <Ionicons name="arrow-forward" size={16} color={Colors.textPrimary} />
+              </>
+            )}
           </TouchableOpacity>
         </LinearGradient>
 
@@ -74,7 +101,7 @@ const styles = StyleSheet.create({
   heroIconWrap: { width: 80, height: 80, borderRadius: 40, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center", marginBottom: 20 },
   heroTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff", marginBottom: 8 },
   heroDesc: { fontSize: 14, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", textAlign: "center", lineHeight: 20, marginBottom: 24, maxWidth: 280 },
-  heroBtn: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#fff", paddingVertical: 14, paddingHorizontal: 28, borderRadius: 24 },
+  heroBtn: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#fff", paddingVertical: 14, paddingHorizontal: 28, borderRadius: 24, minWidth: 100, justifyContent: "center" },
   heroBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   featuresLabel: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginTop: 28, marginBottom: 14 },
   featureGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
