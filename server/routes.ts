@@ -816,17 +816,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(422).json({ error: `No expert found for email ${normalizedExpertEmail}` });
         }
 
-        const appt = await storage.createAppointment({
-          userId: patientUser.id,
-          doctorId: expert.id,
-          appointmentDate: String(date),
-          appointmentTime: String(time),
-          mode: String(mode),
-          notes: notes ? String(notes) : null,
-          status: "Confirmed",
-          paymentStatus: "Paid",
-          portalAppointmentId: String(portalAppointmentId),
-        });
+        let appt;
+        try {
+          appt = await storage.createAppointment({
+            userId: patientUser.id,
+            doctorId: expert.id,
+            appointmentDate: String(date),
+            appointmentTime: String(time),
+            mode: String(mode),
+            notes: notes ? String(notes) : null,
+            status: "Confirmed",
+            paymentStatus: "Paid",
+            portalAppointmentId: String(portalAppointmentId),
+          });
+        } catch (insertErr: any) {
+          // Handle unique-constraint race: a concurrent duplicate webhook fired
+          // between our check-then-insert. Treat the collision as idempotent success.
+          if (insertErr?.code === "23505") {
+            const race = await storage.getAppointmentByPortalId(String(portalAppointmentId));
+            if (race) return res.json({ ok: true, appAppointmentId: race.id, duplicate: true });
+          }
+          throw insertErr;
+        }
 
         return res.json({ ok: true, appAppointmentId: appt.id });
 
