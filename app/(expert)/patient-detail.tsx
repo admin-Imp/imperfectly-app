@@ -365,9 +365,6 @@ export default function PatientDetail() {
           <TouchableOpacity style={s.quickBtn} onPress={() => setBookVisible(true)} activeOpacity={0.8}>
             <Ionicons name="calendar-outline" size={18} color={Colors.primary} />
           </TouchableOpacity>
-          <TouchableOpacity style={s.quickBtn} onPress={() => setEditVisible(true)} activeOpacity={0.8}>
-            <Ionicons name="create-outline" size={18} color={Colors.primary} />
-          </TouchableOpacity>
         </View>
       </View>
 
