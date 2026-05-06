@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   Platform, ActivityIndicator, Alert, Modal,
-  KeyboardAvoidingView, TextInput, Animated, Dimensions,
+  KeyboardAvoidingView, TextInput,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -12,7 +12,6 @@ import { format, addDays, parseISO } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
 
-const SCREEN_W = Dimensions.get("window").width;
 const TABS = ["Personal Details", "Appointments", "Assessments"] as const;
 type Tab = typeof TABS[number];
 
@@ -261,7 +260,6 @@ export default function PatientDetail() {
   const patientId = Number(id);
 
   const [activeTab, setActiveTab] = useState<Tab>("Personal Details");
-  const indicatorAnim = useRef(new Animated.Value(0)).current;
   const [editVisible, setEditVisible] = useState(false);
   const [bookVisible, setBookVisible] = useState(false);
   const qc = useQueryClient();
@@ -278,11 +276,7 @@ export default function PatientDetail() {
     patient && (a.patientName?.toLowerCase() === patient.name.toLowerCase())
   ).sort((a, b) => b.appointmentDate.localeCompare(a.appointmentDate));
 
-  const switchTab = (tab: Tab) => {
-    const idx = TABS.indexOf(tab);
-    Animated.spring(indicatorAnim, { toValue: idx, useNativeDriver: true, tension: 180, friction: 20 }).start();
-    setActiveTab(tab);
-  };
+  const switchTab = (tab: Tab) => setActiveTab(tab);
 
   const deleteMutation = useMutation({
     mutationFn: async () => {
@@ -329,13 +323,6 @@ export default function PatientDetail() {
   const color = avatarColor(`priv-${patient.id}`);
   const statusColor = (st: string) => st === "confirmed" ? "#43A047" : st === "cancelled" ? "#E53935" : Colors.primary;
 
-  // Tab indicator width and position
-  const tabW = SCREEN_W / TABS.length;
-  const indicatorX = indicatorAnim.interpolate({
-    inputRange: [0, 1, 2],
-    outputRange: [0, tabW, tabW * 2],
-  });
-
   return (
     <View style={[s.container, { paddingTop: topPad }]}>
       {/* Header */}
@@ -368,15 +355,24 @@ export default function PatientDetail() {
         </View>
       </View>
 
-      {/* Sliding tab bar */}
-      <View style={s.tabBar}>
+      {/* Pill tab bar */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={s.tabBar}
+        contentContainerStyle={s.tabBarContent}
+      >
         {TABS.map(tab => (
-          <TouchableOpacity key={tab} style={s.tabItem} onPress={() => switchTab(tab)} activeOpacity={0.8}>
+          <TouchableOpacity
+            key={tab}
+            style={[s.tabPill, activeTab === tab && s.tabPillActive]}
+            onPress={() => switchTab(tab)}
+            activeOpacity={0.8}
+          >
             <Text style={[s.tabLabel, activeTab === tab && s.tabLabelActive]}>{tab}</Text>
           </TouchableOpacity>
         ))}
-        <Animated.View style={[s.tabIndicator, { width: tabW - 32, transform: [{ translateX: Animated.add(indicatorX, new Animated.Value(16)) }] }]} />
-      </View>
+      </ScrollView>
 
       {/* Tab content */}
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} key={activeTab}>
@@ -491,11 +487,12 @@ const s = StyleSheet.create({
   quickActions: { flexDirection: "row", gap: 8 },
   quickBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
 
-  tabBar: { flexDirection: "row", backgroundColor: "#fff", marginTop: 12, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
-  tabItem: { flex: 1, alignItems: "center", paddingVertical: 13 },
-  tabLabel: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textLight },
-  tabLabelActive: { color: Colors.primary, fontFamily: "Inter_700Bold" },
-  tabIndicator: { position: "absolute", bottom: 0, height: 2.5, backgroundColor: Colors.primary, borderRadius: 2 },
+  tabBar: { marginTop: 14, marginBottom: 2 },
+  tabBarContent: { paddingHorizontal: 16, gap: 8 },
+  tabPill: { paddingHorizontal: 18, paddingVertical: 9, borderRadius: 24, backgroundColor: "#EFEFEF" },
+  tabPillActive: { backgroundColor: Colors.primary },
+  tabLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
+  tabLabelActive: { color: "#fff", fontFamily: "Inter_700Bold" },
 
   scroll: { paddingHorizontal: 16, paddingTop: 16 },
   sectionTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 10, marginTop: 4 },
