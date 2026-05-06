@@ -60,7 +60,10 @@ export default function ExpertPortalScreen() {
           <Text style={styles.heroDesc}>Manage appointments, notes, and patient communication securely from any browser.</Text>
           <TouchableOpacity style={styles.heroBtn} onPress={openPortal} disabled={loading}>
             {loading ? (
-              <ActivityIndicator size="small" color={Colors.textPrimary} />
+              <>
+                <ActivityIndicator size="small" color={Colors.textPrimary} />
+                <Text style={styles.heroBtnText}>Opening portal…</Text>
+              </>
             ) : (
               <>
                 <Text style={styles.heroBtnText}>Login</Text>

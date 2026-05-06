@@ -67,7 +67,10 @@ export default function PortalScreen() {
           <Text style={styles.heroDesc}>View health records, schedule appointments, and message your care team securely.</Text>
           <TouchableOpacity style={styles.heroBtn} onPress={openPortal} disabled={loading}>
             {loading ? (
-              <ActivityIndicator size="small" color={Colors.textPrimary} />
+              <>
+                <ActivityIndicator size="small" color={Colors.textPrimary} />
+                <Text style={styles.heroBtnText}>Opening portal…</Text>
+              </>
             ) : (
               <>
                 <Text style={styles.heroBtnText}>Login</Text>
