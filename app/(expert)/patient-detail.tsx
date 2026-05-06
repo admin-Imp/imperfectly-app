@@ -12,7 +12,7 @@ import { format, addDays, parseISO } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
 
-const TABS = ["Personal Details", "Appointments", "Assessments"] as const;
+const TABS = ["Personal Details", "Appointments", "Case Details", "Assessments"] as const;
 type Tab = typeof TABS[number];
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -356,7 +356,7 @@ export default function PatientDetail() {
       </View>
 
       {/* Pill tab bar */}
-      <View style={s.tabBar}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.tabBar} contentContainerStyle={s.tabBarContent}>
         {TABS.map(tab => (
           <TouchableOpacity
             key={tab}
@@ -367,7 +367,7 @@ export default function PatientDetail() {
             <Text style={[s.tabLabel, activeTab === tab && s.tabLabelActive]}>{tab}</Text>
           </TouchableOpacity>
         ))}
-      </View>
+      </ScrollView>
 
       {/* Tab content */}
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} key={activeTab}>
@@ -428,6 +428,15 @@ export default function PatientDetail() {
           </>
         )}
 
+        {/* ── Case Details ── */}
+        {activeTab === "Case Details" && (
+          <View style={s.emptyBox}>
+            <Ionicons name="folder-open-outline" size={36} color={Colors.textLight} />
+            <Text style={s.emptyTitle}>No case details yet</Text>
+            <Text style={s.emptyDesc}>Case notes and clinical details for this patient will appear here.</Text>
+          </View>
+        )}
+
         {/* ── Assessments ── */}
         {activeTab === "Assessments" && (
           <View style={s.emptyBox}>
@@ -482,9 +491,9 @@ const s = StyleSheet.create({
   quickActions: { flexDirection: "row", gap: 8 },
   quickBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
 
-  tabBar: { flexDirection: "row", marginTop: 14, marginHorizontal: 16, marginBottom: 2, gap: 8 },
+  tabBar: { marginTop: 14, marginBottom: 2 },
   tabBarContent: { paddingHorizontal: 16, gap: 8 },
-  tabPill: { flex: 1, alignItems: "center", paddingVertical: 11, borderRadius: 24, backgroundColor: "#EFEFEF" },
+  tabPill: { paddingHorizontal: 20, paddingVertical: 11, borderRadius: 24, backgroundColor: "#EFEFEF" },
   tabPillActive: { backgroundColor: Colors.primary },
   tabLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
   tabLabelActive: { color: "#fff", fontFamily: "Inter_700Bold" },
