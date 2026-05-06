@@ -1,64 +1,19 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Alert, Linking, ScrollView, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, Linking, ScrollView, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import Colors from "@/constants/colors";
 import TopBar from "@/components/TopBar";
-import { apiRequest } from "@/lib/query-client";
 
-const PORTAL_BASE = "https://portal.imperfectly.co";
-
-/**
- * Try to get an SSO token from the backend. Returns null without throwing
- * if anything goes wrong — the caller always falls back to the direct URL.
- */
-async function fetchSsoToken(): Promise<string | null> {
-  try {
-    const res = await apiRequest("GET", "/api/portal/sso-token");
-    const data = await res.json();
-    return data?.token ?? null;
-  } catch (e: any) {
-    console.warn("[portal] fetchSsoToken failed:", e?.message ?? e);
-    return null;
-  }
-}
-
-/**
- * Open the portal. If an SSO token is available the user is auto-logged in;
- * otherwise the portal URL still opens so they can log in manually.
- * The button is NEVER blocked by a failed SSO attempt.
- */
-async function openPortalUrl(): Promise<void> {
-  const token = await fetchSsoToken();
-  const url = token
-    ? `${PORTAL_BASE}/bridge/sso?token=${encodeURIComponent(token)}`
-    : PORTAL_BASE;
-
-  const supported = await Linking.canOpenURL(url);
-  if (supported) {
-    await Linking.openURL(url);
-  } else {
-    // Last resort — try the plain portal URL without SSO
-    await Linking.openURL(PORTAL_BASE);
-  }
-}
+const PORTAL_URL = "https://portal.imperfectly.co/";
 
 export default function PortalScreen() {
   const [loading, setLoading] = useState(false);
 
   const handlePress = async () => {
     setLoading(true);
-    try {
-      await openPortalUrl();
-    } catch (e: any) {
-      console.warn("[portal] openPortalUrl failed:", e?.message ?? e);
-      Alert.alert(
-        "Could Not Open Portal",
-        "Unable to open the browser. Please visit portal.imperfectly.co manually.",
-      );
-    } finally {
-      setLoading(false);
-    }
+    await Linking.openURL(PORTAL_URL).catch(() => {});
+    setLoading(false);
   };
 
   return (
@@ -89,10 +44,7 @@ export default function PortalScreen() {
             testID="portal-login-btn"
           >
             {loading ? (
-              <>
-                <ActivityIndicator size="small" color={Colors.textPrimary} />
-                <Text style={styles.heroBtnText}>Opening…</Text>
-              </>
+              <ActivityIndicator size="small" color={Colors.textPrimary} />
             ) : (
               <>
                 <Text style={styles.heroBtnText}>Open Portal</Text>
@@ -119,16 +71,6 @@ export default function PortalScreen() {
             </View>
           ))}
         </View>
-
-        <Text style={styles.directLinkNote}>
-          Not redirecting?{" "}
-          <Text
-            style={styles.directLinkTap}
-            onPress={() => Linking.openURL(PORTAL_BASE)}
-          >
-            Tap here to open portal.imperfectly.co
-          </Text>
-        </Text>
       </ScrollView>
     </View>
   );
@@ -142,7 +84,7 @@ const styles = StyleSheet.create({
   heroIconWrap: { width: 80, height: 80, borderRadius: 40, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center", marginBottom: 20 },
   heroTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff", marginBottom: 8 },
   heroDesc: { fontSize: 14, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", textAlign: "center", lineHeight: 20, marginBottom: 24, maxWidth: 280 },
-  heroBtn: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#fff", paddingVertical: 14, paddingHorizontal: 28, borderRadius: 24, minWidth: 100, justifyContent: "center" },
+  heroBtn: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#fff", paddingVertical: 14, paddingHorizontal: 28, borderRadius: 24, minWidth: 140, justifyContent: "center" },
   heroBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   featuresLabel: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginTop: 28, marginBottom: 14 },
   featureGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
@@ -150,6 +92,4 @@ const styles = StyleSheet.create({
   featureIconWrap: { width: 44, height: 44, borderRadius: 22, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center", marginBottom: 12 },
   featureTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 4 },
   featureDesc: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 16 },
-  directLinkNote: { marginTop: 20, fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center" },
-  directLinkTap: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
 });
