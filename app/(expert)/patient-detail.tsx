@@ -506,7 +506,7 @@ const s = StyleSheet.create({
 
   tabBar: { marginTop: 0, marginBottom: 0 },
   tabBarContent: { paddingHorizontal: 16, paddingTop: 0, paddingBottom: 0, gap: 8, alignItems: "center" },
-  tabPill: { paddingHorizontal: 18, paddingVertical: 9, borderRadius: 20, backgroundColor: "#EFEFEF" },
+  tabPill: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 20, backgroundColor: "#EFEFEF" },
   tabPillActive: { backgroundColor: Colors.primary },
   tabLabel: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textSecondary },
   tabLabelActive: { color: "#fff" },
