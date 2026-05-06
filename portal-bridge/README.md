@@ -9,7 +9,7 @@ the Imperfectly mobile app.
 | Route | Description |
 |---|---|
 | `GET /bridge/sso?token=<jwt>` | Verifies the app's signed JWT and auto-logs the user into the portal |
-| `POST /api/bridge/create-patient` | Creates or updates a patient account when the app registers a new private patient |
+| `POST /api/bridge/create-patient` | Creates or updates a patient account and assigns them to the registering expert. Requires `name`, `email`, `expertEmail`. Returns 422 if the expert is not found. |
 
 ---
 
@@ -208,9 +208,12 @@ App user taps "Login" on portal screen
 Expert registers a new patient in the app
   └─ App creates patient in its own DB
   └─ App fires POST https://portal.imperfectly.co/api/bridge/create-patient
-       (X-Bridge-Secret header, JSON body)
+       (X-Bridge-Secret header, JSON body: { name, email, expertEmail, phone?, age?, gender? })
+       └─ Bridge validates required fields (name, email, expertEmail) → 400 if missing
        └─ Bridge finds or creates portal user by email
        └─ Bridge finds or creates patient profile
-       └─ Bridge creates patient → expert assignment
+       └─ Bridge looks up expert by expertEmail → 422 if not found
+       └─ Bridge creates patient → expert assignment → 500 on failure
        └─ If newly created: sends "Activate Account" email to patient
+       └─ Returns 200 { portalPatientId, created: true|false }
 ```

@@ -234,24 +234,34 @@ module.exports = function createBridgeRouter(config = {}) {
   // Called by the Imperfectly app backend (fire-and-forget) when an expert
   // registers a new private patient via the app. This endpoint:
   //   1. Authenticates the caller via X-Bridge-Secret
-  //   2. Finds or creates a portal user record matching the patient's email
-  //   3. Finds or creates a patient record linked to that user
-  //   4. Looks up the expert by expertEmail and creates a patient→expert assignment
-  //   5. If the user was newly created, triggers the "Activate Patient Account" email
+  //   2. Validates required fields: name, email, expertEmail
+  //   3. Finds or creates a portal user record matching the patient's email
+  //   4. Finds or creates a patient record linked to that user
+  //   5. Looks up the expert by expertEmail — returns 422 if not found
+  //   6. Creates a patient→expert assignment — returns 500 on failure
+  //   7. If the user was newly created, triggers the "Activate Patient Account" email
   //
-  // Request body: { name, email, phone?, age?, gender?, expertEmail? }
-  // Response:     { portalPatientId, created: true|false }
+  // Request body: { name, email, expertEmail, phone?, age?, gender? }
+  // Response 200: { portalPatientId, created: true|false }
+  // Response 400: { error: 'name is required' | 'email is required' | 'expertEmail is required' }
+  // Response 422: { error: 'Expert not found for email <expertEmail>' }
+  // Response 500: { error: '...' }
   router.post('/api/bridge/create-patient', requireBridgeSecret, async (req, res) => {
     const { name, email, phone, age, gender, expertEmail } = req.body || {};
 
+    // Required field validation
     if (!name || typeof name !== 'string' || !name.trim()) {
       return res.status(400).json({ error: 'name is required' });
     }
     if (!email || typeof email !== 'string' || !email.trim()) {
       return res.status(400).json({ error: 'email is required' });
     }
+    if (!expertEmail || typeof expertEmail !== 'string' || !expertEmail.trim()) {
+      return res.status(400).json({ error: 'expertEmail is required' });
+    }
 
-    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedEmail      = email.trim().toLowerCase();
+    const normalizedExpertEmail = expertEmail.trim().toLowerCase();
     const nameParts = name.trim().split(/\s+/);
     const firstName = nameParts[0] || '';
     const lastName  = nameParts.slice(1).join(' ') || '';
@@ -260,11 +270,11 @@ module.exports = function createBridgeRouter(config = {}) {
     let user = null;
 
     try {
-      // 2a: Find existing user
+      // 3a: Find existing user
       user = await getUserByEmail(normalizedEmail);
 
       if (!user) {
-        // 2b: Create new user (patient role, random temp password — they'll use the
+        // 3b: Create new user (patient role, random temp password — they'll use the
         //     activation email to set their own password)
         const tempPassword = crypto.randomBytes(20).toString('hex');
         user = await createUser({
@@ -280,7 +290,7 @@ module.exports = function createBridgeRouter(config = {}) {
         created = true;
         console.log(`[portal-bridge] create-patient: created user ${normalizedEmail}`);
       } else {
-        // 2c: Patch only missing fields — never overwrite existing data
+        // 3c: Patch only missing fields — never overwrite existing data
         const patches = {};
         if (!user.firstName && firstName) patches.firstName = firstName;
         if (!user.lastName  && lastName)  patches.lastName  = lastName;
@@ -297,7 +307,7 @@ module.exports = function createBridgeRouter(config = {}) {
       return res.status(500).json({ error: 'Failed to find or create portal user' });
     }
 
-    // 3: Find or create patient record
+    // 4: Find or create patient record
     let patient = null;
     try {
       patient = await getPatientByUserId(user.id);
@@ -318,23 +328,29 @@ module.exports = function createBridgeRouter(config = {}) {
       return res.status(500).json({ error: 'Failed to find or create patient record' });
     }
 
-    // 4: Assign patient to expert (if expertEmail provided)
-    if (expertEmail && patient) {
-      try {
-        const expert = await getExpertByEmail(expertEmail.trim().toLowerCase());
-        if (expert) {
-          await assignPatientToExpert(patient.id, expert.id);
-          console.log(`[portal-bridge] create-patient: assigned ${normalizedEmail} → expert ${expertEmail}`);
-        } else {
-          console.warn(`[portal-bridge] create-patient: expert not found for email ${expertEmail}`);
-        }
-      } catch (e) {
-        // Non-fatal — log and continue. Assignment can be done manually later.
-        console.error('[portal-bridge] create-patient: assignment failed:', e?.message ?? e);
-      }
+    // 5: Look up expert — required; return 422 if not found
+    let expert = null;
+    try {
+      expert = await getExpertByEmail(normalizedExpertEmail);
+    } catch (e) {
+      console.error('[portal-bridge] create-patient: getExpertByEmail failed:', e?.message ?? e);
+      return res.status(500).json({ error: 'Failed to look up expert' });
+    }
+    if (!expert) {
+      console.warn(`[portal-bridge] create-patient: expert not found for email ${normalizedExpertEmail}`);
+      return res.status(422).json({ error: `Expert not found for email ${normalizedExpertEmail}` });
     }
 
-    // 5: Trigger activation email for new users
+    // 6: Create patient→expert assignment — return 500 on failure
+    try {
+      await assignPatientToExpert(patient.id, expert.id);
+      console.log(`[portal-bridge] create-patient: assigned ${normalizedEmail} → expert ${normalizedExpertEmail}`);
+    } catch (e) {
+      console.error('[portal-bridge] create-patient: assignment failed:', e?.message ?? e);
+      return res.status(500).json({ error: 'Failed to assign patient to expert' });
+    }
+
+    // 7: Trigger activation email for new users
     if (created && user) {
       try {
         await sendActivationEmail(user.id);
