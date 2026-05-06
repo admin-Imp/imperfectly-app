@@ -396,6 +396,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
         city: user.city || undefined,
       });
       res.status(201).json({ ...safeUser, token });
+
+      // Fire-and-forget: push newly self-registered patient into the portal so
+      // they appear there immediately (no expert assigned yet — the portal
+      // creates an unassigned patient record). Suppressed when bridge secret
+      // is not configured (dev / environments without a portal).
+      if (PORTAL_BRIDGE_SECRET) {
+        void (async () => {
+          try {
+            const resp = await fetch(`${PORTAL_BASE_URL}/api/bridge/create-patient`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Bridge-Secret": PORTAL_BRIDGE_SECRET!,
+              },
+              body: JSON.stringify({
+                name:  user.fullName,
+                email: user.email,
+                phone: user.phone  ?? undefined,
+                age:   user.age    ?? undefined,
+                // expertEmail intentionally omitted — self-registration
+              }),
+            });
+            console.log(`[portal-bridge] self-register create-patient → HTTP ${resp.status}`);
+          } catch (e: any) {
+            console.error("[portal-bridge] self-register create-patient failed:", e?.message ?? e);
+          }
+        })();
+      }
     } catch (error: any) {
       res.status(500).json({ error: error.message || "Registration failed" });
     }
