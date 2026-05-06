@@ -203,6 +203,11 @@ export const appointments = pgTable("appointments", {
   // a device with no registered token doesn't suppress the email. Each
   // channel claims/releases its own flag with the same atomic pattern.
   startingSoonPushSent: boolean("starting_soon_push_sent").default(false).notNull(),
+  // When this appointment was created by or synced from the Imperfectly portal,
+  // this column holds the portal's UUID for the same appointment. Used as the
+  // dedup key so webhook retries never create a duplicate row. Nullable because
+  // appointments created natively in the app (not via portal) have no portal ID.
+  portalAppointmentId: text("portal_appointment_id").unique(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

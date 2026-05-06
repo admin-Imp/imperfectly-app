@@ -1250,6 +1250,11 @@ export const storage = {
     return appt;
   },
 
+  async getAppointmentByPortalId(portalAppointmentId: string): Promise<Appointment | undefined> {
+    const [appt] = await db.select().from(appointments).where(eq(appointments.portalAppointmentId, portalAppointmentId));
+    return appt;
+  },
+
   async updateAppointment(id: number, data: any): Promise<Appointment> {
     const clean: any = { ...data };
     delete clean.id;

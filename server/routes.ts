@@ -534,6 +534,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (meetingLink !== undefined) updates.meetingLink = meetingLink;
       const updated = await storage.updateAppointment(id, updates);
       res.json(updated);
+
+      // Fire-and-forget: push status change to the portal if this appointment
+      // originated from (or was synced to) the portal.
+      if (status && PORTAL_BRIDGE_SECRET && (existing as any).portalAppointmentId) {
+        void (async () => {
+          try {
+            const resp = await fetch(
+              `${PORTAL_BASE_URL}/api/bridge/appointment/${(existing as any).portalAppointmentId}`,
+              {
+                method: "PATCH",
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-Bridge-Secret": PORTAL_BRIDGE_SECRET!,
+                },
+                body: JSON.stringify({ status }),
+              },
+            );
+            console.log(`[portal-bridge] PATCH appointment/${(existing as any).portalAppointmentId} → HTTP ${resp.status}`);
+          } catch (e: any) {
+            console.error("[portal-bridge] PATCH appointment failed:", e?.message ?? e);
+          }
+        })();
+      }
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -734,6 +757,105 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ── Portal appointment webhook (portal → app) ──────────────────────────────
+  //
+  // Called by the portal backend whenever an appointment is created, updated,
+  // or cancelled. Authenticated via X-Bridge-Secret. Idempotent on
+  // portalAppointmentId so webhook retries never produce duplicates.
+  //
+  // Request body:
+  //   event            : 'created' | 'updated' | 'cancelled'
+  //   portalAppointmentId : string (portal's UUID for the appointment)
+  //   patientEmail     : string
+  //   expertEmail      : string
+  //   date             : string  (YYYY-MM-DD)
+  //   time             : string  (e.g. "10:30 AM")
+  //   mode             : string
+  //   notes?           : string
+  //   status?          : string  (for 'updated' events)
+  //
+  // Returns 200 { ok, appAppointmentId } on success.
+  // Returns 4xx on bad secret or missing fields.
+  // Returns 5xx on DB error (portal should retry on 5xx).
+  app.post("/api/portal/appointment-webhook", async (req: Request, res: Response) => {
+    try {
+      const secret = req.headers["x-bridge-secret"];
+      if (!PORTAL_BRIDGE_SECRET || secret !== PORTAL_BRIDGE_SECRET) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { event, portalAppointmentId, patientEmail, expertEmail, date, time, mode, notes, status } = req.body || {};
+
+      if (!event || !portalAppointmentId) {
+        return res.status(400).json({ error: "event and portalAppointmentId are required" });
+      }
+
+      if (event === "created") {
+        // Idempotent check — if we already have this appointment, return its id
+        const existing = await storage.getAppointmentByPortalId(String(portalAppointmentId));
+        if (existing) {
+          return res.json({ ok: true, appAppointmentId: existing.id, duplicate: true });
+        }
+
+        if (!patientEmail || !expertEmail || !date || !time || !mode) {
+          return res.status(400).json({ error: "patientEmail, expertEmail, date, time, and mode are required for created events" });
+        }
+
+        // Look up patient user by email
+        const patientUser = await storage.getUserByEmail(String(patientEmail));
+        if (!patientUser) {
+          return res.status(422).json({ error: `No app user found for patient email ${patientEmail}` });
+        }
+
+        // Look up expert (doctor) by email
+        const expert = await storage.getDoctorByEmail(String(expertEmail));
+        if (!expert) {
+          return res.status(422).json({ error: `No expert found for email ${expertEmail}` });
+        }
+
+        const appt = await storage.createAppointment({
+          userId: patientUser.id,
+          doctorId: expert.id,
+          appointmentDate: String(date),
+          appointmentTime: String(time),
+          mode: String(mode),
+          notes: notes ? String(notes) : null,
+          status: "Confirmed",
+          paymentStatus: "Paid",
+          portalAppointmentId: String(portalAppointmentId),
+        });
+
+        return res.json({ ok: true, appAppointmentId: appt.id });
+
+      } else if (event === "updated" || event === "cancelled") {
+        const existing = await storage.getAppointmentByPortalId(String(portalAppointmentId));
+        if (!existing) {
+          // Not in the app yet — nothing to update; respond 200 so portal doesn't retry
+          return res.json({ ok: true, appAppointmentId: null, skipped: true });
+        }
+        const updates: Record<string, any> = {};
+        if (event === "cancelled") {
+          updates.status = "Cancelled";
+        } else if (status) {
+          updates.status = String(status);
+        }
+        if (date)  updates.appointmentDate = String(date);
+        if (time)  updates.appointmentTime = String(time);
+        if (mode)  updates.mode = String(mode);
+        if (notes !== undefined) updates.notes = notes ? String(notes) : null;
+
+        const updated = await storage.updateAppointment(existing.id, updates);
+        return res.json({ ok: true, appAppointmentId: updated.id });
+
+      } else {
+        return res.status(400).json({ error: `Unknown event: ${event}` });
+      }
+    } catch (error: any) {
+      console.error("[portal-webhook] appointment-webhook error:", error?.message ?? error);
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
   // Called by the portal backend to validate and consume an SSO token.
   // The portal verifies the JWT signature itself (using PORTAL_BRIDGE_SECRET),
   // then calls this endpoint with just the jti to enforce single-use in the DB.
@@ -862,6 +984,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
         paymentStatus: "Paid",
       });
       res.status(201).json({ appointment: appt });
+
+      // Fire-and-forget: push new appointment into the portal so the expert
+      // sees it there immediately. Requires PORTAL_BRIDGE_SECRET configured and
+      // a real (non-synthetic) email on the expert account.
+      if (PORTAL_BRIDGE_SECRET) {
+        void (async () => {
+          try {
+            const expertEmail = doctor.email ?? null;
+            if (!expertEmail || isSyntheticDoctorEmail(expertEmail)) return;
+            const patientEmail = patient.email ?? null;
+            if (!patientEmail) return;
+            const resp = await fetch(`${PORTAL_BASE_URL}/api/bridge/appointment`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Bridge-Secret": PORTAL_BRIDGE_SECRET!,
+              },
+              body: JSON.stringify({
+                appAppointmentId: String(appt.id),
+                patientEmail,
+                expertEmail,
+                date: appointmentDate,
+                time: appointmentTime,
+                mode,
+                notes: notes?.trim() || undefined,
+              }),
+            });
+            if (resp.ok) {
+              const body = await resp.json();
+              const portalId = body?.portalAppointmentId ?? body?.id ?? null;
+              if (portalId) {
+                await storage.updateAppointment(appt.id, { portalAppointmentId: String(portalId) });
+              }
+            }
+            console.log(`[portal-bridge] create appointment → HTTP ${resp.status}`);
+          } catch (e: any) {
+            console.error("[portal-bridge] create appointment failed:", e?.message ?? e);
+          }
+        })();
+      }
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

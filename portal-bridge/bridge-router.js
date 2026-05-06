@@ -5,8 +5,10 @@
  * server (see README.md for wiring instructions).
  *
  * Endpoints added:
- *   GET  /bridge/sso?token=<jwt>      — SSO intake (page route)
- *   POST /api/bridge/create-patient   — Patient creation receiver (API route)
+ *   GET   /bridge/sso?token=<jwt>            — SSO intake (page route)
+ *   POST  /api/bridge/create-patient         — Patient creation receiver (API route)
+ *   POST  /api/bridge/appointment            — App→portal appointment sync (API route)
+ *   PATCH /api/bridge/appointment/:id        — App→portal appointment status update (API route)
  *
  * Required env vars (add to the portal's secrets):
  *   PORTAL_BRIDGE_SECRET     — shared HMAC secret (same value as in the app)
@@ -14,15 +16,21 @@
  *                              e.g. https://<repl>.replit.app
  *
  * @param {object} config
- * @param {function} config.getUserByEmail   async (email: string) => user|null
- * @param {function} config.createUser       async ({ email, firstName, lastName, phone?, age?, gender?, role }) => user
- * @param {function} config.updateUser       async (userId, { firstName, lastName, phone?, age?, gender? }) => void
- * @param {function} config.getPatientByUserId  async (userId: string) => patient|null
- * @param {function} config.createPatient    async ({ userId, firstName, lastName, email, phone?, age?, gender? }) => patient
- * @param {function} config.getExpertByEmail async (email: string) => expert|null
- * @param {function} config.assignPatientToExpert  async (patientId: string, expertId: string) => void
- * @param {function} config.sendActivationEmail    async (userId: string) => void
+ * @param {function} config.getUserByEmail        async (email: string) => user|null
+ * @param {function} config.createUser            async ({ email, firstName, lastName, phone?, age?, gender?, role }) => user
+ * @param {function} config.updateUser            async (userId, { firstName, lastName, phone?, age?, gender? }) => void
+ * @param {function} config.getPatientByUserId    async (userId: string) => patient|null
+ * @param {function} config.createPatient         async ({ userId, firstName, lastName, email, phone?, age?, gender? }) => patient
+ * @param {function} config.getExpertByEmail      async (email: string) => expert|null
+ * @param {function} config.assignPatientToExpert async (patientId: string, expertId: string) => void
+ * @param {function} config.sendActivationEmail   async (userId: string) => void
  *   (must trigger the portal's existing "Activate Patient Account" / set-password email)
+ * @param {function} config.getAppointmentByAppId async (appAppointmentId: string) => appointment|null
+ *   Returns a portal appointment row that was tagged with appAppointmentId, or null.
+ * @param {function} config.createAppointment     async ({ patientId, expertId, date, time, mode, notes, appAppointmentId }) => appointment
+ *   Creates a portal appointment row. Must store appAppointmentId for dedup. Returns row with .id.
+ * @param {function} config.updateAppointmentStatus async (portalAppointmentId: string, status: string) => void
+ *   Updates the status of a portal appointment by its portal ID.
  */
 
 'use strict';
@@ -119,6 +127,41 @@ function requireBridgeSecret(req, res, next) {
 
 // ── Router factory ────────────────────────────────────────────────────────────
 
+// ── Portal → App webhook helper ───────────────────────────────────────────────
+
+/**
+ * Notify the app backend about an appointment event (fire-and-forget).
+ * Call this from your portal's existing appointment create/update/cancel
+ * handlers after the DB write succeeds.
+ *
+ * @param {object} payload
+ *   event               : 'created' | 'updated' | 'cancelled'
+ *   portalAppointmentId : string   (portal's PK for this appointment)
+ *   patientEmail        : string
+ *   expertEmail         : string
+ *   date                : string   (YYYY-MM-DD)
+ *   time                : string   (e.g. "10:30 AM")
+ *   mode                : string
+ *   notes?              : string
+ *   status?             : string   (for 'updated' events)
+ */
+async function notifyAppointmentWebhook(payload) {
+  if (!APP_URL || !BRIDGE_SECRET) return;
+  try {
+    const res = await fetch(`${APP_URL}/api/portal/appointment-webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Bridge-Secret': BRIDGE_SECRET,
+      },
+      body: JSON.stringify(payload),
+    });
+    console.log(`[portal-bridge] appointment-webhook (${payload.event}) → HTTP ${res.status}`);
+  } catch (e) {
+    console.error('[portal-bridge] appointment-webhook failed:', e?.message ?? e);
+  }
+}
+
 module.exports = function createBridgeRouter(config = {}) {
   const {
     getUserByEmail,
@@ -129,6 +172,9 @@ module.exports = function createBridgeRouter(config = {}) {
     getExpertByEmail,
     assignPatientToExpert,
     sendActivationEmail,
+    getAppointmentByAppId,
+    createAppointment,
+    updateAppointmentStatus,
   } = config;
 
   const router = Router();
@@ -367,5 +413,137 @@ module.exports = function createBridgeRouter(config = {}) {
     });
   });
 
+  // ── POST /api/bridge/appointment ─────────────────────────────────────────────
+  //
+  // Called by the Imperfectly app backend (fire-and-forget) when an expert
+  // books an appointment for a patient through the app. This endpoint:
+  //   1. Authenticates via X-Bridge-Secret
+  //   2. Validates required fields: patientEmail, expertEmail, date, time, mode, appAppointmentId
+  //   3. Idempotently deduplicates on appAppointmentId — if already exists, returns existing id
+  //   4. Looks up the portal patient by email and expert by email
+  //   5. Creates the appointment in the portal's DB tagged with appAppointmentId
+  //   6. Returns { portalAppointmentId }
+  //
+  // Request body: { appAppointmentId, patientEmail, expertEmail, date, time, mode, notes? }
+  // Response 200: { portalAppointmentId, created: true|false }
+  // Response 400: missing required fields
+  // Response 422: patient or expert not found in portal
+  // Response 500: DB error
+  router.post('/api/bridge/appointment', requireBridgeSecret, async (req, res) => {
+    if (!getAppointmentByAppId || !createAppointment) {
+      return res.status(501).json({ error: 'Appointment bridge not configured (getAppointmentByAppId / createAppointment missing from config)' });
+    }
+
+    const { appAppointmentId, patientEmail, expertEmail, date, time, mode, notes } = req.body || {};
+
+    if (!appAppointmentId || typeof appAppointmentId !== 'string') {
+      return res.status(400).json({ error: 'appAppointmentId is required' });
+    }
+    if (!patientEmail || typeof patientEmail !== 'string') {
+      return res.status(400).json({ error: 'patientEmail is required' });
+    }
+    if (!expertEmail || typeof expertEmail !== 'string') {
+      return res.status(400).json({ error: 'expertEmail is required' });
+    }
+    if (!date || !time || !mode) {
+      return res.status(400).json({ error: 'date, time, and mode are required' });
+    }
+
+    // Idempotency: if we already have an appointment with this appAppointmentId, return it
+    try {
+      const existing = await getAppointmentByAppId(appAppointmentId);
+      if (existing) {
+        console.log(`[portal-bridge] appointment: idempotent hit for appAppointmentId=${appAppointmentId}`);
+        return res.json({ portalAppointmentId: existing.id, created: false });
+      }
+    } catch (e) {
+      console.error('[portal-bridge] appointment: getAppointmentByAppId failed:', e?.message ?? e);
+      return res.status(500).json({ error: 'Failed to check for existing appointment' });
+    }
+
+    // Look up patient user and patient record
+    let patient = null;
+    try {
+      const user = await getUserByEmail(patientEmail.trim().toLowerCase());
+      if (user) patient = await getPatientByUserId(user.id);
+    } catch (e) {
+      console.error('[portal-bridge] appointment: patient lookup failed:', e?.message ?? e);
+    }
+    if (!patient) {
+      console.warn(`[portal-bridge] appointment: no portal patient found for email ${patientEmail}`);
+      return res.status(422).json({ error: `No portal patient found for email ${patientEmail}` });
+    }
+
+    // Look up expert
+    let expert = null;
+    try {
+      expert = await getExpertByEmail(expertEmail.trim().toLowerCase());
+    } catch (e) {
+      console.error('[portal-bridge] appointment: getExpertByEmail failed:', e?.message ?? e);
+    }
+    if (!expert) {
+      console.warn(`[portal-bridge] appointment: no portal expert found for email ${expertEmail}`);
+      return res.status(422).json({ error: `No portal expert found for email ${expertEmail}` });
+    }
+
+    // Create the appointment in the portal
+    let appt = null;
+    try {
+      appt = await createAppointment({
+        patientId: patient.id,
+        expertId: expert.id,
+        date,
+        time,
+        mode,
+        notes: notes || null,
+        appAppointmentId,
+      });
+      console.log(`[portal-bridge] appointment: created portal appointment ${appt.id} for appAppointmentId=${appAppointmentId}`);
+    } catch (e) {
+      console.error('[portal-bridge] appointment: createAppointment failed:', e?.message ?? e);
+      return res.status(500).json({ error: 'Failed to create appointment in portal' });
+    }
+
+    return res.json({ portalAppointmentId: appt.id, created: true });
+  });
+
+  // ── PATCH /api/bridge/appointment/:id ────────────────────────────────────────
+  //
+  // Called by the Imperfectly app backend when the expert changes an appointment
+  // status (Confirmed → Completed, Cancelled, etc.) through the app. This
+  // propagates the new status into the portal.
+  //
+  // URL param:    :id — the portal's appointment id (portalAppointmentId from the app)
+  // Request body: { status }
+  // Response 200: { ok: true }
+  // Response 400: missing status
+  // Response 501: updateAppointmentStatus not configured
+  // Response 500: DB error
+  router.patch('/api/bridge/appointment/:id', requireBridgeSecret, async (req, res) => {
+    if (!updateAppointmentStatus) {
+      return res.status(501).json({ error: 'Appointment status update not configured (updateAppointmentStatus missing from config)' });
+    }
+
+    const portalAppointmentId = req.params.id;
+    const { status } = req.body || {};
+
+    if (!status || typeof status !== 'string') {
+      return res.status(400).json({ error: 'status is required' });
+    }
+
+    try {
+      await updateAppointmentStatus(portalAppointmentId, status);
+      console.log(`[portal-bridge] appointment: updated status of portal appointment ${portalAppointmentId} → ${status}`);
+      return res.json({ ok: true });
+    } catch (e) {
+      console.error('[portal-bridge] appointment: updateAppointmentStatus failed:', e?.message ?? e);
+      return res.status(500).json({ error: 'Failed to update appointment status' });
+    }
+  });
+
   return router;
 };
+
+// Export the standalone webhook helper so portal code can call it outside the
+// router (e.g. from existing appointment create/update/cancel controllers).
+module.exports.notifyAppointmentWebhook = notifyAppointmentWebhook;

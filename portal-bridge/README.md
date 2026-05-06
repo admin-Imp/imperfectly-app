@@ -1,8 +1,8 @@
 # Imperfectly Portal Bridge — Installation Guide
 
 This directory contains the portal-side SSO bridge implementation. Add it to the
-portal project (portal.imperfectly.co) to enable auto-login and patient sync from
-the Imperfectly mobile app.
+portal project (portal.imperfectly.co) to enable auto-login, patient sync, and
+two-way appointment sync from the Imperfectly mobile app.
 
 ## What this adds
 
@@ -10,6 +10,8 @@ the Imperfectly mobile app.
 |---|---|
 | `GET /bridge/sso?token=<jwt>` | Verifies the app's signed JWT and auto-logs the user into the portal |
 | `POST /api/bridge/create-patient` | Creates or updates a patient account and assigns them to the registering expert. Requires `name`, `email`, `expertEmail`. Returns 422 if the expert is not found. |
+| `POST /api/bridge/appointment` | Receives an app-booked appointment and creates it in the portal. Idempotent on `appAppointmentId`. Returns `{ portalAppointmentId }`. |
+| `PATCH /api/bridge/appointment/:id` | Updates the status of a portal appointment. Called when the expert changes status in the app. |
 
 ---
 
@@ -133,7 +135,47 @@ async function sendActivationEmail(userId) {
   // });
 }
 
-// -- 2. Register the bridge router --
+// -- 2. Appointment helper functions --
+
+// Find a portal appointment that was created from an app booking.
+// `appAppointmentId` is the app's integer appointment id as a string.
+// Return the appointment row or null if not found.
+async function getAppointmentByAppId(appAppointmentId) {
+  // Example with Drizzle:
+  // const [a] = await db.select().from(appointments)
+  //   .where(eq(appointments.appAppointmentId, appAppointmentId));
+  // return a ?? null;
+}
+
+// Create a new portal appointment.
+// `data` has: { patientId, expertId, date, time, mode, notes, appAppointmentId }
+// You must persist appAppointmentId on the row for dedup.
+// Return the created appointment row (must have an `id` field).
+async function createAppointment(data) {
+  // Example:
+  // const [a] = await db.insert(appointments).values({
+  //   patientId: data.patientId,
+  //   expertId: data.expertId,
+  //   appointmentDate: data.date,
+  //   appointmentTime: data.time,
+  //   mode: data.mode,
+  //   notes: data.notes,
+  //   appAppointmentId: data.appAppointmentId,  // ← add this column to your schema
+  //   status: 'confirmed',
+  // }).returning();
+  // return a;
+}
+
+// Update the status of an existing portal appointment.
+// `portalAppointmentId` is the portal's own PK (UUID or integer).
+async function updateAppointmentStatus(portalAppointmentId, status) {
+  // Example:
+  // await db.update(appointments)
+  //   .set({ status })
+  //   .where(eq(appointments.id, portalAppointmentId));
+}
+
+// -- 3. Register the bridge router --
 
 const bridgeRouter = createBridgeRouter({
   getUserByEmail,
@@ -144,11 +186,65 @@ const bridgeRouter = createBridgeRouter({
   getExpertByEmail,
   assignPatientToExpert,
   sendActivationEmail,
+  // Appointment sync (new in Task #97):
+  getAppointmentByAppId,
+  createAppointment,
+  updateAppointmentStatus,
 });
 
 // Mount BEFORE your catch-all / SPA fallback route
 app.use(bridgeRouter);
 ```
+
+---
+
+## Step 3b — Wire portal → app appointment webhooks
+
+When an appointment is **created**, **rescheduled**, or **cancelled** in the portal,
+call `notifyAppointmentWebhook` (exported separately from the bridge) so the event
+appears immediately in the patient's app appointment list.
+
+```javascript
+const { notifyAppointmentWebhook } = require('./server/bridgeRouter');
+
+// In your portal's appointment CREATE handler, after the DB insert:
+await notifyAppointmentWebhook({
+  event: 'created',
+  portalAppointmentId: String(newAppointment.id),
+  patientEmail: patient.email,
+  expertEmail: expert.email,
+  date: newAppointment.appointmentDate,   // YYYY-MM-DD
+  time: newAppointment.appointmentTime,   // e.g. "10:30 AM"
+  mode: newAppointment.mode,
+  notes: newAppointment.notes ?? undefined,
+});
+
+// In your portal's appointment UPDATE handler (reschedule):
+await notifyAppointmentWebhook({
+  event: 'updated',
+  portalAppointmentId: String(appointment.id),
+  patientEmail: patient.email,
+  expertEmail: expert.email,
+  date: updatedAppointment.appointmentDate,
+  time: updatedAppointment.appointmentTime,
+  mode: updatedAppointment.mode,
+  status: updatedAppointment.status,
+});
+
+// In your portal's appointment CANCEL handler:
+await notifyAppointmentWebhook({
+  event: 'cancelled',
+  portalAppointmentId: String(appointment.id),
+  patientEmail: patient.email,
+  expertEmail: expert.email,
+  date: appointment.appointmentDate,
+  time: appointment.appointmentTime,
+  mode: appointment.mode,
+});
+```
+
+`notifyAppointmentWebhook` is fire-and-forget — it logs errors but never throws,
+so it won't break your portal's response if the app backend is unreachable.
 
 ---
 
