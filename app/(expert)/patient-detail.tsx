@@ -381,6 +381,12 @@ export default function PatientDetail() {
         {/* Personal Details */}
         {activeTab === "Personal Details" && (
           <>
+            <TouchableOpacity style={s.editRowBtn} onPress={() => setEditVisible(true)} activeOpacity={0.8}>
+              <Ionicons name="create-outline" size={16} color={Colors.primary} />
+              <Text style={s.editRowBtnText}>Edit Patient Info</Text>
+              <Ionicons name="chevron-forward" size={16} color={Colors.primary} style={{ marginLeft: "auto" }} />
+            </TouchableOpacity>
+
             <View style={s.card}>
               <DetailRow icon="call-outline" label="Phone" value={patient.phone || "—"} />
               <View style={s.divider} />
@@ -503,6 +509,15 @@ const s = StyleSheet.create({
   heroName: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff" },
   heroSub: { fontSize: 14, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", marginTop: 4 },
   heroDuration: { fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.65)", marginTop: 4 },
+
+  editRowBtn: {
+    flexDirection: "row", alignItems: "center", gap: 8,
+    backgroundColor: "#fff", borderRadius: 12,
+    paddingHorizontal: 16, paddingVertical: 13,
+    marginBottom: 12,
+    borderWidth: 1, borderColor: Colors.primary + "30",
+  },
+  editRowBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
 
   // Tab bar — underline style
   tabBarWrap: { backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: "#EBEBEB" },
