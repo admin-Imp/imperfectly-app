@@ -491,9 +491,9 @@ const s = StyleSheet.create({
   quickActions: { flexDirection: "row", gap: 8 },
   quickBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
 
-  tabBar: { marginTop: 14, marginBottom: 2 },
-  tabBarContent: { paddingHorizontal: 16, gap: 8 },
-  tabPill: { paddingHorizontal: 20, paddingVertical: 11, borderRadius: 24, backgroundColor: "#EFEFEF" },
+  tabBar: { marginTop: 12, marginBottom: 4 },
+  tabBarContent: { paddingHorizontal: 16, gap: 8, alignItems: "center" },
+  tabPill: { paddingHorizontal: 18, paddingVertical: 9, borderRadius: 20, backgroundColor: "#EFEFEF" },
   tabPillActive: { backgroundColor: Colors.primary },
   tabLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
   tabLabelActive: { color: "#fff", fontFamily: "Inter_700Bold" },
