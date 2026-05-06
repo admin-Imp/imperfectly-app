@@ -1,0 +1,216 @@
+# Imperfectly Portal Bridge — Installation Guide
+
+This directory contains the portal-side SSO bridge implementation. Add it to the
+portal project (portal.imperfectly.co) to enable auto-login and patient sync from
+the Imperfectly mobile app.
+
+## What this adds
+
+| Route | Description |
+|---|---|
+| `GET /bridge/sso?token=<jwt>` | Verifies the app's signed JWT and auto-logs the user into the portal |
+| `POST /api/bridge/create-patient` | Creates or updates a patient account when the app registers a new private patient |
+
+---
+
+## Step 1 — Copy the bridge router
+
+Copy `bridge-router.js` into your portal project, e.g. `server/bridgeRouter.js`.
+
+---
+
+## Step 2 — Set environment variables
+
+Add these two secrets to the **portal** project's Replit secrets:
+
+| Name | Value |
+|---|---|
+| `PORTAL_BRIDGE_SECRET` | A strong random string shared with the app (generate once with `openssl rand -hex 32`) — **must match the value set in the app project** |
+| `PORTAL_BRIDGE_APP_URL` | Base URL of the Imperfectly app backend, e.g. `https://<repl-name>.replit.app` |
+
+---
+
+## Step 3 — Wire the bridge into your Express server
+
+Open your portal's main Express server file (the one that calls `app.listen(...)`)
+and add the bridge router. You need to supply five async helper functions that
+translate between the bridge's generic interface and your portal's ORM.
+
+### Example wiring (adapt to your actual DB layer)
+
+```javascript
+const createBridgeRouter = require('./server/bridgeRouter');
+
+// -- 1. Helper functions using your portal's DB --
+
+// Find a user (patient, expert, or admin) by email.
+// Return the user row or null if not found.
+async function getUserByEmail(email) {
+  // Example with Drizzle:
+  // const [user] = await db.select().from(users).where(eq(users.email, email));
+  // return user ?? null;
+  //
+  // Example with Sequelize:
+  // return User.findOne({ where: { email } });
+  //
+  // Example with Knex:
+  // return db('users').where({ email }).first() ?? null;
+}
+
+// Create a new user. `data` has:
+//   { email, password (plain text — hash it!), firstName, lastName,
+//     phone, age, gender, role }
+// Return the created user row.
+async function createUser(data) {
+  // Example:
+  // const hashedPassword = await bcrypt.hash(data.password, 10);
+  // const [user] = await db.insert(users).values({ ...data, password: hashedPassword }).returning();
+  // return user;
+}
+
+// Update non-null fields on an existing user. `patches` only contains
+// fields that are currently empty and need filling in. Never overwrite
+// existing non-empty values.
+async function updateUser(userId, patches) {
+  // Example:
+  // await db.update(users).set(patches).where(eq(users.id, userId));
+}
+
+// Find the patient profile linked to a given userId. Return null if not found.
+async function getPatientByUserId(userId) {
+  // Example:
+  // const [p] = await db.select().from(patients).where(eq(patients.userId, userId));
+  // return p ?? null;
+}
+
+// Create a new patient profile. `data` has:
+//   { userId, firstName, lastName, email, phone, age, gender }
+// Return the created patient row (must have an `id` field).
+async function createPatient(data) {
+  // Example:
+  // const [p] = await db.insert(patients).values(data).returning();
+  // return p;
+}
+
+// Find an expert by their email address. Return null if not found.
+async function getExpertByEmail(email) {
+  // Example:
+  // const [e] = await db.select().from(experts).where(eq(experts.email, email));
+  // return e ?? null;
+}
+
+// Create a patient → expert assignment. Both IDs are the portal's UUID PKs.
+// If an assignment already exists, skip silently (catch the unique constraint).
+async function assignPatientToExpert(patientId, expertId) {
+  // Example using the portal's own POST /api/assignments endpoint:
+  // (This is the safest option — it uses the portal's existing business logic)
+  //
+  // await fetch(`http://localhost:${process.env.PORT || 5000}/api/assignments`, {
+  //   method: 'POST',
+  //   headers: { 'Content-Type': 'application/json', Cookie: getServiceCookie() },
+  //   body: JSON.stringify({ patientId, expertId, isPrimary: false }),
+  // });
+  //
+  // Or direct DB insert with conflict ignore:
+  // await db.insert(assignments).values({ patientId, expertId, isPrimary: false })
+  //   .onConflictDoNothing();
+}
+
+// Trigger the "Activate Patient Account" email for a newly created patient.
+// `userId` is the portal user's UUID. Use whatever email utility the portal
+// already uses for its patient onboarding flow.
+async function sendActivationEmail(userId) {
+  // Typical pattern — generate a password-reset / set-password token,
+  // store it, then send the email:
+  //
+  // const token = crypto.randomBytes(32).toString('hex');
+  // await db.update(users).set({ activationToken: token, activationExpiry: new Date(Date.now() + 24*60*60*1000) })
+  //   .where(eq(users.id, userId));
+  // await sendMail({
+  //   to: userEmail,
+  //   subject: 'Activate your Imperfectly Portal account',
+  //   html: `<a href="${PORTAL_URL}/activate?token=${token}">Set your password</a>`,
+  // });
+}
+
+// -- 2. Register the bridge router --
+
+const bridgeRouter = createBridgeRouter({
+  getUserByEmail,
+  createUser,
+  updateUser,
+  getPatientByUserId,
+  createPatient,
+  getExpertByEmail,
+  assignPatientToExpert,
+  sendActivationEmail,
+});
+
+// Mount BEFORE your catch-all / SPA fallback route
+app.use(bridgeRouter);
+```
+
+---
+
+## Step 4 — Handle `?reason=invalid_token` in the frontend
+
+When the SSO token is rejected (expired, already used, invalid signature), the
+bridge redirects to `/?reason=invalid_token`. Add handling in your React app:
+
+```tsx
+// In your login page component
+const params = new URLSearchParams(window.location.search);
+const reason = params.get('reason');
+if (reason === 'invalid_token') {
+  // Show a friendly message
+  showToast('Your session link has expired. Please log in manually.');
+}
+```
+
+---
+
+## Step 5 — Session key alignment
+
+The bridge sets **both** common session patterns to maximise compatibility:
+
+```javascript
+req.session.user   = { id, email, firstName, lastName, role, profileImageUrl }
+req.session.userId = user.id
+```
+
+Check your portal's auth middleware to see which one it reads. If it uses a
+different key (e.g. `req.session.currentUser`), add a line in `bridge-router.js`
+inside the `req.session.regenerate(...)` callback:
+
+```javascript
+req.session.currentUser = req.session.user; // add your key here
+```
+
+---
+
+## How SSO works end-to-end
+
+```
+App user taps "Login" on portal screen
+  └─ App fetches GET /api/portal/sso-token (5-min HS256 JWT, stored in portal_sso_tokens)
+  └─ App opens https://portal.imperfectly.co/bridge/sso?token=<jwt>
+       └─ Bridge verifies JWT signature (PORTAL_BRIDGE_SECRET)
+       └─ Bridge checks exp claim
+       └─ Bridge calls POST /api/portal/sso-token/consume { jti }  →  app returns 200 (single-use)
+       └─ Bridge looks up portal user by email
+       └─ Bridge sets req.session.user + req.session.userId
+       └─ Bridge redirects → /dashboard   (user is now logged in!)
+```
+
+## How patient sync works end-to-end
+
+```
+Expert registers a new patient in the app
+  └─ App creates patient in its own DB
+  └─ App fires POST https://portal.imperfectly.co/api/bridge/create-patient
+       (X-Bridge-Secret header, JSON body)
+       └─ Bridge finds or creates portal user by email
+       └─ Bridge finds or creates patient profile
+       └─ Bridge creates patient → expert assignment
+       └─ If newly created: sends "Activate Account" email to patient
+```
