@@ -508,8 +508,8 @@ const s = StyleSheet.create({
   tabBarContent: { paddingHorizontal: 16, paddingTop: 0, paddingBottom: 6, gap: 8, alignItems: "center" },
   tabPill: { paddingHorizontal: 18, paddingVertical: 9, borderRadius: 20, backgroundColor: "#EFEFEF" },
   tabPillActive: { backgroundColor: Colors.primary },
-  tabLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
-  tabLabelActive: { color: "#fff", fontFamily: "Inter_700Bold" },
+  tabLabel: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textSecondary },
+  tabLabelActive: { color: "#fff" },
 
   scroll: { paddingHorizontal: 16, paddingTop: 10 },
   sectionTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 10, marginTop: 4 },
