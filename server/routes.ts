@@ -408,7 +408,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Non-blocking — registration must succeed even if the wallet write fails
       // (the user can be credited later by an admin if needed).
       try {
-        await storage.addToWallet(String(user.id), 10000, "Welcome bonus — ₹100 added on signup");
+        await db.transaction(async (tx) => {
+          const wt = await storage.addToWallet(String(user.id), 10000, "Welcome bonus — ₹100 added on signup", {}, tx);
+          await enqueueEvent("wallet.transaction", "wallet_transaction", String(wt?.id ?? `welcome-${user.id}`), {
+            userId: String(user.id), type: "topup", amount: 10000,
+            description: "Welcome bonus — ₹100 added on signup",
+            status: "completed", balanceAfter: wt.newBalance,
+          }, tx);
+        });
       } catch (e: any) {
         console.error("[register] welcome bonus failed for user", user.id, e?.message || e);
       }
@@ -584,7 +591,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (status) updates.status = status;
       if (notes !== undefined) updates.notes = notes;
       if (meetingLink !== undefined) updates.meetingLink = meetingLink;
-      const updated = await storage.updateAppointment(id, updates);
+      const updated = await db.transaction(async (tx) => {
+        const u = await storage.updateAppointment(id, updates, tx);
+        await enqueueEvent("appointment.updated", "appointment", String(id), {
+          id, status: updates.status ?? (u as any)?.status,
+          appointmentDate: updates.appointmentDate ?? (u as any)?.appointmentDate,
+          appointmentTime: updates.appointmentTime ?? (u as any)?.appointmentTime,
+          notes: updates.notes ?? null,
+        }, tx);
+        return u;
+      });
       res.json(updated);
 
       // Fire-and-forget: push status change to the portal if this appointment
@@ -622,7 +638,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!availability || typeof availability !== "object") {
         return res.status(400).json({ error: "availability object required" });
       }
-      const updated = await storage.updateDoctor(doctorId, { availability });
+      const updated = await db.transaction(async (tx) => {
+        const u = await storage.updateDoctor(doctorId, { availability }, tx);
+        await enqueueEvent("doctor.updated", "doctor", String(doctorId), {
+          id: doctorId, availability, updatedAt: new Date().toISOString(),
+        }, tx);
+        return u;
+      });
       const { password: _, ...safe } = updated as any;
       res.json(safe);
     } catch (error: any) {
@@ -638,7 +660,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       for (const key of allowed) {
         if (key in req.body) updates[key] = req.body[key];
       }
-      const updated = await storage.updateDoctor(doctorId, updates);
+      const updated = await db.transaction(async (tx) => {
+        const u = await storage.updateDoctor(doctorId, updates, tx);
+        await enqueueEvent("doctor.updated", "doctor", String(doctorId), {
+          id: doctorId, ...updates, updatedAt: new Date().toISOString(),
+        }, tx);
+        return u;
+      });
       const { password: _, ...safe } = updated as any;
       res.json(safe);
     } catch (error: any) {
@@ -723,7 +751,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      const updated = await storage.updateDoctor(doctorId, { email });
+      const updated = await db.transaction(async (tx) => {
+        const u = await storage.updateDoctor(doctorId, { email }, tx);
+        await enqueueEvent("doctor.updated", "doctor", String(doctorId), {
+          id: doctorId, email, updatedAt: new Date().toISOString(),
+        }, tx);
+        return u;
+      });
       const { password: _, ...safe } = updated as any;
       res.json(safe);
     } catch (error: any) {
@@ -1209,9 +1243,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.json({ success: true, balance: wallet.balance, transaction: existing, verifiedAmount, replay: true });
         }
       }
-      const tx = await storage.addToWallet(userId, verifiedAmount, "Wallet top-up", { razorpayOrderId: orderId, razorpayPaymentId: paymentId });
+      const walletTx = await db.transaction(async (tx) => {
+        const t = await storage.addToWallet(userId, verifiedAmount, "Wallet top-up", { razorpayOrderId: orderId, razorpayPaymentId: paymentId }, tx);
+        await enqueueEvent("wallet.transaction", "wallet_transaction", String(t?.id ?? `expert-topup-${Date.now()}`), {
+          userId, type: "topup", amount: verifiedAmount, description: "Wallet top-up",
+          status: "completed", balanceAfter: t.newBalance,
+        }, tx);
+        return t;
+      });
       const wallet = await storage.getOrCreateWallet(userId);
-      res.json({ success: true, balance: wallet.balance, transaction: tx, verifiedAmount });
+      res.json({ success: true, balance: wallet.balance, transaction: walletTx, verifiedAmount });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -3072,7 +3113,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // 5. Create appointment — resolve doctorId from service/package when not directly provided
+      // 5. Resolve doctorId from service/package when not directly provided
       let resolvedDoctorIdPay: number | null = doctorId ? parseInt(doctorId) : null;
       if (!resolvedDoctorIdPay && serviceId) {
         const svc = await storage.getServiceById(parseInt(serviceId));
@@ -3083,96 +3124,100 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (pk?.doctorId) resolvedDoctorIdPay = (pk as any).doctorId;
       }
 
-      const appt = await storage.createAppointment({
-        userId,
-        doctorId: resolvedDoctorIdPay,
-        serviceId: serviceId ? parseInt(serviceId) : null,
-        packageId: packageId ? parseInt(packageId) : null,
-        subcategoryId: subcategoryId ? parseInt(subcategoryId) : null,
-        appointmentDate, appointmentTime,
-        mode, notes: notes || null, status: "Pending", paymentStatus: "Pending",
-      });
+      const invoicePaymentMethod =
+        walletDeduction > 0 && expectedRzpAmount > 0 ? "wallet+razorpay"
+        : expectedRzpAmount > 0                      ? "razorpay"
+        :                                              "wallet";
 
-      // 6. Process payment
+      // 6. Single atomic transaction: appointment + wallet deduction + invoice +
+      //    coupon finalization + paymentStatus + outbox events. All succeed or
+      //    all roll back, so there is no window where business writes exist
+      //    without a matching outbox event (or vice-versa).
       try {
-        if (walletDeduction > 0) {
-          const desc = expectedRzpAmount > 0
-            ? `Wallet portion for appointment #${appt.id}`
-            : `Appointment #${appt.id}`;
-          await storage.deductFromWallet(userId, walletDeduction, desc, appt.id);
-        }
-        // Razorpay payment (if any) was already captured upstream.
-        const invoicePaymentMethod =
-          walletDeduction > 0 && expectedRzpAmount > 0 ? "wallet+razorpay"
-          : expectedRzpAmount > 0                      ? "razorpay"
-          :                                              "wallet";
-        const invoice = await storage.createInvoice({
-          userId, appointmentId: appt.id, amount, discount, finalAmount,
-          couponCode: couponCode || undefined,
-          paymentMethod: invoicePaymentMethod,
-        });
-        if (couponId) {
-          await storage.incrementCouponUse(couponId);
-          // Finalize the reservation made in step 2 by attaching the invoice
-          // id. After this point releaseCouponReservation is a no-op (the
-          // flag prevents the call AND the SQL filters on invoiceId IS NULL),
-          // so the user can never re-use this coupon even if downstream
-          // calls fail.
-          if (invoice?.id) {
-            await storage.attachInvoiceToCouponRedemption(userId, couponId, invoice.id);
-            couponFinalized = true;
+        const { appt, invoice, newWalletBalance } = await db.transaction(async (tx) => {
+          const newAppt = await storage.createAppointment({
+            userId,
+            doctorId: resolvedDoctorIdPay,
+            serviceId: serviceId ? parseInt(serviceId) : null,
+            packageId: packageId ? parseInt(packageId) : null,
+            subcategoryId: subcategoryId ? parseInt(subcategoryId) : null,
+            appointmentDate, appointmentTime,
+            mode, notes: notes || null, status: "Pending", paymentStatus: "Pending",
+          }, tx);
+
+          let walletTxRow: { id?: number; newBalance: number } | null = null;
+          if (walletDeduction > 0) {
+            const desc = expectedRzpAmount > 0
+              ? `Wallet portion for appointment #${newAppt.id}`
+              : `Appointment #${newAppt.id}`;
+            walletTxRow = await storage.deductFromWallet(userId, walletDeduction, desc, newAppt.id, tx);
           }
-        }
-        await storage.updateAppointment(appt.id, { paymentStatus: "Paid" });
-        const updatedWallet = walletDeduction > 0 ? await storage.getOrCreateWallet(userId) : null;
+
+          const inv = await storage.createInvoice({
+            userId, appointmentId: newAppt.id, amount, discount, finalAmount,
+            couponCode: couponCode || undefined, paymentMethod: invoicePaymentMethod,
+          }, tx);
+
+          if (couponId) {
+            await storage.incrementCouponUse(couponId, tx);
+            // Finalize the reservation made in step 2 by attaching the invoice.
+            // After this point the coupon cannot be re-released (invoiceId IS NOT NULL).
+            if (inv?.id) {
+              await storage.attachInvoiceToCouponRedemption(userId, couponId, inv.id, tx);
+            }
+          }
+
+          await storage.updateAppointment(newAppt.id, { paymentStatus: "Paid" }, tx);
+
+          await enqueueEvent("appointment.created", "appointment", String(newAppt.id), {
+            id: newAppt.id, userId: newAppt.userId, doctorId: newAppt.doctorId ?? null,
+            appointmentDate: newAppt.appointmentDate, appointmentTime: newAppt.appointmentTime,
+            mode: newAppt.mode, status: "Pending", paymentStatus: "Paid",
+            notes: newAppt.notes ?? null, createdAt: (newAppt.createdAt as Date | null)?.toISOString?.() ?? null,
+          }, tx);
+
+          if (walletDeduction > 0 && walletTxRow) {
+            await enqueueEvent("wallet.transaction", "wallet_transaction",
+              String(walletTxRow.id ?? `appt-deduction-${newAppt.id}`), {
+              userId, type: "payment", amount: walletDeduction,
+              description: `Appointment #${newAppt.id}`,
+              appointmentId: newAppt.id, status: "completed",
+              balanceAfter: walletTxRow.newBalance,
+            }, tx);
+          }
+
+          return {
+            appt: { ...newAppt, paymentStatus: "Paid" },
+            invoice: inv,
+            newWalletBalance: walletTxRow?.newBalance ?? null,
+          };
+        });
+
+        // Coupon was finalized atomically inside the transaction above.
+        if (couponId) couponFinalized = true;
+
         notifyBookingCreated({
           appointmentId: appt.id,
           paymentMethod: (expectedRzpAmount > 0 ? "razorpay" : "wallet") as "wallet" | "razorpay",
-          amount,
-          discount,
-          finalAmount,
+          amount, discount, finalAmount,
           transactionId: expectedRzpAmount > 0 ? paymentId : `wallet-tx-${appt.id}`,
-        });
-        // Atomically enqueue both outbox events so they succeed or fail together.
-        // The business writes (appointment row, wallet deduction) are already
-        // committed above; wrapping the two inserts in one transaction ensures
-        // the portal mirror sees them as a consistent pair.
-        await db.transaction(async (evTx) => {
-          await enqueueEvent("appointment.created", "appointment", String(appt.id), {
-            id: appt.id, userId: appt.userId, doctorId: appt.doctorId ?? null,
-            appointmentDate: appt.appointmentDate, appointmentTime: appt.appointmentTime,
-            mode: appt.mode, status: "Pending", paymentStatus: "Paid",
-            notes: appt.notes ?? null, createdAt: (appt.createdAt as Date | null)?.toISOString?.() ?? null,
-          }, evTx);
-          if (walletDeduction > 0) {
-            await enqueueEvent("wallet.transaction", "wallet_transaction", `appt-deduction-${appt.id}`, {
-              userId, type: "payment", amount: walletDeduction,
-              description: `Appointment #${appt.id}`,
-              appointmentId: appt.id, status: "completed",
-              balanceAfter: updatedWallet?.balance ?? null,
-            }, evTx);
-          }
         });
         res.status(201).json({
           success: true, appointment: appt, invoice, finalAmount, discount,
           amount, walletDeduction, razorpayAmount: expectedRzpAmount,
-          walletBalance: updatedWallet?.balance,
+          walletBalance: newWalletBalance,
           bookingWhatsApp: appSettings.bookingWhatsApp,
         });
       } catch (payErr: any) {
-        // Booking is being rolled back — also release any held coupon
-        // reservation so the user can retry. couponFinalized guards against
-        // releasing a row that already has its invoice attached.
+        // Entire transaction rolled back — release any held coupon reservation
+        // so the user can retry. couponFinalized guards against double-release
+        // (it would only be true if the tx succeeded, which it didn't here).
         await releaseCouponIfReserved();
-        await storage.updateAppointment(appt.id, { status: "Cancelled", paymentStatus: "Pending" });
-        res.status(500).json({ error: "Payment failed; appointment cancelled. " + payErr.message });
+        res.status(500).json({ error: "Booking failed; no charge applied. " + payErr.message });
       }
     } catch (error: any) {
-      // Catch-all: anything thrown after the reservation insert (e.g. DB
-      // hiccup during getOrCreateWallet, createAppointment) must release
-      // the reservation so the user is not stuck unable to re-use the
-      // coupon they never actually consumed. We swallow the release error
-      // because we want the original 500 to surface, not a DB-cleanup error.
+      // Catch-all for errors before the transaction (validation, Razorpay fetch,
+      // doctorId resolution). Release any held coupon reservation.
       try { await releaseCouponIfReserved(); } catch {}
       res.status(500).json({ error: error.message });
     }
@@ -3259,12 +3304,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const apptInvoice = invoices.find((inv: any) => inv.appointmentId === id);
       const refundAmt = (apptInvoice && apptInvoice.finalAmount > 0) ? apptInvoice.finalAmount : 0;
 
-      // Atomically: cancel + (optional) refund + outbox event.
+      // Atomically: cancel + (optional) refund + outbox events.
       await db.transaction(async (tx) => {
         await storage.updateAppointment(id, { status: "Cancelled" }, tx);
         if (existing.paymentStatus === "Paid" && existing.userId && refundAmt > 0) {
-          await storage.refundToWallet(existing.userId, refundAmt, `Refund for cancelled appointment #${id}`, id, tx);
+          const refundTx = await storage.refundToWallet(
+            existing.userId, refundAmt, `Refund for cancelled appointment #${id}`, id, tx,
+          );
           await storage.updateAppointment(id, { paymentStatus: "Refunded" }, tx);
+          await enqueueEvent("wallet.transaction", "wallet_transaction",
+            String(refundTx?.id ?? `cancel-refund-${id}`), {
+            userId: existing.userId, type: "refund", amount: refundAmt,
+            description: `Refund for cancelled appointment #${id}`,
+            appointmentId: id, status: "completed", balanceAfter: refundTx.newBalance,
+          }, tx);
         }
         await enqueueEvent("appointment.updated", "appointment", String(id), {
           id, status: "Cancelled",
@@ -3297,9 +3350,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // the updated calendar invite (.ics with bumped SEQUENCE) too.
       const prevDate = existing.appointmentDate;
       const prevTime = existing.appointmentTime;
-      const updated = await storage.updateAppointment(id, req.body);
-      const newDate = (req.body && typeof req.body === "object" ? req.body.appointmentDate : undefined) as string | undefined;
-      const newTime = (req.body && typeof req.body === "object" ? req.body.appointmentTime : undefined) as string | undefined;
+      const updates = req.body as Record<string, any>;
+      const updated = await db.transaction(async (tx) => {
+        const u = await storage.updateAppointment(id, updates, tx);
+        await enqueueEvent("appointment.updated", "appointment", String(id), {
+          id, status: updates.status ?? (u as any)?.status,
+          appointmentDate: updates.appointmentDate ?? (u as any)?.appointmentDate,
+          appointmentTime: updates.appointmentTime ?? (u as any)?.appointmentTime,
+          notes: updates.notes ?? null,
+        }, tx);
+        return u;
+      });
+      const newDate = (updates.appointmentDate) as string | undefined;
+      const newTime = (updates.appointmentTime) as string | undefined;
       if (
         (typeof newDate === "string" && newDate !== prevDate) ||
         (typeof newTime === "string" && newTime !== prevTime)
@@ -3439,7 +3502,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const t = await storage.addToWallet(userId, verifiedAmount, "Wallet top-up", { razorpayOrderId: orderId, razorpayPaymentId: paymentId }, tx);
         await enqueueEvent("wallet.transaction", "wallet_transaction", String(t?.id ?? `topup-${Date.now()}`), {
           userId, type: "topup", amount: verifiedAmount, description: "Wallet top-up",
-          status: "completed",
+          status: "completed", balanceAfter: t.newBalance,
         }, tx);
         return t;
       });
@@ -3510,7 +3573,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const t = await storage.deductFromWallet(userId, finalAmount, description || "Appointment payment", appointmentId, tx);
           await enqueueEvent("wallet.transaction", "wallet_transaction", String(t?.id ?? `wallet-pay-${Date.now()}`), {
             userId, type: "payment", amount: finalAmount, description: description || "Appointment payment",
-            appointmentId: appointmentId ?? null, status: "completed",
+            appointmentId: appointmentId ?? null, status: "completed", balanceAfter: t.newBalance,
           }, tx);
           return t;
         });
@@ -3562,7 +3625,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         await enqueueEvent("wallet.transaction", "wallet_transaction", String(t?.id ?? `refund-${Date.now()}`), {
           userId, type: "refund", amount: refundAmt,
           description: "Refund for cancelled appointment",
-          appointmentId: Number(appointmentId), status: "completed",
+          appointmentId: Number(appointmentId), status: "completed", balanceAfter: t.newBalance,
         }, tx);
         return t;
       });
@@ -3625,7 +3688,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const t = await storage.addToWallet(userId, verifiedAmount, "Wallet top-up", { razorpayOrderId: orderId, razorpayPaymentId: paymentId }, tx);
         await enqueueEvent("wallet.transaction", "wallet_transaction", String(t?.id ?? `topup-${Date.now()}`), {
           userId, type: "topup", amount: verifiedAmount, description: "Wallet top-up",
-          status: "completed",
+          status: "completed", balanceAfter: t.newBalance,
         }, tx);
         return t;
       });
@@ -3853,7 +3916,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         await enqueueEvent("wallet.transaction", "wallet_transaction", String(t?.id ?? `admin-refund-${Date.now()}`), {
           userId, type: "refund", amount,
           description: description || "Admin manual refund",
-          appointmentId: appointmentId ?? null, status: "completed",
+          appointmentId: appointmentId ?? null, status: "completed", balanceAfter: t.newBalance,
         }, tx);
         return t;
       });

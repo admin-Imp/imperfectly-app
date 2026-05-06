@@ -1499,13 +1499,16 @@ export const storage = {
       balance: sql`${wallets.balance} + ${amount}`,
       updatedAt: new Date(),
     }).where(eq(wallets.userId, userId));
+    // Read new balance within the same transaction so callers can snapshot it
+    // for the outbox event payload without an extra round-trip.
+    const [{ newBal }] = await qb.select({ newBal: wallets.balance }).from(wallets).where(eq(wallets.userId, userId));
     const [walletTx] = await qb.insert(walletTransactions).values({
       userId, type: "topup", amount, description,
       razorpayOrderId: opts.razorpayOrderId ?? null,
       razorpayPaymentId: opts.razorpayPaymentId ?? null,
       status: "completed",
     }).returning();
-    return walletTx;
+    return { ...walletTx, newBalance: newBal ?? 0 };
   },
 
   async deductFromWallet(userId: string, amount: number, description: string, appointmentId?: number, tx?: DbOrTx) {
@@ -1516,12 +1519,13 @@ export const storage = {
       balance: sql`${wallets.balance} - ${amount}`,
       updatedAt: new Date(),
     }).where(eq(wallets.userId, userId));
+    const [{ newBal }] = await qb.select({ newBal: wallets.balance }).from(wallets).where(eq(wallets.userId, userId));
     const [walletTx] = await qb.insert(walletTransactions).values({
       userId, type: "payment", amount, description,
       appointmentId: appointmentId ?? null,
       status: "completed",
     }).returning();
-    return walletTx;
+    return { ...walletTx, newBalance: newBal ?? 0 };
   },
 
   async refundToWallet(userId: string, amount: number, description: string, appointmentId?: number, tx?: DbOrTx) {
@@ -1531,12 +1535,13 @@ export const storage = {
       balance: sql`${wallets.balance} + ${amount}`,
       updatedAt: new Date(),
     }).where(eq(wallets.userId, userId));
+    const [{ newBal }] = await qb.select({ newBal: wallets.balance }).from(wallets).where(eq(wallets.userId, userId));
     const [walletTx] = await qb.insert(walletTransactions).values({
       userId, type: "refund", amount, description,
       appointmentId: appointmentId ?? null,
       status: "completed",
     }).returning();
-    return walletTx;
+    return { ...walletTx, newBalance: newBal ?? 0 };
   },
 
   async getTransactions(userId: string) {
@@ -1565,9 +1570,10 @@ export const storage = {
     return rows;
   },
 
-  async createInvoice(data: { userId: string; appointmentId?: number; amount: number; discount?: number; finalAmount: number; couponCode?: string; paymentMethod: string }) {
+  async createInvoice(data: { userId: string; appointmentId?: number; amount: number; discount?: number; finalAmount: number; couponCode?: string; paymentMethod: string }, tx?: DbOrTx) {
+    const qb = tx ?? db;
     const invoiceNumber = "INV-" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).substring(2, 5).toUpperCase();
-    const [inv] = await db.insert(invoices).values({
+    const [inv] = await qb.insert(invoices).values({
       userId: data.userId,
       appointmentId: data.appointmentId ?? null,
       invoiceNumber,
@@ -1708,8 +1714,9 @@ export const storage = {
     await db.delete(coupons).where(eq(coupons.id, id));
   },
 
-  async incrementCouponUse(id: number) {
-    await db.update(coupons).set({ usedCount: sql`${coupons.usedCount} + 1` }).where(eq(coupons.id, id));
+  async incrementCouponUse(id: number, tx?: DbOrTx) {
+    const qb = tx ?? db;
+    await qb.update(coupons).set({ usedCount: sql`${coupons.usedCount} + 1` }).where(eq(coupons.id, id));
   },
 
   // True iff the user has already redeemed this coupon at least once. Used to
@@ -1762,8 +1769,9 @@ export const storage = {
 
   // Attaches the resulting invoice to a previously reserved redemption,
   // marking the redemption as finalized (no longer eligible for release).
-  async attachInvoiceToCouponRedemption(userId: string, couponId: number, invoiceId: number) {
-    await db
+  async attachInvoiceToCouponRedemption(userId: string, couponId: number, invoiceId: number, tx?: DbOrTx) {
+    const qb = tx ?? db;
+    await qb
       .update(couponRedemptions)
       .set({ invoiceId })
       .where(
