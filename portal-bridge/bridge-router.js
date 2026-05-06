@@ -583,18 +583,48 @@ module.exports = function createBridgeRouter(config = {}) {
   }
 
   // Validate REQUIRED sync callbacks at bridge-router startup.
-  const { hasSyncEventId, markSyncEventId, handleSyncEvent } = config || {};
-  const _syncMisconfigured = !handleSyncEvent || !hasSyncEventId || !markSyncEventId;
+  //
+  // Preferred (atomic) path:  config.tryMarkSyncEventId
+  //   async (eventId) => boolean — atomically INSERT event_id ON CONFLICT DO NOTHING.
+  //   Returns true if newly inserted (event is new), false if already present (duplicate).
+  //   Runs BEFORE handleSyncEvent so a race between two concurrent deliveries of the
+  //   same eventId is resolved at the DB level; only one INSERT wins.
+  //
+  //   Recommended SQL:
+  //     INSERT INTO sync_processed_events (event_id) VALUES ($1) ON CONFLICT DO NOTHING
+  //     returning inserted_count > 0 as a boolean.
+  //   In Knex: const r = await db('sync_processed_events').insert({ event_id: id }).onConflict('event_id').ignore(); return r.rowCount > 0;
+  //   In Drizzle: const [r] = await db.insert(...).values(...).onConflictDoNothing().returning(); return !!r;
+  //
+  // Legacy (non-atomic) path:  config.hasSyncEventId + config.markSyncEventId
+  //   These are kept for backward compatibility but are DEPRECATED — the window
+  //   between check and mark allows concurrent duplicate deliveries to both
+  //   call handleSyncEvent. Migrate to tryMarkSyncEventId when possible.
+  const {
+    handleSyncEvent,
+    tryMarkSyncEventId,       // preferred: atomic check-and-mark
+    hasSyncEventId,           // deprecated legacy
+    markSyncEventId,          // deprecated legacy
+  } = config || {};
+
+  const _hasAtomicDedup = !!tryMarkSyncEventId;
+  const _hasLegacyDedup = !!(hasSyncEventId && markSyncEventId);
+  const _syncMisconfigured = !handleSyncEvent || (!_hasAtomicDedup && !_hasLegacyDedup);
+
   if (_syncMisconfigured) {
     const missing = [
-      !handleSyncEvent  && 'handleSyncEvent',
-      !hasSyncEventId   && 'hasSyncEventId',
-      !markSyncEventId  && 'markSyncEventId',
+      !handleSyncEvent          && 'handleSyncEvent',
+      !_hasAtomicDedup && !_hasLegacyDedup && 'tryMarkSyncEventId (or hasSyncEventId+markSyncEventId)',
     ].filter(Boolean).join(', ');
     console.error(
       `[portal-sync] MISCONFIGURED: required callback(s) missing — ${missing}. ` +
       'The /api/sync/intake endpoint will return 503 until these are wired up. ' +
       'See portal-bridge/README.md for setup instructions.',
+    );
+  } else if (!_hasAtomicDedup) {
+    console.warn(
+      '[portal-sync] Using legacy non-atomic dedup (hasSyncEventId + markSyncEventId). ' +
+      'Migrate to tryMarkSyncEventId for race-safe idempotency — see portal-bridge/README.md.',
     );
   }
 
@@ -614,19 +644,17 @@ module.exports = function createBridgeRouter(config = {}) {
   //   doctor.created / doctor.updated / doctor.status_changed
   //   doctor.password_changed / user.password_changed
   //   appointment.created / appointment.updated
-  //   wallet.transaction
+  //   wallet.transaction / invoice.created
   //
   // Configuration (add to bridgeRouter config object) — ALL REQUIRED:
-  //   config.handleSyncEvent  async (envelope) => void   — apply event to portal DB
-  //   config.hasSyncEventId   async (eventId) => boolean — persistent dedup check
-  //   config.markSyncEventId  async (eventId) => void    — persistent dedup mark
+  //   config.handleSyncEvent     async (envelope) => void    — apply event to portal DB
+  //   config.tryMarkSyncEventId  async (eventId)  => boolean — atomic INSERT ON CONFLICT DO NOTHING
+  //                                                             returns true=new, false=duplicate
   router.post('/api/sync/intake', async (req, res) => {
     // ── Guard: misconfigured router ────────────────────────────────────────
-    // Return 503 so the outbox dispatcher keeps retrying rather than silently
-    // dropping events when the portal operator hasn't wired all callbacks.
     if (_syncMisconfigured) {
       return res.status(503).json({
-        error: 'Portal sync not configured. Wire handleSyncEvent, hasSyncEventId, and markSyncEventId in bridgeRouter() — see portal-bridge/README.md.',
+        error: 'Portal sync not configured. Wire handleSyncEvent and tryMarkSyncEventId in bridgeRouter() — see portal-bridge/README.md.',
       });
     }
 
@@ -663,49 +691,79 @@ module.exports = function createBridgeRouter(config = {}) {
       return res.status(400).json({ error: 'Missing required envelope fields' });
     }
 
-    // ── Idempotency dedup — two-layer ─────────────────────────────────────
-    // Layer 1: in-process cache (fast, no DB round-trip for rapid retries).
+    const envelope = { eventId, eventType, entityType, entityId, occurredAt, payload };
+
+    // ── Idempotency dedup ──────────────────────────────────────────────────
+    // Layer 1 (always): in-process LRU cache (fast, no DB round-trip).
     if (_cacheIsDuplicate(eventId)) {
       console.log(`[portal-sync] duplicate eventId ${eventId} (cache) — skipping`);
       return res.json({ ok: true, duplicate: true });
     }
 
-    // Layer 2: persistent DB-backed dedup (survives restarts — REQUIRED).
-    try {
-      const already = await hasSyncEventId(eventId);
-      if (already) {
-        _cacheRecordProcessed(eventId); // warm the cache
+    if (_hasAtomicDedup) {
+      // ── Preferred path: atomic tryMarkSyncEventId ──────────────────────
+      // Atomically attempts to insert the eventId (INSERT … ON CONFLICT DO NOTHING).
+      // Returns true if new (proceed to apply), false if duplicate (skip).
+      // Because the mark happens BEFORE apply, concurrent duplicates are resolved
+      // at the DB level — only the request whose INSERT wins proceeds.
+      let isNew;
+      try {
+        isNew = await tryMarkSyncEventId(eventId);
+      } catch (e) {
+        console.error(`[portal-sync] tryMarkSyncEventId failed for ${eventId}:`, e?.message ?? e);
+        // Fail closed: return 500 so the outbox dispatcher retries.
+        return res.status(500).json({ error: 'Dedup mark failed; event will be retried' });
+      }
+
+      if (!isNew) {
+        _cacheRecordProcessed(eventId);
         console.log(`[portal-sync] duplicate eventId ${eventId} (persistent) — skipping`);
         return res.json({ ok: true, duplicate: true });
       }
-    } catch (e) {
-      // DB dedup check failed — fail closed: return 500 so the outbox retries.
-      // Do NOT fall through and process without dedup (could double-apply).
-      console.error(`[portal-sync] hasSyncEventId failed for ${eventId}:`, e?.message ?? e);
-      return res.status(500).json({ error: 'Dedup check failed; event will be retried' });
-    }
 
-    // ── Apply the event ───────────────────────────────────────────────────
-    const envelope = { eventId, eventType, entityType, entityId, occurredAt, payload };
-    try {
-      await handleSyncEvent(envelope);
-      console.log(`[portal-sync] processed ${eventType} ${eventId}`);
-    } catch (e) {
-      console.error(`[portal-sync] handleSyncEvent failed for ${eventType} ${eventId}:`, e?.message ?? e);
-      // Return 500 so the outbox retries (at-least-once delivery guarantee).
-      return res.status(500).json({ error: 'Failed to apply sync event' });
-    }
+      // Event is now atomically marked. Apply it.
+      try {
+        await handleSyncEvent(envelope);
+        _cacheRecordProcessed(eventId);
+        console.log(`[portal-sync] processed ${eventType} ${eventId}`);
+      } catch (e) {
+        console.error(`[portal-sync] handleSyncEvent failed for ${eventType} ${eventId}:`, e?.message ?? e);
+        // The event IS already marked in sync_processed_events. Return 500 so
+        // the app retries — but the retry will see it as a duplicate and skip.
+        // Portal operator must DELETE the row from sync_processed_events and
+        // trigger a manual retry from the admin panel to re-apply.
+        return res.status(500).json({ error: 'Failed to apply sync event; see portal logs' });
+      }
+    } else {
+      // ── Legacy path: non-atomic hasSyncEventId + markSyncEventId ─────────
+      // DEPRECATED: race window exists between check and mark.
+      // Migrate to tryMarkSyncEventId.
+      try {
+        const already = await hasSyncEventId(eventId);
+        if (already) {
+          _cacheRecordProcessed(eventId);
+          console.log(`[portal-sync] duplicate eventId ${eventId} (persistent) — skipping`);
+          return res.json({ ok: true, duplicate: true });
+        }
+      } catch (e) {
+        console.error(`[portal-sync] hasSyncEventId failed for ${eventId}:`, e?.message ?? e);
+        return res.status(500).json({ error: 'Dedup check failed; event will be retried' });
+      }
 
-    // ── Mark processed (both layers) ──────────────────────────────────────
-    _cacheRecordProcessed(eventId);
-    try {
-      await markSyncEventId(eventId);
-    } catch (e) {
-      // Persistent mark failed. Log as error (not warn) — a future retry will
-      // re-process this event unless the portal DB is repaired. The response
-      // is still 200 because the event WAS applied; the app won't retry it.
-      // The portal operator must reconcile any duplicates from the DB outage.
-      console.error(`[portal-sync] markSyncEventId failed for ${eventId}:`, e?.message ?? e);
+      try {
+        await handleSyncEvent(envelope);
+        console.log(`[portal-sync] processed ${eventType} ${eventId}`);
+      } catch (e) {
+        console.error(`[portal-sync] handleSyncEvent failed for ${eventType} ${eventId}:`, e?.message ?? e);
+        return res.status(500).json({ error: 'Failed to apply sync event' });
+      }
+
+      _cacheRecordProcessed(eventId);
+      try {
+        await markSyncEventId(eventId);
+      } catch (e) {
+        console.error(`[portal-sync] markSyncEventId failed for ${eventId}:`, e?.message ?? e);
+      }
     }
 
     return res.json({ ok: true });

@@ -434,7 +434,7 @@ export const storage = {
     return true;
   },
 
-  async resetPassword(email: string, newPassword: string, tx?: DbOrTx): Promise<void> {
+  async resetPassword(email: string, newPassword: string, tx?: DbOrTx): Promise<{ id: string; hash: string } | null> {
     const qb = tx ?? db;
     const hashed = hashPassword(newPassword);
     // Use .returning() so we get the updated user's id and can mirror the
@@ -449,6 +449,7 @@ export const storage = {
     if (updated) {
       await this.syncPairedPasswordFromUser(updated.id, hashed);
     }
+    return updated ? { id: updated.id, hash: hashed } : null;
   },
 
   async getUserByPasswordResetToken(hashedToken: string): Promise<User | null> {
@@ -1652,8 +1653,8 @@ export const storage = {
     return row;
   },
 
-  async getAllInvoices() {
-    const rows = await db
+  async getAllInvoices(opts?: { limit?: number; offset?: number }) {
+    const q = db
       .select({
         id: invoices.id,
         userId: invoices.userId,
@@ -1672,7 +1673,7 @@ export const storage = {
       .from(invoices)
       .leftJoin(users, eq(invoices.userId, users.id))
       .orderBy(desc(invoices.createdAt));
-    return rows;
+    return opts?.limit != null ? q.limit(opts.limit).offset(opts.offset ?? 0) : q;
   },
 
   async createCoupon(data: {

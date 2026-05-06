@@ -1572,12 +1572,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         // Atomic single-use: matches on hashed token in the WHERE clause and
         // clears it in the same UPDATE, so a second concurrent request loses.
-        const newHashForPayload = hashPassword(newPassword);
+        // Use result.password — the hash actually stored by storage, not a
+        // precomputed value, so the portal receives the correct stored hash.
         const updated = await db.transaction(async (tx) => {
           const result = await storage.resetPasswordByToken(hashedToken, newPassword, tx);
           if (result) {
             await enqueueEvent("user.password_changed", "user", String(result.id), {
-              id: result.id, passwordHash: newHashForPayload,
+              id: result.id, passwordHash: (result as any).password,
               changedAt: new Date().toISOString(), method: "password-reset",
             }, tx);
           }
@@ -1603,13 +1604,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
             .status(400)
             .json({ error: "Invalid or expired reset code" });
         }
-        const legacyUser = await storage.getUserByEmail(String(email).trim().toLowerCase()).catch(() => null);
-        const legacyHashForPayload = hashPassword(newPassword);
         await db.transaction(async (tx) => {
-          await storage.resetPassword(String(email).trim().toLowerCase(), newPassword, tx);
-          if (legacyUser) {
-            await enqueueEvent("user.password_changed", "user", String(legacyUser.id), {
-              id: legacyUser.id, passwordHash: legacyHashForPayload,
+          // resetPassword now returns { id, hash } — the hash actually stored,
+          // ensuring the portal receives the same value as the DB row.
+          const resetResult = await storage.resetPassword(String(email).trim().toLowerCase(), newPassword, tx);
+          if (resetResult) {
+            await enqueueEvent("user.password_changed", "user", String(resetResult.id), {
+              id: resetResult.id, passwordHash: resetResult.hash,
               changedAt: new Date().toISOString(), method: "password-reset-legacy",
             }, tx);
           }
@@ -3980,9 +3981,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/admin/wallet/invoices", adminAuth, async (_req: Request, res: Response) => {
+  app.get("/api/admin/wallet/invoices", adminAuth, async (req: Request, res: Response) => {
     try {
-      const invs = await storage.getAllInvoices();
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : undefined;
+      const offset = req.query.offset ? parseInt(req.query.offset as string) : undefined;
+      const invs = await storage.getAllInvoices(limit != null ? { limit, offset } : undefined);
       res.json(invs);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
