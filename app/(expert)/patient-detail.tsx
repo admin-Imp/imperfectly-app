@@ -338,19 +338,20 @@ export default function PatientDetail() {
           </TouchableOpacity>
         </View>
 
-        {/* Avatar + info */}
+        {/* Avatar + info — 2-column row */}
         <View style={s.heroBody}>
           <View style={[s.avatar, { backgroundColor: color }]}>
             <Text style={s.avatarText}>{initials(patient.name)}</Text>
           </View>
-          <Text style={s.heroName}>{patient.name}</Text>
-          {(patient.gender || patient.age) ? (
-            <Text style={s.heroSub}>
-              {[patient.gender, patient.age ? `${patient.age} yrs` : null].filter(Boolean).join("  ·  ")}
-            </Text>
-          ) : null}
-          <Text style={s.heroDuration}>Patient since {format(parseISO(patient.createdAt), "d MMM yyyy")}</Text>
-
+          <View style={s.heroInfo}>
+            <Text style={s.heroName} numberOfLines={2}>{patient.name}</Text>
+            {(patient.gender || patient.age) ? (
+              <Text style={s.heroSub}>
+                {[patient.gender, patient.age ? `${patient.age} yrs` : null].filter(Boolean).join("  ·  ")}
+              </Text>
+            ) : null}
+            <Text style={s.heroDuration}>Since {format(parseISO(patient.createdAt), "d MMM yyyy")}</Text>
+          </View>
         </View>
       </View>
 
@@ -497,20 +498,13 @@ const s = StyleSheet.create({
   },
   iconBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   heroTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff" },
-  heroBody: { alignItems: "center", paddingHorizontal: 24, paddingTop: 8 },
-  avatar: { width: 76, height: 76, borderRadius: 38, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "rgba(255,255,255,0.4)", marginBottom: 12 },
-  avatarText: { fontSize: 26, fontFamily: "Inter_700Bold", color: "#fff" },
-  heroName: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff", textAlign: "center" },
-  heroSub: { fontSize: 14, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.8)", marginTop: 4, textAlign: "center" },
-  heroDuration: { fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.6)", marginTop: 3, textAlign: "center" },
-  heroActions: { flexDirection: "row", gap: 10, marginTop: 18 },
-  actionBtn: {
-    flexDirection: "row", alignItems: "center", gap: 6,
-    backgroundColor: "#fff", borderRadius: 22,
-    paddingHorizontal: 18, paddingVertical: 9,
-  },
-  actionBtnPrimary: { backgroundColor: "rgba(0,0,0,0.25)" },
-  actionBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  heroBody: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingTop: 10, paddingBottom: 6, gap: 16 },
+  avatar: { width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "rgba(255,255,255,0.4)" },
+  avatarText: { fontSize: 24, fontFamily: "Inter_700Bold", color: "#fff" },
+  heroInfo: { flex: 1 },
+  heroName: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff" },
+  heroSub: { fontSize: 14, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", marginTop: 4 },
+  heroDuration: { fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.65)", marginTop: 4 },
 
   // Tab bar — underline style
   tabBarWrap: { backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: "#EBEBEB" },
