@@ -351,17 +351,6 @@ export default function PatientDetail() {
           ) : null}
           <Text style={s.heroDuration}>Patient since {format(parseISO(patient.createdAt), "d MMM yyyy")}</Text>
 
-          {/* Action buttons */}
-          <View style={s.heroActions}>
-            <TouchableOpacity style={s.actionBtn} onPress={() => setEditVisible(true)} activeOpacity={0.85}>
-              <Ionicons name="create-outline" size={16} color={Colors.primary} />
-              <Text style={s.actionBtnText}>Edit</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[s.actionBtn, s.actionBtnPrimary]} onPress={() => setBookVisible(true)} activeOpacity={0.85}>
-              <Ionicons name="calendar-outline" size={16} color="#fff" />
-              <Text style={[s.actionBtnText, { color: "#fff" }]}>Book Appointment</Text>
-            </TouchableOpacity>
-          </View>
         </View>
       </View>
 
