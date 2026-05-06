@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Alert, Platform, ScrollView, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, Alert, Linking, ScrollView, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
@@ -14,7 +14,8 @@ async function fetchSsoToken(): Promise<string | null> {
     const res = await apiRequest("GET", "/api/portal/sso-token");
     const data = await res.json();
     return data?.token ?? null;
-  } catch {
+  } catch (e: any) {
+    console.warn("[portal] fetchSsoToken failed:", e?.message ?? e);
     return null;
   }
 }
@@ -43,13 +44,15 @@ export default function PortalScreen() {
 
       const url = `${PORTAL_BASE}/bridge/sso?token=${encodeURIComponent(token)}`;
 
-      if (Platform.OS === "web") {
-        window.open(url, "_blank");
-        setStatus("idle");
+      // Linking.openURL works on both native and web — avoids the popup-blocker
+      // that browsers apply to window.open() called inside an async callback.
+      const supported = await Linking.canOpenURL(url);
+      if (supported) {
+        await Linking.openURL(url);
       } else {
         await WebBrowser.openBrowserAsync(url);
-        setStatus("idle");
       }
+      setStatus("idle");
     } catch {
       setStatus("error");
       Alert.alert(
