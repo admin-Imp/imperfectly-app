@@ -2522,17 +2522,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doc = await db.transaction(async (tx) => {
         const d = await storage.createDoctor(data, tx);
         await enqueueEvent("doctor.created", "doctor", String(d.id), {
-          id: (d as any).id, doctorId: (d as any).doctorId, name: (d as any).name,
-          email: (d as any).email, expertType: (d as any).expertType,
-          status: (d as any).status ?? "active",
-          photoUrl: (d as any).photoUrl ?? null, area: (d as any).area ?? null,
-          city: (d as any).city ?? null, pincode: (d as any).pincode ?? null,
-          experienceYears: (d as any).experienceYears ?? 0,
-          skills: (d as any).skills ?? [], consultationModes: (d as any).consultationModes ?? [],
-          specialties: (d as any).specialties ?? [], qualifications: (d as any).qualifications ?? [],
-          languages: (d as any).languages ?? [], consultationFee: (d as any).consultationFee ?? 0,
-          availability: (d as any).availability ?? {},
-          createdAt: ((d as any).createdAt as Date | null)?.toISOString?.() ?? null,
+          id: d.id, doctorId: d.doctorId, name: d.name,
+          email: d.email, expertType: d.expertType,
+          status: d.status ?? "active",
+          photoUrl: d.photoUrl ?? null, area: d.area ?? null,
+          city: d.city ?? null, pincode: d.pincode ?? null,
+          experienceYears: d.experienceYears ?? 0,
+          skills: d.skills ?? [], consultationModes: d.consultationModes ?? [],
+          specialties: d.specialties ?? [], qualifications: d.qualifications ?? [],
+          languages: d.languages ?? [], consultationFee: d.consultationFee ?? 0,
+          availability: d.availability ?? {},
+          createdAt: d.createdAt instanceof Date ? d.createdAt.toISOString() : null,
         }, tx);
         return d;
       });
@@ -2606,16 +2606,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doc = await db.transaction(async (tx) => {
         const d = await storage.updateDoctor(id, data, tx);
         await enqueueEvent("doctor.updated", "doctor", String(id), {
-          id: (d as any).id, doctorId: (d as any).doctorId, name: (d as any).name,
-          email: (d as any).email, expertType: (d as any).expertType,
-          status: (d as any).status ?? "active",
-          photoUrl: (d as any).photoUrl ?? null, area: (d as any).area ?? null,
-          city: (d as any).city ?? null, pincode: (d as any).pincode ?? null,
-          experienceYears: (d as any).experienceYears ?? 0,
-          skills: (d as any).skills ?? [], consultationModes: (d as any).consultationModes ?? [],
-          specialties: (d as any).specialties ?? [], qualifications: (d as any).qualifications ?? [],
-          languages: (d as any).languages ?? [], consultationFee: (d as any).consultationFee ?? 0,
-          availability: (d as any).availability ?? {},
+          id: d.id, doctorId: d.doctorId, name: d.name,
+          email: d.email, expertType: d.expertType,
+          status: d.status ?? "active",
+          photoUrl: d.photoUrl ?? null, area: d.area ?? null,
+          city: d.city ?? null, pincode: d.pincode ?? null,
+          experienceYears: d.experienceYears ?? 0,
+          skills: d.skills ?? [], consultationModes: d.consultationModes ?? [],
+          specialties: d.specialties ?? [], qualifications: d.qualifications ?? [],
+          languages: d.languages ?? [], consultationFee: d.consultationFee ?? 0,
+          availability: d.availability ?? {},
         }, tx);
         return d;
       });

@@ -27,7 +27,7 @@
 import { createHmac, randomUUID } from "crypto";
 import { db, type DbOrTx } from "../db";
 import { outboundEvents } from "@shared/schema";
-import { eq, and, lte, or, isNull, inArray } from "drizzle-orm";
+import { eq, and, lte, or, isNull, inArray, desc } from "drizzle-orm";
 
 // ── Configuration ─────────────────────────────────────────────────────────────
 

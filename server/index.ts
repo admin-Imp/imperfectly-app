@@ -5,6 +5,7 @@ import { setupWellKnown } from "./wellKnown";
 import { startReminderCron } from "./email/cron";
 import { startSyncDispatcher } from "./sync/dispatcher";
 import { db } from "./db";
+import { sql } from "drizzle-orm";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -278,7 +279,7 @@ function setupErrorHandler(app: express.Application) {
       startReminderCron();
       // Bootstrap outbound_events table if it doesn't exist yet
       try {
-        await db.execute(`
+        await db.execute(sql`
           CREATE TABLE IF NOT EXISTS outbound_events (
             id SERIAL PRIMARY KEY,
             event_id TEXT NOT NULL UNIQUE,
@@ -294,7 +295,7 @@ function setupErrorHandler(app: express.Application) {
             occurred_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
           )
-        ` as any);
+        `);
         log("[sync] outbound_events table ready");
       } catch (e: any) {
         log("[sync] outbound_events table bootstrap error:", e?.message ?? e);
