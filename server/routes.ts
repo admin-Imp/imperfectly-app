@@ -53,9 +53,12 @@ if (!PORTAL_BRIDGE_SECRET) {
 }
 
 function generatePortalSsoJwt(payload: object): string {
-  const b64 = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const sig  = createHmac("sha256", PORTAL_BRIDGE_SECRET || "").update(b64).digest("hex");
-  return `${b64}.${sig}`;
+  const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+  const body   = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig    = createHmac("sha256", PORTAL_BRIDGE_SECRET || "")
+    .update(`${header}.${body}`)
+    .digest("base64url");
+  return `${header}.${body}.${sig}`;
 }
 
 function generateToken(data: string): string {
@@ -748,9 +751,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const result = await storage.consumePortalSsoToken(jti);
-      if (result === "not_found")    return res.status(404).json({ error: "Token not found" });
-      if (result === "already_used") return res.status(409).json({ error: "Token already used" });
-      if (result === "expired")      return res.status(401).json({ error: "Token expired" });
+      if (result === "not_found" || result === "expired")
+        return res.status(404).json({ error: "Token not found or expired" });
+      if (result === "already_used")
+        return res.status(409).json({ error: "Token already used" });
 
       return res.json({ ok: true });
     } catch (error: any) {
