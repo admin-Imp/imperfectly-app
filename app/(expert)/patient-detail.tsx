@@ -106,7 +106,9 @@ function EditModal({ visible, patient, onClose, onSaved }: {
             <Text style={m.label}>Mobile Number *</Text>
             <TextInput style={m.input} placeholder="+91 98765 43210" placeholderTextColor={Colors.textLight} value={form.phone} onChangeText={set("phone")} keyboardType="phone-pad" />
             <Text style={m.label}>Email ID *</Text>
-            <TextInput style={m.input} placeholder="patient@example.com" placeholderTextColor={Colors.textLight} value={form.email} onChangeText={set("email")} keyboardType="email-address" autoCapitalize="none" />
+            <View style={[m.input, m.inputDisabled]}>
+              <Text style={m.inputDisabledText}>{form.email || "—"}</Text>
+            </View>
             <View style={m.row}>
               <View style={{ flex: 1 }}>
                 <Text style={m.label}>Age *</Text>
@@ -574,6 +576,8 @@ const m = StyleSheet.create({
   label: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginBottom: 6, marginTop: 10 },
   input: { borderWidth: 1, borderColor: Colors.borderLight, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, backgroundColor: "#FAFAFA" },
   textArea: { minHeight: 80, paddingTop: 12 },
+  inputDisabled: { backgroundColor: "#F0F0F0", borderColor: "#E0E0E0", justifyContent: "center" },
+  inputDisabledText: { fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textLight },
   row: { flexDirection: "row", alignItems: "flex-start" },
   genderRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 2 },
   genderChip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: Colors.borderLight, backgroundColor: "#FAFAFA" },
