@@ -395,11 +395,6 @@ export default function PatientDetail() {
         {/* ── Appointments ── */}
         {activeTab === "Appointments" && (
           <>
-            <TouchableOpacity style={s.bookBanner} onPress={() => setBookVisible(true)} activeOpacity={0.85}>
-              <Ionicons name="add-circle-outline" size={18} color="#fff" />
-              <Text style={s.bookBannerText}>Book New Appointment</Text>
-            </TouchableOpacity>
-
             {patientAppts.length === 0 ? (
               <View style={s.infoCard}>
                 <View style={s.emptyBox}>
