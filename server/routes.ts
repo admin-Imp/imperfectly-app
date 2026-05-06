@@ -3844,7 +3844,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const updates: Record<string, any> = {};
       if (name       !== undefined) updates.name        = String(name).trim();
       if (description!== undefined) updates.description = String(description).trim();
-      if (price      !== undefined) updates.price       = Math.round(Number(price));
+      if (price      !== undefined) {
+        const parsedPrice = Math.round(Number(price));
+        if (isNaN(parsedPrice)) return res.status(400).json({ error: "price must be a valid integer (paise)" });
+        updates.price = parsedPrice;
+      }
       if (currency   !== undefined) updates.currency    = String(currency).trim().toUpperCase();
       if (audience   !== undefined) {
         const validAudiences = ["patients", "experts", "both"];

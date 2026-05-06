@@ -79,18 +79,31 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
 
   useEffect(() => { loadStore(); }, [loadStore]);
 
-  // Called when the expert clicks "Purchase" — opens the confirmation dialog
+  // Generate a stable UUID for this attempt. Generated once when the dialog
+  // opens and reused on retries so the same action never double-charges even
+  // if the user submits multiple times before the first response arrives.
+  function newUuid() {
+    if (typeof crypto !== "undefined" && crypto.randomUUID) {
+      return crypto.randomUUID();
+    }
+    // Fallback for environments without crypto.randomUUID
+    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+      const r = (Math.random() * 16) | 0;
+      return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+    });
+  }
+
+  // Called when the user clicks "Purchase" — opens the confirmation dialog
+  // and mints a fresh idempotency key for this purchase attempt.
   const openConfirm = (tool) => {
-    setConfirm({ tool, forPatientEmail: "" });
+    setConfirm({ tool, forPatientEmail: "", idempotencyKey: newUuid() });
   };
 
   const handlePurchaseConfirm = async () => {
     if (!confirm) return;
-    const { tool, forPatientEmail } = confirm;
+    const { tool, forPatientEmail, idempotencyKey } = confirm;
     setConfirm(null);
     setPurchasing(tool.id);
-
-    const idempotencyKey = `${user.email}-${tool.id}-${Date.now()}`;
     const body = {
       userEmail: user.email,
       toolId: tool.id,
