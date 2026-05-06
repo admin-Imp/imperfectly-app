@@ -499,8 +499,12 @@ export default function PatientDetail() {
         {/* Case Details */}
         {activeTab === "Case Details" && (
           <>
-            <Text style={s.sectionLabel}>Chief Complaint</Text>
             <View style={s.card}>
+              <View style={s.complaintHeader}>
+                <Ionicons name="document-text-outline" size={16} color={Colors.primary} />
+                <Text style={s.complaintTitle}>Chief Complaint</Text>
+              </View>
+              <View style={s.divider} />
               <TextInput
                 style={s.complaintInput}
                 placeholder="Describe the patient's primary complaint or reason for seeking care…"
@@ -601,6 +605,8 @@ const s = StyleSheet.create({
     fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary,
     minHeight: 130, paddingTop: 4, paddingBottom: 8,
   },
+  complaintHeader: { flexDirection: "row", alignItems: "center", gap: 8, paddingBottom: 10 },
+  complaintTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   complaintSavedBadge: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", marginTop: 6 },
   complaintSavedText: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#2E7D32" },
 
