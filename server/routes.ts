@@ -3846,7 +3846,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (description!== undefined) updates.description = String(description).trim();
       if (price      !== undefined) updates.price       = Math.round(Number(price));
       if (currency   !== undefined) updates.currency    = String(currency).trim().toUpperCase();
-      if (audience   !== undefined) updates.audience    = String(audience);
+      if (audience   !== undefined) {
+        const validAudiences = ["patients", "experts", "both"];
+        const aud = String(audience);
+        if (!validAudiences.includes(aud)) return res.status(400).json({ error: `audience must be one of: ${validAudiences.join(", ")}` });
+        updates.audience = aud;
+      }
       if (category   !== undefined) updates.category    = category ? String(category).trim() : null;
       if (isActive   !== undefined) updates.isActive    = Boolean(isActive);
       const tool = await storage.updatePortalTool(id, updates);
