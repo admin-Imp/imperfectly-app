@@ -377,7 +377,7 @@ export default function PatientDetail() {
         </View>
 
         {/* Contact details */}
-        <Text style={s.sectionTitle}>Contact Information</Text>
+        <Text style={s.sectionTitle}>Personal Details</Text>
         <View style={s.infoCard}>
           <DetailRow icon="call-outline" label="Phone" value={patient.phone || "—"} />
           <View style={s.divider} />
