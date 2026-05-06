@@ -543,6 +543,35 @@ module.exports = function createBridgeRouter(config = {}) {
     }
   });
 
+  // ── Built-in idempotency dedup ────────────────────────────────────────────
+  //
+  // Remembers processed eventIds for DEDUP_TTL_MS (48 h) so retried deliveries
+  // from the outbox don't double-apply.  This is an in-process Map; it resets
+  // on portal restart. For persistent dedup across restarts, supply
+  // config.hasSyncEventId / config.markSyncEventId (DB-backed callbacks), which
+  // are checked in ADDITION to this built-in guard.
+
+  const _syncDedup = new Map(); // eventId → expiresAt (ms timestamp)
+  const _DEDUP_TTL_MS = 48 * 60 * 60 * 1000; // 48 h
+
+  function _isDuplicate(eventId) {
+    const exp = _syncDedup.get(eventId);
+    if (!exp) return false;
+    if (Date.now() > exp) { _syncDedup.delete(eventId); return false; }
+    return true;
+  }
+
+  function _recordProcessed(eventId) {
+    _syncDedup.set(eventId, Date.now() + _DEDUP_TTL_MS);
+    // Prune expired entries once the map exceeds 10 000 entries to bound memory.
+    if (_syncDedup.size > 10_000) {
+      const now = Date.now();
+      for (const [id, exp] of _syncDedup.entries()) {
+        if (now > exp) _syncDedup.delete(id);
+      }
+    }
+  }
+
   // ── POST /api/sync/intake ─────────────────────────────────────────────────
   //
   // Receives transactional outbox events from the Imperfectly app backend.
@@ -557,13 +586,14 @@ module.exports = function createBridgeRouter(config = {}) {
   // Supported eventTypes (expand as needed in handleSyncEvent):
   //   user.created / user.updated / user.deleted
   //   doctor.created / doctor.updated / doctor.status_changed
+  //   doctor.password_changed / user.password_changed
   //   appointment.created / appointment.updated
   //   wallet.transaction
   //
-  // Configuration extra (add to bridgeRouter config object):
-  //   config.handleSyncEvent  async (envelope) => void   — apply event to portal DB
-  //   config.hasSyncEventId   async (eventId) => boolean — dedup check (optional)
-  //   config.markSyncEventId  async (eventId) => void    — mark processed (optional)
+  // Configuration (add to bridgeRouter config object):
+  //   config.handleSyncEvent  async (envelope) => void   — apply event to portal DB (REQUIRED)
+  //   config.hasSyncEventId   async (eventId) => boolean — persistent dedup check (optional)
+  //   config.markSyncEventId  async (eventId) => void    — persistent dedup mark (optional)
   router.post('/api/sync/intake', async (req, res) => {
     // ── Verify HMAC-SHA256 signature ──────────────────────────────────────
     const SYNC_SECRET = process.env.PORTAL_SYNC_SECRET || BRIDGE_SECRET;
@@ -599,13 +629,21 @@ module.exports = function createBridgeRouter(config = {}) {
     }
 
     // ── Idempotency dedup ─────────────────────────────────────────────────
+    // Built-in guard first (in-process, 48 h TTL). Then optional persistent
+    // DB-backed check from the portal operator (hasSyncEventId callback).
+    if (_isDuplicate(eventId)) {
+      console.log(`[portal-sync] duplicate eventId ${eventId} (built-in dedup) — skipping`);
+      return res.json({ ok: true, duplicate: true });
+    }
+
     const { hasSyncEventId, markSyncEventId, handleSyncEvent } = config || {};
 
     if (typeof hasSyncEventId === 'function') {
       try {
         const already = await hasSyncEventId(eventId);
         if (already) {
-          console.log(`[portal-sync] duplicate eventId ${eventId} — skipping`);
+          _recordProcessed(eventId); // keep built-in in sync
+          console.log(`[portal-sync] duplicate eventId ${eventId} (persistent dedup) — skipping`);
           return res.json({ ok: true, duplicate: true });
         }
       } catch (e) {
@@ -636,6 +674,7 @@ module.exports = function createBridgeRouter(config = {}) {
     }
 
     // ── Mark processed ────────────────────────────────────────────────────
+    _recordProcessed(eventId); // always update built-in dedup
     if (typeof markSyncEventId === 'function') {
       try {
         await markSyncEventId(eventId);

@@ -25,7 +25,7 @@
  */
 
 import { createHmac, randomUUID } from "crypto";
-import { db } from "../db";
+import { db, type DbOrTx } from "../db";
 import { outboundEvents } from "@shared/schema";
 import { eq, and, lte, or, isNull, inArray } from "drizzle-orm";
 
@@ -77,18 +77,22 @@ function signBody(body: string): string {
 // sending the HTTP response.  If the insert fails the caller returns 500;
 // the client can retry and eventually both writes succeed.  Pass `tx` (a
 // Drizzle transaction) to wrap the business write and this insert atomically.
+//
+// Events are ALWAYS inserted regardless of whether the dispatcher is enabled.
+// This decouples capture from delivery: PORTAL_SYNC_ENABLED=false pauses the
+// dispatcher (no delivery attempts) but events still accumulate in outbound_events
+// so nothing is lost during planned maintenance or before a secret is configured.
 
 export async function enqueueEvent(
   eventType: string,
   entityType: string,
   entityId: string,
   payload: object,
-  tx?: typeof db,
+  tx?: DbOrTx,
 ): Promise<void> {
-  if (!isSyncEnabled()) return;
-  const dbHandle = (tx as any) ?? db;
+  const qb = tx ?? db;
   const eventId = randomUUID();
-  await dbHandle.insert(outboundEvents).values({
+  await qb.insert(outboundEvents).values({
     eventId,
     eventType,
     entityType,

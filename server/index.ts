@@ -299,6 +299,22 @@ function setupErrorHandler(app: express.Application) {
       } catch (e: any) {
         log("[sync] outbound_events table bootstrap error:", e?.message ?? e);
       }
+      // In production the app MUST refuse to start when PORTAL_SYNC_SECRET is
+      // absent (unless the operator explicitly opts out with PORTAL_SYNC_ENABLED=false).
+      // Silently running unsynced in production would create an invisible data gap
+      // in the portal mirror that could take days to notice and is expensive to backfill.
+      if (
+        process.env.NODE_ENV === "production" &&
+        !process.env.PORTAL_SYNC_SECRET &&
+        !process.env.PORTAL_BRIDGE_SECRET &&
+        process.env.PORTAL_SYNC_ENABLED !== "false"
+      ) {
+        throw new Error(
+          "[FATAL] PORTAL_SYNC_SECRET is not set in production. " +
+          "Portal sync events will accumulate but never be delivered. " +
+          "Set PORTAL_SYNC_SECRET, or set PORTAL_SYNC_ENABLED=false to explicitly disable sync.",
+        );
+      }
       startSyncDispatcher();
     },
   );

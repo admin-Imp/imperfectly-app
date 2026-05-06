@@ -1,4 +1,4 @@
-import { db } from "./db";
+import { db, type DbOrTx } from "./db";
 import { 
   users, moodEntries, journalEntries, musicTracks, favorites, 
   assessments, assessmentSubmissions, adminUsers, doctors, appointments,
@@ -80,14 +80,15 @@ export const storage = {
     return user;
   },
 
-  async updateUser(id: string, data: Partial<User>): Promise<User> {
+  async updateUser(id: string, data: Partial<User>, tx?: DbOrTx): Promise<User> {
+    const qb = tx ?? db;
     const updateData: any = { ...data };
     delete updateData.id;
     delete updateData.createdAt;
     if (updateData.password) {
       updateData.password = hashPassword(updateData.password);
     }
-    const [user] = await db.update(users).set(updateData).where(eq(users.id, id)).returning();
+    const [user] = await qb.update(users).set(updateData).where(eq(users.id, id)).returning();
     // If this user is paired with an expert profile, mirror the new
     // password hash to the doctor row so "one login" stays true even
     // after a password change. Hash format is identical on both tables.
@@ -126,12 +127,13 @@ export const storage = {
     return db.select().from(users).orderBy(desc(users.createdAt));
   },
 
-  async deleteUser(id: string): Promise<void> {
-    await db.delete(moodEntries).where(eq(moodEntries.userId, id));
-    await db.delete(journalEntries).where(eq(journalEntries.userId, id));
-    await db.delete(favorites).where(eq(favorites.userId, id));
-    await db.delete(assessmentSubmissions).where(eq(assessmentSubmissions.userId, id));
-    await db.delete(users).where(eq(users.id, id));
+  async deleteUser(id: string, tx?: DbOrTx): Promise<void> {
+    const qb = tx ?? db;
+    await qb.delete(moodEntries).where(eq(moodEntries.userId, id));
+    await qb.delete(journalEntries).where(eq(journalEntries.userId, id));
+    await qb.delete(favorites).where(eq(favorites.userId, id));
+    await qb.delete(assessmentSubmissions).where(eq(assessmentSubmissions.userId, id));
+    await qb.delete(users).where(eq(users.id, id));
   },
 
   async createMoodEntry(data: { userId: string; mood: string; note?: string }): Promise<MoodEntry> {
@@ -431,13 +433,14 @@ export const storage = {
     return true;
   },
 
-  async resetPassword(email: string, newPassword: string): Promise<void> {
+  async resetPassword(email: string, newPassword: string, tx?: DbOrTx): Promise<void> {
+    const qb = tx ?? db;
     const hashed = hashPassword(newPassword);
     // Use .returning() so we get the updated user's id and can mirror the
     // new hash to the paired doctor row. Without this, a legacy reset would
     // leave the dual-role account out of sync — the user could log in with
     // the new password but the expert side would still have the old one.
-    const [updated] = await db.update(users).set({
+    const [updated] = await qb.update(users).set({
       password: hashed,
       passwordResetToken: null,
       passwordResetExpiry: null,
@@ -459,9 +462,11 @@ export const storage = {
   async resetPasswordByToken(
     hashedToken: string,
     newPassword: string,
+    tx?: DbOrTx,
   ): Promise<User | null> {
+    const qb = tx ?? db;
     const hashed = hashPassword(newPassword);
-    const [updated] = await db
+    const [updated] = await qb
       .update(users)
       .set({
         password: hashed,
@@ -786,7 +791,7 @@ export const storage = {
     return doc;
   },
 
-  async createDoctor(data: any): Promise<Doctor> {
+  async createDoctor(data: any, tx?: DbOrTx): Promise<Doctor> {
     // Insert first so we get the auto-incrementing id, then back-fill the
     // public displayCode using id as the global serial. We deliberately
     // don't trust a client-supplied displayCode because the format is
@@ -803,7 +808,10 @@ export const storage = {
       throw new Error("Doctor email is required");
     }
     clean.email = email;
-    const [doc] = await db.insert(doctors).values(clean).returning();
+    // tx is passed by callers that need the primary insert + outbox event
+    // in one transaction. Secondary pairing operations continue on main db.
+    const qb = tx ?? db;
+    const [doc] = await qb.insert(doctors).values(clean).returning();
 
     // Auto-pair with a patient profile so the new expert can use both modes
     // from day one without waiting for the next boot's pairing routine.
@@ -958,7 +966,8 @@ export const storage = {
     }
   },
 
-  async updateDoctor(id: number, data: any): Promise<Doctor> {
+  async updateDoctor(id: number, data: any, tx?: DbOrTx): Promise<Doctor> {
+    const qb = tx ?? db;
     const clean: any = { ...data };
     if (clean.email !== undefined) {
       const email = typeof clean.email === "string" ? clean.email.trim().toLowerCase() : "";
@@ -967,22 +976,15 @@ export const storage = {
     }
     // If the admin-edit form (or any other caller) is changing the password
     // here, hash it BEFORE persisting and mirror it to the paired user row.
-    // Otherwise (a) we'd store the plaintext, and (b) the dual-role guarantee
-    // ("one login → both roles") would silently drift apart on the next
-    // password change. The dedicated updateDoctorPassword/reset helpers
-    // already do this; we mirror their behaviour here so no admin path can
-    // accidentally bypass it.
     let hashedForSync: string | null = null;
     if (typeof clean.password === "string" && clean.password.length > 0) {
       const hashed = hashPassword(clean.password);
       clean.password = hashed;
       hashedForSync = hashed;
     } else if (clean.password !== undefined) {
-      // Empty / non-string password -> drop the field rather than wiping the
-      // hash. The admin form sends "" when the field is left blank.
       delete clean.password;
     }
-    const [doc] = await db.update(doctors).set(clean).where(eq(doctors.id, id)).returning();
+    const [doc] = await qb.update(doctors).set(clean).where(eq(doctors.id, id)).returning();
     if (hashedForSync) {
       await this.syncPairedPasswordFromDoctor(id, hashedForSync);
     }
@@ -993,8 +995,9 @@ export const storage = {
     await db.delete(doctors).where(eq(doctors.id, id));
   },
 
-  async setDoctorStatus(id: number, status: "active" | "inactive"): Promise<Doctor> {
-    const [doc] = await db.update(doctors).set({ status }).where(eq(doctors.id, id)).returning();
+  async setDoctorStatus(id: number, status: "active" | "inactive", tx?: DbOrTx): Promise<Doctor> {
+    const qb = tx ?? db;
+    const [doc] = await qb.update(doctors).set({ status }).where(eq(doctors.id, id)).returning();
     return doc;
   },
 
@@ -1061,10 +1064,12 @@ export const storage = {
     return doc;
   },
 
-  async updateDoctorPassword(id: number, newPassword: string): Promise<void> {
+  async updateDoctorPassword(id: number, newPassword: string, tx?: DbOrTx): Promise<string> {
+    const qb = tx ?? db;
     const hashed = hashPassword(newPassword);
-    await db.update(doctors).set({ password: hashed }).where(eq(doctors.id, id));
+    await qb.update(doctors).set({ password: hashed }).where(eq(doctors.id, id));
     await this.syncPairedPasswordFromDoctor(id, hashed);
+    return hashed; // return hash so callers can include it in sync event payload
   },
 
   async storeDoctorPasswordResetToken(email: string, hashedToken: string, expiry: Date): Promise<void> {
@@ -1086,9 +1091,11 @@ export const storage = {
   async resetDoctorPasswordByToken(
     hashedToken: string,
     newPassword: string,
-  ): Promise<Doctor | null> {
+    tx?: DbOrTx,
+  ): Promise<(Doctor & { _newHash: string }) | null> {
+    const qb = tx ?? db;
     const hashed = hashPassword(newPassword);
-    const [updated] = await db
+    const [updated] = await qb
       .update(doctors)
       .set({
         password: hashed,
@@ -1105,7 +1112,8 @@ export const storage = {
     if (updated) {
       await this.syncPairedPasswordFromDoctor(updated.id, hashed);
     }
-    return updated || null;
+    // Return hash alongside doctor so callers can include it in sync event payload
+    return updated ? { ...updated, _newHash: hashed } : null;
   },
 
   async getAppointmentsByDoctor(doctorId: number): Promise<any[]> {
@@ -1157,8 +1165,9 @@ export const storage = {
     return rows;
   },
 
-  async createAppointment(data: any): Promise<Appointment> {
-    const [appt] = await db.insert(appointments).values(data).returning();
+  async createAppointment(data: any, tx?: DbOrTx): Promise<Appointment> {
+    const qb = tx ?? db;
+    const [appt] = await qb.insert(appointments).values(data).returning();
     return appt;
   },
 
@@ -1255,11 +1264,12 @@ export const storage = {
     return appt;
   },
 
-  async updateAppointment(id: number, data: any): Promise<Appointment> {
+  async updateAppointment(id: number, data: any, tx?: DbOrTx): Promise<Appointment> {
+    const qb = tx ?? db;
     const clean: any = { ...data };
     delete clean.id;
     delete clean.createdAt;
-    const [appt] = await db.update(appointments).set(clean).where(eq(appointments.id, id)).returning();
+    const [appt] = await qb.update(appointments).set(clean).where(eq(appointments.id, id)).returning();
     return appt;
   },
 
@@ -1482,48 +1492,51 @@ export const storage = {
     return tx;
   },
 
-  async addToWallet(userId: string, amount: number, description: string, opts: { razorpayOrderId?: string; razorpayPaymentId?: string } = {}) {
+  async addToWallet(userId: string, amount: number, description: string, opts: { razorpayOrderId?: string; razorpayPaymentId?: string } = {}, tx?: DbOrTx) {
+    const qb = tx ?? db;
     await this.getOrCreateWallet(userId);
-    await db.update(wallets).set({
+    await qb.update(wallets).set({
       balance: sql`${wallets.balance} + ${amount}`,
       updatedAt: new Date(),
     }).where(eq(wallets.userId, userId));
-    const [tx] = await db.insert(walletTransactions).values({
+    const [walletTx] = await qb.insert(walletTransactions).values({
       userId, type: "topup", amount, description,
       razorpayOrderId: opts.razorpayOrderId ?? null,
       razorpayPaymentId: opts.razorpayPaymentId ?? null,
       status: "completed",
     }).returning();
-    return tx;
+    return walletTx;
   },
 
-  async deductFromWallet(userId: string, amount: number, description: string, appointmentId?: number) {
+  async deductFromWallet(userId: string, amount: number, description: string, appointmentId?: number, tx?: DbOrTx) {
+    const qb = tx ?? db;
     const wallet = await this.getOrCreateWallet(userId);
     if (wallet.balance < amount) throw new Error("Insufficient wallet balance");
-    await db.update(wallets).set({
+    await qb.update(wallets).set({
       balance: sql`${wallets.balance} - ${amount}`,
       updatedAt: new Date(),
     }).where(eq(wallets.userId, userId));
-    const [tx] = await db.insert(walletTransactions).values({
+    const [walletTx] = await qb.insert(walletTransactions).values({
       userId, type: "payment", amount, description,
       appointmentId: appointmentId ?? null,
       status: "completed",
     }).returning();
-    return tx;
+    return walletTx;
   },
 
-  async refundToWallet(userId: string, amount: number, description: string, appointmentId?: number) {
+  async refundToWallet(userId: string, amount: number, description: string, appointmentId?: number, tx?: DbOrTx) {
+    const qb = tx ?? db;
     await this.getOrCreateWallet(userId);
-    await db.update(wallets).set({
+    await qb.update(wallets).set({
       balance: sql`${wallets.balance} + ${amount}`,
       updatedAt: new Date(),
     }).where(eq(wallets.userId, userId));
-    const [tx] = await db.insert(walletTransactions).values({
+    const [walletTx] = await qb.insert(walletTransactions).values({
       userId, type: "refund", amount, description,
       appointmentId: appointmentId ?? null,
       status: "completed",
     }).returning();
-    return tx;
+    return walletTx;
   },
 
   async getTransactions(userId: string) {
