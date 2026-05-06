@@ -2,19 +2,20 @@
  * PortalStore.jsx — Portal Tools store page
  *
  * Drop this file into your portal's React app (e.g. pages/store.jsx or
- * app/store/page.jsx) and wire up the two env vars below.
+ * app/store/page.jsx).
  *
- * Required env vars on the portal server/client:
- *   NEXT_PUBLIC_APP_URL  (or VITE_APP_URL) — base URL of the Imperfectly app backend
- *   PORTAL_BRIDGE_SECRET — must only be used server-side; for client-side
- *     fetches, proxy through a portal API route that adds the header.
+ * Props:
+ *   apiFetch(path, options) — portal helper that proxies requests through a
+ *     server route injecting X-Bridge-Secret automatically (see README Step 6).
+ *   usePortalSession() — hook returning { user: { email, role, patients? } }
+ *     where role is "patient" | "expert" and patients is an array of
+ *     { email, name } for the expert's patient list (only needed for experts).
  *
- * This component assumes the portal already provides:
- *   - `usePortalSession()` hook returning `{ user: { email, role } }`
- *     where role is "patient" | "expert"
- *   - A `apiFetch(path, options)` helper that proxies through a portal
- *     server route that injects the X-Bridge-Secret header automatically.
- *     (See portal-bridge/README.md Step 6 for the proxy route example.)
+ * Expert on-behalf-of-patient flow:
+ *   When an expert clicks "Purchase", a confirmation dialog appears with a
+ *   patient selector dropdown. The expert can choose a patient or leave it
+ *   as "Purchase for myself". The selected patient's email is sent as
+ *   `forPatientEmail` in the purchase payload. Patients never see this selector.
  */
 
 import { useState, useEffect, useCallback } from "react";
@@ -33,13 +34,16 @@ function audienceBadge(audience) {
 
 export default function PortalStore({ apiFetch, usePortalSession }) {
   const { user } = usePortalSession();
-  const [tools, setTools]       = useState([]);
-  const [balance, setBalance]   = useState(null);
-  const [loading, setLoading]   = useState(true);
-  const [error, setError]       = useState(null);
+  const isExpert = user?.role === "expert";
+
+  const [tools, setTools]           = useState([]);
+  const [balance, setBalance]       = useState(null);
+  const [loading, setLoading]       = useState(true);
+  const [error, setError]           = useState(null);
   const [purchasing, setPurchasing] = useState(null); // toolId being purchased
-  const [confirm, setConfirm]   = useState(null);     // tool awaiting confirmation
-  const [toast, setToast]       = useState(null);
+  // confirm: { tool, forPatientEmail } — null when no dialog open
+  const [confirm, setConfirm]       = useState(null);
+  const [toast, setToast]           = useState(null);
 
   const showToast = (msg, type = "success") => {
     setToast({ msg, type });
@@ -52,15 +56,18 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
     setError(null);
     try {
       const [toolsRes, balRes] = await Promise.all([
-        apiFetch(`/api/bridge/portal-tools`, {
+        apiFetch("/api/bridge/portal-tools", {
           headers: { "X-User-Email": user.email },
         }),
-        apiFetch(`/api/bridge/wallet-balance`, {
+        apiFetch("/api/bridge/wallet-balance", {
           headers: { "X-User-Email": user.email },
         }),
       ]);
       if (!toolsRes.ok || !balRes.ok) throw new Error("Failed to load store");
-      const [toolsData, balData] = await Promise.all([toolsRes.json(), balRes.json()]);
+      const [toolsData, balData] = await Promise.all([
+        toolsRes.json(),
+        balRes.json(),
+      ]);
       setTools(toolsData);
       setBalance(balData.balance);
     } catch (e) {
@@ -72,35 +79,54 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
 
   useEffect(() => { loadStore(); }, [loadStore]);
 
-  const handlePurchaseConfirm = async (tool) => {
+  // Called when the expert clicks "Purchase" — opens the confirmation dialog
+  const openConfirm = (tool) => {
+    setConfirm({ tool, forPatientEmail: "" });
+  };
+
+  const handlePurchaseConfirm = async () => {
+    if (!confirm) return;
+    const { tool, forPatientEmail } = confirm;
     setConfirm(null);
     setPurchasing(tool.id);
+
     const idempotencyKey = `${user.email}-${tool.id}-${Date.now()}`;
+    const body = {
+      userEmail: user.email,
+      toolId: tool.id,
+      idempotencyKey,
+    };
+    // Only experts may supply forPatientEmail, and only when one is selected
+    if (isExpert && forPatientEmail && forPatientEmail.trim()) {
+      body.forPatientEmail = forPatientEmail.trim().toLowerCase();
+    }
+
     try {
-      const res = await apiFetch(`/api/bridge/portal-tools/purchase`, {
+      const res = await apiFetch("/api/bridge/portal-tools/purchase", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "X-User-Email": user.email,
         },
-        body: JSON.stringify({
-          userEmail: user.email,
-          toolId: tool.id,
-          idempotencyKey,
-        }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       if (!res.ok) {
-        if (res.status === 402) {
-          showToast(INSUFFICIENT_BALANCE_MSG, "error");
-        } else {
-          showToast(data.error || "Purchase failed", "error");
-        }
+        showToast(
+          res.status === 402
+            ? INSUFFICIENT_BALANCE_MSG
+            : data.error || "Purchase failed",
+          "error"
+        );
         return;
       }
       setBalance(data.newBalance);
-      showToast(`"${tool.name}" purchased successfully!`);
-    } catch (e) {
+      const forLabel =
+        isExpert && body.forPatientEmail
+          ? ` for ${body.forPatientEmail}`
+          : "";
+      showToast(`"${tool.name}" purchased successfully${forLabel}!`);
+    } catch {
       showToast("Network error — please try again.", "error");
     } finally {
       setPurchasing(null);
@@ -125,11 +151,21 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
     );
   }
 
+  // Patient list for expert selector — either from session or empty
+  const patientList = (isExpert && Array.isArray(user?.patients))
+    ? user.patients
+    : [];
+
   return (
     <div style={styles.page}>
       {/* Toast */}
       {toast && (
-        <div style={{ ...styles.toast, background: toast.type === "error" ? "#c0392b" : "#27ae60" }}>
+        <div
+          style={{
+            ...styles.toast,
+            background: toast.type === "error" ? "#c0392b" : "#27ae60",
+          }}
+        >
           {toast.msg}
         </div>
       )}
@@ -139,17 +175,67 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
         <div style={styles.overlay}>
           <div style={styles.dialog}>
             <h3 style={{ margin: "0 0 8px" }}>Confirm Purchase</h3>
-            <p style={{ margin: "0 0 4px" }}><strong>{confirm.name}</strong></p>
-            <p style={{ margin: "0 0 4px", color: "#555" }}>{confirm.description}</p>
-            <p style={{ margin: "12px 0 4px" }}>
-              Price: <strong>{formatPrice(confirm.price)}</strong>
+            <p style={{ margin: "0 0 4px" }}>
+              <strong>{confirm.tool.name}</strong>
             </p>
-            <p style={{ margin: "0 0 16px", color: "#555" }}>
-              Your balance after: <strong>{formatPrice(balance - confirm.price)}</strong>
+            <p style={{ margin: "0 0 12px", color: "#555", fontSize: 14 }}>
+              {confirm.tool.description}
             </p>
+            <p style={{ margin: "0 0 4px" }}>
+              Price: <strong>{formatPrice(confirm.tool.price)}</strong>
+            </p>
+            <p style={{ margin: "0 0 16px", color: "#555", fontSize: 13 }}>
+              Your balance after:{" "}
+              <strong>{formatPrice(balance - confirm.tool.price)}</strong>
+            </p>
+
+            {/* Expert-only: patient selector */}
+            {isExpert && (
+              <div style={{ marginBottom: 16 }}>
+                <label style={styles.label}>Purchase on behalf of</label>
+                {patientList.length > 0 ? (
+                  <select
+                    style={styles.select}
+                    value={confirm.forPatientEmail}
+                    onChange={(e) =>
+                      setConfirm((c) => ({ ...c, forPatientEmail: e.target.value }))
+                    }
+                  >
+                    <option value="">— Myself —</option>
+                    {patientList.map((p) => (
+                      <option key={p.email} value={p.email}>
+                        {p.name ? `${p.name} (${p.email})` : p.email}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  /* Fallback: free-text email input if portal doesn't supply list */
+                  <input
+                    type="email"
+                    placeholder="Patient email (leave blank for self)"
+                    style={styles.input}
+                    value={confirm.forPatientEmail}
+                    onChange={(e) =>
+                      setConfirm((c) => ({ ...c, forPatientEmail: e.target.value }))
+                    }
+                  />
+                )}
+                {confirm.forPatientEmail && (
+                  <p style={{ fontSize: 12, color: "#555", margin: "4px 0 0" }}>
+                    Cost deducted from your wallet; tool assigned to the patient.
+                  </p>
+                )}
+              </div>
+            )}
+
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-              <button style={styles.cancelBtn} onClick={() => setConfirm(null)}>Cancel</button>
-              <button style={styles.buyBtn} onClick={() => handlePurchaseConfirm(confirm)}>
+              <button
+                style={styles.cancelBtn}
+                onClick={() => setConfirm(null)}
+              >
+                Cancel
+              </button>
+              <button style={styles.buyBtn} onClick={handlePurchaseConfirm}>
                 Confirm Purchase
               </button>
             </div>
@@ -160,7 +246,8 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
       <div style={styles.header}>
         <h1 style={styles.title}>Store</h1>
         <div style={styles.balanceChip}>
-          Wallet: <strong>{balance !== null ? formatPrice(balance) : "—"}</strong>
+          Wallet:{" "}
+          <strong>{balance !== null ? formatPrice(balance) : "—"}</strong>
         </div>
       </div>
 
@@ -175,10 +262,14 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
             const isBuying  = purchasing === tool.id;
             return (
               <div key={tool.id} style={styles.card}>
-                {tool.category && (
-                  <span style={styles.categoryBadge}>{tool.category}</span>
-                )}
-                <span style={styles.audienceBadge}>{audienceBadge(tool.audience)}</span>
+                <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                  {tool.category && (
+                    <span style={styles.categoryBadge}>{tool.category}</span>
+                  )}
+                  <span style={styles.audienceBadge}>
+                    {audienceBadge(tool.audience)}
+                  </span>
+                </div>
                 <h2 style={styles.toolName}>{tool.name}</h2>
                 <p style={styles.toolDesc}>{tool.description}</p>
                 <div style={styles.cardFooter}>
@@ -186,12 +277,12 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
                   <button
                     style={{
                       ...styles.buyBtn,
-                      opacity: (!canAfford || isBuying) ? 0.6 : 1,
-                      cursor: (!canAfford || isBuying) ? "not-allowed" : "pointer",
+                      opacity: !canAfford || isBuying ? 0.6 : 1,
+                      cursor: !canAfford || isBuying ? "not-allowed" : "pointer",
                     }}
                     disabled={!canAfford || isBuying}
                     title={!canAfford ? INSUFFICIENT_BALANCE_MSG : undefined}
-                    onClick={() => setConfirm(tool)}
+                    onClick={() => openConfirm(tool)}
                   >
                     {isBuying ? "Processing…" : "Purchase"}
                   </button>
@@ -248,7 +339,6 @@ const styles = {
     display: "flex",
     flexDirection: "column",
     gap: 8,
-    position: "relative",
   },
   categoryBadge: {
     display: "inline-block",
@@ -257,7 +347,6 @@ const styles = {
     padding: "2px 8px",
     fontSize: 11,
     color: "#555",
-    marginRight: 6,
   },
   audienceBadge: {
     display: "inline-block",
@@ -306,11 +395,7 @@ const styles = {
     cursor: "pointer",
     marginTop: 12,
   },
-  insufficientNote: {
-    margin: "4px 0 0",
-    fontSize: 11,
-    color: "#c0392b",
-  },
+  insufficientNote: { margin: "4px 0 0", fontSize: 11, color: "#c0392b" },
   center: {
     display: "flex",
     flexDirection: "column",
@@ -340,8 +425,33 @@ const styles = {
     borderRadius: 14,
     padding: 28,
     width: "90%",
-    maxWidth: 400,
+    maxWidth: 420,
     boxShadow: "0 8px 32px rgba(0,0,0,0.18)",
+  },
+  label: {
+    display: "block",
+    fontSize: 13,
+    fontWeight: 600,
+    marginBottom: 6,
+    color: "#333",
+  },
+  select: {
+    width: "100%",
+    padding: "8px 10px",
+    borderRadius: 8,
+    border: "1px solid #ddd",
+    fontSize: 14,
+    background: "#fafafa",
+    boxSizing: "border-box",
+  },
+  input: {
+    width: "100%",
+    padding: "8px 10px",
+    borderRadius: 8,
+    border: "1px solid #ddd",
+    fontSize: 14,
+    background: "#fafafa",
+    boxSizing: "border-box",
   },
   toast: {
     position: "fixed",
