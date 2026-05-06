@@ -537,11 +537,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Fire-and-forget: push status change to the portal if this appointment
       // originated from (or was synced to) the portal.
-      if (status && PORTAL_BRIDGE_SECRET && (existing as any).portalAppointmentId) {
+      if (status && PORTAL_BRIDGE_SECRET && existing.portalAppointmentId) {
+        const portalApptId = existing.portalAppointmentId;
         void (async () => {
           try {
             const resp = await fetch(
-              `${PORTAL_BASE_URL}/api/bridge/appointment/${(existing as any).portalAppointmentId}`,
+              `${PORTAL_BASE_URL}/api/bridge/appointment/${portalApptId}`,
               {
                 method: "PATCH",
                 headers: {
@@ -551,7 +552,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 body: JSON.stringify({ status }),
               },
             );
-            console.log(`[portal-bridge] PATCH appointment/${(existing as any).portalAppointmentId} → HTTP ${resp.status}`);
+            console.log(`[portal-bridge] PATCH appointment/${portalApptId} → HTTP ${resp.status}`);
           } catch (e: any) {
             console.error("[portal-bridge] PATCH appointment failed:", e?.message ?? e);
           }
@@ -801,16 +802,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(400).json({ error: "patientEmail, expertEmail, date, time, and mode are required for created events" });
         }
 
-        // Look up patient user by email
-        const patientUser = await storage.getUserByEmail(String(patientEmail));
+        // Look up patient user by email (normalize to avoid case-mismatch 422s)
+        const normalizedPatientEmail = String(patientEmail).trim().toLowerCase();
+        const normalizedExpertEmail  = String(expertEmail).trim().toLowerCase();
+        const patientUser = await storage.getUserByEmail(normalizedPatientEmail);
         if (!patientUser) {
-          return res.status(422).json({ error: `No app user found for patient email ${patientEmail}` });
+          return res.status(422).json({ error: `No app user found for patient email ${normalizedPatientEmail}` });
         }
 
         // Look up expert (doctor) by email
-        const expert = await storage.getDoctorByEmail(String(expertEmail));
+        const expert = await storage.getDoctorByEmail(normalizedExpertEmail);
         if (!expert) {
-          return res.status(422).json({ error: `No expert found for email ${expertEmail}` });
+          return res.status(422).json({ error: `No expert found for email ${normalizedExpertEmail}` });
         }
 
         const appt = await storage.createAppointment({
