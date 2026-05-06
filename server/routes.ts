@@ -751,6 +751,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const result = await storage.consumePortalSsoToken(jti);
+      // Contract: 404 = token not found OR expired (caller can't do anything
+      // useful with an expired token, same as not-found); 409 = token exists
+      // but was already consumed (replay attempt). 200 = consumed successfully.
       if (result === "not_found" || result === "expired")
         return res.status(404).json({ error: "Token not found or expired" });
       if (result === "already_used")
