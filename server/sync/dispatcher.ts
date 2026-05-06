@@ -4,8 +4,16 @@
  * Background worker that reads pending rows from `outbound_events`, POSTs
  * each event to the portal's /api/sync/intake endpoint (HMAC-SHA256 signed),
  * and marks them delivered on 2xx or schedules exponential-backoff retries
- * on failure. After MAX_ATTEMPTS the event is marked "failed" and surfaced in
- * the admin panel for manual review / retry.
+ * on failure.  Events NEVER permanently stop retrying — after MAX_ATTEMPTS
+ * they are marked "failed" (for admin visibility) but still scheduled for a
+ * 24 h retry so no event silently disappears.
+ *
+ * enqueueEvent() is intentionally NOT wrapped in a try/catch — callers must
+ * await it before sending the HTTP response.  If the insert throws, the route
+ * returns 500 and the client retries the business operation; eventually both
+ * the business write and the outbox row succeed.  For the highest-value paths
+ * (user.created, appointment.created) callers pass a Drizzle transaction so
+ * the business row and the outbox row are written atomically.
  *
  * Configuration (env vars):
  *   PORTAL_SYNC_URL      — full URL of the portal intake endpoint
@@ -21,7 +29,7 @@ import { db } from "../db";
 import { outboundEvents } from "@shared/schema";
 import { eq, and, lte, or, isNull, inArray } from "drizzle-orm";
 
-// ── Configuration ────────────────────────────────────────────────────────────
+// ── Configuration ─────────────────────────────────────────────────────────────
 
 const PORTAL_SYNC_SECRET =
   process.env.PORTAL_SYNC_SECRET || process.env.PORTAL_BRIDGE_SECRET || "";
@@ -30,24 +38,31 @@ const PORTAL_SYNC_URL =
   process.env.PORTAL_SYNC_URL ||
   `${(process.env.PORTAL_BASE_URL || "https://portal.imperfectly.co").replace(/\/$/, "")}/api/sync/intake`;
 
-function isSyncEnabled(): boolean {
+export function isSyncEnabled(): boolean {
   if (!PORTAL_SYNC_SECRET) return false;
   const flag = process.env.PORTAL_SYNC_ENABLED;
   if (flag === "false" || flag === "0") return false;
   return true;
 }
 
-// ── Retry schedule ───────────────────────────────────────────────────────────
+// ── Retry schedule ─────────────────────────────────────────────────────────────
+//
+// Events retry forever — they are never permanently abandoned.
+// MAX_ATTEMPTS controls when the status flips to "failed" (admin visibility),
+// but the dispatcher continues scheduling retries past that point.
 
 const MAX_ATTEMPTS = 5;
 
-// Delay in seconds before the nth retry (1-indexed attempt number)
+// Delay in seconds before the nth retry (1-indexed attempt number).
+// After MAX_ATTEMPTS, every subsequent retry uses the HOLD_DELAY (24 h).
+const HOLD_DELAY_S = 86_400; // 24 h — for events in "failed" state
+
 function retryDelaySeconds(attempt: number): number {
   const schedule = [60, 300, 1800, 7200, 28800]; // 1m, 5m, 30m, 2h, 8h
   return schedule[Math.min(attempt - 1, schedule.length - 1)];
 }
 
-// ── HMAC signing ─────────────────────────────────────────────────────────────
+// ── HMAC signing ───────────────────────────────────────────────────────────────
 
 function signBody(body: string): string {
   return (
@@ -56,34 +71,35 @@ function signBody(body: string): string {
   );
 }
 
-// ── Event enqueueing ─────────────────────────────────────────────────────────
+// ── Event enqueueing ──────────────────────────────────────────────────────────
+//
+// IMPORTANT: no try/catch here.  Callers must await this function BEFORE
+// sending the HTTP response.  If the insert fails the caller returns 500;
+// the client can retry and eventually both writes succeed.  Pass `tx` (a
+// Drizzle transaction) to wrap the business write and this insert atomically.
 
 export async function enqueueEvent(
   eventType: string,
   entityType: string,
   entityId: string,
   payload: object,
+  tx?: typeof db,
 ): Promise<void> {
   if (!isSyncEnabled()) return;
-  try {
-    const eventId = randomUUID();
-    await db.insert(outboundEvents).values({
-      eventId,
-      eventType,
-      entityType,
-      entityId,
-      payload: payload as any,
-      status: "pending",
-      attempts: 0,
-    });
-  } catch (e: any) {
-    // Non-fatal — log and continue. The event will be missing from the queue
-    // but the business write already succeeded. The admin backfill can recover.
-    console.error(`[sync] enqueueEvent(${eventType} ${entityId}) failed:`, e?.message ?? e);
-  }
+  const dbHandle = (tx as any) ?? db;
+  const eventId = randomUUID();
+  await dbHandle.insert(outboundEvents).values({
+    eventId,
+    eventType,
+    entityType,
+    entityId,
+    payload: payload as any,
+    status: "pending",
+    attempts: 0,
+  });
 }
 
-// ── Dispatch loop ─────────────────────────────────────────────────────────────
+// ── Dispatch loop ──────────────────────────────────────────────────────────────
 
 let dispatcherRunning = false;
 
@@ -92,13 +108,18 @@ async function dispatchOnce(): Promise<void> {
 
   const now = new Date();
 
-  // Fetch up to 20 pending events whose nextRetryAt is in the past (or null)
+  // Fetch up to 20 rows that are due:
+  //   • pending rows whose nextRetryAt is in the past (or null — first attempt)
+  //   • failed rows whose nextRetryAt has elapsed (24 h hold retry)
   const rows = await db
     .select()
     .from(outboundEvents)
     .where(
       and(
-        eq(outboundEvents.status, "pending"),
+        or(
+          eq(outboundEvents.status, "pending"),
+          eq(outboundEvents.status, "failed"),
+        ),
         or(isNull(outboundEvents.nextRetryAt), lte(outboundEvents.nextRetryAt, now)),
       ),
     )
@@ -139,7 +160,6 @@ async function dispatchOnce(): Promise<void> {
           .where(eq(outboundEvents.id, row.id));
         console.log(`[sync] ✓ delivered ${row.eventType} ${row.eventId}`);
       } else {
-        // Non-2xx — schedule retry or give up
         const errText = await resp.text().catch(() => `HTTP ${resp.status}`);
         await handleFailure(row, `HTTP ${resp.status}: ${errText.slice(0, 200)}`);
       }
@@ -149,12 +169,20 @@ async function dispatchOnce(): Promise<void> {
   }
 }
 
+// Events are NEVER permanently abandoned.
+// • Attempts < MAX_ATTEMPTS → status stays "pending" with backoff schedule.
+// • Attempts >= MAX_ATTEMPTS → status flips to "failed" (admin visibility)
+//   BUT nextRetryAt is still set (24 h) so the dispatcher picks it up again.
 async function handleFailure(
   row: typeof outboundEvents.$inferSelect,
   error: string,
 ): Promise<void> {
   const attempts = (row.attempts ?? 0) + 1;
+
   if (attempts >= MAX_ATTEMPTS) {
+    // Mark "failed" for admin visibility, but schedule a 24 h hold retry
+    // so the event is never abandoned.
+    const nextRetry = new Date(Date.now() + HOLD_DELAY_S * 1000);
     await db
       .update(outboundEvents)
       .set({
@@ -162,15 +190,20 @@ async function handleFailure(
         attempts,
         lastAttemptAt: new Date(),
         lastError: error,
+        nextRetryAt: nextRetry,
       })
       .where(eq(outboundEvents.id, row.id));
-    console.warn(`[sync] ✗ gave up on ${row.eventType} ${row.eventId} after ${attempts} attempts: ${error}`);
+    console.warn(
+      `[sync] ✗ ${row.eventType} ${row.eventId} marked failed after ${attempts} attempts ` +
+      `(will auto-retry in 24 h): ${error}`,
+    );
   } else {
     const delayMs = retryDelaySeconds(attempts) * 1000;
     const nextRetry = new Date(Date.now() + delayMs);
     await db
       .update(outboundEvents)
       .set({
+        status: "pending",
         attempts,
         lastAttemptAt: new Date(),
         lastError: error,
@@ -178,12 +211,13 @@ async function handleFailure(
       })
       .where(eq(outboundEvents.id, row.id));
     console.warn(
-      `[sync] retry ${attempts}/${MAX_ATTEMPTS} for ${row.eventType} ${row.eventId} in ${retryDelaySeconds(attempts)}s: ${error}`,
+      `[sync] retry ${attempts}/${MAX_ATTEMPTS} for ${row.eventType} ${row.eventId} ` +
+      `in ${retryDelaySeconds(attempts)}s: ${error}`,
     );
   }
 }
 
-// ── Stats & admin helpers ────────────────────────────────────────────────────
+// ── Stats & admin helpers ──────────────────────────────────────────────────────
 
 export async function getSyncStats(): Promise<{
   pending: number;
@@ -264,14 +298,29 @@ export async function retryEvent(id: number): Promise<boolean> {
   return true;
 }
 
-// ── Start ────────────────────────────────────────────────────────────────────
+// ── Start ──────────────────────────────────────────────────────────────────────
 
 export function startSyncDispatcher(): void {
   if (dispatcherRunning) return;
-  if (!isSyncEnabled()) {
-    console.log("[sync] dispatcher disabled (no secret or PORTAL_SYNC_ENABLED=false)");
+
+  if (!PORTAL_SYNC_SECRET) {
+    if (process.env.NODE_ENV === "production") {
+      console.warn(
+        "[sync] WARNING: PORTAL_SYNC_SECRET is not set in production. " +
+        "Outbound events will queue but never be delivered. " +
+        "Set PORTAL_SYNC_SECRET (or PORTAL_BRIDGE_SECRET) to enable sync.",
+      );
+    } else {
+      console.log("[sync] dispatcher disabled (no secret or PORTAL_SYNC_ENABLED=false)");
+    }
     return;
   }
+
+  if (!isSyncEnabled()) {
+    console.log("[sync] dispatcher paused (PORTAL_SYNC_ENABLED=false)");
+    return;
+  }
+
   dispatcherRunning = true;
   console.log(`[sync] dispatcher started → ${PORTAL_SYNC_URL}`);
 

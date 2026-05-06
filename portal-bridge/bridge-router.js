@@ -627,9 +627,12 @@ module.exports = function createBridgeRouter(config = {}) {
         return res.status(500).json({ error: 'Failed to apply sync event' });
       }
     } else {
-      // No handler configured — log and acknowledge so the outbox doesn't
-      // keep retrying. The portal operator should wire handleSyncEvent.
-      console.warn(`[portal-sync] no handleSyncEvent configured — event ${eventType} ${eventId} acknowledged but not applied`);
+      // No handler configured — fail closed so the outbox keeps retrying and
+      // the operator is forced to wire handleSyncEvent before events are ack'd.
+      console.error(`[portal-sync] MISCONFIGURED: handleSyncEvent not provided — rejecting event ${eventType} ${eventId}`);
+      return res.status(501).json({
+        error: 'Portal sync handler not configured. Wire config.handleSyncEvent in bridgeRouter() to enable intake.',
+      });
     }
 
     // ── Mark processed ────────────────────────────────────────────────────

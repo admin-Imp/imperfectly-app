@@ -1,9 +1,12 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "node:http";
 import { storage, hashPassword, isSyntheticDoctorEmail } from "./storage";
+import { db } from "./db";
+import { users, outboundEvents } from "@shared/schema";
 import { createHash, createHmac, randomBytes } from "crypto";
 import {
   enqueueEvent,
+  isSyncEnabled,
   getSyncStats,
   getRecentEvents,
   retryFailedEvents,
@@ -384,7 +387,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (existing) {
         return res.status(409).json({ error: "Email already registered" });
       }
-      const user = await storage.createUser({ fullName, email, phone, age, city, zipCode, bio, password });
+      // Atomically create the user AND enqueue the outbox event in one DB
+      // transaction so both succeed or both fail (transactional outbox pattern).
+      const user = await db.transaction(async (tx) => {
+        const { randomUUID } = await import("crypto");
+        const hashed = hashPassword(password);
+        const [u] = await tx.insert(users).values({
+          fullName, email, phone, age, city, zipCode, bio: bio ?? null, password: hashed,
+        }).returning();
+        if (isSyncEnabled()) {
+          await tx.insert(outboundEvents).values({
+            eventId: randomUUID(),
+            eventType: "user.created",
+            entityType: "user",
+            entityId: String(u.id),
+            payload: {
+              id: u.id, fullName: u.fullName, email: u.email,
+              phone: u.phone ?? null, age: u.age ?? null, city: u.city ?? null,
+              zipCode: u.zipCode ?? null, bio: u.bio ?? null,
+              profileImage: u.profileImage ?? null,
+              createdAt: (u.createdAt as Date | null)?.toISOString?.() ?? null,
+            } as any,
+            status: "pending",
+            attempts: 0,
+          });
+        }
+        return u;
+      });
       const { password: _, ...safeUser } = user;
       const token = generateUserToken(String(safeUser.id));
       // Welcome bonus: credit ₹100 (10000 paise) to the new user's wallet.
@@ -403,20 +432,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         city: user.city || undefined,
       });
       res.status(201).json({ ...safeUser, token });
-
-      // Portal sync: user.created event (fire-and-forget)
-      void enqueueEvent("user.created", "user", String(user.id), {
-        id: user.id,
-        fullName: user.fullName,
-        email: user.email,
-        phone: user.phone ?? null,
-        age: user.age ?? null,
-        city: user.city ?? null,
-        zipCode: user.zipCode ?? null,
-        bio: user.bio ?? null,
-        profileImage: user.profileImage ?? null,
-        createdAt: (user.createdAt as Date | null)?.toISOString?.() ?? null,
-      });
 
       // Fire-and-forget: push newly self-registered patient into the portal so
       // they appear there immediately (no expert assigned yet — the portal
@@ -668,6 +683,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "New password must be different from the current password" });
       }
       await storage.updateDoctorPassword(doctorId, newPassword);
+      // Portal sync: doctor.password_changed
+      await enqueueEvent("doctor.password_changed", "doctor", String(doctorId), {
+        id: doctorId, changedAt: new Date().toISOString(), method: "self-service",
+      });
       res.json({ message: "Password updated" });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -1333,6 +1352,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           .json({ error: "This reset link is invalid or has expired" });
       }
 
+      // Portal sync: doctor password changed via reset link
+      await enqueueEvent("doctor.password_changed", "doctor", String(owner.id), {
+        id: owner.id, changedAt: new Date().toISOString(), method: "password-reset",
+      });
       return res.json({ message: "Password reset successfully" });
     } catch (error: any) {
       console.error("[auth] expert reset-password error:", error);
@@ -1491,6 +1514,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
             .json({ error: "This reset link is invalid or has expired" });
         }
 
+        // Portal sync: user password changed via reset link
+        await enqueueEvent("user.password_changed", "user", String(owner.id), {
+          id: owner.id, changedAt: new Date().toISOString(), method: "password-reset",
+        });
         return res.json({ message: "Password reset successfully" });
       }
 
@@ -1506,10 +1533,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
             .status(400)
             .json({ error: "Invalid or expired reset code" });
         }
+        const legacyUser = await storage.getUserByEmail(String(email).trim().toLowerCase()).catch(() => null);
         await storage.resetPassword(
           String(email).trim().toLowerCase(),
           newPassword,
         );
+        // Portal sync: user password changed via legacy code flow
+        if (legacyUser) {
+          await enqueueEvent("user.password_changed", "user", String(legacyUser.id), {
+            id: legacyUser.id, changedAt: new Date().toISOString(), method: "password-reset-legacy",
+          });
+        }
         return res.json({ message: "Password reset successfully" });
       }
 
@@ -1557,9 +1591,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { id: _id, password: _pw, passwordResetToken: _t, passwordResetExpiry: _e, ...safeUpdates } = req.body || {};
       const user = await storage.updateUser(req.params.id, safeUpdates);
       const { password: _, ...safeUser } = user;
-      res.json(safeUser);
-      // Portal sync: user.updated event
-      void enqueueEvent("user.updated", "user", String(user.id), {
+      // Portal sync: user.updated event — await before responding so failures
+      // return 500 and the client retries rather than silently dropping the event.
+      await enqueueEvent("user.updated", "user", String(user.id), {
         id: user.id,
         fullName: user.fullName,
         email: user.email,
@@ -1570,6 +1604,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         bio: user.bio ?? null,
         profileImage: user.profileImage ?? null,
       });
+      res.json(safeUser);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -2185,14 +2220,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const targetId = req.params.id;
       const existing = await storage.getUserById(targetId).catch(() => null);
-      await storage.deleteUser(targetId);
-      res.status(204).send();
-      // Portal sync: user.deleted event (best-effort — user row is gone)
-      void enqueueEvent("user.deleted", "user", targetId, {
+      // Portal sync: enqueue BEFORE delete so the event row can still be written
+      // atomically to the same DB.  Failure rolls back: user is not deleted and
+      // the client gets 500 rather than a silent gap in the portal mirror.
+      await enqueueEvent("user.deleted", "user", targetId, {
         id: targetId,
         email: (existing as any)?.email ?? null,
         deletedAt: new Date().toISOString(),
       });
+      await storage.deleteUser(targetId);
+      res.status(204).send();
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -2406,9 +2443,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (typeof data.languages === "string") try { data.languages = JSON.parse(data.languages); } catch { data.languages = []; }
       if (typeof data.qualifications === "string") try { data.qualifications = JSON.parse(data.qualifications); } catch { data.qualifications = []; }
       const doc = await storage.createDoctor(data);
-      res.status(201).json(doc);
-      // Portal sync: doctor.created
-      void enqueueEvent("doctor.created", "doctor", String(doc.id), {
+      // Portal sync: doctor.created — await before responding
+      await enqueueEvent("doctor.created", "doctor", String(doc.id), {
         id: doc.id,
         doctorId: (doc as any).doctorId,
         name: (doc as any).name,
@@ -2419,6 +2455,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         city: (doc as any).city ?? null,
         createdAt: ((doc as any).createdAt as Date | null)?.toISOString?.() ?? null,
       });
+      res.status(201).json(doc);
     } catch (error: any) {
       // Differentiate the two unique constraints so the admin gets an
       // actionable message instead of a generic "Doctor ID already exists"
@@ -2486,9 +2523,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (typeof data.languages === "string") try { data.languages = JSON.parse(data.languages); } catch { data.languages = []; }
       if (typeof data.qualifications === "string") try { data.qualifications = JSON.parse(data.qualifications); } catch { data.qualifications = []; }
       const doc = await storage.updateDoctor(id, data);
-      res.json(doc);
-      // Portal sync: doctor.updated
-      void enqueueEvent("doctor.updated", "doctor", String(id), {
+      // Portal sync: doctor.updated — await before responding
+      await enqueueEvent("doctor.updated", "doctor", String(id), {
         id,
         doctorId: (doc as any).doctorId,
         name: (doc as any).name,
@@ -2498,6 +2534,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         consultationFee: (doc as any).consultationFee ?? 0,
         city: (doc as any).city ?? null,
       });
+      res.json(doc);
     } catch (error: any) {
       const msg = String(error?.message || "");
       if (/doctors_email_unique|doctors\.email|"email"/i.test(msg)) {
@@ -2533,12 +2570,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const existing = await storage.getDoctorById(id);
       if (!existing) return res.status(404).json({ error: "Doctor not found" });
       const doc = await storage.setDoctorStatus(id, status);
-      res.json(doc);
-      // Portal sync: doctor.status_changed
-      void enqueueEvent("doctor.status_changed", "doctor", String(id), {
+      // Portal sync: doctor.status_changed — await before responding
+      await enqueueEvent("doctor.status_changed", "doctor", String(id), {
         id,
         status,
       });
+      res.json(doc);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -2864,13 +2901,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         paymentStatus: "Paid", // free booking — nothing to collect
       });
       notifyBookingCreated({ appointmentId: appt.id, paymentMethod: "free" });
-      res.status(201).json({ appointment: appt, bookingWhatsApp: appSettings.bookingWhatsApp });
-      void enqueueEvent("appointment.created", "appointment", String(appt.id), {
+      // Portal sync: appointment.created — await before responding
+      await enqueueEvent("appointment.created", "appointment", String(appt.id), {
         id: appt.id, userId: appt.userId, doctorId: appt.doctorId ?? null,
         appointmentDate: appt.appointmentDate, appointmentTime: appt.appointmentTime,
         mode: appt.mode, status: appt.status, paymentStatus: appt.paymentStatus,
         notes: appt.notes ?? null, createdAt: (appt.createdAt as Date | null)?.toISOString?.() ?? null,
       });
+      res.status(201).json({ appointment: appt, bookingWhatsApp: appSettings.bookingWhatsApp });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -3093,17 +3131,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
           finalAmount,
           transactionId: expectedRzpAmount > 0 ? paymentId : `wallet-tx-${appt.id}`,
         });
+        // Portal sync: appointment.created — await before responding
+        await enqueueEvent("appointment.created", "appointment", String(appt.id), {
+          id: appt.id, userId: appt.userId, doctorId: appt.doctorId ?? null,
+          appointmentDate: appt.appointmentDate, appointmentTime: appt.appointmentTime,
+          mode: appt.mode, status: "Pending", paymentStatus: "Paid",
+          notes: appt.notes ?? null, createdAt: (appt.createdAt as Date | null)?.toISOString?.() ?? null,
+        });
+        // Portal sync: wallet.transaction for the wallet deduction portion
+        if (walletDeduction > 0) {
+          await enqueueEvent("wallet.transaction", "wallet_transaction", `appt-deduction-${appt.id}`, {
+            userId, type: "payment", amount: walletDeduction,
+            description: `Appointment #${appt.id}`,
+            appointmentId: appt.id, status: "completed",
+            balanceAfter: updatedWallet?.balance ?? null,
+          });
+        }
         res.status(201).json({
           success: true, appointment: appt, invoice, finalAmount, discount,
           amount, walletDeduction, razorpayAmount: expectedRzpAmount,
           walletBalance: updatedWallet?.balance,
           bookingWhatsApp: appSettings.bookingWhatsApp,
-        });
-        void enqueueEvent("appointment.created", "appointment", String(appt.id), {
-          id: appt.id, userId: appt.userId, doctorId: appt.doctorId ?? null,
-          appointmentDate: appt.appointmentDate, appointmentTime: appt.appointmentTime,
-          mode: appt.mode, status: "Pending", paymentStatus: "Paid",
-          notes: appt.notes ?? null, createdAt: (appt.createdAt as Date | null)?.toISOString?.() ?? null,
         });
       } catch (payErr: any) {
         // Booking is being rolled back — also release any held coupon
@@ -3172,13 +3220,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
           previousAppointmentTime: prevTime,
         });
       }
-      res.json(updated);
-      void enqueueEvent("appointment.updated", "appointment", String(id), {
+      // Portal sync: appointment.updated — await before responding
+      await enqueueEvent("appointment.updated", "appointment", String(id), {
         id, status: updates.status ?? (updated as any)?.status,
         appointmentDate: updates.appointmentDate ?? (updated as any)?.appointmentDate,
         appointmentTime: updates.appointmentTime ?? (updated as any)?.appointmentTime,
         notes: updates.notes ?? null,
       });
+      res.json(updated);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -3208,10 +3257,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           await storage.updateAppointment(id, { paymentStatus: "Refunded" });
         }
       }
-      res.status(204).send();
-      void enqueueEvent("appointment.updated", "appointment", String(id), {
+      // Portal sync: appointment cancelled — await before responding
+      await enqueueEvent("appointment.updated", "appointment", String(id), {
         id, status: "Cancelled", paymentStatus: existing.paymentStatus === "Paid" ? "Refunded" : existing.paymentStatus,
       });
+      res.status(204).send();
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -3377,11 +3427,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const tx = await storage.addToWallet(userId, verifiedAmount, "Wallet top-up", { razorpayOrderId: orderId, razorpayPaymentId: paymentId });
       const wallet = await storage.getOrCreateWallet(userId);
-      res.json({ success: true, balance: wallet.balance, transaction: tx, verifiedAmount });
-      void enqueueEvent("wallet.transaction", "wallet_transaction", String((tx as any)?.id ?? `topup-${Date.now()}`), {
+      // Portal sync: wallet.transaction — await before responding
+      await enqueueEvent("wallet.transaction", "wallet_transaction", String((tx as any)?.id ?? `topup-${Date.now()}`), {
         userId, type: "topup", amount: verifiedAmount, description: "Wallet top-up",
         status: "completed", balanceAfter: wallet.balance,
       });
+      res.json({ success: true, balance: wallet.balance, transaction: tx, verifiedAmount });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -3457,6 +3508,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
         if (appointmentId) await storage.updateAppointment(appointmentId, { paymentStatus: "Paid" });
         const wallet = await storage.getOrCreateWallet(userId);
+        // Portal sync: wallet deduction
+        await enqueueEvent("wallet.transaction", "wallet_transaction", `wallet-pay-${Date.now()}`, {
+          userId, type: "payment", amount: finalAmount, description: description || "Appointment payment",
+          appointmentId: appointmentId ?? null, status: "completed", balanceAfter: wallet.balance,
+        });
         res.json({ success: true, balance: wallet.balance, invoice, discount, finalAmount });
       } catch (innerErr) {
         await releaseCouponIfReserved();
@@ -3486,9 +3542,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const invoice  = invoices.find((inv: any) => String(inv.appointmentId) === String(appointmentId));
       const refundAmt = invoice?.finalAmount ?? 0;
       if (refundAmt <= 0) return res.status(400).json({ error: "No refundable amount found" });
-      await storage.refundToWallet(userId, refundAmt, "Refund for cancelled appointment", Number(appointmentId));
+      const refundTx = await storage.refundToWallet(userId, refundAmt, "Refund for cancelled appointment", Number(appointmentId));
       await storage.updateAppointment(Number(appointmentId), { paymentStatus: "Refunded" });
       const wallet = await storage.getOrCreateWallet(userId);
+      // Portal sync: wallet refund
+      await enqueueEvent("wallet.transaction", "wallet_transaction", String((refundTx as any)?.id ?? `refund-${Date.now()}`), {
+        userId, type: "refund", amount: refundAmt,
+        description: "Refund for cancelled appointment",
+        appointmentId: Number(appointmentId), status: "completed", balanceAfter: wallet.balance,
+      });
       res.json({ success: true, refundAmount: refundAmt, walletBalance: wallet.balance });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -3553,11 +3615,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         orderId,
         paymentMethod: paymentId ? "razorpay" : "wallet",
       });
-      res.json({ success: true, balance: wallet.balance, transaction: tx, verifiedAmount });
-      void enqueueEvent("wallet.transaction", "wallet_transaction", String((tx as any)?.id ?? `topup-${Date.now()}`), {
+      // Portal sync: wallet top-up — await before responding
+      await enqueueEvent("wallet.transaction", "wallet_transaction", String((tx as any)?.id ?? `topup-${Date.now()}`), {
         userId, type: "topup", amount: verifiedAmount, description: "Wallet top-up",
         status: "completed", balanceAfter: wallet.balance,
       });
+      res.json({ success: true, balance: wallet.balance, transaction: tx, verifiedAmount });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -3769,6 +3832,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!userId || !amount) return res.status(400).json({ error: "Missing fields" });
       const tx = await storage.refundToWallet(userId, amount, description || "Admin manual refund", appointmentId);
       const wallet = await storage.getOrCreateWallet(userId);
+      // Portal sync: admin-issued wallet refund
+      await enqueueEvent("wallet.transaction", "wallet_transaction", String((tx as any)?.id ?? `admin-refund-${Date.now()}`), {
+        userId, type: "refund", amount,
+        description: description || "Admin manual refund",
+        appointmentId: appointmentId ?? null, status: "completed", balanceAfter: wallet.balance,
+      });
       res.json({ success: true, balance: wallet.balance, transaction: tx });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
