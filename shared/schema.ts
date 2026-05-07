@@ -397,6 +397,7 @@ export const expertPrivatePatients = pgTable("expert_private_patients", {
   chiefComplaint: text("chief_complaint"),
   historyOfIllness: text("history_of_illness"),
   treatmentPlan: text("treatment_plan"),
+  currentDiagnosis: text("current_diagnosis"),
   emergencyContactName: text("emergency_contact_name"),
   emergencyContactPhone: text("emergency_contact_phone"),
   emergencyContactRelation: text("emergency_contact_relation"),

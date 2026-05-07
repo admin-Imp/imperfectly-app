@@ -1197,6 +1197,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (chiefComplaint !== undefined) updates.chiefComplaint = chiefComplaint?.trim() || null;
       if (req.body.historyOfIllness !== undefined) updates.historyOfIllness = req.body.historyOfIllness?.trim() || null;
       if (req.body.treatmentPlan !== undefined) updates.treatmentPlan = req.body.treatmentPlan?.trim() || null;
+      if (req.body.currentDiagnosis !== undefined) updates.currentDiagnosis = req.body.currentDiagnosis?.trim() || null;
       if (emergencyContactName !== undefined) updates.emergencyContactName = emergencyContactName?.trim() || null;
       if (emergencyContactPhone !== undefined) updates.emergencyContactPhone = emergencyContactPhone?.trim() || null;
       if (emergencyContactRelation !== undefined) updates.emergencyContactRelation = emergencyContactRelation?.trim() || null;

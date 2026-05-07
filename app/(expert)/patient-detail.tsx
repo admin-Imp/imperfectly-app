@@ -25,6 +25,7 @@ type PrivatePatient = {
   chiefComplaint?: string | null;
   historyOfIllness?: string | null;
   treatmentPlan?: string | null;
+  currentDiagnosis?: string | null;
   emergencyContactName?: string | null;
   emergencyContactPhone?: string | null;
   emergencyContactRelation?: string | null;
@@ -306,6 +307,9 @@ export default function PatientDetail() {
   const [treatment, setTreatment] = useState("");
   const [treatmentSaved, setTreatmentSaved] = useState(false);
   const [treatmentEditing, setTreatmentEditing] = useState(false);
+  const [currentDx, setCurrentDx] = useState("");
+  const [currentDxSaved, setCurrentDxSaved] = useState(false);
+  const [currentDxEditing, setCurrentDxEditing] = useState(false);
   const qc = useQueryClient();
 
   const { data: patients = [], isLoading } = useQuery<PrivatePatient[]>({
@@ -325,6 +329,8 @@ export default function PatientDetail() {
       setHistorySaved(false);
       setTreatment(patient.treatmentPlan ?? "");
       setTreatmentSaved(false);
+      setCurrentDx(patient.currentDiagnosis ?? "");
+      setCurrentDxSaved(false);
     }
   }, [patient?.id]);
 
@@ -365,6 +371,19 @@ export default function PatientDetail() {
         qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
         setTreatmentSaved(true);
         setTimeout(() => setTreatmentSaved(false), 2000);
+      }
+    } catch {}
+  };
+
+  const saveCurrentDx = async () => {
+    if (!patient) return;
+    setCurrentDxEditing(false);
+    try {
+      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { currentDiagnosis: currentDx });
+      if (res.ok) {
+        qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
+        setCurrentDxSaved(true);
+        setTimeout(() => setCurrentDxSaved(false), 2000);
       }
     } catch {}
   };
@@ -652,6 +671,45 @@ export default function PatientDetail() {
                 </Text>
               )}
               {treatmentSaved && (
+                <View style={s.complaintSavedBadge}>
+                  <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
+                  <Text style={s.complaintSavedText}>Saved</Text>
+                </View>
+              )}
+            </View>
+            {/* Current Diagnosis */}
+            <View style={s.card}>
+              <View style={s.complaintHeader}>
+                <Ionicons name="pulse-outline" size={16} color={Colors.primary} />
+                <Text style={s.complaintTitle}>Current Diagnosis</Text>
+                <TouchableOpacity
+                  style={s.complaintEditBtn}
+                  activeOpacity={0.7}
+                  onPress={currentDxEditing ? saveCurrentDx : () => setCurrentDxEditing(true)}
+                >
+                  <Ionicons name={currentDxEditing ? "checkmark" : "create-outline"} size={16} color={Colors.primary} />
+                </TouchableOpacity>
+              </View>
+              <View style={s.divider} />
+              {currentDxEditing ? (
+                <TextInput
+                  style={s.complaintInput}
+                  placeholder="Enter the current diagnosis…"
+                  placeholderTextColor={Colors.textLight}
+                  value={currentDx}
+                  onChangeText={(v) => { setCurrentDx(v); setCurrentDxSaved(false); }}
+                  onBlur={saveCurrentDx}
+                  multiline
+                  numberOfLines={6}
+                  textAlignVertical="top"
+                  autoFocus
+                />
+              ) : (
+                <Text style={[s.complaintInput, { color: currentDx ? Colors.textPrimary : Colors.textLight }]}>
+                  {currentDx || "Tap the edit icon to add current diagnosis…"}
+                </Text>
+              )}
+              {currentDxSaved && (
                 <View style={s.complaintSavedBadge}>
                   <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
                   <Text style={s.complaintSavedText}>Saved</Text>
