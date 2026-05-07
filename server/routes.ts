@@ -1209,6 +1209,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/expert/private-patients/:id/unlock-feature", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.id, 10);
+      const { feature } = req.body;
+      if (isNaN(id) || feature !== "caseReports") return res.status(400).json({ error: "Invalid request" });
+
+      const doc = await storage.getDoctorById(doctorId);
+      if (!doc || !doc.userId) return res.status(404).json({ error: "Expert not linked to a user account" });
+
+      const patient = await storage.getExpertPrivatePatientById(id, doctorId);
+      if (!patient) return res.status(404).json({ error: "Patient not found" });
+      if (patient.caseReportsUnlocked) return res.status(409).json({ error: "Already unlocked" });
+
+      const COST_PAISE = 5000;
+      const wallet = await storage.getOrCreateWallet(doc.userId);
+      if (wallet.balance < COST_PAISE) return res.status(402).json({ error: "Insufficient wallet balance", balance: wallet.balance });
+
+      await storage.deductFromWallet(doc.userId, COST_PAISE, `Case Reports unlocked for ${patient.name}`);
+      const updated = await storage.updateExpertPrivatePatient(id, doctorId, { caseReportsUnlocked: 1 });
+      res.json({ success: true, patient: updated });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.delete("/api/expert/private-patients/:id", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;

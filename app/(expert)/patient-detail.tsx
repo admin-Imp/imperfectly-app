@@ -26,6 +26,7 @@ type PrivatePatient = {
   historyOfIllness?: string | null;
   treatmentPlan?: string | null;
   currentDiagnosis?: string | null;
+  caseReportsUnlocked?: number | null;
   emergencyContactName?: string | null;
   emergencyContactPhone?: string | null;
   emergencyContactRelation?: string | null;
@@ -721,7 +722,7 @@ export default function PatientDetail() {
 
         {/* Tools */}
         {activeTab === "Tools" && (
-          <EmptyState icon="construct-outline" title="No tools assigned" desc="Tools assigned to this patient will appear here." />
+          <CaseReportsCard patient={patient} onUnlocked={() => qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] })} />
         )}
 
         {/* Package */}
@@ -766,6 +767,98 @@ function EmptyState({ icon, title, desc }: { icon: any; title: string; desc: str
   );
 }
 
+function CaseReportsCard({ patient, onUnlocked }: { patient: PrivatePatient | null; onUnlocked: () => void }) {
+  const [loading, setLoading] = useState(false);
+  const unlocked = !!patient?.caseReportsUnlocked;
+
+  const handleUnlock = () => {
+    Alert.alert(
+      "Unlock Case Reports",
+      "₹50 will be deducted from your expert wallet. This cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Unlock for ₹50",
+          onPress: async () => {
+            if (!patient) return;
+            setLoading(true);
+            try {
+              const res = await apiRequest(
+                "POST",
+                `/api/expert/private-patients/${patient.id}/unlock-feature`,
+                { feature: "caseReports" }
+              );
+              if (res.ok) {
+                onUnlocked();
+              } else {
+                const data = await res.json();
+                if (res.status === 402) {
+                  Alert.alert("Insufficient Balance", "Please top up your wallet and try again.");
+                } else {
+                  Alert.alert("Error", data?.error || "Something went wrong.");
+                }
+              }
+            } catch {
+              Alert.alert("Error", "Could not process the request.");
+            } finally {
+              setLoading(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  return (
+    <View style={s.toolCard}>
+      {/* Icon + badge row */}
+      <View style={s.toolCardHeader}>
+        <View style={s.toolIconWrap}>
+          <Ionicons name="document-text-outline" size={26} color={Colors.primary} />
+        </View>
+        <View style={unlocked ? s.unlockedBadge : s.lockedBadge}>
+          <Ionicons name={unlocked ? "checkmark-circle" : "lock-closed"} size={12} color={unlocked ? "#2E7D32" : "#666"} />
+          <Text style={unlocked ? s.unlockedBadgeText : s.lockedBadgeText}>
+            {unlocked ? "Unlocked" : "Locked"}
+          </Text>
+        </View>
+      </View>
+
+      <Text style={s.toolCardTitle}>Case Reports</Text>
+      <Text style={s.toolCardDesc}>
+        {unlocked
+          ? "Case Reports is active for this patient. You can now generate and manage detailed clinical case reports."
+          : "Unlock Case Reports for this patient to generate structured clinical documentation and reports."}
+      </Text>
+
+      {!unlocked && (
+        <TouchableOpacity
+          style={s.unlockBtn}
+          activeOpacity={0.8}
+          onPress={handleUnlock}
+          disabled={loading}
+        >
+          {loading ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <>
+              <Ionicons name="lock-open-outline" size={16} color="#fff" />
+              <Text style={s.unlockBtnText}>Unlock for ₹50</Text>
+            </>
+          )}
+        </TouchableOpacity>
+      )}
+
+      {unlocked && (
+        <View style={s.unlockedRow}>
+          <Ionicons name="checkmark-circle" size={16} color="#2E7D32" />
+          <Text style={s.unlockedRowText}>Feature active — ₹50 deducted from wallet</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const s = StyleSheet.create({
@@ -804,6 +897,21 @@ const s = StyleSheet.create({
   complaintEditBtn: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: Colors.primary + "15" },
   complaintSavedBadge: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", marginTop: 4, marginBottom: 14 },
   complaintSavedText: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#2E7D32" },
+
+  // Tool card
+  toolCard: { backgroundColor: "#fff", borderRadius: 16, padding: 20, marginBottom: 12, shadowColor: "#000", shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  toolCardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
+  toolIconWrap: { width: 48, height: 48, borderRadius: 14, backgroundColor: Colors.primary + "12", alignItems: "center", justifyContent: "center" },
+  toolCardTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 6 },
+  toolCardDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 20, marginBottom: 18 },
+  lockedBadge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#F5F5F5", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
+  lockedBadgeText: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#666" },
+  unlockedBadge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#E8F5E9", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
+  unlockedBadgeText: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#2E7D32" },
+  unlockBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 12, paddingVertical: 13, paddingHorizontal: 24 },
+  unlockBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  unlockedRow: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#E8F5E9", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  unlockedRowText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#2E7D32", flex: 1 },
 
   editRowBtn: {
     flexDirection: "row", alignItems: "center", gap: 8,
