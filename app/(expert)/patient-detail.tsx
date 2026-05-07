@@ -516,19 +516,25 @@ export default function PatientDetail() {
                 </TouchableOpacity>
               </View>
               <View style={s.divider} />
-              <TextInput
-                ref={complaintRef}
-                style={[s.complaintInput, !complaintEditing && s.complaintInputReadOnly]}
-                placeholder="Tap the edit icon to add a chief complaint…"
-                placeholderTextColor={Colors.textLight}
-                value={complaint}
-                onChangeText={(v) => { setComplaint(v); setComplaintSaved(false); }}
-                onBlur={saveComplaint}
-                editable={complaintEditing}
-                multiline
-                numberOfLines={6}
-                textAlignVertical="top"
-              />
+              {complaintEditing ? (
+                <TextInput
+                  ref={complaintRef}
+                  style={s.complaintInput}
+                  placeholder="Describe the patient's primary complaint or reason for seeking care…"
+                  placeholderTextColor={Colors.textLight}
+                  value={complaint}
+                  onChangeText={(v) => { setComplaint(v); setComplaintSaved(false); }}
+                  onBlur={saveComplaint}
+                  multiline
+                  numberOfLines={6}
+                  textAlignVertical="top"
+                  autoFocus
+                />
+              ) : (
+                <Text style={[s.complaintInput, { color: complaint ? Colors.textPrimary : Colors.textLight }]}>
+                  {complaint || "Tap the edit icon to add a chief complaint…"}
+                </Text>
+              )}
               {complaintSaved && (
                 <View style={s.complaintSavedBadge}>
                   <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
