@@ -790,67 +790,49 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
 }) {
   const [loading, setLoading] = useState(false);
   const [formVisible, setFormVisible] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [walletBalance, setWalletBalance] = useState(0);
+  const [unlockError, setUnlockError] = useState("");
   const unlocked = !!patient?.caseReportsUnlocked;
+
+  const handleUnlock = async () => {
+    if (!patient) return;
+    setUnlockError("");
+    setLoading(true);
+    try {
+      const res = await apiRequest("GET", "/api/expert/wallet");
+      const data = await res.json();
+      setWalletBalance(data.balance ?? 0);
+    } catch {}
+    setLoading(false);
+    setConfirming(true);
+  };
 
   const doUnlock = async () => {
     if (!patient) return;
+    setUnlockError("");
     setLoading(true);
     try {
-      const res = await apiRequest(
+      await apiRequest(
         "POST",
         `/api/expert/private-patients/${patient.id}/unlock-feature`,
         { feature: "caseReports" }
       );
-      if (res.ok) {
+      setConfirming(false);
+      onUnlocked();
+    } catch (err: any) {
+      const msg = String(err?.message ?? "");
+      if (msg.includes("402")) {
+        setUnlockError("Insufficient wallet balance. Please top up and try again.");
+      } else if (msg.includes("409")) {
+        setConfirming(false);
         onUnlocked();
       } else {
-        const data = await res.json();
-        if (res.status === 402) {
-          Alert.alert("Insufficient Balance", "Your wallet balance is too low.\n\nPlease top up your wallet and try again.");
-        } else {
-          Alert.alert("Error", data?.error || "Something went wrong.");
-        }
+        setUnlockError("Could not unlock. Please try again.");
       }
-    } catch {
-      Alert.alert("Error", "Could not process the request.");
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleUnlock = async () => {
-    if (!patient) return;
-    setLoading(true);
-    let balance = 0;
-    try {
-      const res = await apiRequest("GET", "/api/expert/wallet");
-      if (res.ok) {
-        const data = await res.json();
-        balance = data.balance ?? 0;
-      }
-    } catch {}
-    setLoading(false);
-
-    const balanceRs = Math.floor(balance / 100);
-    const cost = 50;
-    const remaining = balanceRs - cost;
-
-    if (balance < cost * 100) {
-      Alert.alert(
-        "Insufficient Balance",
-        `Your current wallet balance is ₹${balanceRs}.\n\nYou need ₹${cost} to unlock Case Reports. Please top up your wallet and try again.`
-      );
-      return;
-    }
-
-    Alert.alert(
-      "Unlock Case Reports",
-      `Feature: Case Reports\nCost: ₹${cost}\nWallet Balance: ₹${balanceRs}\nBalance After: ₹${remaining}\n\nThis is a one-time charge and cannot be undone.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Confirm & Unlock", onPress: doUnlock },
-      ]
-    );
   };
 
   return (
@@ -863,15 +845,15 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
             <Text style={s.toolCardTitle}>Case Reports</Text>
           </View>
 
-          {/* Right side: unlock button or unlocked badge */}
+            {/* Right side: unlock button or unlocked badge */}
           {!unlocked ? (
             <TouchableOpacity
               style={s.unlockBtn}
               activeOpacity={0.8}
               onPress={handleUnlock}
-              disabled={loading}
+              disabled={loading || confirming}
             >
-              {loading ? (
+              {loading && !confirming ? (
                 <ActivityIndicator size="small" color="#fff" />
               ) : (
                 <>
@@ -887,6 +869,56 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
             </View>
           )}
         </View>
+
+        {/* Inline confirmation panel — no Alert needed */}
+        {confirming && !unlocked && (
+          <>
+            <View style={s.divider} />
+            <View style={s.confirmPanel}>
+              <Text style={s.confirmTitle}>Unlock Case Reports?</Text>
+              <View style={s.confirmRow}>
+                <Text style={s.confirmLabel}>Cost</Text>
+                <Text style={s.confirmValue}>₹50</Text>
+              </View>
+              <View style={s.confirmRow}>
+                <Text style={s.confirmLabel}>Wallet Balance</Text>
+                <Text style={s.confirmValue}>₹{Math.floor(walletBalance / 100)}</Text>
+              </View>
+              <View style={s.confirmRow}>
+                <Text style={s.confirmLabel}>Balance After</Text>
+                <Text style={[s.confirmValue, walletBalance < 5000 && { color: "#C62828" }]}>
+                  ₹{Math.floor(walletBalance / 100) - 50}
+                </Text>
+              </View>
+              {unlockError ? (
+                <Text style={s.confirmError}>{unlockError}</Text>
+              ) : null}
+              {walletBalance < 5000 ? (
+                <Text style={s.confirmError}>Insufficient balance. Please top up your wallet first.</Text>
+              ) : null}
+              <View style={s.confirmBtns}>
+                <TouchableOpacity
+                  style={s.confirmCancelBtn}
+                  onPress={() => { setConfirming(false); setUnlockError(""); }}
+                  disabled={loading}
+                >
+                  <Text style={s.confirmCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[s.confirmOkBtn, (loading || walletBalance < 5000) && { opacity: 0.5 }]}
+                  onPress={doUnlock}
+                  disabled={loading || walletBalance < 5000}
+                >
+                  {loading ? (
+                    <ActivityIndicator size="small" color="#fff" />
+                  ) : (
+                    <Text style={s.confirmOkText}>Confirm & Unlock</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </>
+        )}
 
         {/* Create New Report button — shown when unlocked */}
         {unlocked && (
@@ -1098,6 +1130,19 @@ const s = StyleSheet.create({
   reportRow: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#F8F9FA", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
   reportRowTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   reportRowDate: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+
+  // Inline unlock confirmation panel
+  confirmPanel: { marginTop: 14, backgroundColor: "#FFF8F5", borderRadius: 12, padding: 14, borderWidth: 1, borderColor: Colors.primary + "30" },
+  confirmTitle: { fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 10 },
+  confirmRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 6 },
+  confirmLabel: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  confirmValue: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  confirmError: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#C62828", marginTop: 6, marginBottom: 2 },
+  confirmBtns: { flexDirection: "row", gap: 10, marginTop: 14 },
+  confirmCancelBtn: { flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: Colors.borderLight, alignItems: "center" },
+  confirmCancelText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
+  confirmOkBtn: { flex: 2, paddingVertical: 10, borderRadius: 10, backgroundColor: Colors.primary, alignItems: "center" },
+  confirmOkText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
   editRowBtn: {
     flexDirection: "row", alignItems: "center", gap: 8,

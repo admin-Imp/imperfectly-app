@@ -2401,6 +2401,11 @@ export const storage = {
   async updateExpertPrivatePatient(id: number, doctorId: number, data: {
     name?: string; phone?: string | null; email?: string | null;
     age?: number | null; gender?: string | null; notes?: string | null;
+    address?: string | null; chiefComplaint?: string | null;
+    historyOfIllness?: string | null; treatmentPlan?: string | null;
+    currentDiagnosis?: string | null; caseReportsUnlocked?: number | null;
+    emergencyContactName?: string | null; emergencyContactPhone?: string | null;
+    emergencyContactRelation?: string | null;
   }) {
     const [row] = await db.update(expertPrivatePatients)
       .set(data)
