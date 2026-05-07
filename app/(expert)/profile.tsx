@@ -680,6 +680,24 @@ export default function ExpertProfile() {
           </View>
         </CollapsibleCard>
 
+        {/* Privacy Policy */}
+        <CollapsibleCard title="Privacy Policy" icon="shield-checkmark-outline">
+          <Text style={styles.policyText}>
+            <Text style={styles.policyHeading}>Information We Collect{"\n"}</Text>
+            We collect information you provide directly to us, including your name, email address, professional credentials, and any other information you choose to share when using Imperfectly as a healthcare expert.{"\n\n"}
+            <Text style={styles.policyHeading}>How We Use Your Information{"\n"}</Text>
+            Your information is used to provide and improve our services, communicate with you about appointments and platform updates, ensure the security of your account, and comply with applicable laws and regulations.{"\n\n"}
+            <Text style={styles.policyHeading}>Patient Data{"\n"}</Text>
+            As an expert on the platform, you may access patient information. You agree to handle all patient data in accordance with applicable healthcare privacy laws (including HIPAA where applicable) and to use such data solely for providing care through this platform.{"\n\n"}
+            <Text style={styles.policyHeading}>Data Security{"\n"}</Text>
+            We implement industry-standard security measures to protect your personal information. Your password is hashed and never stored in plain text. We use encrypted connections for all data transmission.{"\n\n"}
+            <Text style={styles.policyHeading}>Data Retention{"\n"}</Text>
+            We retain your information for as long as your account is active or as needed to provide services. You may request deletion of your account and associated data by contacting our support team.{"\n\n"}
+            <Text style={styles.policyHeading}>Contact Us{"\n"}</Text>
+            If you have questions about this Privacy Policy or how we handle your data, please contact us at privacy@imperfectly.co.
+          </Text>
+        </CollapsibleCard>
+
         {/* Sign Out */}
         <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.85}>
           <Ionicons name="log-out-outline" size={18} color={Colors.error} />
@@ -800,4 +818,6 @@ const styles = StyleSheet.create({
   saveText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
   logoutBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#fff", borderWidth: 1, borderColor: "#FFEBEE", borderRadius: 14, paddingVertical: 14, marginTop: 4 },
   logoutText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.error },
+  policyText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 20, paddingTop: 10 },
+  policyHeading: { fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
 });
