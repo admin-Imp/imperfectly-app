@@ -12,7 +12,7 @@ import { format, addDays, parseISO } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
 
-const TABS = ["Personal Details", "Appointments", "MH History", "Medical History", "Assessments", "Package"] as const;
+const TABS = ["Personal Details", "Appointments", "MH History", "Medical History", "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents", "Package"] as const;
 type Tab = typeof TABS[number];
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -827,6 +827,26 @@ export default function PatientDetail() {
             </>
           );
         })()}
+
+        {/* Home Work */}
+        {activeTab === "Home Work" && (
+          <EmptyState icon="home-outline" title="No homework yet" desc="Homework assigned to this patient will appear here." />
+        )}
+
+        {/* Moods/Journal */}
+        {activeTab === "Moods/Journal" && (
+          <EmptyState icon="journal-outline" title="No entries yet" desc="This patient's mood and journal entries will appear here." />
+        )}
+
+        {/* eRx */}
+        {activeTab === "eRx" && (
+          <EmptyState icon="receipt-outline" title="No prescriptions yet" desc="Electronic prescriptions for this patient will appear here." />
+        )}
+
+        {/* Documents */}
+        {activeTab === "Documents" && (
+          <EmptyState icon="document-outline" title="No documents yet" desc="Documents uploaded for this patient will appear here." />
+        )}
 
         {/* Package */}
         {activeTab === "Package" && (
