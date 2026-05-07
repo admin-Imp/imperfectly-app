@@ -275,9 +275,21 @@ export default function PortalScreen() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [activeTab, setActiveTab]     = useState<Tab>("Appointments");
 
+  const { data: activationData, isLoading: activationLoading } = useQuery<{ activated: boolean }>({
+    queryKey: ["/api/portal/activation", user?.id],
+    queryFn: async () => {
+      const res = await apiRequest("GET", "/api/portal/activation");
+      return res.json();
+    },
+    enabled: !!user,
+    staleTime: 1000 * 60, // 1 minute
+  });
+
   useEffect(() => {
-    getStoredPw().then(stored => setLockState(stored ? "locked" : "set-password"));
-  }, []);
+    if (activationData?.activated) {
+      getStoredPw().then(stored => setLockState(stored ? "locked" : "set-password"));
+    }
+  }, [activationData?.activated]);
 
   const handleSetPassword = async () => {
     setPwError("");
@@ -322,7 +334,42 @@ export default function PortalScreen() {
     setLockState("locked");
   };
 
-  // ── Loading ─────────────────────────────────────────────────────────────────
+  // ── Activation loading ───────────────────────────────────────────────────────
+  if (activationLoading) {
+    return (
+      <View style={[styles.center, { paddingTop: insets.top }]}>
+        <ActivityIndicator color={Colors.primary} size="large" />
+      </View>
+    );
+  }
+
+  // ── Not activated ────────────────────────────────────────────────────────────
+  if (!activationData?.activated) {
+    return (
+      <View style={[styles.center, { paddingTop: insets.top, paddingHorizontal: 36 }]}>
+        <LinearGradient
+          colors={[Colors.primary + "22", Colors.primary + "08"]}
+          style={styles.inactiveIconCircle}
+        >
+          <Ionicons name="lock-closed-outline" size={38} color={Colors.primary} />
+        </LinearGradient>
+        <Text style={styles.inactiveTitle}>Portal Not Activated</Text>
+        <Text style={styles.inactiveSub}>
+          Book any service to explore our Portal.
+        </Text>
+        <TouchableOpacity
+          style={styles.inactiveBtn}
+          onPress={() => router.push("/appointments/book")}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="calendar-outline" size={18} color="#fff" />
+          <Text style={styles.inactiveBtnText}>Book a Service</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  // ── Lock-state loading (activated but AsyncStorage not yet read) ─────────────
   if (lockState === "loading") {
     return (
       <View style={[styles.center, { paddingTop: insets.top }]}>
@@ -562,6 +609,13 @@ const styles = StyleSheet.create({
   heroAvatarInitials:   { fontSize: 26, fontFamily: "Inter_700Bold", color: "#fff" },
   heroName:             { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff", marginBottom: 4 },
   heroMeta:             { fontSize: 13, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", marginBottom: 2 },
+
+  // Inactive (not activated) screen
+  inactiveIconCircle: { width: 88, height: 88, borderRadius: 44, alignItems: "center", justifyContent: "center", marginBottom: 24 },
+  inactiveTitle:      { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 10, textAlign: "center" },
+  inactiveSub:        { fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 22, marginBottom: 32 },
+  inactiveBtn:        { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 28 },
+  inactiveBtnText:    { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
   // Tab bar
   tabBarWrap:   { backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: "#EBEBEB" },

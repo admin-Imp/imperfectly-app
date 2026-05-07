@@ -809,6 +809,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Generates a short-lived (5 min), single-use signed token that the portal
   // can verify via POST /api/portal/sso-token/consume. Accepts both patient
   // and expert Bearer tokens so both app contexts work through one endpoint.
+  // ── GET /api/portal/activation ─────────────────────────────────────────────
+  // Returns { activated: boolean } for the authenticated patient.
+  app.get("/api/portal/activation", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const user = await storage.getUserById(userId);
+      res.json({ activated: user?.portalActivated ?? false });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   app.get("/api/portal/sso-token", async (req: Request, res: Response) => {
     try {
       const bearer = req.headers.authorization;
@@ -1066,6 +1078,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await storage.deductFromWallet(doc.userId, PATIENT_COST_PAISE, `Patient added: ${patient.name}`);
 
       res.status(201).json(patient);
+
+      // Fire-and-forget: activate portal for the patient's app account (if they have one)
+      void (async () => {
+        try {
+          const patientUser = await storage.getUserByEmail(patient.email.trim().toLowerCase());
+          if (patientUser) {
+            await storage.updateUser(patientUser.id, { portalActivated: true });
+          }
+        } catch {}
+      })();
 
       // Fire-and-forget: push new patient into the portal so the expert can
       // find them there immediately. We suppress the call when no bridge secret
@@ -3141,6 +3163,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
       notifyBookingCreated({ appointmentId: appt.id, paymentMethod: "free" });
       res.status(201).json({ appointment: appt, bookingWhatsApp: appSettings.bookingWhatsApp });
+      // Fire-and-forget: activate portal for this patient on first booking
+      void storage.updateUser(userId, { portalActivated: true }).catch(() => {});
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -3411,6 +3435,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           walletBalance: newWalletBalance,
           bookingWhatsApp: appSettings.bookingWhatsApp,
         });
+        // Fire-and-forget: activate portal for this patient on first booking
+        void storage.updateUser(userId, { portalActivated: true }).catch(() => {});
       } catch (payErr: any) {
         // Entire transaction rolled back — release any held coupon reservation
         // so the user can retry. couponFinalized guards against double-release
