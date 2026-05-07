@@ -7,10 +7,21 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { format, isPast, parseISO } from "date-fns";
+import { router } from "expo-router";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
+import { apiRequest, queryClient } from "@/lib/query-client";
 
 const LOCK_KEY = "portal_lock_password_v1";
+
+const STATUS_COLOR: Record<string, { bg: string; text: string }> = {
+  Pending:   { bg: "#FFF8E1", text: "#F57F17" },
+  Confirmed: { bg: "#E8F5E9", text: "#2E7D32" },
+  Completed: { bg: "#E3F2FD", text: "#1565C0" },
+  Cancelled: { bg: "#FFEBEE", text: "#C62828" },
+};
 
 async function getStoredPw(): Promise<string | null> {
   try { return await AsyncStorage.getItem(LOCK_KEY); } catch { return null; }
@@ -26,6 +37,7 @@ type LockState = "loading" | "set-password" | "locked" | "unlocked";
 
 const TABS = [
   "Personal Details",
+  "Appointments",
   "MH History",
   "Medical History",
   "Assessment",
@@ -39,6 +51,199 @@ type Tab = (typeof TABS)[number];
 function initials(name: string) {
   return name.split(" ").filter(Boolean).slice(0, 2).map(p => p[0]).join("").toUpperCase();
 }
+
+// ── Appointments tab ─────────────────────────────────────────────────────────
+function AppointmentsTab({ user }: { user: any }) {
+  const [showHistory, setShowHistory] = useState(false);
+
+  const { data: appointments = [], isLoading } = useQuery<any[]>({
+    queryKey: ["/api/appointments/user", user?.id],
+    queryFn: async () => {
+      if (!user?.id) return [];
+      const res = await apiRequest("GET", `/api/appointments/user/${user.id}`);
+      return res.json();
+    },
+    enabled: !!user?.id,
+  });
+
+  const cancelAppointment = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/appointments/${id}?userId=${user?.id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
+    },
+  });
+
+  const upcoming = appointments.filter((a: any) => {
+    const past = isPast(parseISO(a.appointmentDate));
+    return !past && a.status !== "Cancelled" && a.status !== "Completed";
+  });
+  const history = appointments.filter((a: any) => {
+    const past = isPast(parseISO(a.appointmentDate));
+    return past || a.status === "Cancelled" || a.status === "Completed";
+  });
+
+  const label = (a: any) =>
+    a.doctorDisplayCode || a.doctorId || a.subcategoryName || a.serviceName || a.packageName || "Booking";
+
+  const handleCancel = (id: number) => {
+    if (Platform.OS === "web") {
+      if (window.confirm("Cancel this appointment?")) cancelAppointment.mutate(id);
+    } else {
+      Alert.alert("Cancel Appointment", "Are you sure?", [
+        { text: "No", style: "cancel" },
+        { text: "Cancel", style: "destructive", onPress: () => cancelAppointment.mutate(id) },
+      ]);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <View style={ap.center}>
+        <ActivityIndicator color={Colors.primary} />
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={ap.scroll} showsVerticalScrollIndicator={false}>
+
+      {/* Book button */}
+      <TouchableOpacity style={ap.bookBtn} onPress={() => router.push("/appointments/book")} activeOpacity={0.85}>
+        <Ionicons name="calendar-outline" size={18} color="#fff" />
+        <Text style={ap.bookBtnText}>Book New Appointment</Text>
+      </TouchableOpacity>
+
+      {/* Upcoming */}
+      <Text style={ap.sectionHeader}>UPCOMING</Text>
+      {upcoming.length === 0 ? (
+        <View style={ap.emptyCard}>
+          <Ionicons name="calendar-outline" size={28} color={Colors.textLight} />
+          <Text style={ap.emptyText}>No upcoming appointments</Text>
+        </View>
+      ) : (
+        <View style={ap.card}>
+          {upcoming.map((item: any, i: number) => {
+            const sc = STATUS_COLOR[item.status] || STATUS_COLOR["Pending"];
+            return (
+              <View key={item.id}>
+                {i > 0 && <View style={ap.divider} />}
+                <View style={ap.row}>
+                  <View style={ap.iconWrap}>
+                    <Ionicons name="calendar" size={17} color={Colors.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={ap.apptName} numberOfLines={1}>{label(item)}</Text>
+                    <Text style={ap.apptSub}>{item.appointmentDate} · {item.appointmentTime} · {item.mode}</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 }}>
+                      <View style={[ap.badge, { backgroundColor: sc.bg }]}>
+                        <Text style={[ap.badgeText, { color: sc.text }]}>{item.status}</Text>
+                      </View>
+                      {(item.status === "Pending" || item.status === "Confirmed") && (
+                        <>
+                          <TouchableOpacity
+                            style={ap.actionChip}
+                            onPress={() => {
+                              const p: Record<string, string> =
+                                item.doctorId      ? { doctorId:      String(item.doctorId)      }
+                              : item.subcategoryId ? { subcategoryId: String(item.subcategoryId) }
+                              : item.serviceId     ? { serviceId:     String(item.serviceId)     }
+                              : item.packageId     ? { packageId:     String(item.packageId)     }
+                              : {};
+                              router.push({ pathname: "/appointments/book", params: p });
+                            }}
+                          >
+                            <Ionicons name="pencil-outline" size={12} color={Colors.primary} />
+                            <Text style={[ap.actionChipText, { color: Colors.primary }]}>Reschedule</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={[ap.actionChip, { borderColor: "#FFCDD2" }]} onPress={() => handleCancel(item.id)}>
+                            <Ionicons name="close-outline" size={12} color={Colors.error} />
+                            <Text style={[ap.actionChipText, { color: Colors.error }]}>Cancel</Text>
+                          </TouchableOpacity>
+                        </>
+                      )}
+                    </View>
+                  </View>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
+
+      {/* History */}
+      <TouchableOpacity style={ap.historyHeader} onPress={() => setShowHistory(v => !v)} activeOpacity={0.75}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Ionicons name="time-outline" size={16} color={Colors.textSecondary} />
+          <Text style={ap.sectionHeader}>HISTORY</Text>
+          {history.length > 0 && (
+            <View style={ap.countBadge}>
+              <Text style={ap.countText}>{history.length}</Text>
+            </View>
+          )}
+        </View>
+        <Ionicons name={showHistory ? "chevron-up" : "chevron-down"} size={16} color={Colors.textSecondary} />
+      </TouchableOpacity>
+
+      {showHistory && (
+        history.length === 0 ? (
+          <View style={ap.emptyCard}>
+            <Text style={ap.emptyText}>No past appointments</Text>
+          </View>
+        ) : (
+          <View style={ap.card}>
+            {history.map((item: any, i: number) => {
+              const sc = STATUS_COLOR[item.status] || STATUS_COLOR["Completed"];
+              return (
+                <View key={item.id}>
+                  {i > 0 && <View style={ap.divider} />}
+                  <View style={[ap.row, { opacity: 0.75 }]}>
+                    <View style={[ap.iconWrap, { backgroundColor: "#F5F0ED" }]}>
+                      <Ionicons name="calendar-outline" size={17} color={Colors.textSecondary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={ap.apptName} numberOfLines={1}>{label(item)}</Text>
+                      <Text style={ap.apptSub}>{item.appointmentDate} · {item.appointmentTime}</Text>
+                    </View>
+                    <View style={[ap.badge, { backgroundColor: sc.bg }]}>
+                      <Text style={[ap.badgeText, { color: sc.text }]}>{item.status}</Text>
+                    </View>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        )
+      )}
+
+      <View style={{ height: 40 }} />
+    </ScrollView>
+  );
+}
+const ap = StyleSheet.create({
+  scroll:       { padding: 16, paddingBottom: 40 },
+  center:       { flex: 1, alignItems: "center", justifyContent: "center" },
+  bookBtn:      { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 14, marginBottom: 22,
+    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.25, shadowRadius: 6, elevation: 3 },
+  bookBtnText:  { fontSize: 15, fontFamily: "Inter_700Bold", color: "#fff" },
+  sectionHeader:{ fontSize: 11, fontFamily: "Inter_700Bold", color: Colors.textSecondary, letterSpacing: 1, marginBottom: 8, paddingLeft: 2 },
+  historyHeader:{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 10, marginBottom: 8, paddingHorizontal: 2 },
+  card:         { backgroundColor: "#fff", borderRadius: 16, paddingHorizontal: 16, marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 1 },
+  divider:      { height: 1, backgroundColor: "#F2F2F2" },
+  row:          { flexDirection: "row", alignItems: "flex-start", paddingVertical: 14, gap: 14 },
+  iconWrap:     { width: 38, height: 38, borderRadius: 19, backgroundColor: Colors.primary + "12", alignItems: "center", justifyContent: "center", marginTop: 2 },
+  apptName:     { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 3 },
+  apptSub:      { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  badge:        { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20 },
+  badgeText:    { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  actionChip:   { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, borderWidth: 1, borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "08" },
+  actionChipText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  emptyCard:    { backgroundColor: "#fff", borderRadius: 16, paddingVertical: 28, alignItems: "center", gap: 8, marginBottom: 16 },
+  emptyText:    { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  countBadge:   { backgroundColor: Colors.primary + "18", borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
+  countText:    { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+});
 
 // ── Placeholder tab content ──────────────────────────────────────────────────
 function ComingSoonTab({ label }: { label: string }) {
@@ -378,10 +583,9 @@ export default function PortalScreen() {
 
       {/* Tab content */}
       <View style={{ flex: 1 }}>
-        {activeTab === "Personal Details"
-          ? <PersonalDetailsTab user={user} />
-          : <ComingSoonTab label={activeTab} />
-        }
+        {activeTab === "Personal Details" ? <PersonalDetailsTab user={user} /> :
+         activeTab === "Appointments"     ? <AppointmentsTab user={user} />    :
+         <ComingSoonTab label={activeTab} />}
       </View>
     </View>
   );

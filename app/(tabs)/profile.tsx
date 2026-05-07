@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView, Alert,
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { format, isPast, parseISO } from "date-fns";
+import { format } from "date-fns";
 import { router, useLocalSearchParams } from "expo-router";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
@@ -33,14 +33,7 @@ const MOOD_INFO: Record<string, { emoji: string; label: string; color: string }>
   angry: { emoji: "\u{1F621}", label: "Angry", color: "#E53935" },
 };
 
-type DetailView = "moods" | "journals" | "assessments" | "appointments" | null;
-
-const STATUS_COLOR: Record<string, { bg: string; text: string }> = {
-  Pending:   { bg: "#FFF8E1", text: "#F57F17" },
-  Confirmed: { bg: "#E8F5E9", text: "#2E7D32" },
-  Cancelled: { bg: "#FFEBEE", text: "#C62828" },
-  Completed: { bg: "#E3F2FD", text: "#1565C0" },
-};
+type DetailView = "moods" | "journals" | "assessments" | null;
 
 export default function ProfileScreen() {
   const { user, logout, updateProfile } = useAuth();
@@ -48,7 +41,6 @@ export default function ProfileScreen() {
   const params = useLocalSearchParams<{ view?: string }>();
   const [editing, setEditing] = useState(false);
   const [detailView, setDetailView] = useState<DetailView>(null);
-  const [showAllHistory, setShowAllHistory] = useState(false);
 
   // Honour the `?view=appointments` deep-link param. The 1-hour push
   // notification's tap handler routes here for non-online sessions; once
@@ -57,7 +49,7 @@ export default function ProfileScreen() {
   // so a second tap (after dismissing the panel) re-opens it.
   useEffect(() => {
     const requested = params?.view;
-    if (typeof requested === "string" && (requested === "moods" || requested === "journals" || requested === "assessments" || requested === "appointments")) {
+    if (typeof requested === "string" && (requested === "moods" || requested === "journals" || requested === "assessments")) {
       setDetailView(requested);
     }
   }, [params?.view]);
@@ -85,19 +77,6 @@ export default function ProfileScreen() {
     enabled: !!user,
   });
 
-  const { data: appointments = [] } = useQuery<any[]>({
-    queryKey: ["/api/appointments/user", user?.id],
-    enabled: !!user,
-    queryFn: async () => {
-      if (!user?.id) return [];
-      // Server now derives the user from the bearer token; the URL :userId
-      // is only checked for an exact match. apiRequest attaches the token
-      // automatically — a raw fetch() would skip it and 401.
-      const res = await apiRequest("GET", `/api/appointments/user/${user.id}`);
-      return res.json();
-    },
-  });
-
   const { data: walletData } = useQuery<{ balance: number }>({
     queryKey: ["/api/wallet", user?.id],
     queryFn: async () => {
@@ -107,16 +86,6 @@ export default function ProfileScreen() {
     },
     enabled: !!user?.id,
   });
-
-  const cancelAppointment = useMutation({
-    mutationFn: async (id: number) => {
-      await apiRequest("DELETE", `/api/appointments/${id}?userId=${user?.id}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
-    },
-  });
-
 
   // Emergency Contact
   const [ecExpanded, setEcExpanded] = useState(false);
@@ -143,16 +112,6 @@ export default function ProfileScreen() {
     },
   });
 
-
-  const upcomingAppointments = appointments.filter((a: any) => {
-    const isPastDate = isPast(parseISO(a.appointmentDate));
-    return !isPastDate && a.status !== "Cancelled" && a.status !== "Completed";
-  });
-
-  const pastAppointments = appointments.filter((a: any) => {
-    const isPastDate = isPast(parseISO(a.appointmentDate));
-    return isPastDate || a.status === "Cancelled" || a.status === "Completed";
-  });
 
   const handleSave = async () => {
     try {
@@ -184,13 +143,11 @@ export default function ProfileScreen() {
     { label: "Mood\nEntries",   value: moods.length,        icon: "heart-outline",         viewKey: "moods" },
     { label: "Journal\nEntries",value: journals.length,     icon: "document-text-outline", viewKey: "journals" },
     { label: "Assessments",     value: assessments.length,  icon: "clipboard-outline",     viewKey: "assessments" },
-    { label: "Appointments",    value: appointments.length, icon: "calendar-outline",      viewKey: "appointments" },
   ];
 
   const detailTitle =
-    detailView === "moods"        ? "Mood Entries"    :
-    detailView === "journals"     ? "Journal Entries" :
-    detailView === "appointments" ? "Appointments"    : "Assessments";
+    detailView === "moods"    ? "Mood Entries"    :
+    detailView === "journals" ? "Journal Entries" : "Assessments";
 
   return (
     <View style={styles.outerContainer}>
@@ -348,173 +305,6 @@ export default function ProfileScreen() {
               )
             )}
 
-            {detailView === "appointments" && (
-              appointments.length === 0 ? (
-                <View style={styles.emptyDetail}>
-                  <Ionicons name="calendar-outline" size={32} color={Colors.textLight} />
-                  <Text style={styles.emptyDetailText}>No appointments yet</Text>
-                </View>
-              ) : (
-                <View>
-                  {upcomingAppointments.length > 0 && (
-                    <Text style={styles.apptSectionLabel}>Upcoming</Text>
-                  )}
-                  {upcomingAppointments.map((item: any) => {
-                    const sc = STATUS_COLOR[item.status] || STATUS_COLOR["Pending"];
-                    return (
-                      <View key={item.id} style={styles.apptItem}>
-                        <View style={[styles.detailIcon, { backgroundColor: Colors.primary + "15" }]}>
-                          <Ionicons name="calendar" size={18} color={Colors.primary} />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.detailItemTitle}>{item.doctorDisplayCode || item.doctorId || item.subcategoryName || item.serviceName || item.packageName || "Booking"}</Text>
-                          <Text style={styles.detailItemSub}>
-                            {item.appointmentDate} · {item.appointmentTime} · {item.mode}
-                            {!item.doctorDisplayCode && !item.doctorId && (item.subcategoryName || item.serviceName || item.packageName) ? "  ·  Expert TBA" : ""}
-                          </Text>
-                        </View>
-                        <View style={styles.apptRight}>
-                          <View style={[styles.statusBadge, { backgroundColor: sc.bg }]}>
-                            <Text style={[styles.statusText, { color: sc.text }]}>{item.status}</Text>
-                          </View>
-                          {(item.status === "Pending" || item.status === "Confirmed") && (
-                            <TouchableOpacity
-                              onPress={() => {
-                                if (Platform.OS === "web") {
-                                  if (window.confirm("Cancel this appointment?")) cancelAppointment.mutate(item.id);
-                                } else {
-                                  Alert.alert("Cancel Appointment", "Are you sure?", [
-                                    { text: "No", style: "cancel" },
-                                    { text: "Cancel Appointment", style: "destructive", onPress: () => cancelAppointment.mutate(item.id) },
-                                  ]);
-                                }
-                              }}
-                            >
-                              <Text style={styles.cancelText}>Cancel</Text>
-                            </TouchableOpacity>
-                          )}
-                        </View>
-                      </View>
-                    );
-                  })}
-                  {pastAppointments.length > 0 && (
-                    <Text style={[styles.apptSectionLabel, { marginTop: 12 }]}>History</Text>
-                  )}
-                  {pastAppointments.slice(0, 5).map((item: any) => {
-                    const sc = STATUS_COLOR[item.status] || STATUS_COLOR["Completed"];
-                    return (
-                      <View key={item.id} style={[styles.apptItem, { opacity: 0.7 }]}>
-                        <View style={[styles.detailIcon, { backgroundColor: "#F5F0ED" }]}>
-                          <Ionicons name="calendar-outline" size={18} color={Colors.textSecondary} />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.detailItemTitle}>{item.doctorDisplayCode || item.doctorId || item.subcategoryName || item.serviceName || item.packageName || "Booking"}</Text>
-                          <Text style={styles.detailItemSub}>{item.appointmentDate} · {item.appointmentTime}</Text>
-                        </View>
-                        <View style={[styles.statusBadge, { backgroundColor: sc.bg }]}>
-                          <Text style={[styles.statusText, { color: sc.text }]}>{item.status}</Text>
-                        </View>
-                      </View>
-                    );
-                  })}
-                </View>
-              )
-            )}
-          </View>
-        )}
-
-        {upcomingAppointments.length > 0 && (
-          <View style={styles.apptCard}>
-            <View style={styles.apptCardHeader}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Ionicons name="calendar" size={18} color={Colors.primary} />
-                <Text style={styles.apptCardTitle}>Upcoming Appointments</Text>
-              </View>
-              <View style={[styles.statusBadge, { backgroundColor: Colors.primary + "12" }]}>
-                <Text style={[styles.statusText, { color: Colors.primary }]}>{upcomingAppointments.length}</Text>
-              </View>
-            </View>
-            {upcomingAppointments.map((item: any) => {
-              const sc = STATUS_COLOR[item.status] || STATUS_COLOR["Pending"];
-              return (
-                <View key={item.id} style={styles.upcomingApptItem}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.upcomingApptDoctor}>{item.doctorDisplayCode || item.doctorId || item.subcategoryName || item.serviceName || item.packageName || "Booking"}</Text>
-                    <Text style={styles.upcomingApptDetail}>
-                      {item.appointmentDate} · {item.appointmentTime} · {item.mode}
-                      {!item.doctorDisplayCode && !item.doctorId && (item.subcategoryName || item.serviceName || item.packageName) ? "  ·  Expert TBA" : ""}
-                    </Text>
-                    <View style={[styles.statusBadge, { backgroundColor: sc.bg, alignSelf: "flex-start", marginTop: 4 }]}>
-                      <Text style={[styles.statusText, { color: sc.text }]}>{item.status}</Text>
-                    </View>
-                  </View>
-                  <View style={styles.apptBtns}>
-                    <TouchableOpacity
-                      style={[styles.apptActionBtn, { borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "08" }]}
-                      onPress={() => {
-                        const params: Record<string, string> =
-                          item.doctorId       ? { doctorId:       String(item.doctorId)      }
-                        : item.subcategoryId  ? { subcategoryId:  String(item.subcategoryId) }
-                        : item.serviceId      ? { serviceId:      String(item.serviceId)     }
-                        : item.packageId      ? { packageId:      String(item.packageId)     }
-                        : {};
-                        router.push({ pathname: "/appointments/book", params });
-                      }}
-                    >
-                      <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
-                      <Text style={[styles.apptActionText, { color: Colors.primary }]}>Reschedule</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.apptActionBtn}
-                      onPress={() => {
-                        if (Platform.OS === "web") {
-                          if (window.confirm("Cancel this appointment?")) cancelAppointment.mutate(item.id);
-                        } else {
-                          Alert.alert("Cancel Appointment", "Are you sure?", [
-                            { text: "No", style: "cancel" },
-                            { text: "Cancel", style: "destructive", onPress: () => cancelAppointment.mutate(item.id) },
-                          ]);
-                        }
-                      }}
-                    >
-                      <Ionicons name="close-circle-outline" size={16} color={Colors.error} />
-                      <Text style={[styles.apptActionText, { color: Colors.error }]}>Cancel</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              );
-            })}
-          </View>
-        )}
-
-        {pastAppointments.length > 0 && (
-          <View style={styles.apptCard}>
-            <TouchableOpacity style={styles.apptCardHeader} onPress={() => setShowAllHistory((v) => !v)} activeOpacity={0.8}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Ionicons name="time-outline" size={18} color={Colors.textSecondary} />
-                <Text style={[styles.apptCardTitle, { color: Colors.textSecondary }]}>Appointment History</Text>
-              </View>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <View style={[styles.statusBadge, { backgroundColor: "#F0EBE8" }]}>
-                  <Text style={[styles.statusText, { color: Colors.textSecondary }]}>{pastAppointments.length}</Text>
-                </View>
-                <Ionicons name={showAllHistory ? "chevron-up" : "chevron-down"} size={18} color={Colors.textSecondary} />
-              </View>
-            </TouchableOpacity>
-            {showAllHistory && pastAppointments.slice(0, 8).map((item: any) => {
-              const sc = STATUS_COLOR[item.status] || STATUS_COLOR["Completed"];
-              return (
-                <View key={item.id} style={[styles.upcomingApptItem, { opacity: 0.75 }]}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.upcomingApptDoctor}>{item.doctorDisplayCode || item.doctorId || item.subcategoryName || item.serviceName || item.packageName || "Booking"}</Text>
-                    <Text style={styles.upcomingApptDetail}>{item.appointmentDate} · {item.appointmentTime} · {item.mode}</Text>
-                  </View>
-                  <View style={[styles.statusBadge, { backgroundColor: sc.bg }]}>
-                    <Text style={[styles.statusText, { color: sc.text }]}>{item.status}</Text>
-                  </View>
-                </View>
-              );
-            })}
           </View>
         )}
 
