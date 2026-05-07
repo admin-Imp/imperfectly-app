@@ -12,7 +12,7 @@ import { format, addDays, parseISO } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
 
-const TABS = ["Personal Details", "Appointments", "Case Details", "Assessments", "Medical History", "Package"] as const;
+const TABS = ["Personal Details", "Appointments", "Case Details", "Medical History", "Assessments", "Package"] as const;
 type Tab = typeof TABS[number];
 
 // ── Types ─────────────────────────────────────────────────────────────────────
