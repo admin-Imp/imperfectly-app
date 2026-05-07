@@ -36,7 +36,6 @@ async function clearStoredPw() {
 type LockState = "loading" | "set-password" | "locked" | "unlocked";
 
 const TABS = [
-  "Personal Details",
   "Appointments",
   "MH History",
   "Medical History",
@@ -264,70 +263,6 @@ const ph = StyleSheet.create({
   sub:        { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 20 },
 });
 
-// ── Personal Details tab ─────────────────────────────────────────────────────
-function PersonalDetailsTab({ user }: { user: any }) {
-  const INFO_ROWS: { icon: any; label: string; value: string }[] = [
-    { icon: "call-outline",     label: "PHONE",    value: user?.phone    || "—" },
-    { icon: "mail-outline",     label: "EMAIL",    value: user?.email    || "—" },
-    { icon: "person-outline",   label: "AGE",      value: user?.age ? `${user.age} years` : "—" },
-    { icon: "location-outline", label: "CITY",     value: user?.city     || "—" },
-    { icon: "map-outline",      label: "ZIP CODE", value: user?.zipCode  || "—" },
-  ];
-
-  return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={pd.scroll} showsVerticalScrollIndicator={false}>
-      {/* Edit row */}
-      <TouchableOpacity style={pd.editRow} activeOpacity={0.7}>
-        <Ionicons name="create-outline" size={18} color={Colors.primary} />
-        <Text style={pd.editText}>Edit Patient Info</Text>
-        <Ionicons name="chevron-forward" size={16} color={Colors.primary} style={{ marginLeft: "auto" }} />
-      </TouchableOpacity>
-
-      {/* Basic Info */}
-      <Text style={pd.sectionHeader}>BASIC INFO</Text>
-      <View style={pd.card}>
-        {INFO_ROWS.map((row, i) => (
-          <View key={row.label}>
-            {i > 0 && <View style={pd.divider} />}
-            <View style={pd.row}>
-              <View style={pd.iconWrap}>
-                <Ionicons name={row.icon} size={16} color={Colors.primary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={pd.rowLabel}>{row.label}</Text>
-                <Text style={pd.rowValue}>{row.value}</Text>
-              </View>
-            </View>
-          </View>
-        ))}
-      </View>
-
-      {/* Bio */}
-      {!!user?.bio && (
-        <>
-          <Text style={pd.sectionHeader}>ABOUT</Text>
-          <View style={pd.card}>
-            <Text style={pd.bioText}>{user.bio}</Text>
-          </View>
-        </>
-      )}
-    </ScrollView>
-  );
-}
-const pd = StyleSheet.create({
-  scroll:        { padding: 16, paddingBottom: 40 },
-  editRow:       { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#fff", borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, marginBottom: 20, borderWidth: 1, borderColor: Colors.primary + "30" },
-  editText:      { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
-  sectionHeader: { fontSize: 11, fontFamily: "Inter_700Bold", color: Colors.textSecondary, letterSpacing: 1, marginBottom: 8, paddingLeft: 4 },
-  card:          { backgroundColor: "#fff", borderRadius: 16, paddingHorizontal: 16, marginBottom: 20, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 1 },
-  divider:       { height: 1, backgroundColor: "#F2F2F2" },
-  row:           { flexDirection: "row", alignItems: "center", paddingVertical: 14, gap: 14 },
-  iconWrap:      { width: 38, height: 38, borderRadius: 19, backgroundColor: Colors.primary + "12", alignItems: "center", justifyContent: "center" },
-  rowLabel:      { fontSize: 10, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, letterSpacing: 0.8, marginBottom: 3 },
-  rowValue:      { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
-  bioText:       { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 22, paddingVertical: 14 },
-});
-
 // ── Main component ───────────────────────────────────────────────────────────
 export default function PortalScreen() {
   const insets = useSafeAreaInsets();
@@ -338,7 +273,7 @@ export default function PortalScreen() {
   const [pwError, setPwError]         = useState("");
   const [showPw, setShowPw]           = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [activeTab, setActiveTab]     = useState<Tab>("Personal Details");
+  const [activeTab, setActiveTab]     = useState<Tab>("Appointments");
 
   useEffect(() => {
     getStoredPw().then(stored => setLockState(stored ? "locked" : "set-password"));
@@ -583,9 +518,9 @@ export default function PortalScreen() {
 
       {/* Tab content */}
       <View style={{ flex: 1 }}>
-        {activeTab === "Personal Details" ? <PersonalDetailsTab user={user} /> :
-         activeTab === "Appointments"     ? <AppointmentsTab user={user} />    :
-         <ComingSoonTab label={activeTab} />}
+        {activeTab === "Appointments"
+          ? <AppointmentsTab user={user} />
+          : <ComingSoonTab label={activeTab} />}
       </View>
     </View>
   );
