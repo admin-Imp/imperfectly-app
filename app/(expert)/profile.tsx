@@ -42,12 +42,14 @@ function CollapsibleCard({
   icon,
   defaultOpen = false,
   badge,
+  onEdit,
   children,
 }: {
   title: string;
   icon: keyof typeof Ionicons.glyphMap;
   defaultOpen?: boolean;
   badge?: string | number;
+  onEdit?: () => void;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -60,7 +62,7 @@ function CollapsibleCard({
     Animated.timing(rot, {
       toValue: next ? 1 : 0,
       duration: 200,
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== "web",
     }).start();
   };
 
@@ -80,9 +82,22 @@ function CollapsibleCard({
             </View>
           ) : null}
         </View>
-        <Animated.View style={{ transform: [{ rotate: chevronRot }] }}>
-          <Ionicons name="chevron-down" size={18} color={Colors.textSecondary} />
-        </Animated.View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          {onEdit ? (
+            <TouchableOpacity
+              onPress={e => { e.stopPropagation?.(); onEdit(); }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={card.editBtn}
+              activeOpacity={0.75}
+            >
+              <Ionicons name="create-outline" size={13} color={Colors.primary} />
+              <Text style={card.editBtnText}>Edit</Text>
+            </TouchableOpacity>
+          ) : null}
+          <Animated.View style={{ transform: [{ rotate: chevronRot }] }}>
+            <Ionicons name="chevron-down" size={18} color={Colors.textSecondary} />
+          </Animated.View>
+        </View>
       </TouchableOpacity>
       {open ? (
         <View style={card.body}>
@@ -221,15 +236,6 @@ export default function ExpertProfile() {
           {expert?.email && !isSyntheticEmail(expert.email) ? (
             <Text style={styles.email}>{expert.email}</Text>
           ) : null}
-          <TouchableOpacity
-            style={styles.editProfileBtn}
-            onPress={() => router.push("/(expert)/edit-profile" as any)}
-            activeOpacity={0.85}
-            testID="expert-edit-profile-btn"
-          >
-            <Ionicons name="create-outline" size={14} color={Colors.primary} />
-            <Text style={styles.editProfileText}>Edit Profile</Text>
-          </TouchableOpacity>
         </View>
 
         {isSyntheticEmail(expert?.email) ? (
@@ -288,7 +294,12 @@ export default function ExpertProfile() {
         {/* ── Collapsible sections ─────────────────────────────────────── */}
 
         {/* Profile details */}
-        <CollapsibleCard title="Profile" icon="person-circle-outline" defaultOpen>
+        <CollapsibleCard
+          title="Profile"
+          icon="person-circle-outline"
+          defaultOpen
+          onEdit={() => router.push("/(expert)/edit-profile" as any)}
+        >
           <InfoRow icon="card-outline" label="Expert ID" value={expert?.displayCode || expert?.doctorId} />
           <InfoRow icon="person-outline" label="Registered Name" value={expert?.name} />
           <InfoRow icon="location-outline" label="Location" value={[expert?.area, expert?.city].filter(Boolean).join(", ")} />
@@ -301,6 +312,7 @@ export default function ExpertProfile() {
             title="Specialties"
             icon="star-outline"
             badge={expert.specialties.length}
+            onEdit={() => router.push("/(expert)/edit-profile" as any)}
           >
             <View style={styles.tagsBox}>
               {expert.specialties.map((s: string, i: number) => (
@@ -318,6 +330,7 @@ export default function ExpertProfile() {
             title="Skills"
             icon="flash-outline"
             badge={expert.skills.length}
+            onEdit={() => router.push("/(expert)/edit-profile" as any)}
           >
             <View style={styles.tagsBox}>
               {expert.skills.map((s: string, i: number) => (
@@ -331,7 +344,11 @@ export default function ExpertProfile() {
 
         {/* Consultation Modes */}
         {expert?.consultationModes && expert.consultationModes.length > 0 ? (
-          <CollapsibleCard title="Consultation Modes" icon="videocam-outline">
+          <CollapsibleCard
+            title="Consultation Modes"
+            icon="videocam-outline"
+            onEdit={() => router.push("/(expert)/edit-profile" as any)}
+          >
             <View style={styles.tagsBox}>
               {expert.consultationModes.map((s: string, i: number) => (
                 <View key={i} style={[styles.tag, { backgroundColor: "#FFF0E6", borderColor: "#FFD0B0" }]}>
@@ -348,6 +365,7 @@ export default function ExpertProfile() {
             title="Languages"
             icon="language-outline"
             badge={expert.languages.length}
+            onEdit={() => router.push("/(expert)/edit-profile" as any)}
           >
             <View style={styles.tagsBox}>
               {expert.languages.map((s: string, i: number) => (
@@ -490,6 +508,16 @@ const card = StyleSheet.create({
     paddingVertical: 2,
   },
   badgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  editBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#FFF0E6",
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  editBtnText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   divider: { height: 1, backgroundColor: "#F0EBE6", marginHorizontal: 16 },
   body: { paddingHorizontal: 16, paddingBottom: 16 },
 });
