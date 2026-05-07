@@ -2404,6 +2404,9 @@ export const storage = {
     address?: string | null; chiefComplaint?: string | null;
     historyOfIllness?: string | null; treatmentPlan?: string | null;
     currentDiagnosis?: string | null; caseReportsUnlocked?: number | null;
+    pastPsychiatricHistory?: string | null; medicalConditions?: string | null;
+    allergies?: string | null; currentMedications?: string | null;
+    familyHistory?: string | null; substanceUseHistory?: string | null;
     emergencyContactName?: string | null; emergencyContactPhone?: string | null;
     emergencyContactRelation?: string | null;
   }) {

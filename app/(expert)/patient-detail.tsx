@@ -12,7 +12,7 @@ import { format, addDays, parseISO } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
 
-const TABS = ["Personal Details", "Appointments", "Case Details", "Tools", "Package"] as const;
+const TABS = ["Personal Details", "Appointments", "Case Details", "Tools", "Medical History", "Package"] as const;
 type Tab = typeof TABS[number];
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -27,6 +27,12 @@ type PrivatePatient = {
   treatmentPlan?: string | null;
   currentDiagnosis?: string | null;
   caseReportsUnlocked?: number | null;
+  pastPsychiatricHistory?: string | null;
+  medicalConditions?: string | null;
+  allergies?: string | null;
+  currentMedications?: string | null;
+  familyHistory?: string | null;
+  substanceUseHistory?: string | null;
   emergencyContactName?: string | null;
   emergencyContactPhone?: string | null;
   emergencyContactRelation?: string | null;
@@ -311,6 +317,16 @@ export default function PatientDetail() {
   const [currentDx, setCurrentDx] = useState("");
   const [currentDxSaved, setCurrentDxSaved] = useState(false);
   const [currentDxEditing, setCurrentDxEditing] = useState(false);
+
+  // Medical History tab state
+  const [medHist, setMedHist] = useState({
+    pastPsychiatricHistory: "", medicalConditions: "",
+    allergies: "", currentMedications: "",
+    familyHistory: "", substanceUseHistory: "",
+  });
+  const [medHistEditField, setMedHistEditField] = useState<string | null>(null);
+  const [medHistSavedField, setMedHistSavedField] = useState<string | null>(null);
+
   const qc = useQueryClient();
 
   const { data: patients = [], isLoading } = useQuery<PrivatePatient[]>({
@@ -335,6 +351,16 @@ export default function PatientDetail() {
       setTreatmentSaved(false);
       setCurrentDx(patient.currentDiagnosis ?? "");
       setCurrentDxSaved(false);
+      setMedHist({
+        pastPsychiatricHistory: patient.pastPsychiatricHistory ?? "",
+        medicalConditions: patient.medicalConditions ?? "",
+        allergies: patient.allergies ?? "",
+        currentMedications: patient.currentMedications ?? "",
+        familyHistory: patient.familyHistory ?? "",
+        substanceUseHistory: patient.substanceUseHistory ?? "",
+      });
+      setMedHistEditField(null);
+      setMedHistSavedField(null);
     }
   }, [patient?.id]);
 
@@ -388,6 +414,19 @@ export default function PatientDetail() {
         qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
         setCurrentDxSaved(true);
         setTimeout(() => setCurrentDxSaved(false), 2000);
+      }
+    } catch {}
+  };
+
+  const saveMedHistField = async (field: keyof typeof medHist) => {
+    if (!patient) return;
+    setMedHistEditField(null);
+    try {
+      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { [field]: medHist[field] });
+      if (res.ok) {
+        qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
+        setMedHistSavedField(field);
+        setTimeout(() => setMedHistSavedField(null), 2000);
       }
     } catch {}
   };
@@ -732,6 +771,62 @@ export default function PatientDetail() {
             onReportSaved={() => qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patientId, "case-reports"] })}
           />
         )}
+
+        {/* Medical History */}
+        {activeTab === "Medical History" && (() => {
+          const fields: { key: keyof typeof medHist; label: string; icon: any; placeholder: string }[] = [
+            { key: "pastPsychiatricHistory", label: "Past Psychiatric History", icon: "brain-outline", placeholder: "Previous psychiatric conditions, hospitalisations, or treatments…" },
+            { key: "medicalConditions",      label: "Medical Conditions",       icon: "fitness-outline",  placeholder: "Chronic illnesses, surgeries, or significant medical events…" },
+            { key: "allergies",              label: "Allergies",                icon: "alert-circle-outline", placeholder: "Drug, food, or environmental allergies…" },
+            { key: "currentMedications",     label: "Current Medications",      icon: "medkit-outline",   placeholder: "List medications, dosages, and prescribing doctors…" },
+            { key: "familyHistory",          label: "Family History",           icon: "people-outline",   placeholder: "Relevant family mental health or medical history…" },
+            { key: "substanceUseHistory",    label: "Substance Use History",    icon: "leaf-outline",     placeholder: "Tobacco, alcohol, recreational substances — past or present…" },
+          ];
+          return (
+            <>
+              {fields.map(({ key, label, icon, placeholder }) => (
+                <View key={key} style={s.card}>
+                  <View style={s.complaintHeader}>
+                    <Ionicons name={icon} size={16} color={Colors.primary} />
+                    <Text style={s.complaintTitle}>{label}</Text>
+                    <TouchableOpacity
+                      style={s.complaintEditBtn}
+                      activeOpacity={0.7}
+                      onPress={() => medHistEditField === key ? saveMedHistField(key) : setMedHistEditField(key)}
+                    >
+                      <Ionicons name={medHistEditField === key ? "checkmark" : "create-outline"} size={16} color={Colors.primary} />
+                    </TouchableOpacity>
+                  </View>
+                  <View style={s.divider} />
+                  {medHistEditField === key ? (
+                    <TextInput
+                      style={s.complaintInput}
+                      placeholder={placeholder}
+                      placeholderTextColor={Colors.textLight}
+                      value={medHist[key]}
+                      onChangeText={(v) => setMedHist(prev => ({ ...prev, [key]: v }))}
+                      onBlur={() => saveMedHistField(key)}
+                      multiline
+                      numberOfLines={5}
+                      textAlignVertical="top"
+                      autoFocus
+                    />
+                  ) : (
+                    <Text style={[s.complaintInput, { color: medHist[key] ? Colors.textPrimary : Colors.textLight }]}>
+                      {medHist[key] || `Tap the edit icon to add ${label.toLowerCase()}…`}
+                    </Text>
+                  )}
+                  {medHistSavedField === key && (
+                    <View style={s.complaintSavedBadge}>
+                      <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
+                      <Text style={s.complaintSavedText}>Saved</Text>
+                    </View>
+                  )}
+                </View>
+              ))}
+            </>
+          );
+        })()}
 
         {/* Package */}
         {activeTab === "Package" && (

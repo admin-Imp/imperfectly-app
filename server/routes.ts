@@ -1198,6 +1198,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (req.body.historyOfIllness !== undefined) updates.historyOfIllness = req.body.historyOfIllness?.trim() || null;
       if (req.body.treatmentPlan !== undefined) updates.treatmentPlan = req.body.treatmentPlan?.trim() || null;
       if (req.body.currentDiagnosis !== undefined) updates.currentDiagnosis = req.body.currentDiagnosis?.trim() || null;
+      if (req.body.pastPsychiatricHistory !== undefined) updates.pastPsychiatricHistory = req.body.pastPsychiatricHistory?.trim() || null;
+      if (req.body.medicalConditions !== undefined) updates.medicalConditions = req.body.medicalConditions?.trim() || null;
+      if (req.body.allergies !== undefined) updates.allergies = req.body.allergies?.trim() || null;
+      if (req.body.currentMedications !== undefined) updates.currentMedications = req.body.currentMedications?.trim() || null;
+      if (req.body.familyHistory !== undefined) updates.familyHistory = req.body.familyHistory?.trim() || null;
+      if (req.body.substanceUseHistory !== undefined) updates.substanceUseHistory = req.body.substanceUseHistory?.trim() || null;
       if (emergencyContactName !== undefined) updates.emergencyContactName = emergencyContactName?.trim() || null;
       if (emergencyContactPhone !== undefined) updates.emergencyContactPhone = emergencyContactPhone?.trim() || null;
       if (emergencyContactRelation !== undefined) updates.emergencyContactRelation = emergencyContactRelation?.trim() || null;
