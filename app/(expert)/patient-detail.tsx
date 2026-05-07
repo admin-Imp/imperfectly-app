@@ -583,7 +583,7 @@ export default function PatientDetail() {
             <View style={s.card}>
               <View style={s.complaintHeader}>
                 <Ionicons name="time-outline" size={16} color={Colors.primary} />
-                <Text style={s.complaintTitle}>History of Present Illness</Text>
+                <Text style={s.complaintTitle}>Previous Diagnoses</Text>
                 <TouchableOpacity
                   style={s.complaintEditBtn}
                   activeOpacity={0.7}
