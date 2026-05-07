@@ -2581,6 +2581,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           availability: d.availability ?? {},
           createdAt: d.createdAt instanceof Date ? d.createdAt.toISOString() : null,
         }, tx);
+        // Credit ₹100 welcome bonus to the expert's wallet on registration
+        if (d.userId) {
+          await storage.addToWallet(String(d.userId), 10000, "Welcome bonus — ₹100 added on registration", {}, tx);
+        }
         return d;
       });
       res.status(201).json(doc);
