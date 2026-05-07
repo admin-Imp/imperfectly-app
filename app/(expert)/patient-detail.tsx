@@ -297,6 +297,8 @@ export default function PatientDetail() {
   const [bookVisible, setBookVisible] = useState(false);
   const [complaint, setComplaint] = useState("");
   const [complaintSaved, setComplaintSaved] = useState(false);
+  const [complaintEditing, setComplaintEditing] = useState(false);
+  const complaintRef = useRef<TextInput>(null);
   const qc = useQueryClient();
 
   const { data: patients = [], isLoading } = useQuery<PrivatePatient[]>({
@@ -317,6 +319,7 @@ export default function PatientDetail() {
 
   const saveComplaint = async () => {
     if (!patient) return;
+    setComplaintEditing(false);
     try {
       const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { chiefComplaint: complaint });
       if (res.ok) {
@@ -325,6 +328,11 @@ export default function PatientDetail() {
         setTimeout(() => setComplaintSaved(false), 2000);
       }
     } catch {}
+  };
+
+  const startEditComplaint = () => {
+    setComplaintEditing(true);
+    setTimeout(() => complaintRef.current?.focus(), 50);
   };
 
   const patientAppts = allAppts.filter(a =>
@@ -503,18 +511,20 @@ export default function PatientDetail() {
               <View style={s.complaintHeader}>
                 <Ionicons name="document-text-outline" size={16} color={Colors.primary} />
                 <Text style={s.complaintTitle}>Chief Complaint</Text>
-                <TouchableOpacity style={s.complaintEditBtn} activeOpacity={0.7}>
-                  <Ionicons name="create-outline" size={16} color={Colors.primary} />
+                <TouchableOpacity style={s.complaintEditBtn} activeOpacity={0.7} onPress={startEditComplaint}>
+                  <Ionicons name={complaintEditing ? "checkmark" : "create-outline"} size={16} color={Colors.primary} />
                 </TouchableOpacity>
               </View>
               <View style={s.divider} />
               <TextInput
-                style={s.complaintInput}
-                placeholder="Describe the patient's primary complaint or reason for seeking care…"
+                ref={complaintRef}
+                style={[s.complaintInput, !complaintEditing && s.complaintInputReadOnly]}
+                placeholder="Tap the edit icon to add a chief complaint…"
                 placeholderTextColor={Colors.textLight}
                 value={complaint}
                 onChangeText={(v) => { setComplaint(v); setComplaintSaved(false); }}
                 onBlur={saveComplaint}
+                editable={complaintEditing}
                 multiline
                 numberOfLines={6}
                 textAlignVertical="top"
@@ -608,6 +618,7 @@ const s = StyleSheet.create({
     fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary,
     minHeight: 130, paddingTop: 12, paddingBottom: 16,
   },
+  complaintInputReadOnly: { color: Colors.textSecondary },
   complaintHeader: { flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 16, paddingBottom: 12 },
   complaintTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flex: 1 },
   complaintEditBtn: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: Colors.primary + "15" },
