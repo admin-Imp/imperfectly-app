@@ -71,6 +71,7 @@ export default function ExpertWalletScreen() {
   const qc      = useQueryClient();
 
   const [activeTab, setActiveTab]               = useState<"transactions" | "invoices">("transactions");
+  const [txFilter, setTxFilter]                 = useState<"all" | "portal">("all");
   const [showAddMoney, setShowAddMoney]         = useState(false);
   const [customAmount, setCustomAmount]         = useState("");
   const [selectedAmount, setSelectedAmount]     = useState<number | null>(null);
@@ -228,6 +229,9 @@ export default function ExpertWalletScreen() {
 
   const balance      = walletData?.balance ?? 0;
   const transactions = walletData?.transactions ?? [];
+  const isPortalTx   = (tx: any) => typeof tx.description === "string" && tx.description.startsWith("Portal:");
+  const filteredTxs  = txFilter === "portal" ? transactions.filter(isPortalTx) : transactions;
+  const portalCount  = transactions.filter(isPortalTx).length;
 
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
@@ -286,33 +290,64 @@ export default function ExpertWalletScreen() {
         {activeTab === "transactions" && (
           isLoading ? (
             <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />
-          ) : transactions.length === 0 ? (
-            <View style={styles.emptyWrap}>
-              <Ionicons name="receipt-outline" size={36} color={Colors.textLight} />
-              <Text style={styles.emptyText}>No transactions yet</Text>
-              <Text style={styles.emptySubText}>Add money to get started</Text>
-            </View>
           ) : (
-            <View style={styles.listCard}>
-              {transactions.map((tx: any, i: number) => {
-                const meta = TX_META[tx.type as TxType] ?? TX_META.payment;
-                const sign = tx.type === "payment" ? "-" : "+";
-                return (
-                  <View key={tx.id} style={[styles.txRow, i === transactions.length - 1 && { borderBottomWidth: 0 }]}>
-                    <View style={[styles.txIcon, { backgroundColor: meta.color + "18" }]}>
-                      <Ionicons name={meta.icon} size={22} color={meta.color} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.txDesc} numberOfLines={1}>{tx.description || meta.label}</Text>
-                      <Text style={styles.txDate}>{format(new Date(tx.createdAt), "MMM d, yyyy · h:mm a")}</Text>
-                    </View>
-                    <Text style={[styles.txAmount, { color: meta.color }]}>
-                      {sign}{fmt(tx.amount)}
+            <>
+              {transactions.length > 0 && (
+                <View style={styles.filterRow}>
+                  <TouchableOpacity
+                    style={[styles.filterPill, txFilter === "all" && styles.filterPillActive]}
+                    onPress={() => setTxFilter("all")}
+                  >
+                    <Text style={[styles.filterPillText, txFilter === "all" && styles.filterPillTextActive]}>All</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.filterPill, txFilter === "portal" && styles.filterPillActive]}
+                    onPress={() => setTxFilter("portal")}
+                  >
+                    <Ionicons name="grid-outline" size={12} color={txFilter === "portal" ? "#fff" : Colors.primary} style={{ marginRight: 4 }} />
+                    <Text style={[styles.filterPillText, txFilter === "portal" && styles.filterPillTextActive]}>
+                      Portal{portalCount > 0 ? ` (${portalCount})` : ""}
                     </Text>
-                  </View>
-                );
-              })}
-            </View>
+                  </TouchableOpacity>
+                </View>
+              )}
+              {filteredTxs.length === 0 ? (
+                <View style={styles.emptyWrap}>
+                  <Ionicons name="receipt-outline" size={36} color={Colors.textLight} />
+                  <Text style={styles.emptyText}>{txFilter === "portal" ? "No portal purchases yet" : "No transactions yet"}</Text>
+                  <Text style={styles.emptySubText}>{txFilter === "portal" ? "Purchases from the portal will appear here" : "Add money to get started"}</Text>
+                </View>
+              ) : (
+                <View style={styles.listCard}>
+                  {filteredTxs.map((tx: any, i: number) => {
+                    const meta = TX_META[tx.type as TxType] ?? TX_META.payment;
+                    const sign = tx.type === "payment" ? "-" : "+";
+                    const isPortal = isPortalTx(tx);
+                    return (
+                      <View key={tx.id} style={[styles.txRow, i === filteredTxs.length - 1 && { borderBottomWidth: 0 }]}>
+                        <View style={[styles.txIcon, { backgroundColor: meta.color + "18" }]}>
+                          <Ionicons name={meta.icon} size={22} color={meta.color} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                            <Text style={styles.txDesc} numberOfLines={1}>{tx.description || meta.label}</Text>
+                            {isPortal && (
+                              <View style={styles.portalBadge}>
+                                <Text style={styles.portalBadgeText}>Portal</Text>
+                              </View>
+                            )}
+                          </View>
+                          <Text style={styles.txDate}>{format(new Date(tx.createdAt), "MMM d, yyyy · h:mm a")}</Text>
+                        </View>
+                        <Text style={[styles.txAmount, { color: meta.color }]}>
+                          {sign}{fmt(tx.amount)}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </>
           )
         )}
 
@@ -569,9 +604,16 @@ const styles = StyleSheet.create({
   listCard:         { backgroundColor: "#fff", borderRadius: 18, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   txRow:            { flexDirection: "row", alignItems: "center", padding: 16, borderBottomWidth: 1, borderBottomColor: "#F5F0ED", gap: 12 },
   txIcon:           { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center" },
-  txDesc:           { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  txDesc:           { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flexShrink: 1 },
   txDate:           { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
   txAmount:         { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  filterRow:        { flexDirection: "row", gap: 8, marginBottom: 12 },
+  filterPill:       { flexDirection: "row", alignItems: "center", paddingVertical: 6, paddingHorizontal: 14, borderRadius: 20, backgroundColor: "#fff", borderWidth: 1.5, borderColor: Colors.primary },
+  filterPillActive: { backgroundColor: Colors.primary },
+  filterPillText:   { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary },
+  filterPillTextActive: { color: "#fff" },
+  portalBadge:      { backgroundColor: Colors.primary + "18", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
+  portalBadgeText:  { fontSize: 10, fontFamily: "Inter_600SemiBold", color: Colors.primary },
 
   tabRow:           { flexDirection: "row", backgroundColor: "#F0EBE8", borderRadius: 12, padding: 3, marginBottom: 14 },
   tabBtn:           { flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: "center" },

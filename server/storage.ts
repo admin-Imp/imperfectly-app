@@ -2502,6 +2502,41 @@ export const storage = {
     return row ?? null;
   },
 
+  async getPortalToolPurchases(userId: string) {
+    return db.select({
+      id: portalToolPurchases.id,
+      toolId: portalToolPurchases.toolId,
+      toolName: portalTools.name,
+      amountCharged: portalToolPurchases.amountCharged,
+      currency: portalTools.currency,
+      forPatientId: portalToolPurchases.forPatientId,
+      createdAt: portalToolPurchases.createdAt,
+    })
+    .from(portalToolPurchases)
+    .innerJoin(portalTools, eq(portalToolPurchases.toolId, portalTools.id))
+    .where(eq(portalToolPurchases.buyerUserId, userId))
+    .orderBy(desc(portalToolPurchases.createdAt));
+  },
+
+  async getAllPortalToolPurchases(opts?: { limit?: number; offset?: number }) {
+    const rows = await db.select({
+      id: portalToolPurchases.id,
+      toolId: portalToolPurchases.toolId,
+      toolName: portalTools.name,
+      buyerUserId: portalToolPurchases.buyerUserId,
+      forPatientId: portalToolPurchases.forPatientId,
+      amountCharged: portalToolPurchases.amountCharged,
+      currency: portalTools.currency,
+      createdAt: portalToolPurchases.createdAt,
+    })
+    .from(portalToolPurchases)
+    .innerJoin(portalTools, eq(portalToolPurchases.toolId, portalTools.id))
+    .orderBy(desc(portalToolPurchases.createdAt))
+    .limit(opts?.limit ?? 200)
+    .offset(opts?.offset ?? 0);
+    return rows;
+  },
+
   // Atomic wallet deduction + purchase record + wallet transaction.
   // Throws "Insufficient wallet balance" if balance < price.
   // The three writes are wrapped in a single DB transaction so they

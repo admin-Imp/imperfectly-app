@@ -3988,6 +3988,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/wallet/:userId/portal-purchases", userAuth, async (req: Request, res: Response) => {
+    try {
+      const { userId } = req.params;
+      const authedUserId = (req as any).userId as string;
+      if (userId !== authedUserId) return res.status(403).json({ error: "Forbidden" });
+      const purchases = await storage.getPortalToolPurchases(userId);
+      res.json(purchases);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/expert/wallet/portal-purchases", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const doc = await storage.getDoctorById(doctorId);
+      if (!doc || !doc.userId) return res.status(404).json({ error: "Expert account not linked to a user" });
+      const purchases = await storage.getPortalToolPurchases(doc.userId);
+      res.json(purchases);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/wallet/portal-purchases", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : undefined;
+      const offset = req.query.offset ? parseInt(req.query.offset as string) : undefined;
+      const purchases = await storage.getAllPortalToolPurchases(limit != null ? { limit, offset } : undefined);
+      res.json(purchases);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.get("/api/admin/wallet/transactions", adminAuth, async (req: Request, res: Response) => {
     try {
       const limit = req.query.limit ? parseInt(req.query.limit as string) : undefined;
