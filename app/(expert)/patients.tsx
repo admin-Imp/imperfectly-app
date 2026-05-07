@@ -719,7 +719,10 @@ export default function ExpertPatients() {
               </Text>
             </View>
             {walletBalance < 10000 ? (
-              <Text style={styles.preConfirmError}>Insufficient balance. Please top up your wallet first.</Text>
+              <View style={styles.preConfirmInsufficientBox}>
+                <Ionicons name="warning-outline" size={15} color="#C62828" />
+                <Text style={styles.preConfirmError}>Insufficient balance. Please top up your wallet.</Text>
+              </View>
             ) : null}
             <View style={styles.preConfirmBtns}>
               <TouchableOpacity
@@ -729,14 +732,24 @@ export default function ExpertPatients() {
               >
                 <Text style={styles.preConfirmCancelText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.preConfirmOkBtn, walletBalance < 10000 && { opacity: 0.45 }]}
-                disabled={walletBalance < 10000}
-                onPress={() => { setPreConfirm(false); setFormModal({ visible: true, patient: null }); }}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.preConfirmOkText}>Proceed</Text>
-              </TouchableOpacity>
+              {walletBalance < 10000 ? (
+                <TouchableOpacity
+                  style={styles.preConfirmTopUpBtn}
+                  onPress={() => { setPreConfirm(false); router.push("/(expert)/wallet" as any); }}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="wallet-outline" size={15} color="#fff" />
+                  <Text style={styles.preConfirmOkText}>Top Up Wallet</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  style={styles.preConfirmOkBtn}
+                  onPress={() => { setPreConfirm(false); setFormModal({ visible: true, patient: null }); }}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.preConfirmOkText}>Proceed</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </Pressable>
         </Pressable>
@@ -815,11 +828,13 @@ const styles = StyleSheet.create({
   preConfirmRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 2 },
   preConfirmLabel: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   preConfirmValue: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
-  preConfirmError: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#C62828", textAlign: "center", marginTop: 2 },
+  preConfirmInsufficientBox: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#FFF0F0", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, marginTop: 2 },
+  preConfirmError: { flex: 1, fontSize: 12, fontFamily: "Inter_500Medium", color: "#C62828" },
   preConfirmBtns: { flexDirection: "row", gap: 10, marginTop: 8 },
   preConfirmCancelBtn: { flex: 1, paddingVertical: 13, alignItems: "center", borderRadius: 12, borderWidth: 1.5, borderColor: Colors.borderLight },
   preConfirmCancelText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
   preConfirmOkBtn: { flex: 2, paddingVertical: 13, alignItems: "center", borderRadius: 12, backgroundColor: Colors.primary },
+  preConfirmTopUpBtn: { flex: 2, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, paddingVertical: 13, borderRadius: 12, backgroundColor: Colors.primary },
   preConfirmOkText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
 });
 
