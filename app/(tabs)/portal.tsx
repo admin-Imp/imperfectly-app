@@ -359,7 +359,7 @@ export default function PortalScreen() {
         </Text>
         <TouchableOpacity
           style={styles.inactiveBtn}
-          onPress={() => router.push("/appointments/book")}
+          onPress={() => router.push("/(tabs)/")}
           activeOpacity={0.85}
         >
           <Ionicons name="calendar-outline" size={18} color="#fff" />
