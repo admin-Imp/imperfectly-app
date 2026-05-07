@@ -298,7 +298,6 @@ export default function PatientDetail() {
   const [complaint, setComplaint] = useState("");
   const [complaintSaved, setComplaintSaved] = useState(false);
   const [complaintEditing, setComplaintEditing] = useState(false);
-  const complaintRef = useRef<TextInput>(null);
   const qc = useQueryClient();
 
   const { data: patients = [], isLoading } = useQuery<PrivatePatient[]>({
@@ -330,10 +329,7 @@ export default function PatientDetail() {
     } catch {}
   };
 
-  const startEditComplaint = () => {
-    setComplaintEditing(true);
-    setTimeout(() => complaintRef.current?.focus(), 50);
-  };
+  const startEditComplaint = () => setComplaintEditing(true);
 
   const patientAppts = allAppts.filter(a =>
     patient && (a.patientName?.toLowerCase() === patient.name.toLowerCase())
@@ -511,14 +507,17 @@ export default function PatientDetail() {
               <View style={s.complaintHeader}>
                 <Ionicons name="document-text-outline" size={16} color={Colors.primary} />
                 <Text style={s.complaintTitle}>Chief Complaint</Text>
-                <TouchableOpacity style={s.complaintEditBtn} activeOpacity={0.7} onPress={startEditComplaint}>
+                <TouchableOpacity
+                  style={s.complaintEditBtn}
+                  activeOpacity={0.7}
+                  onPress={complaintEditing ? saveComplaint : startEditComplaint}
+                >
                   <Ionicons name={complaintEditing ? "checkmark" : "create-outline"} size={16} color={Colors.primary} />
                 </TouchableOpacity>
               </View>
               <View style={s.divider} />
               {complaintEditing ? (
                 <TextInput
-                  ref={complaintRef}
                   style={s.complaintInput}
                   placeholder="Describe the patient's primary complaint or reason for seeking care…"
                   placeholderTextColor={Colors.textLight}
