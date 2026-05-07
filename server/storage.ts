@@ -7,7 +7,7 @@ import {
   doctorServices, doctorPackages,
   serviceCategories, serviceSubcategories,
   userPushTokens, corporateCompanies, corporateWellnessResults,
-  portalSsoTokens, portalTools, portalToolPurchases,
+  portalSsoTokens, portalTools, portalToolPurchases, caseReports,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
@@ -2649,5 +2649,20 @@ export const storage = {
 
       return { purchaseId: purchase.id, newBalance: deductedWallet.balance };
     });
+  },
+
+  async getCaseReports(privatePatientId: number, doctorId: number) {
+    return db.select().from(caseReports)
+      .where(and(eq(caseReports.privatePatientId, privatePatientId), eq(caseReports.doctorId, doctorId)))
+      .orderBy(desc(caseReports.createdAt));
+  },
+
+  async createCaseReport(data: {
+    privatePatientId: number; doctorId: number; title: string; reportDate: string;
+    chiefComplaint?: string; diagnosis?: string; treatmentPlan?: string;
+    observations?: string; followUpDate?: string;
+  }) {
+    const [row] = await db.insert(caseReports).values(data).returning();
+    return row;
   },
 };

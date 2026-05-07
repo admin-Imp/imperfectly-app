@@ -319,8 +319,11 @@ export default function PatientDetail() {
   const { data: allAppts = [] } = useQuery<Appointment[]>({
     queryKey: ["/api/expert/appointments"],
   });
-
   const patient = patients.find(p => p.id === patientId) ?? null;
+  const { data: caseReportsList = [] } = useQuery<CaseReport[]>({
+    queryKey: ["/api/expert/private-patients", patientId, "case-reports"],
+    enabled: !!(patient?.caseReportsUnlocked) && !!patientId,
+  });
 
   useEffect(() => {
     if (patient) {
@@ -722,7 +725,12 @@ export default function PatientDetail() {
 
         {/* Tools */}
         {activeTab === "Tools" && (
-          <CaseReportsCard patient={patient} onUnlocked={() => qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] })} />
+          <CaseReportsCard
+            patient={patient}
+            reports={caseReportsList}
+            onUnlocked={() => qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] })}
+            onReportSaved={() => qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patientId, "case-reports"] })}
+          />
         )}
 
         {/* Package */}
@@ -767,8 +775,21 @@ function EmptyState({ icon, title, desc }: { icon: any; title: string; desc: str
   );
 }
 
-function CaseReportsCard({ patient, onUnlocked }: { patient: PrivatePatient | null; onUnlocked: () => void }) {
+type CaseReport = {
+  id: number; title: string; reportDate: string;
+  chiefComplaint?: string | null; diagnosis?: string | null;
+  treatmentPlan?: string | null; observations?: string | null;
+  followUpDate?: string | null; createdAt: string;
+};
+
+function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
+  patient: PrivatePatient | null;
+  reports: CaseReport[];
+  onUnlocked: () => void;
+  onReportSaved: () => void;
+}) {
   const [loading, setLoading] = useState(false);
+  const [formVisible, setFormVisible] = useState(false);
   const unlocked = !!patient?.caseReportsUnlocked;
 
   const doUnlock = async () => {
@@ -833,42 +854,191 @@ function CaseReportsCard({ patient, onUnlocked }: { patient: PrivatePatient | nu
   };
 
   return (
-    <View style={s.toolCard}>
-      <View style={s.toolCardHeader}>
-        {/* Icon + title */}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
-          <Ionicons name="document-text-outline" size={18} color={Colors.primary} />
-          <Text style={s.toolCardTitle}>Case Reports</Text>
+    <>
+      <View style={s.toolCard}>
+        <View style={s.toolCardHeader}>
+          {/* Icon + title */}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+            <Ionicons name="document-text-outline" size={18} color={Colors.primary} />
+            <Text style={s.toolCardTitle}>Case Reports</Text>
+          </View>
+
+          {/* Right side: unlock button or unlocked badge */}
+          {!unlocked ? (
+            <TouchableOpacity
+              style={s.unlockBtn}
+              activeOpacity={0.8}
+              onPress={handleUnlock}
+              disabled={loading}
+            >
+              {loading ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <>
+                  <Ionicons name="lock-open-outline" size={13} color="#fff" />
+                  <Text style={s.unlockBtnText}>Unlock ₹50</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          ) : (
+            <View style={s.unlockedBadge}>
+              <Ionicons name="checkmark-circle" size={12} color="#2E7D32" />
+              <Text style={s.unlockedBadgeText}>Unlocked</Text>
+            </View>
+          )}
         </View>
 
-        {/* Right side: unlock button or unlocked badge */}
-        {!unlocked ? (
-          <TouchableOpacity
-            style={s.unlockBtn}
-            activeOpacity={0.8}
-            onPress={handleUnlock}
-            disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <>
-                <Ionicons name="lock-open-outline" size={13} color="#fff" />
-                <Text style={s.unlockBtnText}>Unlock ₹50</Text>
-              </>
+        {/* Create New Report button — shown when unlocked */}
+        {unlocked && (
+          <>
+            <View style={s.divider} />
+            <TouchableOpacity
+              style={s.createReportBtn}
+              activeOpacity={0.8}
+              onPress={() => setFormVisible(true)}
+            >
+              <Ionicons name="add-circle-outline" size={16} color={Colors.primary} />
+              <Text style={s.createReportBtnText}>Create New Report</Text>
+            </TouchableOpacity>
+
+            {/* Past reports list */}
+            {reports.length > 0 && (
+              <View style={{ marginTop: 12, gap: 8 }}>
+                {reports.map(r => (
+                  <View key={r.id} style={s.reportRow}>
+                    <Ionicons name="document-outline" size={15} color={Colors.primary} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.reportRowTitle}>{r.title}</Text>
+                      <Text style={s.reportRowDate}>{r.reportDate}</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
             )}
-          </TouchableOpacity>
-        ) : (
-          <View style={s.unlockedBadge}>
-            <Ionicons name="checkmark-circle" size={12} color="#2E7D32" />
-            <Text style={s.unlockedBadgeText}>Unlocked</Text>
-          </View>
+          </>
         )}
       </View>
 
-    </View>
+      {/* Case Report form modal */}
+      {patient && (
+        <CaseReportModal
+          visible={formVisible}
+          patientId={patient.id}
+          onClose={() => setFormVisible(false)}
+          onSaved={() => { setFormVisible(false); onReportSaved(); }}
+        />
+      )}
+    </>
   );
 }
+
+function CaseReportModal({ visible, patientId, onClose, onSaved }: {
+  visible: boolean; patientId: number; onClose: () => void; onSaved: () => void;
+}) {
+  const today = format(new Date(), "yyyy-MM-dd");
+  const [title, setTitle] = useState("");
+  const [reportDate, setReportDate] = useState(today);
+  const [chiefComplaint, setChiefComplaint] = useState("");
+  const [diagnosis, setDiagnosis] = useState("");
+  const [treatmentPlan, setTreatmentPlan] = useState("");
+  const [observations, setObservations] = useState("");
+  const [followUpDate, setFollowUpDate] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const reset = () => {
+    setTitle(""); setReportDate(today); setChiefComplaint("");
+    setDiagnosis(""); setTreatmentPlan(""); setObservations(""); setFollowUpDate(""); setError("");
+  };
+
+  const handleClose = () => { reset(); onClose(); };
+
+  const handleSave = async () => {
+    if (!title.trim()) { setError("Report title is required."); return; }
+    if (!reportDate.trim()) { setError("Report date is required."); return; }
+    setSaving(true); setError("");
+    try {
+      const res = await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
+        title, reportDate, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate,
+      });
+      if (res.ok) { reset(); onSaved(); }
+      else { const d = await res.json(); setError(d?.error || "Failed to save report."); }
+    } catch { setError("Could not save report."); }
+    finally { setSaving(false); }
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        {/* Header */}
+        <View style={cr.header}>
+          <TouchableOpacity onPress={handleClose} style={cr.headerBtn}>
+            <Ionicons name="close" size={22} color={Colors.textPrimary} />
+          </TouchableOpacity>
+          <Text style={cr.headerTitle}>Case Report</Text>
+          <TouchableOpacity onPress={handleSave} style={cr.headerBtn} disabled={saving}>
+            {saving ? <ActivityIndicator size="small" color={Colors.primary} /> : <Text style={cr.saveText}>Save</Text>}
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={cr.body} keyboardShouldPersistTaps="handled">
+          {error ? (
+            <View style={cr.errorBox}>
+              <Ionicons name="alert-circle-outline" size={15} color="#C62828" />
+              <Text style={cr.errorText}>{error}</Text>
+            </View>
+          ) : null}
+
+          <Text style={cr.label}>Report Title *</Text>
+          <TextInput style={cr.input} placeholder="e.g. Initial Assessment" placeholderTextColor={Colors.textLight}
+            value={title} onChangeText={setTitle} />
+
+          <Text style={cr.label}>Report Date *</Text>
+          <TextInput style={cr.input} placeholder="YYYY-MM-DD" placeholderTextColor={Colors.textLight}
+            value={reportDate} onChangeText={setReportDate} />
+
+          <Text style={cr.sectionHeading}>Clinical Details</Text>
+
+          <Text style={cr.label}>Chief Complaint</Text>
+          <TextInput style={[cr.input, cr.textArea]} placeholder="Primary reason for visit…" placeholderTextColor={Colors.textLight}
+            value={chiefComplaint} onChangeText={setChiefComplaint} multiline numberOfLines={3} textAlignVertical="top" />
+
+          <Text style={cr.label}>Diagnosis</Text>
+          <TextInput style={[cr.input, cr.textArea]} placeholder="Clinical diagnosis…" placeholderTextColor={Colors.textLight}
+            value={diagnosis} onChangeText={setDiagnosis} multiline numberOfLines={3} textAlignVertical="top" />
+
+          <Text style={cr.label}>Treatment Plan</Text>
+          <TextInput style={[cr.input, cr.textArea]} placeholder="Recommended treatment…" placeholderTextColor={Colors.textLight}
+            value={treatmentPlan} onChangeText={setTreatmentPlan} multiline numberOfLines={3} textAlignVertical="top" />
+
+          <Text style={cr.label}>Observations / Notes</Text>
+          <TextInput style={[cr.input, cr.textArea]} placeholder="Additional observations…" placeholderTextColor={Colors.textLight}
+            value={observations} onChangeText={setObservations} multiline numberOfLines={3} textAlignVertical="top" />
+
+          <Text style={cr.label}>Follow-up Date</Text>
+          <TextInput style={cr.input} placeholder="YYYY-MM-DD (optional)" placeholderTextColor={Colors.textLight}
+            value={followUpDate} onChangeText={setFollowUpDate} />
+
+          <View style={{ height: 32 }} />
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const cr = StyleSheet.create({
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: Colors.borderLight, backgroundColor: "#fff" },
+  headerBtn: { width: 44, alignItems: "center" },
+  headerTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  saveText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  body: { padding: 20, gap: 2 },
+  label: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginBottom: 6, marginTop: 14 },
+  input: { borderWidth: 1, borderColor: Colors.borderLight, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, backgroundColor: "#FAFAFA" },
+  textArea: { minHeight: 80, paddingTop: 12 },
+  sectionHeading: { fontSize: 12, fontFamily: "Inter_700Bold", color: Colors.primary, marginTop: 22, marginBottom: 0, textTransform: "uppercase", letterSpacing: 0.6 },
+  errorBox: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#FFEBEE", borderRadius: 10, padding: 12, marginBottom: 8 },
+  errorText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#C62828", flex: 1 },
+});
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
@@ -923,6 +1093,11 @@ const s = StyleSheet.create({
   unlockBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#fff" },
   unlockedRow: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#E8F5E9", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
   unlockedRowText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#2E7D32", flex: 1 },
+  createReportBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, paddingVertical: 11, borderRadius: 12, borderWidth: 1.5, borderColor: Colors.primary, marginTop: 14 },
+  createReportBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  reportRow: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#F8F9FA", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  reportRowTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  reportRowDate: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
 
   editRowBtn: {
     flexDirection: "row", alignItems: "center", gap: 8,

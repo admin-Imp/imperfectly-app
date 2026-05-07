@@ -1247,6 +1247,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ── Case Reports ─────────────────────────────────────────────────────────────
+  app.get("/api/expert/private-patients/:id/case-reports", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const reports = await storage.getCaseReports(id, doctorId);
+      res.json(reports);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/expert/private-patients/:id/case-reports", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const privatePatientId = parseInt(req.params.id, 10);
+      if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid id" });
+      const { title, reportDate, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate } = req.body;
+      if (!title?.trim()) return res.status(400).json({ error: "Title is required" });
+      if (!reportDate?.trim()) return res.status(400).json({ error: "Report date is required" });
+      const report = await storage.createCaseReport({
+        privatePatientId, doctorId,
+        title: title.trim(), reportDate: reportDate.trim(),
+        chiefComplaint: chiefComplaint?.trim() || null,
+        diagnosis: diagnosis?.trim() || null,
+        treatmentPlan: treatmentPlan?.trim() || null,
+        observations: observations?.trim() || null,
+        followUpDate: followUpDate?.trim() || null,
+      });
+      res.status(201).json(report);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // ── Expert Wallet ────────────────────────────────────────────────────────────
   app.get("/api/expert/wallet", expertAuth, async (req: Request, res: Response) => {
     try {
