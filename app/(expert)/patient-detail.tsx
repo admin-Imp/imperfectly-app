@@ -623,7 +623,7 @@ export default function PatientDetail() {
             <View style={s.card}>
               <View style={s.complaintHeader}>
                 <Ionicons name="medkit-outline" size={16} color={Colors.primary} />
-                <Text style={s.complaintTitle}>Treatment Plan</Text>
+                <Text style={s.complaintTitle}>Previous Therapy</Text>
                 <TouchableOpacity
                   style={s.complaintEditBtn}
                   activeOpacity={0.7}
