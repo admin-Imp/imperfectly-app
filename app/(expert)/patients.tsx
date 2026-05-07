@@ -133,7 +133,7 @@ function PatientFormModal({
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <View style={modal.container}>
           <View style={modal.header}>
-            <Text style={modal.title}>{isEdit ? "Edit Patient" : "Register Patient"}</Text>
+            <Text style={modal.title}>{isEdit ? "Edit Patient" : "Add Patient"}</Text>
             <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <Ionicons name="close" size={22} color={Colors.textSecondary} />
             </TouchableOpacity>

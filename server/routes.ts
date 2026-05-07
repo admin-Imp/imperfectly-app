@@ -1042,6 +1042,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!email || typeof email !== "string" || !email.trim()) return res.status(400).json({ error: "Email ID is required" });
       if (!age)                                                  return res.status(400).json({ error: "Age is required" });
       if (!gender || typeof gender !== "string" || !gender.trim()) return res.status(400).json({ error: "Gender is required" });
+
+      const PATIENT_COST_PAISE = 10000; // ₹100
+      const doc = await storage.getDoctorById(doctorId);
+      if (!doc || !doc.userId) return res.status(404).json({ error: "Expert not linked to a user account" });
+      const wallet = await storage.getOrCreateWallet(doc.userId);
+      if (wallet.balance < PATIENT_COST_PAISE) {
+        return res.status(402).json({
+          error: `Insufficient wallet balance. Adding a patient costs ₹100. Your current balance is ₹${Math.floor(wallet.balance / 100)}.`,
+          balance: wallet.balance,
+        });
+      }
+
       const patient = await storage.createExpertPrivatePatient(doctorId, {
         name: name.trim(),
         phone: phone.trim(),
@@ -1050,6 +1062,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         gender: gender.trim(),
         notes: notes?.trim() || undefined,
       });
+
+      await storage.deductFromWallet(doc.userId, PATIENT_COST_PAISE, `Patient added: ${patient.name}`);
+
       res.status(201).json(patient);
 
       // Fire-and-forget: push new patient into the portal so the expert can

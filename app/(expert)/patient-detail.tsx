@@ -775,7 +775,7 @@ export default function PatientDetail() {
         {/* Medical History */}
         {activeTab === "Medical History" && (() => {
           const fields: { key: keyof typeof medHist; label: string; icon: any; placeholder: string }[] = [
-            { key: "pastPsychiatricHistory", label: "Past Psychiatric History", icon: "brain-outline", placeholder: "Previous psychiatric conditions, hospitalisations, or treatments…" },
+            { key: "pastPsychiatricHistory", label: "Past Psychiatric History", icon: "clipboard-outline", placeholder: "Previous psychiatric conditions, hospitalisations, or treatments…" },
             { key: "medicalConditions",      label: "Medical Conditions",       icon: "fitness-outline",  placeholder: "Chronic illnesses, surgeries, or significant medical events…" },
             { key: "allergies",              label: "Allergies",                icon: "alert-circle-outline", placeholder: "Drug, food, or environmental allergies…" },
             { key: "currentMedications",     label: "Current Medications",      icon: "medkit-outline",   placeholder: "List medications, dosages, and prescribing doctors…" },
