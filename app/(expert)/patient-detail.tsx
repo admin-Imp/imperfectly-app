@@ -811,50 +811,43 @@ function CaseReportsCard({ patient, onUnlocked }: { patient: PrivatePatient | nu
 
   return (
     <View style={s.toolCard}>
-      {/* Icon + badge row */}
       <View style={s.toolCardHeader}>
-        <View style={s.toolIconWrap}>
-          <Ionicons name="document-text-outline" size={26} color={Colors.primary} />
+        {/* Icon + title */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+          <Ionicons name="document-text-outline" size={18} color={Colors.primary} />
+          <Text style={s.toolCardTitle}>Case Reports</Text>
         </View>
-        <View style={unlocked ? s.unlockedBadge : s.lockedBadge}>
-          <Ionicons name={unlocked ? "checkmark-circle" : "lock-closed"} size={12} color={unlocked ? "#2E7D32" : "#666"} />
-          <Text style={unlocked ? s.unlockedBadgeText : s.lockedBadgeText}>
-            {unlocked ? "Unlocked" : "Locked"}
-          </Text>
-        </View>
+
+        {/* Right side: unlock button or unlocked badge */}
+        {!unlocked ? (
+          <TouchableOpacity
+            style={s.unlockBtn}
+            activeOpacity={0.8}
+            onPress={handleUnlock}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <>
+                <Ionicons name="lock-open-outline" size={13} color="#fff" />
+                <Text style={s.unlockBtnText}>Unlock ₹50</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        ) : (
+          <View style={s.unlockedBadge}>
+            <Ionicons name="checkmark-circle" size={12} color="#2E7D32" />
+            <Text style={s.unlockedBadgeText}>Unlocked</Text>
+          </View>
+        )}
       </View>
 
-      <Text style={s.toolCardTitle}>Case Reports</Text>
       <Text style={s.toolCardDesc}>
         {unlocked
-          ? "Case Reports is active for this patient. You can now generate and manage detailed clinical case reports."
-          : "Unlock Case Reports for this patient to generate structured clinical documentation and reports."}
+          ? "Case Reports active. Generate and manage clinical reports for this patient."
+          : "Unlock to generate structured clinical case reports for this patient."}
       </Text>
-
-      {!unlocked && (
-        <TouchableOpacity
-          style={s.unlockBtn}
-          activeOpacity={0.8}
-          onPress={handleUnlock}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator size="small" color="#fff" />
-          ) : (
-            <>
-              <Ionicons name="lock-open-outline" size={16} color="#fff" />
-              <Text style={s.unlockBtnText}>Unlock for ₹50</Text>
-            </>
-          )}
-        </TouchableOpacity>
-      )}
-
-      {unlocked && (
-        <View style={s.unlockedRow}>
-          <Ionicons name="checkmark-circle" size={16} color="#2E7D32" />
-          <Text style={s.unlockedRowText}>Feature active — ₹50 deducted from wallet</Text>
-        </View>
-      )}
     </View>
   );
 }
@@ -908,8 +901,8 @@ const s = StyleSheet.create({
   lockedBadgeText: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#666" },
   unlockedBadge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#E8F5E9", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
   unlockedBadgeText: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#2E7D32" },
-  unlockBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 12, paddingVertical: 13, paddingHorizontal: 24 },
-  unlockBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  unlockBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: Colors.primary, borderRadius: 20, paddingVertical: 6, paddingHorizontal: 12 },
+  unlockBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#fff" },
   unlockedRow: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#E8F5E9", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
   unlockedRowText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#2E7D32", flex: 1 },
 
