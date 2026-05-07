@@ -20,8 +20,9 @@ The portal calls these endpoints on the **app backend**. All require `X-Bridge-S
 | App Endpoint | Description |
 |---|---|
 | `GET /api/bridge/wallet-balance` | Returns `{ balance, currency }` for the user identified by `X-User-Email`. Balance is in paise (integer). |
-| `GET /api/bridge/portal-tools` | Returns active purchasable tools filtered by user role (inferred from `X-User-Email`). Each tool: `{ id, name, description, price, currency, audience, category }`. |
+| `GET /api/bridge/portal-tools` | Returns active purchasable tools filtered by user role (inferred from `X-User-Email`). Each tool: `{ id, name, description, price, currency, audience, category, contentUrl }`. |
 | `POST /api/bridge/portal-tools/purchase` | Atomically deducts the buyer's wallet and records the purchase. Idempotent via `idempotencyKey`. |
+| `GET /api/bridge/my-purchases` | Returns all purchases made by the user (`X-User-Email`). Each record includes `contentUrl` so the portal can render a Download / Open button. |
 
 #### Purchase request body
 ```json
@@ -42,6 +43,59 @@ The portal calls these endpoints on the **app backend**. All require `X-Bridge-S
 ```json
 { "error": "Insufficient wallet balance — please top up in the Imperfectly app" }
 ```
+
+#### My purchases response (200) — `GET /api/bridge/my-purchases`
+```json
+[
+  {
+    "id": 42,
+    "toolId": 3,
+    "toolName": "ERP Workbook",
+    "toolDescription": "A guided workbook for stress management.",
+    "amountCharged": 19900,
+    "currency": "INR",
+    "contentUrl": "https://example.com/files/erp-workbook.pdf",
+    "forPatientId": null,
+    "createdAt": "2025-01-15T10:22:00.000Z"
+  }
+]
+```
+
+`contentUrl` is set by the admin when creating or editing the tool. It may be `null` when no digital delivery is configured yet — the portal should show a "Content coming soon" message in that case.
+
+---
+
+## Content Delivery Flow
+
+```
+Admin sets contentUrl on a portal tool
+  └─ Stored in portal_tools.content_url (nullable text)
+  └─ Returned in GET /api/bridge/portal-tools (as contentUrl field)
+  └─ Returned in GET /api/bridge/my-purchases (after purchase)
+
+User purchases a tool in the portal store
+  └─ POST /api/bridge/portal-tools/purchase  →  wallet deducted, purchase recorded
+  └─ PortalStore.jsx immediately shows "Download / Open" button (using tool.contentUrl)
+  └─ On next page load, GET /api/bridge/my-purchases re-fetches all purchases + contentUrls
+
+User clicks "Download / Open"
+  └─ Browser opens contentUrl in a new tab (target="_blank")
+  └─ Link may be a PDF, video, ZIP archive, course page, or any HTTPS resource
+```
+
+The `PortalStore.jsx` component handles all of this automatically:
+- On mount it loads store tools, wallet balance, and the user's existing purchases in parallel.
+- Already-purchased tools show a green **Download / Open** button instead of the purchase button.
+- A **My Purchases** tab/toggle shows all purchased tools in one place.
+- If `contentUrl` is null the component shows "Content coming soon" as a placeholder.
+
+Admin workflow for adding a tool with delivery:
+1. Go to **Admin → Portal Tools → Add Tool**
+2. Fill in name, description, price, audience, category.
+3. Paste the delivery URL in the **Delivery URL** field (e.g. a Dropbox/Google Drive/S3 link).
+4. Save. The URL is immediately available to buyers.
+
+To update the delivery URL after publication (e.g. to fix a link), click **Edit** on the tool — the updated URL is shown to all future buyers and to anyone re-visiting My Purchases.
 
 ---
 

@@ -2201,6 +2201,7 @@ async function loadPortalTools() {
         <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Price</th>
         <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Audience</th>
         <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Category</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Delivery URL</th>
         <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Status</th>
         <th style="padding:12px 16px;text-align:right;font-size:13px;color:#6b6b6b;font-weight:600">Actions</th>
       </tr></thead>
@@ -2213,6 +2214,7 @@ async function loadPortalTools() {
           <td style="padding:12px 16px;font-weight:700;color:#FF6B2C">₹${(t.price/100).toLocaleString('en-IN')}</td>
           <td style="padding:12px 16px">${audienceBadge(t.audience)}</td>
           <td style="padding:12px 16px;font-size:13px;color:#6b6b6b">${t.category || '—'}</td>
+          <td style="padding:12px 16px;font-size:12px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${t.contentUrl ? `<a href="${t.contentUrl}" target="_blank" rel="noopener noreferrer" style="color:#FF6B2C;text-decoration:none" title="${t.contentUrl}">🔗 Link</a>` : '<span style="color:#ccc">—</span>'}</td>
           <td style="padding:12px 16px">
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
               <input type="checkbox" ${t.isActive?'checked':''} onchange="togglePortalTool(${t.id}, this.checked)" style="accent-color:#FF6B2C">
@@ -2250,7 +2252,10 @@ function openCreatePortalTool() {
       </div>
     </div>
     <label style="display:block;margin-bottom:6px;font-size:13px;font-weight:600">Category (optional)</label>
-    <input id="pt-category" class="form-input" placeholder="e.g. Workbooks, Programs" style="width:100%;margin-bottom:20px">
+    <input id="pt-category" class="form-input" placeholder="e.g. Workbooks, Programs" style="width:100%;margin-bottom:12px">
+    <label style="display:block;margin-bottom:6px;font-size:13px;font-weight:600">Delivery URL (optional)</label>
+    <input id="pt-content-url" class="form-input" placeholder="https://… (download link, PDF, video, etc.)" style="width:100%;margin-bottom:4px">
+    <p style="font-size:11px;color:#999;margin:0 0 20px">Shown to buyers after purchase as a Download / Open button.</p>
     <button class="btn btn-primary" style="width:100%" onclick="createPortalTool()">Add Tool</button>`;
   document.getElementById('modal').classList.add('show');
 }
@@ -2261,10 +2266,11 @@ async function createPortalTool() {
   const priceRupees = parseFloat(document.getElementById('pt-price').value);
   const audience = document.getElementById('pt-audience').value;
   const category = document.getElementById('pt-category').value.trim();
+  const contentUrl = document.getElementById('pt-content-url').value.trim();
   if (!name) return alert('Name is required');
   if (isNaN(priceRupees) || priceRupees < 0) return alert('Enter a valid price');
   const pricePaise = Math.round(priceRupees * 100);
-  const res = await apiFetch(API+'/portal-tools', { method:'POST', body: JSON.stringify({ name, description: desc, price: pricePaise, audience, category: category||null }) });
+  const res = await apiFetch(API+'/portal-tools', { method:'POST', body: JSON.stringify({ name, description: desc, price: pricePaise, audience, category: category||null, contentUrl: contentUrl||null }) });
   if (res) { closeModal(); loadPortalTools(); }
 }
 
@@ -2294,7 +2300,10 @@ async function openEditPortalTool(id) {
       </div>
     </div>
     <label style="display:block;margin-bottom:6px;font-size:13px;font-weight:600">Category (optional)</label>
-    <input id="pt-category" class="form-input" value="${t.category||''}" style="width:100%;margin-bottom:20px">
+    <input id="pt-category" class="form-input" value="${t.category||''}" style="width:100%;margin-bottom:12px">
+    <label style="display:block;margin-bottom:6px;font-size:13px;font-weight:600">Delivery URL (optional)</label>
+    <input id="pt-content-url" class="form-input" value="${t.contentUrl||''}" placeholder="https://… (download link, PDF, video, etc.)" style="width:100%;margin-bottom:4px">
+    <p style="font-size:11px;color:#999;margin:0 0 20px">Shown to buyers after purchase as a Download / Open button.</p>
     <button class="btn btn-primary" style="width:100%" onclick="savePortalTool(${id})">Save Changes</button>`;
   document.getElementById('modal').classList.add('show');
 }
@@ -2305,10 +2314,11 @@ async function savePortalTool(id) {
   const priceRupees = parseFloat(document.getElementById('pt-price').value);
   const audience = document.getElementById('pt-audience').value;
   const category = document.getElementById('pt-category').value.trim();
+  const contentUrl = document.getElementById('pt-content-url').value.trim();
   if (!name) return alert('Name is required');
   if (isNaN(priceRupees) || priceRupees < 0) return alert('Enter a valid price');
   const pricePaise = Math.round(priceRupees * 100);
-  const res = await apiFetch(API+'/portal-tools/'+id, { method:'PATCH', body: JSON.stringify({ name, description: desc, price: pricePaise, audience, category: category||null }) });
+  const res = await apiFetch(API+'/portal-tools/'+id, { method:'PATCH', body: JSON.stringify({ name, description: desc, price: pricePaise, audience, category: category||null, contentUrl: contentUrl||null }) });
   if (res) { closeModal(); loadPortalTools(); }
 }
 

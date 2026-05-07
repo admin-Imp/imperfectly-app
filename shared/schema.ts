@@ -448,6 +448,11 @@ export const portalTools = pgTable("portal_tools", {
   audience: text("audience").notNull().default("both"),
   category: text("category"),
   isActive: boolean("is_active").default(true).notNull(),
+  // Delivery URL shown to buyers after purchase. May be a download link,
+  // a video URL, a PDF, or any publicly-accessible resource. Null means
+  // no digital delivery configured (admin must set this for bought tools
+  // to be actionable).
+  contentUrl: text("content_url"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

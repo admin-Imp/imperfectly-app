@@ -2472,6 +2472,7 @@ export const storage = {
     currency: string;
     audience: string;
     category: string | null;
+    contentUrl?: string | null;
   }) {
     const [row] = await db.insert(portalTools).values(data).returning();
     return row;
@@ -2485,6 +2486,7 @@ export const storage = {
     audience: string;
     category: string | null;
     isActive: boolean;
+    contentUrl: string | null;
   }>) {
     const [row] = await db.update(portalTools).set(data).where(eq(portalTools.id, id)).returning();
     return row ?? null;
@@ -2507,9 +2509,11 @@ export const storage = {
       id: portalToolPurchases.id,
       toolId: portalToolPurchases.toolId,
       toolName: portalTools.name,
+      toolDescription: portalTools.description,
       amountCharged: portalToolPurchases.amountCharged,
       currency: portalTools.currency,
       forPatientId: portalToolPurchases.forPatientId,
+      contentUrl: portalTools.contentUrl,
       createdAt: portalToolPurchases.createdAt,
     })
     .from(portalToolPurchases)

@@ -4307,6 +4307,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const validAudiences = ["patients", "experts", "both"];
       const aud = audience || "both";
       if (!validAudiences.includes(aud)) return res.status(400).json({ error: `audience must be one of: ${validAudiences.join(", ")}` });
+      const rawContentUrl = req.body.contentUrl?.trim() || null;
+      if (rawContentUrl) {
+        try { const u = new URL(rawContentUrl); if (!["http:", "https:"].includes(u.protocol)) throw new Error(); }
+        catch { return res.status(400).json({ error: "contentUrl must be a valid http or https URL" }); }
+      }
       const tool = await storage.createPortalTool({
         name: name.trim(),
         description: (description || "").trim(),
@@ -4314,6 +4319,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         currency: (currency || "INR").trim().toUpperCase(),
         audience: aud,
         category: category?.trim() || null,
+        contentUrl: rawContentUrl,
       });
       res.status(201).json(tool);
     } catch (error: any) {
@@ -4343,6 +4349,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       if (category   !== undefined) updates.category    = category ? String(category).trim() : null;
       if (isActive   !== undefined) updates.isActive    = Boolean(isActive);
+      if ("contentUrl" in req.body) {
+        const rawCU = req.body.contentUrl ? String(req.body.contentUrl).trim() : null;
+        if (rawCU) {
+          try { const u = new URL(rawCU); if (!["http:", "https:"].includes(u.protocol)) throw new Error(); }
+          catch { return res.status(400).json({ error: "contentUrl must be a valid http or https URL" }); }
+        }
+        updates.contentUrl = rawCU;
+      }
       const tool = await storage.updatePortalTool(id, updates);
       if (!tool) return res.status(404).json({ error: "Tool not found" });
       res.json(tool);
@@ -4542,6 +4556,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
     } catch (error: any) {
       console.error("[portal-bridge] purchase error:", error?.message ?? error);
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // ── Bridge: list my purchases (portal → app) ──────────────────────────────
+  //
+  // Returns all portal tool purchases made by the authenticated user, with
+  // the tool's current contentUrl so the portal can render a Download/Open
+  // button for each purchased item.
+  //
+  // Headers: X-Bridge-Secret, X-User-Email
+  // Returns: [{ id, toolId, toolName, toolDescription, amountCharged, currency, contentUrl, forPatientId, createdAt }]
+  app.get("/api/bridge/my-purchases", async (req: Request, res: Response) => {
+    try {
+      const secret = req.headers["x-bridge-secret"];
+      if (!PORTAL_BRIDGE_SECRET || secret !== PORTAL_BRIDGE_SECRET) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const userEmail = req.headers["x-user-email"];
+      if (!userEmail || typeof userEmail !== "string") {
+        return res.status(400).json({ error: "X-User-Email header is required" });
+      }
+      const normalizedEmail = userEmail.trim().toLowerCase();
+      const [user, doctor] = await Promise.all([
+        storage.getUserByEmail(normalizedEmail),
+        storage.getDoctorByEmail(normalizedEmail),
+      ]);
+      let userId: string | null = null;
+      if (doctor?.userId) {
+        userId = doctor.userId;
+      } else if (user) {
+        userId = user.id;
+      }
+      if (!userId) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      const purchases = await storage.getPortalToolPurchases(userId);
+      return res.json(purchases);
+    } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }
   });

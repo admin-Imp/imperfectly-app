@@ -16,6 +16,13 @@
  *   patient selector dropdown. The expert can choose a patient or leave it
  *   as "Purchase for myself". The selected patient's email is sent as
  *   `forPatientEmail` in the purchase payload. Patients never see this selector.
+ *
+ * Delivery flow:
+ *   Purchases are loaded from GET /api/bridge/my-purchases on mount.
+ *   A tool the user has already bought shows a "Download / Open" button
+ *   (or "Access" when no contentUrl is set) instead of the purchase button.
+ *   After a successful purchase the purchased set is updated immediately so
+ *   the button switches without requiring a page refresh.
  */
 
 import { useState, useEffect, useCallback } from "react";
@@ -44,6 +51,10 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
   // confirm: { tool, forPatientEmail } — null when no dialog open
   const [confirm, setConfirm]       = useState(null);
   const [toast, setToast]           = useState(null);
+  // Map of toolId → purchase record (includes contentUrl) for owned tools
+  const [purchasedMap, setPurchasedMap] = useState({});
+  // "my-purchases" tab visibility
+  const [showPurchases, setShowPurchases] = useState(false);
 
   const showToast = (msg, type = "success") => {
     setToast({ msg, type });
@@ -55,11 +66,14 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
     setLoading(true);
     setError(null);
     try {
-      const [toolsRes, balRes] = await Promise.all([
+      const [toolsRes, balRes, purchasesRes] = await Promise.all([
         apiFetch("/api/bridge/portal-tools", {
           headers: { "X-User-Email": user.email },
         }),
         apiFetch("/api/bridge/wallet-balance", {
+          headers: { "X-User-Email": user.email },
+        }),
+        apiFetch("/api/bridge/my-purchases", {
           headers: { "X-User-Email": user.email },
         }),
       ]);
@@ -70,6 +84,16 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
       ]);
       setTools(toolsData);
       setBalance(balData.balance);
+
+      // Build toolId → purchase map (most-recent purchase per tool)
+      if (purchasesRes.ok) {
+        const purchasesData = await purchasesRes.json();
+        const map = {};
+        for (const p of purchasesData) {
+          if (!map[p.toolId]) map[p.toolId] = p;
+        }
+        setPurchasedMap(map);
+      }
     } catch (e) {
       setError(e.message || "Could not load the store. Please try again.");
     } finally {
@@ -86,15 +110,12 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
     if (typeof crypto !== "undefined" && crypto.randomUUID) {
       return crypto.randomUUID();
     }
-    // Fallback for environments without crypto.randomUUID
     return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
       const r = (Math.random() * 16) | 0;
       return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
     });
   }
 
-  // Called when the user clicks "Purchase" — opens the confirmation dialog
-  // and mints a fresh idempotency key for this purchase attempt.
   const openConfirm = (tool) => {
     setConfirm({ tool, forPatientEmail: "", idempotencyKey: newUuid() });
   };
@@ -109,7 +130,6 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
       toolId: tool.id,
       idempotencyKey,
     };
-    // Only experts may supply forPatientEmail, and only when one is selected
     if (isExpert && forPatientEmail && forPatientEmail.trim()) {
       body.forPatientEmail = forPatientEmail.trim().toLowerCase();
     }
@@ -139,6 +159,19 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
           ? ` for ${body.forPatientEmail}`
           : "";
       showToast(`"${tool.name}" purchased successfully${forLabel}!`);
+
+      // Mark the tool as purchased in the local map so the Download button
+      // appears immediately without waiting for a full reload.
+      setPurchasedMap((prev) => ({
+        ...prev,
+        [tool.id]: {
+          toolId: tool.id,
+          toolName: tool.name,
+          contentUrl: tool.contentUrl || null,
+          amountCharged: tool.price,
+          purchaseId: data.purchaseId,
+        },
+      }));
     } catch {
       showToast("Network error — please try again.", "error");
     } finally {
@@ -164,10 +197,11 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
     );
   }
 
-  // Patient list for expert selector — either from session or empty
   const patientList = (isExpert && Array.isArray(user?.patients))
     ? user.patients
     : [];
+
+  const purchasedList = Object.values(purchasedMap);
 
   return (
     <div style={styles.page}>
@@ -222,7 +256,6 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
                     ))}
                   </select>
                 ) : (
-                  /* Fallback: free-text email input if portal doesn't supply list */
                   <input
                     type="email"
                     placeholder="Patient email (leave blank for self)"
@@ -256,59 +289,150 @@ export default function PortalStore({ apiFetch, usePortalSession }) {
         </div>
       )}
 
+      {/* Header */}
       <div style={styles.header}>
         <h1 style={styles.title}>Store</h1>
-        <div style={styles.balanceChip}>
-          Wallet:{" "}
-          <strong>{balance !== null ? formatPrice(balance) : "—"}</strong>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          {purchasedList.length > 0 && (
+            <button
+              style={{
+                ...styles.tabBtn,
+                background: showPurchases ? "#FF6B22" : "#f4f4f4",
+                color: showPurchases ? "#fff" : "#333",
+              }}
+              onClick={() => setShowPurchases((v) => !v)}
+            >
+              My Purchases ({purchasedList.length})
+            </button>
+          )}
+          <div style={styles.balanceChip}>
+            Wallet:{" "}
+            <strong>{balance !== null ? formatPrice(balance) : "—"}</strong>
+          </div>
         </div>
       </div>
 
-      {tools.length === 0 ? (
-        <p style={{ color: "#888", textAlign: "center", marginTop: 40 }}>
-          No tools available right now.
-        </p>
-      ) : (
-        <div style={styles.grid}>
-          {tools.map((tool) => {
-            const canAfford = balance !== null && balance >= tool.price;
-            const isBuying  = purchasing === tool.id;
-            return (
-              <div key={tool.id} style={styles.card}>
-                <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                  {tool.category && (
-                    <span style={styles.categoryBadge}>{tool.category}</span>
+      {/* My Purchases tab */}
+      {showPurchases ? (
+        <div>
+          <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 16 }}>My Purchases</h2>
+          {purchasedList.length === 0 ? (
+            <p style={{ color: "#888" }}>No purchases yet.</p>
+          ) : (
+            <div style={styles.grid}>
+              {purchasedList.map((p) => (
+                <div key={p.toolId} style={{ ...styles.card, borderColor: "#d4f0e0" }}>
+                  <span style={styles.ownedBadge}>Purchased</span>
+                  <h2 style={styles.toolName}>{p.toolName}</h2>
+                  {p.toolDescription && (
+                    <p style={styles.toolDesc}>{p.toolDescription}</p>
                   )}
-                  <span style={styles.audienceBadge}>
-                    {audienceBadge(tool.audience)}
-                  </span>
-                </div>
-                <h2 style={styles.toolName}>{tool.name}</h2>
-                <p style={styles.toolDesc}>{tool.description}</p>
-                <div style={styles.cardFooter}>
-                  <span style={styles.price}>{formatPrice(tool.price)}</span>
-                  <button
-                    style={{
-                      ...styles.buyBtn,
-                      opacity: !canAfford || isBuying ? 0.6 : 1,
-                      cursor: !canAfford || isBuying ? "not-allowed" : "pointer",
-                    }}
-                    disabled={!canAfford || isBuying}
-                    title={!canAfford ? INSUFFICIENT_BALANCE_MSG : undefined}
-                    onClick={() => openConfirm(tool)}
-                  >
-                    {isBuying ? "Processing…" : "Purchase"}
-                  </button>
-                </div>
-                {!canAfford && balance !== null && (
-                  <p style={styles.insufficientNote}>
-                    Top up your wallet in the Imperfectly app to purchase this.
+                  <p style={{ fontSize: 12, color: "#888", margin: "4px 0 0" }}>
+                    Paid: {formatPrice(p.amountCharged)}
                   </p>
-                )}
-              </div>
-            );
-          })}
+                  {p.contentUrl ? (
+                    <a
+                      href={p.contentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={styles.accessBtn}
+                    >
+                      Download / Open ↗
+                    </a>
+                  ) : (
+                    <span style={styles.pendingNote}>
+                      Content coming soon — check back later.
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          <button
+            style={{ ...styles.retryBtn, marginTop: 24 }}
+            onClick={() => setShowPurchases(false)}
+          >
+            ← Back to Store
+          </button>
         </div>
+      ) : (
+        /* Store listing */
+        <>
+          {tools.length === 0 ? (
+            <p style={{ color: "#888", textAlign: "center", marginTop: 40 }}>
+              No tools available right now.
+            </p>
+          ) : (
+            <div style={styles.grid}>
+              {tools.map((tool) => {
+                const owned    = Boolean(purchasedMap[tool.id]);
+                const canAfford = balance !== null && balance >= tool.price;
+                const isBuying  = purchasing === tool.id;
+                const purchase  = purchasedMap[tool.id];
+                return (
+                  <div
+                    key={tool.id}
+                    style={{
+                      ...styles.card,
+                      borderColor: owned ? "#d4f0e0" : "#eee",
+                    }}
+                  >
+                    <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                      {tool.category && (
+                        <span style={styles.categoryBadge}>{tool.category}</span>
+                      )}
+                      <span style={styles.audienceBadge}>
+                        {audienceBadge(tool.audience)}
+                      </span>
+                      {owned && (
+                        <span style={styles.ownedBadge}>Purchased</span>
+                      )}
+                    </div>
+                    <h2 style={styles.toolName}>{tool.name}</h2>
+                    <p style={styles.toolDesc}>{tool.description}</p>
+                    <div style={styles.cardFooter}>
+                      <span style={styles.price}>{formatPrice(tool.price)}</span>
+                      {owned ? (
+                        purchase?.contentUrl ? (
+                          <a
+                            href={purchase.contentUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={styles.accessBtn}
+                          >
+                            Download / Open ↗
+                          </a>
+                        ) : (
+                          <span style={styles.pendingNote}>
+                            Content coming soon
+                          </span>
+                        )
+                      ) : (
+                        <button
+                          style={{
+                            ...styles.buyBtn,
+                            opacity: !canAfford || isBuying ? 0.6 : 1,
+                            cursor: !canAfford || isBuying ? "not-allowed" : "pointer",
+                          }}
+                          disabled={!canAfford || isBuying}
+                          title={!canAfford ? INSUFFICIENT_BALANCE_MSG : undefined}
+                          onClick={() => openConfirm(tool)}
+                        >
+                          {isBuying ? "Processing…" : "Purchase"}
+                        </button>
+                      )}
+                    </div>
+                    {!owned && !canAfford && balance !== null && (
+                      <p style={styles.insufficientNote}>
+                        Top up your wallet in the Imperfectly app to purchase this.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -337,6 +461,14 @@ const styles = {
     padding: "6px 16px",
     fontSize: 14,
     color: "#FF6B22",
+  },
+  tabBtn: {
+    border: "none",
+    borderRadius: 20,
+    padding: "6px 16px",
+    fontSize: 14,
+    fontWeight: 600,
+    cursor: "pointer",
   },
   grid: {
     display: "grid",
@@ -369,6 +501,15 @@ const styles = {
     fontSize: 11,
     color: "#FF6B22",
   },
+  ownedBadge: {
+    display: "inline-block",
+    background: "#e8f5e9",
+    borderRadius: 6,
+    padding: "2px 8px",
+    fontSize: 11,
+    color: "#2e7d32",
+    fontWeight: 600,
+  },
   toolName: { margin: "4px 0 0", fontSize: 17, fontWeight: 600 },
   toolDesc: { margin: 0, fontSize: 14, color: "#666", flex: 1 },
   cardFooter: {
@@ -387,6 +528,22 @@ const styles = {
     fontSize: 14,
     fontWeight: 600,
     cursor: "pointer",
+  },
+  accessBtn: {
+    display: "inline-block",
+    background: "#2e7d32",
+    color: "#fff",
+    borderRadius: 8,
+    padding: "8px 14px",
+    fontSize: 13,
+    fontWeight: 600,
+    textDecoration: "none",
+    whiteSpace: "nowrap",
+  },
+  pendingNote: {
+    fontSize: 12,
+    color: "#888",
+    fontStyle: "italic",
   },
   cancelBtn: {
     background: "#f0f0f0",
