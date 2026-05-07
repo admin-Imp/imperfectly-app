@@ -12,7 +12,7 @@ import { format, addDays, parseISO } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
 
-const TABS = ["Personal Details", "Appointments", "Case Details", "Tools", "Medical History", "Package"] as const;
+const TABS = ["Personal Details", "Appointments", "Case Details", "Assessments", "Medical History", "Package"] as const;
 type Tab = typeof TABS[number];
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -762,8 +762,8 @@ export default function PatientDetail() {
           </>
         )}
 
-        {/* Tools */}
-        {activeTab === "Tools" && (
+        {/* Assessments */}
+        {activeTab === "Assessments" && (
           <CaseReportsCard
             patient={patient}
             reports={caseReportsList}
