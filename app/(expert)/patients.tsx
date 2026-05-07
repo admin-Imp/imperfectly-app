@@ -626,7 +626,7 @@ export default function ExpertPatients() {
           testID="register-patient-btn"
         >
           <Text style={styles.addBtnText}>Add Patient</Text>
-          <Ionicons name="person-add-outline" size={16} color="#fff" />
+          <Text style={{ color: "#fff", fontSize: 20, lineHeight: 22, fontWeight: "600" }}>+</Text>
         </TouchableOpacity>
       </View>
 
