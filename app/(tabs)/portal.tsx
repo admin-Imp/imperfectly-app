@@ -265,14 +265,14 @@ export default function PortalScreen() {
         {/* Details card */}
         <View style={styles.detailsCard}>
           <TouchableOpacity
-            style={styles.detailsCardHeader}
+            style={[styles.detailsCardHeader, { marginBottom: infoExpanded ? 14 : 0 }]}
             onPress={() => setInfoExpanded(p => !p)}
             activeOpacity={0.7}
           >
             <View style={styles.infoIcon}>
               <Ionicons name="id-card-outline" size={16} color={Colors.primary} />
             </View>
-            <Text style={[styles.detailsCardTitle, { flex: 1 }]}>Basic Information</Text>
+            <Text style={[styles.detailsCardTitle, { flex: 1 }]}>Personal Details</Text>
             <Ionicons
               name={infoExpanded ? "chevron-up" : "chevron-down"}
               size={18}
@@ -356,7 +356,7 @@ const styles = StyleSheet.create({
   heroBadgeText:     { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
 
   detailsCard:       { backgroundColor: "#fff", borderRadius: 18, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 8, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  detailsCardHeader: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 },
+  detailsCardHeader: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 2 },
   detailsCardTitle:  { fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
 
   infoRow:   { flexDirection: "row", alignItems: "center", paddingVertical: 12, gap: 14 },
