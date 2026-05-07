@@ -85,22 +85,21 @@ function PatientFormModal({
   const isEdit = editPatient !== null;
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [error, setError] = useState("");
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [walletBalance, setWalletBalance] = useState(0);
+  const [walletLoading, setWalletLoading] = useState(false);
   const qc = useQueryClient();
 
   useEffect(() => {
     if (visible) {
       setForm(isEdit && editPatient ? patientToForm(editPatient) : EMPTY_FORM);
       setError("");
+      setShowConfirm(false);
     }
   }, [visible, editPatient]);
 
   const mutation = useMutation({
     mutationFn: async () => {
-      if (!form.name.trim())  throw new Error("Full name is required");
-      if (!form.phone.trim()) throw new Error("Mobile number is required");
-      if (!form.email.trim()) throw new Error("Email ID is required");
-      if (!form.age.trim())   throw new Error("Age is required");
-      if (!form.gender)       throw new Error("Gender is required");
       const body = {
         name: form.name.trim(),
         phone: form.phone.trim(),
@@ -122,8 +121,29 @@ function PatientFormModal({
       qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
       onSaved();
     },
-    onError: (e: any) => setError(e.message || "Something went wrong"),
+    onError: (e: any) => {
+      setShowConfirm(false);
+      setError(e.message || "Something went wrong");
+    },
   });
+
+  const handleSavePress = async () => {
+    setError("");
+    if (!form.name.trim())  { setError("Full name is required");      return; }
+    if (!form.phone.trim()) { setError("Mobile number is required");  return; }
+    if (!form.email.trim()) { setError("Email ID is required");       return; }
+    if (!form.age.trim())   { setError("Age is required");            return; }
+    if (!form.gender)       { setError("Gender is required");         return; }
+    if (isEdit) { mutation.mutate(); return; }
+    setWalletLoading(true);
+    try {
+      const res = await apiRequest("GET", "/api/expert/wallet");
+      const data = await res.json();
+      setWalletBalance(data.balance ?? 0);
+    } catch {}
+    setWalletLoading(false);
+    setShowConfirm(true);
+  };
 
   const set = (key: keyof FormState) => (val: string) =>
     setForm(f => ({ ...f, [key]: val }));
@@ -226,21 +246,64 @@ function PatientFormModal({
             </View>
           </ScrollView>
 
-          <View style={modal.footer}>
-            <TouchableOpacity style={modal.cancelBtn} onPress={onClose} activeOpacity={0.85}>
-              <Text style={modal.cancelText}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[modal.saveBtn, mutation.isPending && { opacity: 0.6 }]}
-              onPress={() => mutation.mutate()}
-              disabled={mutation.isPending}
-              activeOpacity={0.85}
-            >
-              {mutation.isPending
-                ? <ActivityIndicator color="#fff" size="small" />
-                : <Text style={modal.saveText}>{isEdit ? "Save Changes" : "Register Patient"}</Text>}
-            </TouchableOpacity>
-          </View>
+          {showConfirm ? (
+            <View style={modal.confirmPanel}>
+              <Text style={modal.confirmTitle}>Confirm Add Patient</Text>
+              <View style={modal.confirmRow}>
+                <Text style={modal.confirmLabel}>Cost</Text>
+                <Text style={modal.confirmValue}>₹100</Text>
+              </View>
+              <View style={modal.confirmRow}>
+                <Text style={modal.confirmLabel}>Wallet Balance</Text>
+                <Text style={modal.confirmValue}>₹{Math.floor(walletBalance / 100)}</Text>
+              </View>
+              <View style={modal.confirmRow}>
+                <Text style={modal.confirmLabel}>Balance After</Text>
+                <Text style={[modal.confirmValue, walletBalance < 10000 && { color: "#C62828" }]}>
+                  ₹{Math.floor(walletBalance / 100) - 100}
+                </Text>
+              </View>
+              {walletBalance < 10000 ? (
+                <Text style={modal.confirmError}>Insufficient balance. Please top up your wallet first.</Text>
+              ) : null}
+              <View style={modal.confirmBtns}>
+                <TouchableOpacity
+                  style={modal.confirmCancelBtn}
+                  onPress={() => setShowConfirm(false)}
+                  disabled={mutation.isPending}
+                  activeOpacity={0.85}
+                >
+                  <Text style={modal.confirmCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[modal.confirmOkBtn, (mutation.isPending || walletBalance < 10000) && { opacity: 0.5 }]}
+                  onPress={() => mutation.mutate()}
+                  disabled={mutation.isPending || walletBalance < 10000}
+                  activeOpacity={0.85}
+                >
+                  {mutation.isPending
+                    ? <ActivityIndicator color="#fff" size="small" />
+                    : <Text style={modal.confirmOkText}>Confirm & Add</Text>}
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <View style={modal.footer}>
+              <TouchableOpacity style={modal.cancelBtn} onPress={onClose} activeOpacity={0.85}>
+                <Text style={modal.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[modal.saveBtn, (mutation.isPending || walletLoading) && { opacity: 0.6 }]}
+                onPress={handleSavePress}
+                disabled={mutation.isPending || walletLoading}
+                activeOpacity={0.85}
+              >
+                {walletLoading
+                  ? <ActivityIndicator color="#fff" size="small" />
+                  : <Text style={modal.saveText}>{isEdit ? "Save Changes" : "Add Patient"}</Text>}
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -762,6 +825,17 @@ const modal = StyleSheet.create({
   cancelText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
   saveBtn: { flex: 2, paddingVertical: 14, alignItems: "center", borderRadius: 12, backgroundColor: Colors.primary },
   saveText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  confirmPanel: { margin: 16, borderRadius: 14, borderWidth: 1.5, borderColor: Colors.borderLight, backgroundColor: "#fff", padding: 16, gap: 10 },
+  confirmTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 4 },
+  confirmRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  confirmLabel: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  confirmValue: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  confirmError: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#C62828", marginTop: 2 },
+  confirmBtns: { flexDirection: "row", gap: 10, marginTop: 6 },
+  confirmCancelBtn: { flex: 1, paddingVertical: 12, alignItems: "center", borderRadius: 10, borderWidth: 1.5, borderColor: Colors.borderLight },
+  confirmCancelText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
+  confirmOkBtn: { flex: 2, paddingVertical: 12, alignItems: "center", borderRadius: 10, backgroundColor: Colors.primary },
+  confirmOkText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
 });
 
 const bk = StyleSheet.create({
