@@ -37,6 +37,7 @@ export default function PortalScreen() {
   const [pwError, setPwError]         = useState("");
   const [showPw, setShowPw]           = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [infoExpanded, setInfoExpanded] = useState(true);
 
   useEffect(() => {
     getStoredPw().then(stored => setLockState(stored ? "locked" : "set-password"));
@@ -222,8 +223,6 @@ export default function PortalScreen() {
   }
 
   // ── Unlocked — patient details ──────────────────────────────────────────────
-  const [infoExpanded, setInfoExpanded] = useState(true);
-
   const INFO_ROWS: { icon: any; label: string; value: string | undefined }[] = [
     { icon: "mail-outline",      label: "Email",    value: user?.email },
     { icon: "call-outline",      label: "Phone",    value: user?.phone },
