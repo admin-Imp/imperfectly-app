@@ -625,8 +625,8 @@ export default function ExpertPatients() {
           activeOpacity={0.85}
           testID="register-patient-btn"
         >
-          <Ionicons name="person-add-outline" size={16} color="#fff" />
           <Text style={styles.addBtnText}>Add Patient</Text>
+          <Ionicons name="person-add-outline" size={16} color="#fff" />
         </TouchableOpacity>
       </View>
 
