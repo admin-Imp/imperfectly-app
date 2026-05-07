@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, Alert, Platform,
-  TextInput, KeyboardAvoidingView, ScrollView, ActivityIndicator,
+  TextInput, KeyboardAvoidingView, ScrollView, ActivityIndicator, Image,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
+import { useAuth } from "@/contexts/AuthContext";
 
 const LOCK_KEY = "portal_lock_password_v1";
 
@@ -23,8 +24,13 @@ async function clearStoredPw() {
 
 type LockState = "loading" | "set-password" | "locked" | "unlocked";
 
+function initials(name: string) {
+  return name.split(" ").filter(Boolean).slice(0, 2).map(p => p[0]).join("").toUpperCase();
+}
+
 export default function PortalScreen() {
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const [lockState, setLockState]     = useState<LockState>("loading");
   const [pw, setPw]                   = useState("");
   const [confirmPw, setConfirmPw]     = useState("");
@@ -215,16 +221,84 @@ export default function PortalScreen() {
     );
   }
 
-  // ── Unlocked ────────────────────────────────────────────────────────────────
+  // ── Unlocked — patient details ──────────────────────────────────────────────
+  const INFO_ROWS: { icon: any; label: string; value: string | undefined }[] = [
+    { icon: "mail-outline",      label: "Email",    value: user?.email },
+    { icon: "call-outline",      label: "Phone",    value: user?.phone },
+    { icon: "calendar-outline",  label: "Age",      value: user?.age ? `${user.age} years` : undefined },
+    { icon: "location-outline",  label: "City",     value: user?.city },
+    { icon: "map-outline",       label: "ZIP Code", value: user?.zipCode },
+  ].filter(r => !!r.value);
+
   return (
-    <View style={{ flex: 1, backgroundColor: "#fff", paddingTop: insets.top }}>
-      <View style={styles.unlockedHeader}>
-        <Text style={styles.unlockedTitle}>Portal</Text>
-        <TouchableOpacity onPress={handleLock} style={styles.lockBtn} activeOpacity={0.7} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <Ionicons name="lock-closed-outline" size={18} color={Colors.primary} />
+    <View style={{ flex: 1, backgroundColor: "#FBF7F4" }}>
+      {/* Header bar */}
+      <View style={[styles.unlockedHeader, { paddingTop: insets.top + 12 }]}>
+        <Text style={styles.unlockedTitle}>My Portal</Text>
+        <TouchableOpacity onPress={handleLock} style={styles.lockBtn} activeOpacity={0.7}>
+          <Ionicons name="lock-closed-outline" size={16} color={Colors.primary} />
           <Text style={styles.lockBtnText}>Lock</Text>
         </TouchableOpacity>
       </View>
+
+      <ScrollView
+        contentContainerStyle={[styles.detailsScroll, { paddingBottom: insets.bottom + 32 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Avatar + name hero */}
+        <LinearGradient colors={[Colors.primary, "#FF9A5C"]} style={styles.avatarCard}>
+          {user?.profileImage ? (
+            <Image source={{ uri: user.profileImage }} style={styles.avatar} />
+          ) : (
+            <View style={styles.avatarFallback}>
+              <Text style={styles.avatarInitials}>{user ? initials(user.fullName) : "?"}</Text>
+            </View>
+          )}
+          <Text style={styles.heroName}>{user?.fullName ?? "—"}</Text>
+          <View style={styles.heroBadge}>
+            <Ionicons name="person-outline" size={12} color={Colors.primary} />
+            <Text style={styles.heroBadgeText}>Patient</Text>
+          </View>
+        </LinearGradient>
+
+        {/* Details card */}
+        <View style={styles.detailsCard}>
+          <View style={styles.detailsCardHeader}>
+            <Ionicons name="id-card-outline" size={16} color={Colors.primary} />
+            <Text style={styles.detailsCardTitle}>Basic Information</Text>
+          </View>
+
+          {INFO_ROWS.length === 0 ? (
+            <Text style={styles.noData}>No profile details available.</Text>
+          ) : (
+            INFO_ROWS.map((row, i) => (
+              <View key={row.label}>
+                {i > 0 && <View style={styles.divider} />}
+                <View style={styles.infoRow}>
+                  <View style={styles.infoIcon}>
+                    <Ionicons name={row.icon} size={16} color={Colors.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.infoLabel}>{row.label}</Text>
+                    <Text style={styles.infoValue}>{row.value}</Text>
+                  </View>
+                </View>
+              </View>
+            ))
+          )}
+        </View>
+
+        {/* Bio card */}
+        {!!user?.bio && (
+          <View style={styles.detailsCard}>
+            <View style={styles.detailsCardHeader}>
+              <Ionicons name="document-text-outline" size={16} color={Colors.primary} />
+              <Text style={styles.detailsCardTitle}>About</Text>
+            </View>
+            <Text style={styles.bioText}>{user.bio}</Text>
+          </View>
+        )}
+      </ScrollView>
     </View>
   );
 }
@@ -252,8 +326,31 @@ const styles = StyleSheet.create({
   resetBtn:     { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 20, paddingVertical: 8 },
   resetBtnText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
 
-  unlockedHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: "#F0F0F0" },
-  unlockedTitle:  { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  unlockedHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 14, backgroundColor: "#FBF7F4" },
+  unlockedTitle:  { fontSize: 22, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   lockBtn:        { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "08" },
   lockBtnText:    { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+
+  detailsScroll:     { padding: 16, gap: 14 },
+
+  avatarCard:        { borderRadius: 20, padding: 28, alignItems: "center", marginBottom: 2 },
+  avatar:            { width: 88, height: 88, borderRadius: 44, borderWidth: 3, borderColor: "rgba(255,255,255,0.5)", marginBottom: 14 },
+  avatarFallback:    { width: 88, height: 88, borderRadius: 44, backgroundColor: "rgba(255,255,255,0.25)", alignItems: "center", justifyContent: "center", marginBottom: 14, borderWidth: 3, borderColor: "rgba(255,255,255,0.4)" },
+  avatarInitials:    { fontSize: 32, fontFamily: "Inter_700Bold", color: "#fff" },
+  heroName:          { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff", marginBottom: 8 },
+  heroBadge:         { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "rgba(255,255,255,0.9)", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 5 },
+  heroBadgeText:     { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+
+  detailsCard:       { backgroundColor: "#fff", borderRadius: 18, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 8, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  detailsCardHeader: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 },
+  detailsCardTitle:  { fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+
+  infoRow:   { flexDirection: "row", alignItems: "center", paddingVertical: 12, gap: 14 },
+  infoIcon:  { width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.primary + "12", alignItems: "center", justifyContent: "center" },
+  infoLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 3 },
+  infoValue: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+  divider:   { height: 1, backgroundColor: "#F5F5F5" },
+  noData:    { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, paddingVertical: 12 },
+
+  bioText:   { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 22, paddingBottom: 12 },
 });
