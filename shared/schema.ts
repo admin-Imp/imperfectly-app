@@ -469,6 +469,8 @@ export const portalToolPurchases = pgTable("portal_tool_purchases", {
   amountCharged: integer("amount_charged").notNull(),
   // Unique across the table — any duplicate key returns the existing row (idempotent)
   idempotencyKey: text("idempotency_key").notNull().unique(),
+  // 'completed' on initial purchase; 'refunded' after admin issues a refund (single-use)
+  status: text("status").notNull().default("completed"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

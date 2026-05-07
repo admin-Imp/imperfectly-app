@@ -4380,6 +4380,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ── Admin: Portal Tool Purchases (list + refund) ──────────────────────────
+  app.get("/api/admin/portal-tools/purchases", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const rawLimit = parseInt(String(req.query.limit ?? "200"));
+      const rawOffset = parseInt(String(req.query.offset ?? "0"));
+      const limit = isNaN(rawLimit) || rawLimit < 1 ? 200 : Math.min(rawLimit, 500);
+      const offset = isNaN(rawOffset) || rawOffset < 0 ? 0 : rawOffset;
+      const purchases = await storage.getAllPortalToolPurchases({ limit, offset });
+      res.json(purchases);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/admin/portal-tools/purchases/:id/refund", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid purchase id" });
+      const result = await storage.refundPortalToolPurchase(id);
+      res.json({ success: true, newBalance: result.newBalance });
+    } catch (error: any) {
+      if (error.message === "Purchase not found") return res.status(404).json({ error: error.message });
+      if (error.message === "Purchase has already been refunded") return res.status(409).json({ error: error.message });
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // ── Bridge: wallet balance (portal → app) ─────────────────────────────────
   //
   // Called by the portal to show the user's current app wallet balance in

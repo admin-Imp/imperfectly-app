@@ -2181,12 +2181,35 @@ async function retrySyncEvent(id) {
 
 async function loadPortalTools() {
   const el = document.getElementById('section-portal-tools');
-  el.innerHTML = `<div class="header"><h2>Portal Tools</h2><button class="btn btn-primary" style="width:auto" onclick="openCreatePortalTool()">+ Add Tool</button></div><div id="portal-tools-list"><p style="color:#6b6b6b">Loading…</p></div>`;
+  el.innerHTML = `<div class="header"><h2>Portal Tools</h2></div>
+    <div style="display:flex;gap:12px;margin-bottom:16px">
+      <button class="btn" id="pt-tab-tools" style="width:auto;background:#FF6B2C;color:#fff" onclick="switchPortalToolsTab('tools')">Tools</button>
+      <button class="btn" id="pt-tab-purchases" style="width:auto" onclick="switchPortalToolsTab('purchases')">Purchases</button>
+    </div>
+    <div id="pt-panel-tools"></div>
+    <div id="pt-panel-purchases" style="display:none"></div>`;
+  await loadPortalToolsList();
+}
+
+async function switchPortalToolsTab(tab) {
+  ['tools','purchases'].forEach(t => {
+    const btn = document.getElementById('pt-tab-'+t);
+    const panel = document.getElementById('pt-panel-'+t);
+    if (btn) { btn.style.background = t === tab ? '#FF6B2C' : ''; btn.style.color = t === tab ? '#fff' : ''; }
+    if (panel) panel.style.display = t === tab ? 'block' : 'none';
+  });
+  if (tab === 'tools') await loadPortalToolsList();
+  if (tab === 'purchases') await loadPortalToolPurchases();
+}
+
+async function loadPortalToolsList() {
+  const listEl = document.getElementById('pt-panel-tools');
+  if (!listEl) return;
+  listEl.innerHTML = `<div style="display:flex;justify-content:flex-end;margin-bottom:12px"><button class="btn btn-primary" style="width:auto" onclick="openCreatePortalTool()">+ Add Tool</button></div><p style="color:#6b6b6b">Loading…</p>`;
   const tools = await apiFetch(API+'/portal-tools');
   if (!tools) return;
-  const listEl = document.getElementById('portal-tools-list');
   if (!tools.length) {
-    listEl.innerHTML = '<div class="card"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="#ccc" stroke-width="1.5" width="48" height="48" style="margin-bottom:12px"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><p>No portal tools yet. Add one to get started.</p></div></div>';
+    listEl.innerHTML = `<div style="display:flex;justify-content:flex-end;margin-bottom:12px"><button class="btn btn-primary" style="width:auto" onclick="openCreatePortalTool()">+ Add Tool</button></div><div class="card"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="#ccc" stroke-width="1.5" width="48" height="48" style="margin-bottom:12px"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><p>No portal tools yet. Add one to get started.</p></div></div>`;
     return;
   }
   const audienceBadge = (a) => {
@@ -2194,7 +2217,8 @@ async function loadPortalTools() {
     const [fg, bg] = (colors[a] || '#555:#eee').split(':');
     return `<span style="background:${bg};color:${fg};border-radius:20px;padding:2px 9px;font-size:11px;font-weight:600;white-space:nowrap">${a}</span>`;
   };
-  listEl.innerHTML = `<div class="card" style="padding:0;overflow:hidden">
+  listEl.innerHTML = `<div style="display:flex;justify-content:flex-end;margin-bottom:12px"><button class="btn btn-primary" style="width:auto" onclick="openCreatePortalTool()">+ Add Tool</button></div>
+    <div class="card" style="padding:0;overflow:hidden">
     <table style="width:100%;border-collapse:collapse">
       <thead><tr style="background:#f9f9f9">
         <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Name</th>
@@ -2228,6 +2252,81 @@ async function loadPortalTools() {
         </tr>`).join('')}
       </tbody>
     </table></div>`;
+}
+
+async function loadPortalToolPurchases() {
+  const el = document.getElementById('pt-panel-purchases');
+  if (!el) return;
+  el.innerHTML = '<p style="color:#6b6b6b;padding:16px">Loading…</p>';
+  const purchases = await apiFetch(API+'/portal-tools/purchases');
+  if (!purchases) return;
+  if (!purchases.length) { el.innerHTML = '<div class="card"><p style="color:#6b6b6b">No portal tool purchases yet.</p></div>'; return; }
+  el.innerHTML = `<div class="card" style="padding:0;overflow:hidden">
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr style="background:#f9f9f9">
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">#</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Tool</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Buyer ID</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">For Patient ID</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Amount</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Date</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Status</th>
+        <th style="padding:12px 16px;text-align:right;font-size:13px;color:#6b6b6b;font-weight:600">Actions</th>
+      </tr></thead>
+      <tbody>${purchases.map(p => {
+        const isRefunded = p.status === 'refunded';
+        return `<tr style="border-top:1px solid #f0f0f0${isRefunded?';opacity:0.7':''}">
+          <td style="padding:12px 16px;font-size:13px;color:#6b6b6b">#${p.id}</td>
+          <td style="padding:12px 16px;font-size:14px;font-weight:600;color:#1a1a1a">${p.toolName||'—'}</td>
+          <td style="padding:12px 16px;font-size:12px;font-family:monospace;color:#6b6b6b">${p.buyerUserId?.substring(0,8)}…</td>
+          <td style="padding:12px 16px;font-size:12px;font-family:monospace;color:#6b6b6b">${p.forPatientId?p.forPatientId.substring(0,8)+'…':'—'}</td>
+          <td style="padding:12px 16px;font-weight:700;color:${isRefunded?'#6b6b6b':'#C62828'}">${isRefunded?'':'−'}₹${(p.amountCharged/100).toLocaleString('en-IN')}</td>
+          <td style="padding:12px 16px;font-size:12px;color:#6b6b6b">${new Date(p.createdAt).toLocaleDateString()}</td>
+          <td style="padding:12px 16px">
+            ${isRefunded
+              ? '<span style="padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600;background:#E3F2FD;color:#1565C0">Refunded</span>'
+              : '<span style="padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600;background:#E8F5E9;color:#2E7D32">Completed</span>'}
+          </td>
+          <td style="padding:12px 16px;text-align:right">
+            ${isRefunded
+              ? '<span style="font-size:12px;color:#999">—</span>'
+              : `<button class="btn" style="width:auto;padding:5px 12px;font-size:12px;background:#1565C0;color:#fff;border:none" onclick="refundPortalToolPurchase(${p.id},'${(p.toolName||'').replace(/'/g,"\\'")}',${p.amountCharged})">Refund</button>`}
+          </td>
+        </tr>`;
+      }).join('')}
+      </tbody>
+    </table></div>`;
+}
+
+async function refundPortalToolPurchase(id, toolName, amountCharged) {
+  const amtStr = '₹'+(amountCharged/100).toLocaleString('en-IN');
+  if (!confirm(`Refund ${amtStr} to buyer for "${toolName}" (purchase #${id})?\n\nThis will credit their wallet and cannot be undone.`)) return;
+  let httpRes;
+  try {
+    httpRes = await fetch(API+'/portal-tools/purchases/'+id+'/refund', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer '+token, 'Content-Type': 'application/json' }
+    });
+  } catch(e) {
+    alert('Network error — please try again.');
+    return;
+  }
+  const data = await httpRes.json().catch(() => ({}));
+  if (httpRes.status === 409) {
+    alert('This purchase has already been refunded.');
+    await loadPortalToolPurchases();
+    return;
+  }
+  if (httpRes.status === 404) {
+    alert('Purchase not found.');
+    return;
+  }
+  if (!httpRes.ok) {
+    alert('Refund failed: ' + (data.error || 'Unexpected error. Please try again.'));
+    return;
+  }
+  alert(`Refund issued. Buyer's new wallet balance: ₹${(data.newBalance/100).toLocaleString('en-IN')}`);
+  await loadPortalToolPurchases();
 }
 
 function openCreatePortalTool() {

@@ -2531,6 +2531,7 @@ export const storage = {
       forPatientId: portalToolPurchases.forPatientId,
       amountCharged: portalToolPurchases.amountCharged,
       currency: portalTools.currency,
+      status: portalToolPurchases.status,
       createdAt: portalToolPurchases.createdAt,
     })
     .from(portalToolPurchases)
@@ -2539,6 +2540,62 @@ export const storage = {
     .limit(opts?.limit ?? 200)
     .offset(opts?.offset ?? 0);
     return rows;
+  },
+
+  // Credit the buyer's wallet and mark the purchase as refunded — all in one transaction.
+  // The status transition is guarded atomically: the UPDATE only matches rows where
+  // status='completed', so a concurrent request that also reaches this point will
+  // get 0 rows back and be rejected before any wallet credit occurs.
+  // Throws if the purchase doesn't exist or has already been refunded.
+  async refundPortalToolPurchase(purchaseId: number): Promise<{ newBalance: number }> {
+    return db.transaction(async (tx) => {
+      // Atomically claim the refund by transitioning status from 'completed' → 'refunded'.
+      // RETURNING gives us the purchase data we need for the subsequent wallet writes.
+      // If 0 rows come back the row is either missing or already refunded — we
+      // distinguish those two cases with a secondary read only when we need to.
+      const [claimed] = await tx.update(portalToolPurchases)
+        .set({ status: "refunded" })
+        .where(and(eq(portalToolPurchases.id, purchaseId), eq(portalToolPurchases.status, "completed")))
+        .returning({
+          id: portalToolPurchases.id,
+          buyerUserId: portalToolPurchases.buyerUserId,
+          amountCharged: portalToolPurchases.amountCharged,
+          toolId: portalToolPurchases.toolId,
+        });
+
+      if (!claimed) {
+        // Either not found or already refunded — check which.
+        const [existing] = await tx.select({ status: portalToolPurchases.status })
+          .from(portalToolPurchases).where(eq(portalToolPurchases.id, purchaseId));
+        if (!existing) throw new Error("Purchase not found");
+        throw new Error("Purchase has already been refunded");
+      }
+
+      // Resolve tool name for the transaction description
+      const [tool] = await tx.select({ name: portalTools.name }).from(portalTools).where(eq(portalTools.id, claimed.toolId));
+      const toolName = tool?.name ?? "Unknown Tool";
+
+      // Ensure the wallet row exists before crediting
+      await this.getOrCreateWallet(claimed.buyerUserId, tx);
+
+      // Credit wallet
+      await tx.update(wallets)
+        .set({ balance: sql`${wallets.balance} + ${claimed.amountCharged}`, updatedAt: new Date() })
+        .where(eq(wallets.userId, claimed.buyerUserId));
+
+      const [{ newBal }] = await tx.select({ newBal: wallets.balance }).from(wallets).where(eq(wallets.userId, claimed.buyerUserId));
+
+      // Wallet transaction record
+      await tx.insert(walletTransactions).values({
+        userId: claimed.buyerUserId,
+        type: "refund",
+        amount: claimed.amountCharged,
+        description: `Refund: Portal: ${toolName}`,
+        status: "completed",
+      });
+
+      return { newBalance: newBal ?? 0 };
+    });
   },
 
   // Atomic wallet deduction + purchase record + wallet transaction.
