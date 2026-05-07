@@ -899,11 +899,11 @@ const s = StyleSheet.create({
   complaintSavedText: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#2E7D32" },
 
   // Tool card
-  toolCard: { backgroundColor: "#fff", borderRadius: 16, padding: 20, marginBottom: 12, shadowColor: "#000", shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
-  toolCardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
-  toolIconWrap: { width: 48, height: 48, borderRadius: 14, backgroundColor: Colors.primary + "12", alignItems: "center", justifyContent: "center" },
-  toolCardTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 6 },
-  toolCardDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 20, marginBottom: 18 },
+  toolCard: { backgroundColor: "#fff", borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, marginBottom: 12, shadowColor: "#000", shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  toolCardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
+  toolIconWrap: { width: 38, height: 38, borderRadius: 11, backgroundColor: Colors.primary + "12", alignItems: "center", justifyContent: "center" },
+  toolCardTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 4 },
+  toolCardDesc: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 17, marginBottom: 12 },
   lockedBadge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#F5F5F5", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
   lockedBadgeText: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#666" },
   unlockedBadge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#E8F5E9", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
