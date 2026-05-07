@@ -12,7 +12,7 @@ import { format, addDays, parseISO } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
 
-const TABS = ["Personal Details", "Appointments", "Case Details", "Medical History", "Assessments", "Package"] as const;
+const TABS = ["Personal Details", "Appointments", "MH History", "Medical History", "Assessments", "Package"] as const;
 type Tab = typeof TABS[number];
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -600,8 +600,8 @@ export default function PatientDetail() {
           )
         )}
 
-        {/* Case Details */}
-        {activeTab === "Case Details" && (
+        {/* MH History */}
+        {activeTab === "MH History" && (
           <>
             <View style={s.card}>
               <View style={s.complaintHeader}>
