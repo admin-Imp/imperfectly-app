@@ -771,40 +771,63 @@ function CaseReportsCard({ patient, onUnlocked }: { patient: PrivatePatient | nu
   const [loading, setLoading] = useState(false);
   const unlocked = !!patient?.caseReportsUnlocked;
 
-  const handleUnlock = () => {
+  const doUnlock = async () => {
+    if (!patient) return;
+    setLoading(true);
+    try {
+      const res = await apiRequest(
+        "POST",
+        `/api/expert/private-patients/${patient.id}/unlock-feature`,
+        { feature: "caseReports" }
+      );
+      if (res.ok) {
+        onUnlocked();
+      } else {
+        const data = await res.json();
+        if (res.status === 402) {
+          Alert.alert("Insufficient Balance", "Your wallet balance is too low.\n\nPlease top up your wallet and try again.");
+        } else {
+          Alert.alert("Error", data?.error || "Something went wrong.");
+        }
+      }
+    } catch {
+      Alert.alert("Error", "Could not process the request.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUnlock = async () => {
+    if (!patient) return;
+    setLoading(true);
+    let balance = 0;
+    try {
+      const res = await apiRequest("GET", "/api/expert/wallet");
+      if (res.ok) {
+        const data = await res.json();
+        balance = data.balance ?? 0;
+      }
+    } catch {}
+    setLoading(false);
+
+    const balanceRs = Math.floor(balance / 100);
+    const cost = 50;
+    const remaining = balanceRs - cost;
+
+    if (balance < cost * 100) {
+      Alert.alert(
+        "Insufficient Balance",
+        `Your current wallet balance is ₹${balanceRs}.\n\nYou need ₹${cost} to unlock Case Reports. Please top up your wallet and try again.`
+      );
+      return;
+    }
+
     Alert.alert(
       "Unlock Case Reports",
-      "₹50 will be deducted from your expert wallet. This cannot be undone.",
+      `Feature: Case Reports\nCost: ₹${cost}\nWallet Balance: ₹${balanceRs}\nBalance After: ₹${remaining}\n\nThis is a one-time charge and cannot be undone.`,
       [
         { text: "Cancel", style: "cancel" },
-        {
-          text: "Unlock for ₹50",
-          onPress: async () => {
-            if (!patient) return;
-            setLoading(true);
-            try {
-              const res = await apiRequest(
-                "POST",
-                `/api/expert/private-patients/${patient.id}/unlock-feature`,
-                { feature: "caseReports" }
-              );
-              if (res.ok) {
-                onUnlocked();
-              } else {
-                const data = await res.json();
-                if (res.status === 402) {
-                  Alert.alert("Insufficient Balance", "Please top up your wallet and try again.");
-                } else {
-                  Alert.alert("Error", data?.error || "Something went wrong.");
-                }
-              }
-            } catch {
-              Alert.alert("Error", "Could not process the request.");
-            } finally {
-              setLoading(false);
-            }
-          },
-        },
+        { text: "Confirm & Unlock", onPress: doUnlock },
       ]
     );
   };
