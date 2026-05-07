@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   Platform, ActivityIndicator, Alert, Modal,
@@ -8,7 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { format, addDays, parseISO } from "date-fns";
+import { format, addDays, parseISO, subDays, isAfter, startOfDay } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
 
@@ -290,6 +290,237 @@ function BookingModal({ visible, patientId, patientName, onClose, onBooked }: {
         </View>
       </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+// ── Moods / Journal Tab ───────────────────────────────────────────────────────
+
+const MOOD_META: Record<string, { emoji: string; label: string; color: string }> = {
+  happy:    { emoji: "😄", label: "Very Happy", color: "#43A047" },
+  calm:     { emoji: "🙂", label: "Happy",      color: "#66BB6A" },
+  stressed: { emoji: "😐", label: "Neutral",    color: "#42A5F5" },
+  sad:      { emoji: "😟", label: "Sad",        color: "#FB8C00" },
+  angry:    { emoji: "😡", label: "Very Sad",   color: "#E53935" },
+};
+const MOOD_VAL: Record<string, number> = { happy: 5, calm: 4, stressed: 3, sad: 2, angry: 1 };
+const MOOD_KEYS = ["happy", "calm", "stressed", "sad", "angry"];
+const CHART_BAR_H = 96;
+
+function moodBarColor(avg: number): string {
+  if (avg >= 4.5) return "#43A047";
+  if (avg >= 3.5) return "#66BB6A";
+  if (avg >= 2.5) return "#42A5F5";
+  if (avg >= 1.5) return "#FB8C00";
+  return "#E53935";
+}
+
+function MoodsJournalTab({ patientId }: { patientId: number }) {
+  const [period, setPeriod] = useState<"week" | "month">("week");
+  const [expandedJournal, setExpandedJournal] = useState<number | null>(null);
+
+  const { data: moodData = [], isLoading: moodLoading } = useQuery<any[]>({
+    queryKey: ["/api/expert/private-patients", patientId, "mood"],
+    refetchInterval: 30000,
+  });
+
+  const { data: journalData = [], isLoading: journalLoading } = useQuery<any[]>({
+    queryKey: ["/api/expert/private-patients", patientId, "journal"],
+    refetchInterval: 30000,
+  });
+
+  const days = period === "week" ? 7 : 30;
+
+  const buckets = useMemo(() => {
+    const now = new Date();
+    return Array.from({ length: days }, (_, i) => {
+      const d = subDays(now, days - 1 - i);
+      const dateStr = format(d, "yyyy-MM-dd");
+      const dayMoods = moodData.filter((m: any) => format(new Date(m.createdAt), "yyyy-MM-dd") === dateStr);
+      const avg = dayMoods.length > 0
+        ? dayMoods.reduce((sum: number, m: any) => sum + (MOOD_VAL[m.mood] ?? 3), 0) / dayMoods.length
+        : 0;
+      return {
+        label: period === "week" ? format(d, "EEE") : format(d, "d"),
+        avg,
+        count: dayMoods.length,
+      };
+    });
+  }, [moodData, period, days]);
+
+  const breakdown = useMemo(() => {
+    const counts: Record<string, number> = {};
+    moodData.forEach((m: any) => { counts[m.mood] = (counts[m.mood] || 0) + 1; });
+    return counts;
+  }, [moodData]);
+
+  const notConnected = moodData.length === 0 && journalData.length === 0 && !moodLoading && !journalLoading;
+  const labelStep = period === "week" ? 1 : 5;
+
+  return (
+    <>
+      {/* ── Mood Chart ── */}
+      <View style={s.card}>
+        <View style={{ padding: 16 }}>
+          {/* Header */}
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center" }}>
+                <Ionicons name="heart-outline" size={15} color={Colors.primary} />
+              </View>
+              <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.textPrimary }}>Mood Trends</Text>
+            </View>
+            <View style={{ flexDirection: "row", gap: 6 }}>
+              {(["week", "month"] as const).map(p => (
+                <TouchableOpacity
+                  key={p}
+                  onPress={() => setPeriod(p)}
+                  style={{
+                    paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20,
+                    backgroundColor: period === p ? Colors.primary : "#F0F0F0",
+                  }}
+                >
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: period === p ? "#fff" : Colors.textSecondary }}>
+                    {p === "week" ? "Week" : "Month"}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {moodLoading ? (
+            <ActivityIndicator color={Colors.primary} style={{ marginVertical: 28 }} />
+          ) : notConnected ? (
+            <View style={{ alignItems: "center", paddingVertical: 24 }}>
+              <Text style={{ fontSize: 28, marginBottom: 10 }}>📱</Text>
+              <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 4 }}>Not connected</Text>
+              <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 20 }}>
+                Mood data will appear once the patient logs in with this email address.
+              </Text>
+            </View>
+          ) : moodData.length === 0 ? (
+            <View style={{ alignItems: "center", paddingVertical: 24 }}>
+              <Text style={{ fontSize: 28, marginBottom: 10 }}>📊</Text>
+              <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center" }}>
+                No mood entries logged in this period.
+              </Text>
+            </View>
+          ) : (
+            <>
+              {/* Bar chart */}
+              <View style={{ flexDirection: "row", alignItems: "flex-end", height: CHART_BAR_H + 22, gap: period === "week" ? 5 : 2 }}>
+                {buckets.map((b, i) => {
+                  const barH = b.count > 0 ? Math.max(10, (b.avg / 5) * CHART_BAR_H) : 4;
+                  const color = b.count > 0 ? moodBarColor(b.avg) : "#EBEBEB";
+                  const showLabel = i % labelStep === 0 || i === buckets.length - 1;
+                  return (
+                    <View key={i} style={{ flex: 1, alignItems: "center", justifyContent: "flex-end", height: CHART_BAR_H + 22 }}>
+                      <View style={{ width: "80%", height: barH, borderRadius: 4, backgroundColor: color }} />
+                      {showLabel ? (
+                        <Text style={{ fontSize: 9, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 4, textAlign: "center" }}>{b.label}</Text>
+                      ) : (
+                        <View style={{ height: 16 }} />
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+
+              {/* Y-axis labels on right */}
+              <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 8, gap: 6, flexWrap: "wrap" }}>
+                {[
+                  { emoji: "😄", label: "Very Happy", min: 4.5 },
+                  { emoji: "🙂", label: "Happy",      min: 3.5 },
+                  { emoji: "😐", label: "Neutral",    min: 2.5 },
+                  { emoji: "😟", label: "Sad",        min: 1.5 },
+                  { emoji: "😡", label: "Very Sad",   min: 0   },
+                ].map(y => (
+                  <Text key={y.label} style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight }}>{y.emoji} {y.label}</Text>
+                ))}
+              </View>
+
+              {/* Breakdown pills */}
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 }}>
+                {MOOD_KEYS.filter(k => breakdown[k] > 0).map(k => {
+                  const m = MOOD_META[k];
+                  return (
+                    <View key={k} style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: m.color + "18", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 }}>
+                      <Text style={{ fontSize: 14 }}>{m.emoji}</Text>
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: m.color }}>{m.label}</Text>
+                      <View style={{ backgroundColor: m.color, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 1 }}>
+                        <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#fff" }}>{breakdown[k]}</Text>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+
+              <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 10 }}>
+                {moodData.length} mood {moodData.length === 1 ? "entry" : "entries"} total
+              </Text>
+            </>
+          )}
+        </View>
+      </View>
+
+      {/* ── Journal Entries ── */}
+      <Text style={s.sectionLabel}>Journal Entries</Text>
+
+      {journalLoading ? (
+        <ActivityIndicator color={Colors.primary} style={{ marginTop: 16 }} />
+      ) : journalData.length === 0 ? (
+        <View style={s.emptyCard}>
+          <View style={s.emptyIconWrap}>
+            <Ionicons name="journal-outline" size={24} color={Colors.primary} />
+          </View>
+          <Text style={s.emptyTitle}>No journal entries</Text>
+          <Text style={s.emptyDesc}>
+            {notConnected
+              ? "Journal entries will appear once the patient logs into the app."
+              : "This patient hasn't written any journal entries yet."}
+          </Text>
+        </View>
+      ) : (
+        journalData.map((entry: any) => {
+          const isExpanded = expandedJournal === entry.id;
+          const preview = entry.content.length > 120 ? entry.content.slice(0, 120) + "…" : entry.content;
+          const tags: string[] = entry.tags
+            ? entry.tags.split(",").map((t: string) => t.trim()).filter(Boolean)
+            : [];
+          return (
+            <TouchableOpacity
+              key={entry.id}
+              activeOpacity={0.85}
+              onPress={() => setExpandedJournal(isExpanded ? null : entry.id)}
+              style={[s.card, { marginBottom: 10 }]}
+            >
+              <View style={{ padding: 14 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <Ionicons name="calendar-outline" size={12} color={Colors.textLight} />
+                    <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary }}>
+                      {format(new Date(entry.createdAt), "d MMM yyyy, h:mm a")}
+                    </Text>
+                  </View>
+                  <Ionicons name={isExpanded ? "chevron-up-outline" : "chevron-down-outline"} size={16} color={Colors.textLight} />
+                </View>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 22 }}>
+                  {isExpanded ? entry.content : preview}
+                </Text>
+                {tags.length > 0 && (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
+                    {tags.map((tag: string) => (
+                      <View key={tag} style={{ backgroundColor: Colors.primary + "12", borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3 }}>
+                        <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.primary }}>#{tag}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            </TouchableOpacity>
+          );
+        })
+      )}
+    </>
   );
 }
 
@@ -835,7 +1066,7 @@ export default function PatientDetail() {
 
         {/* Moods/Journal */}
         {activeTab === "Moods/Journal" && (
-          <EmptyState icon="journal-outline" title="No entries yet" desc="This patient's mood and journal entries will appear here." />
+          <MoodsJournalTab patientId={patientId} />
         )}
 
         {/* eRx */}

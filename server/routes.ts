@@ -1304,6 +1304,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ── Expert: Patient Mood & Journal (read-only, linked via email) ─────────────
+  app.get("/api/expert/private-patients/:id/mood", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const patient = await storage.getExpertPrivatePatientById(id, doctorId);
+      if (!patient) return res.status(404).json({ error: "Patient not found" });
+      if (!patient.email) return res.json([]);
+      const user = await storage.getUserByEmail(patient.email.toLowerCase().trim());
+      if (!user) return res.json([]);
+      const entries = await storage.getMoodEntries(user.id);
+      res.json(entries);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/expert/private-patients/:id/journal", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const patient = await storage.getExpertPrivatePatientById(id, doctorId);
+      if (!patient) return res.status(404).json({ error: "Patient not found" });
+      if (!patient.email) return res.json([]);
+      const user = await storage.getUserByEmail(patient.email.toLowerCase().trim());
+      if (!user) return res.json([]);
+      const entries = await storage.getJournalEntries(user.id);
+      res.json(entries);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // ── Expert Wallet ────────────────────────────────────────────────────────────
   app.get("/api/expert/wallet", expertAuth, async (req: Request, res: Response) => {
     try {
