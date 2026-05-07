@@ -23,6 +23,8 @@ type PrivatePatient = {
   age?: number | null; gender?: string | null; notes?: string | null;
   address?: string | null;
   chiefComplaint?: string | null;
+  historyOfIllness?: string | null;
+  treatmentPlan?: string | null;
   emergencyContactName?: string | null;
   emergencyContactPhone?: string | null;
   emergencyContactRelation?: string | null;
@@ -298,6 +300,12 @@ export default function PatientDetail() {
   const [complaint, setComplaint] = useState("");
   const [complaintSaved, setComplaintSaved] = useState(false);
   const [complaintEditing, setComplaintEditing] = useState(false);
+  const [history, setHistory] = useState("");
+  const [historySaved, setHistorySaved] = useState(false);
+  const [historyEditing, setHistoryEditing] = useState(false);
+  const [treatment, setTreatment] = useState("");
+  const [treatmentSaved, setTreatmentSaved] = useState(false);
+  const [treatmentEditing, setTreatmentEditing] = useState(false);
   const qc = useQueryClient();
 
   const { data: patients = [], isLoading } = useQuery<PrivatePatient[]>({
@@ -313,6 +321,10 @@ export default function PatientDetail() {
     if (patient) {
       setComplaint(patient.chiefComplaint ?? "");
       setComplaintSaved(false);
+      setHistory(patient.historyOfIllness ?? "");
+      setHistorySaved(false);
+      setTreatment(patient.treatmentPlan ?? "");
+      setTreatmentSaved(false);
     }
   }, [patient?.id]);
 
@@ -330,6 +342,32 @@ export default function PatientDetail() {
   };
 
   const startEditComplaint = () => setComplaintEditing(true);
+
+  const saveHistory = async () => {
+    if (!patient) return;
+    setHistoryEditing(false);
+    try {
+      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { historyOfIllness: history });
+      if (res.ok) {
+        qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
+        setHistorySaved(true);
+        setTimeout(() => setHistorySaved(false), 2000);
+      }
+    } catch {}
+  };
+
+  const saveTreatment = async () => {
+    if (!patient) return;
+    setTreatmentEditing(false);
+    try {
+      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { treatmentPlan: treatment });
+      if (res.ok) {
+        qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
+        setTreatmentSaved(true);
+        setTimeout(() => setTreatmentSaved(false), 2000);
+      }
+    } catch {}
+  };
 
   const patientAppts = allAppts.filter(a =>
     patient && (a.patientName?.toLowerCase() === patient.name.toLowerCase())
@@ -535,6 +573,85 @@ export default function PatientDetail() {
                 </Text>
               )}
               {complaintSaved && (
+                <View style={s.complaintSavedBadge}>
+                  <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
+                  <Text style={s.complaintSavedText}>Saved</Text>
+                </View>
+              )}
+            </View>
+            {/* History of Present Illness */}
+            <View style={s.card}>
+              <View style={s.complaintHeader}>
+                <Ionicons name="time-outline" size={16} color={Colors.primary} />
+                <Text style={s.complaintTitle}>History of Present Illness</Text>
+                <TouchableOpacity
+                  style={s.complaintEditBtn}
+                  activeOpacity={0.7}
+                  onPress={historyEditing ? saveHistory : () => setHistoryEditing(true)}
+                >
+                  <Ionicons name={historyEditing ? "checkmark" : "create-outline"} size={16} color={Colors.primary} />
+                </TouchableOpacity>
+              </View>
+              <View style={s.divider} />
+              {historyEditing ? (
+                <TextInput
+                  style={s.complaintInput}
+                  placeholder="Describe the history and progression of the illness…"
+                  placeholderTextColor={Colors.textLight}
+                  value={history}
+                  onChangeText={(v) => { setHistory(v); setHistorySaved(false); }}
+                  onBlur={saveHistory}
+                  multiline
+                  numberOfLines={6}
+                  textAlignVertical="top"
+                  autoFocus
+                />
+              ) : (
+                <Text style={[s.complaintInput, { color: history ? Colors.textPrimary : Colors.textLight }]}>
+                  {history || "Tap the edit icon to add history…"}
+                </Text>
+              )}
+              {historySaved && (
+                <View style={s.complaintSavedBadge}>
+                  <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
+                  <Text style={s.complaintSavedText}>Saved</Text>
+                </View>
+              )}
+            </View>
+
+            {/* Treatment Plan */}
+            <View style={s.card}>
+              <View style={s.complaintHeader}>
+                <Ionicons name="medkit-outline" size={16} color={Colors.primary} />
+                <Text style={s.complaintTitle}>Treatment Plan</Text>
+                <TouchableOpacity
+                  style={s.complaintEditBtn}
+                  activeOpacity={0.7}
+                  onPress={treatmentEditing ? saveTreatment : () => setTreatmentEditing(true)}
+                >
+                  <Ionicons name={treatmentEditing ? "checkmark" : "create-outline"} size={16} color={Colors.primary} />
+                </TouchableOpacity>
+              </View>
+              <View style={s.divider} />
+              {treatmentEditing ? (
+                <TextInput
+                  style={s.complaintInput}
+                  placeholder="Outline the treatment plan, medications, or therapy goals…"
+                  placeholderTextColor={Colors.textLight}
+                  value={treatment}
+                  onChangeText={(v) => { setTreatment(v); setTreatmentSaved(false); }}
+                  onBlur={saveTreatment}
+                  multiline
+                  numberOfLines={6}
+                  textAlignVertical="top"
+                  autoFocus
+                />
+              ) : (
+                <Text style={[s.complaintInput, { color: treatment ? Colors.textPrimary : Colors.textLight }]}>
+                  {treatment || "Tap the edit icon to add a treatment plan…"}
+                </Text>
+              )}
+              {treatmentSaved && (
                 <View style={s.complaintSavedBadge}>
                   <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
                   <Text style={s.complaintSavedText}>Saved</Text>
