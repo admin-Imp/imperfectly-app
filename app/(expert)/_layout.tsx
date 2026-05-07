@@ -68,7 +68,7 @@ export default function ExpertLayout() {
         options={{
           title: "Tools",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="globe-outline" size={size} color={color} />
+            <Ionicons name="construct-outline" size={size} color={color} />
           ),
         }}
       />
