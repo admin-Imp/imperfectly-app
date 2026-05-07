@@ -222,6 +222,8 @@ export default function PortalScreen() {
   }
 
   // ── Unlocked — patient details ──────────────────────────────────────────────
+  const [infoExpanded, setInfoExpanded] = useState(true);
+
   const INFO_ROWS: { icon: any; label: string; value: string | undefined }[] = [
     { icon: "mail-outline",      label: "Email",    value: user?.email },
     { icon: "call-outline",      label: "Phone",    value: user?.phone },
@@ -263,28 +265,41 @@ export default function PortalScreen() {
 
         {/* Details card */}
         <View style={styles.detailsCard}>
-          <View style={styles.detailsCardHeader}>
-            <Ionicons name="id-card-outline" size={16} color={Colors.primary} />
-            <Text style={styles.detailsCardTitle}>Basic Information</Text>
-          </View>
+          <TouchableOpacity
+            style={styles.detailsCardHeader}
+            onPress={() => setInfoExpanded(p => !p)}
+            activeOpacity={0.7}
+          >
+            <View style={styles.infoIcon}>
+              <Ionicons name="id-card-outline" size={16} color={Colors.primary} />
+            </View>
+            <Text style={[styles.detailsCardTitle, { flex: 1 }]}>Basic Information</Text>
+            <Ionicons
+              name={infoExpanded ? "chevron-up" : "chevron-down"}
+              size={18}
+              color={Colors.textSecondary}
+            />
+          </TouchableOpacity>
 
-          {INFO_ROWS.length === 0 ? (
-            <Text style={styles.noData}>No profile details available.</Text>
-          ) : (
-            INFO_ROWS.map((row, i) => (
-              <View key={row.label}>
-                {i > 0 && <View style={styles.divider} />}
-                <View style={styles.infoRow}>
-                  <View style={styles.infoIcon}>
-                    <Ionicons name={row.icon} size={16} color={Colors.primary} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.infoLabel}>{row.label}</Text>
-                    <Text style={styles.infoValue}>{row.value}</Text>
+          {infoExpanded && (
+            INFO_ROWS.length === 0 ? (
+              <Text style={styles.noData}>No profile details available.</Text>
+            ) : (
+              INFO_ROWS.map((row, i) => (
+                <View key={row.label}>
+                  {i > 0 && <View style={styles.divider} />}
+                  <View style={styles.infoRow}>
+                    <View style={styles.infoIcon}>
+                      <Ionicons name={row.icon} size={16} color={Colors.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.infoLabel}>{row.label}</Text>
+                      <Text style={styles.infoValue}>{row.value}</Text>
+                    </View>
                   </View>
                 </View>
-              </View>
-            ))
+              ))
+            )
           )}
         </View>
 
