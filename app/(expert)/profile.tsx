@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Platform, Image, Alert, ActivityIndicator,
-  LayoutAnimation, UIManager, Animated,
+  Platform, Image, Alert, ActivityIndicator, Modal, TextInput,
+  KeyboardAvoidingView, LayoutAnimation, UIManager, Animated,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -14,15 +14,13 @@ import { getApiUrl, apiRequest } from "@/lib/query-client";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { SwitchHintBanner } from "@/components/SwitchHintBanner";
 
-// Enable LayoutAnimation on Android
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
 const SYNTHETIC_EMAIL_DOMAIN = "no-email.imperfectly.local";
-function isSyntheticEmail(email: string | null | undefined): boolean {
-  if (!email) return false;
-  return email.toLowerCase().endsWith("@" + SYNTHETIC_EMAIL_DOMAIN);
+function isSyntheticEmail(e: string | null | undefined) {
+  return !!e && e.toLowerCase().endsWith("@" + SYNTHETIC_EMAIL_DOMAIN);
 }
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -30,20 +28,18 @@ function resolveUrl(url: string | null | undefined): string | null {
   try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
 }
 
+const MODE_OPTIONS = ["Video Call", "Audio Call", "Chat", "In Clinic", "Home Visit"];
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const TIME_SLOTS = [
   "8:00 AM", "9:00 AM", "10:00 AM", "11:00 AM", "12:00 PM",
   "1:00 PM", "2:00 PM", "3:00 PM", "4:00 PM", "5:00 PM", "6:00 PM", "7:00 PM",
 ];
 
-// ── Collapsible Card ────────────────────────────────────────────────────────
+type EditSection = "profile" | "specialties" | "skills" | "modes" | "languages";
+
+// ── CollapsibleCard ─────────────────────────────────────────────────────────
 function CollapsibleCard({
-  title,
-  icon,
-  defaultOpen = false,
-  badge,
-  onEdit,
-  children,
+  title, icon, defaultOpen = false, badge, onEdit, children,
 }: {
   title: string;
   icon: keyof typeof Ionicons.glyphMap;
@@ -77,9 +73,7 @@ function CollapsibleCard({
           </View>
           <Text style={card.title}>{title}</Text>
           {badge !== undefined && badge !== "" ? (
-            <View style={card.badge}>
-              <Text style={card.badgeText}>{badge}</Text>
-            </View>
+            <View style={card.badge}><Text style={card.badgeText}>{badge}</Text></View>
           ) : null}
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -108,11 +102,13 @@ function CollapsibleCard({
     </View>
   );
 }
-// ───────────────────────────────────────────────────────────────────────────
 
-const InfoRow = ({
-  icon, label, value,
-}: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string | number | null | undefined }) => {
+// ── InfoRow ─────────────────────────────────────────────────────────────────
+const InfoRow = ({ icon, label, value }: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  value: string | number | null | undefined;
+}) => {
   if (value === null || value === undefined || value === "") return null;
   return (
     <View style={styles.infoRow}>
@@ -127,12 +123,272 @@ const InfoRow = ({
   );
 };
 
+// ── TagEditor ────────────────────────────────────────────────────────────────
+function TagEditor({ tags, setTags }: { tags: string[]; setTags: (t: string[]) => void }) {
+  const [input, setInput] = useState("");
+  const add = () => {
+    const trimmed = input.trim();
+    if (!trimmed || tags.includes(trimmed)) { setInput(""); return; }
+    setTags([...tags, trimmed]);
+    setInput("");
+  };
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={em.tagsWrap}>
+        {tags.length === 0
+          ? <Text style={em.emptyTagHint}>No items yet. Add one below.</Text>
+          : tags.map((t, i) => (
+            <View key={i} style={em.tagChip}>
+              <Text style={em.tagChipText}>{t}</Text>
+              <TouchableOpacity onPress={() => setTags(tags.filter((_, j) => j !== i))} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                <Ionicons name="close-circle" size={16} color={Colors.primary} />
+              </TouchableOpacity>
+            </View>
+          ))
+        }
+      </View>
+      <View style={em.addRow}>
+        <TextInput
+          style={em.addInput}
+          value={input}
+          onChangeText={setInput}
+          placeholder="Type and press Add…"
+          placeholderTextColor={Colors.textLight}
+          onSubmitEditing={add}
+          returnKeyType="done"
+          autoCapitalize="words"
+        />
+        <TouchableOpacity style={em.addBtn} onPress={add} activeOpacity={0.85}>
+          <Text style={em.addBtnText}>Add</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+// ── SectionEditModal ─────────────────────────────────────────────────────────
+function SectionEditModal({
+  section,
+  expert,
+  onClose,
+  onSaved,
+}: {
+  section: EditSection | null;
+  expert: any;
+  onClose: () => void;
+  onSaved: (data: any) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const qc = useQueryClient();
+  const [error, setError] = useState("");
+
+  // Profile fields
+  const [name, setName] = useState("");
+  const [area, setArea] = useState("");
+  const [city, setCity] = useState("");
+  const [pincode, setPincode] = useState("");
+
+  // Tag-based fields
+  const [tags, setTags] = useState<string[]>([]);
+
+  // Modes
+  const [modes, setModes] = useState<string[]>([]);
+
+  // Reset state whenever section changes
+  useEffect(() => {
+    setError("");
+    if (!section || !expert) return;
+    if (section === "profile") {
+      setName(expert.name ?? "");
+      setArea(expert.area ?? "");
+      setCity(expert.city ?? "");
+      setPincode(expert.pincode ?? "");
+    } else if (section === "specialties") {
+      setTags(expert.specialties ?? []);
+    } else if (section === "skills") {
+      setTags(expert.skills ?? []);
+    } else if (section === "languages") {
+      setTags(expert.languages ?? []);
+    } else if (section === "modes") {
+      setModes(expert.consultationModes ?? []);
+    }
+  }, [section]);
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      let payload: Record<string, any> = {};
+      if (section === "profile") {
+        if (!name.trim()) throw new Error("Name is required");
+        payload = { name: name.trim(), area: area.trim() || null, city: city.trim() || null, pincode: pincode.trim() || null };
+      } else if (section === "specialties") {
+        payload = { specialties: tags };
+      } else if (section === "skills") {
+        payload = { skills: tags };
+      } else if (section === "languages") {
+        payload = { languages: tags };
+      } else if (section === "modes") {
+        payload = { consultationModes: modes };
+      }
+      const res = await apiRequest("PUT", "/api/expert/profile", payload);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error((d as any).error || "Failed to save");
+      }
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      const { password: _, ...safe } = data ?? {};
+      qc.invalidateQueries({ queryKey: ["/api/expert/me"] });
+      onSaved(safe);
+    },
+    onError: (e: any) => setError(e.message || "Something went wrong"),
+  });
+
+  const sectionTitle: Record<EditSection, string> = {
+    profile: "Edit Profile",
+    specialties: "Edit Specialties",
+    skills: "Edit Skills",
+    modes: "Edit Consultation Modes",
+    languages: "Edit Languages",
+  };
+
+  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+
+  return (
+    <Modal
+      visible={!!section}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <View style={[em.container, { paddingBottom: bottomPad }]}>
+          {/* Header */}
+          <View style={em.header}>
+            <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name="close" size={22} color={Colors.textSecondary} />
+            </TouchableOpacity>
+            <Text style={em.headerTitle}>{section ? sectionTitle[section] : ""}</Text>
+            <View style={{ width: 30 }} />
+          </View>
+
+          <ScrollView
+            contentContainerStyle={em.scroll}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {/* Profile section */}
+            {section === "profile" ? (
+              <View style={{ gap: 14 }}>
+                <View style={em.fieldGroup}>
+                  <Text style={em.label}>Full Name</Text>
+                  <TextInput
+                    style={em.input}
+                    value={name}
+                    onChangeText={setName}
+                    placeholder="Dr. Sarah Patel"
+                    placeholderTextColor={Colors.textLight}
+                    autoCapitalize="words"
+                  />
+                </View>
+                <View style={em.fieldGroup}>
+                  <Text style={em.label}>Area</Text>
+                  <TextInput
+                    style={em.input}
+                    value={area}
+                    onChangeText={setArea}
+                    placeholder="Bandra West"
+                    placeholderTextColor={Colors.textLight}
+                  />
+                </View>
+                <View style={em.fieldGroup}>
+                  <Text style={em.label}>City</Text>
+                  <TextInput
+                    style={em.input}
+                    value={city}
+                    onChangeText={setCity}
+                    placeholder="Mumbai"
+                    placeholderTextColor={Colors.textLight}
+                  />
+                </View>
+                <View style={em.fieldGroup}>
+                  <Text style={em.label}>Pincode</Text>
+                  <TextInput
+                    style={em.input}
+                    value={pincode}
+                    onChangeText={setPincode}
+                    placeholder="400050"
+                    placeholderTextColor={Colors.textLight}
+                    keyboardType="number-pad"
+                  />
+                </View>
+              </View>
+            ) : null}
+
+            {/* Tag-based sections */}
+            {(section === "specialties" || section === "skills" || section === "languages") ? (
+              <TagEditor tags={tags} setTags={setTags} />
+            ) : null}
+
+            {/* Consultation modes */}
+            {section === "modes" ? (
+              <View style={em.modesWrap}>
+                {MODE_OPTIONS.map(m => {
+                  const active = modes.includes(m);
+                  return (
+                    <TouchableOpacity
+                      key={m}
+                      style={[em.modeChip, active && em.modeChipActive]}
+                      onPress={() => setModes(prev => prev.includes(m) ? prev.filter(x => x !== m) : [...prev, m])}
+                      activeOpacity={0.85}
+                    >
+                      {active
+                        ? <Ionicons name="checkmark-circle" size={18} color="#fff" />
+                        : <Ionicons name="ellipse-outline" size={18} color={Colors.textSecondary} />
+                      }
+                      <Text style={[em.modeChipText, active && em.modeChipTextActive]}>{m}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ) : null}
+
+            {error ? <Text style={em.error}>{error}</Text> : null}
+
+            {/* Save button */}
+            <TouchableOpacity
+              style={[em.saveBtn, mutation.isPending && { opacity: 0.6 }]}
+              onPress={() => mutation.mutate()}
+              disabled={mutation.isPending}
+              activeOpacity={0.85}
+            >
+              {mutation.isPending
+                ? <ActivityIndicator color="#fff" size="small" />
+                : <>
+                    <Ionicons name="save-outline" size={16} color="#fff" />
+                    <Text style={em.saveBtnText}>Save Changes</Text>
+                  </>
+              }
+            </TouchableOpacity>
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+// ── Main screen ──────────────────────────────────────────────────────────────
 export default function ExpertProfile() {
   const { expert, logout, updateExpert } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const topInset = Platform.OS === "web" ? 67 : insets.top;
   const qc = useQueryClient();
+
+  const [editSection, setEditSection] = useState<EditSection | null>(null);
 
   // ── Schedule state ───────────────────────────────────────────────────────
   const initial = useMemo(() => {
@@ -156,12 +412,11 @@ export default function ExpertProfile() {
     return false;
   }, [schedule, initial]);
 
-  const toggle = (day: string, slot: string) => {
+  const toggleSlot = (day: string, slot: string) => {
     setSchedule(prev => {
       const next = { ...prev };
       const set = new Set(next[day]);
-      if (set.has(slot)) set.delete(slot);
-      else set.add(slot);
+      if (set.has(slot)) set.delete(slot); else set.add(slot);
       next[day] = set;
       return next;
     });
@@ -196,13 +451,9 @@ export default function ExpertProfile() {
   const resetSchedule = () => setSchedule(initial);
   const dayCount = (d: string) => schedule[d]?.size ?? 0;
   const totalScheduledSlots = DAYS.reduce((acc, d) => acc + dayCount(d), 0);
-  // ────────────────────────────────────────────────────────────────────────
 
   const handleLogout = async () => {
-    const proceed = async () => {
-      await logout();
-      router.replace("/(auth)/login");
-    };
+    const proceed = async () => { await logout(); router.replace("/(auth)/login"); };
     if (Platform.OS === "web") {
       if (window.confirm("Sign out of your expert account?")) await proceed();
     } else {
@@ -222,7 +473,7 @@ export default function ExpertProfile() {
     <View style={[styles.container, { paddingTop: topInset }]}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
 
-        {/* ── Header card ─────────────────────────────────────────────── */}
+        {/* Header card */}
         <View style={styles.headerCard}>
           {photoUrl ? (
             <Image source={{ uri: photoUrl }} style={styles.avatar} />
@@ -233,9 +484,9 @@ export default function ExpertProfile() {
           )}
           <Text style={styles.name}>{expert?.name || "Expert"}</Text>
           <Text style={styles.role}>{expert?.expertType}</Text>
-          {expert?.email && !isSyntheticEmail(expert.email) ? (
-            <Text style={styles.email}>{expert.email}</Text>
-          ) : null}
+          {expert?.email && !isSyntheticEmail(expert.email)
+            ? <Text style={styles.email}>{expert.email}</Text>
+            : null}
         </View>
 
         {isSyntheticEmail(expert?.email) ? (
@@ -256,12 +507,8 @@ export default function ExpertProfile() {
           </TouchableOpacity>
         ) : null}
 
-        {/* ── Wallet ──────────────────────────────────────────────────── */}
-        <TouchableOpacity
-          style={styles.walletBtn}
-          onPress={() => router.push("/(expert)/wallet" as any)}
-          activeOpacity={0.85}
-        >
+        {/* Wallet */}
+        <TouchableOpacity style={styles.walletBtn} onPress={() => router.push("/(expert)/wallet" as any)} activeOpacity={0.85}>
           <View style={styles.walletBtnLeft}>
             <View style={styles.walletBtnIcon}>
               <Ionicons name="wallet-outline" size={18} color="#fff" />
@@ -271,11 +518,10 @@ export default function ExpertProfile() {
           <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.7)" />
         </TouchableOpacity>
 
-        {/* ── Role switcher ────────────────────────────────────────────── */}
         <RoleSwitcher from="expert" />
         <SwitchHintBanner forRole="expert" />
 
-        {/* ── Quick stats ──────────────────────────────────────────────── */}
+        {/* Quick stats */}
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
             <Text style={styles.statValue}>{expert?.experienceYears ?? 0}</Text>
@@ -291,14 +537,13 @@ export default function ExpertProfile() {
           </View>
         </View>
 
-        {/* ── Collapsible sections ─────────────────────────────────────── */}
+        {/* ── Collapsible sections ──────────────────────────────────────── */}
 
-        {/* Profile details */}
         <CollapsibleCard
           title="Profile"
           icon="person-circle-outline"
           defaultOpen
-          onEdit={() => router.push("/(expert)/edit-profile" as any)}
+          onEdit={() => setEditSection("profile")}
         >
           <InfoRow icon="card-outline" label="Expert ID" value={expert?.displayCode || expert?.doctorId} />
           <InfoRow icon="person-outline" label="Registered Name" value={expert?.name} />
@@ -306,48 +551,49 @@ export default function ExpertProfile() {
           <InfoRow icon="pin-outline" label="Pincode" value={expert?.pincode} />
         </CollapsibleCard>
 
-        {/* Specialties */}
-        {expert?.specialties && expert.specialties.length > 0 ? (
+        {(expert?.specialties?.length ?? 0) > 0 ? (
           <CollapsibleCard
             title="Specialties"
             icon="star-outline"
             badge={expert.specialties.length}
-            onEdit={() => router.push("/(expert)/edit-profile" as any)}
+            onEdit={() => setEditSection("specialties")}
           >
             <View style={styles.tagsBox}>
               {expert.specialties.map((s: string, i: number) => (
-                <View key={i} style={styles.tag}>
-                  <Text style={styles.tagText}>{s}</Text>
-                </View>
+                <View key={i} style={styles.tag}><Text style={styles.tagText}>{s}</Text></View>
               ))}
             </View>
           </CollapsibleCard>
-        ) : null}
+        ) : (
+          <CollapsibleCard title="Specialties" icon="star-outline" onEdit={() => setEditSection("specialties")}>
+            <Text style={styles.emptyHint}>No specialties added yet.</Text>
+          </CollapsibleCard>
+        )}
 
-        {/* Skills */}
-        {expert?.skills && expert.skills.length > 0 ? (
+        {(expert?.skills?.length ?? 0) > 0 ? (
           <CollapsibleCard
             title="Skills"
             icon="flash-outline"
             badge={expert.skills.length}
-            onEdit={() => router.push("/(expert)/edit-profile" as any)}
+            onEdit={() => setEditSection("skills")}
           >
             <View style={styles.tagsBox}>
               {expert.skills.map((s: string, i: number) => (
-                <View key={i} style={styles.tag}>
-                  <Text style={styles.tagText}>{s}</Text>
-                </View>
+                <View key={i} style={styles.tag}><Text style={styles.tagText}>{s}</Text></View>
               ))}
             </View>
           </CollapsibleCard>
-        ) : null}
+        ) : (
+          <CollapsibleCard title="Skills" icon="flash-outline" onEdit={() => setEditSection("skills")}>
+            <Text style={styles.emptyHint}>No skills added yet.</Text>
+          </CollapsibleCard>
+        )}
 
-        {/* Consultation Modes */}
-        {expert?.consultationModes && expert.consultationModes.length > 0 ? (
+        {(expert?.consultationModes?.length ?? 0) > 0 ? (
           <CollapsibleCard
             title="Consultation Modes"
             icon="videocam-outline"
-            onEdit={() => router.push("/(expert)/edit-profile" as any)}
+            onEdit={() => setEditSection("modes")}
           >
             <View style={styles.tagsBox}>
               {expert.consultationModes.map((s: string, i: number) => (
@@ -357,25 +603,30 @@ export default function ExpertProfile() {
               ))}
             </View>
           </CollapsibleCard>
-        ) : null}
+        ) : (
+          <CollapsibleCard title="Consultation Modes" icon="videocam-outline" onEdit={() => setEditSection("modes")}>
+            <Text style={styles.emptyHint}>No consultation modes set.</Text>
+          </CollapsibleCard>
+        )}
 
-        {/* Languages */}
-        {expert?.languages && expert.languages.length > 0 ? (
+        {(expert?.languages?.length ?? 0) > 0 ? (
           <CollapsibleCard
             title="Languages"
             icon="language-outline"
             badge={expert.languages.length}
-            onEdit={() => router.push("/(expert)/edit-profile" as any)}
+            onEdit={() => setEditSection("languages")}
           >
             <View style={styles.tagsBox}>
               {expert.languages.map((s: string, i: number) => (
-                <View key={i} style={styles.tag}>
-                  <Text style={styles.tagText}>{s}</Text>
-                </View>
+                <View key={i} style={styles.tag}><Text style={styles.tagText}>{s}</Text></View>
               ))}
             </View>
           </CollapsibleCard>
-        ) : null}
+        ) : (
+          <CollapsibleCard title="Languages" icon="language-outline" onEdit={() => setEditSection("languages")}>
+            <Text style={styles.emptyHint}>No languages added yet.</Text>
+          </CollapsibleCard>
+        )}
 
         {/* Schedule */}
         <CollapsibleCard
@@ -384,27 +635,13 @@ export default function ExpertProfile() {
           badge={totalScheduledSlots > 0 ? `${totalScheduledSlots} slots` : undefined}
         >
           <Text style={styles.scheduleSubtitle}>Set the time slots you're available each day</Text>
-
-          {/* Day chips */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.dayRow}
-            style={styles.dayRowWrap}
-          >
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayRow} style={styles.dayRowWrap}>
             {DAYS.map(d => {
               const active = activeDay === d;
               const count = dayCount(d);
               return (
-                <TouchableOpacity
-                  key={d}
-                  onPress={() => setActiveDay(d)}
-                  style={[styles.dayChip, active && styles.dayChipActive]}
-                  activeOpacity={0.85}
-                >
-                  <Text style={[styles.dayChipText, active && styles.dayChipTextActive]}>
-                    {d.slice(0, 3)}
-                  </Text>
+                <TouchableOpacity key={d} onPress={() => setActiveDay(d)} style={[styles.dayChip, active && styles.dayChipActive]} activeOpacity={0.85}>
+                  <Text style={[styles.dayChipText, active && styles.dayChipTextActive]}>{d.slice(0, 3)}</Text>
                   {count > 0 && (
                     <View style={[styles.countBadge, active && styles.countBadgeActive]}>
                       <Text style={[styles.countBadgeText, active && styles.countBadgeTextActive]}>{count}</Text>
@@ -414,31 +651,19 @@ export default function ExpertProfile() {
               );
             })}
           </ScrollView>
-
           <Text style={styles.dayLabel}>{activeDay} — tap to toggle slots</Text>
           <View style={styles.slotGrid}>
             {TIME_SLOTS.map(slot => {
               const selected = schedule[activeDay]?.has(slot);
               return (
-                <TouchableOpacity
-                  key={slot}
-                  onPress={() => toggle(activeDay, slot)}
-                  style={[styles.slot, selected && styles.slotSelected]}
-                  activeOpacity={0.85}
-                >
+                <TouchableOpacity key={slot} onPress={() => toggleSlot(activeDay, slot)} style={[styles.slot, selected && styles.slotSelected]} activeOpacity={0.85}>
                   <Text style={[styles.slotText, selected && styles.slotTextSelected]}>{slot}</Text>
                 </TouchableOpacity>
               );
             })}
           </View>
-
           <View style={styles.actionsRow}>
-            <TouchableOpacity
-              onPress={resetSchedule}
-              style={styles.resetBtn}
-              disabled={!isDirty}
-              activeOpacity={0.85}
-            >
+            <TouchableOpacity onPress={resetSchedule} style={styles.resetBtn} disabled={!isDirty} activeOpacity={0.85}>
               <Text style={[styles.resetText, !isDirty && { opacity: 0.4 }]}>Reset</Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -447,19 +672,15 @@ export default function ExpertProfile() {
               disabled={!isDirty || saveMutation.isPending}
               activeOpacity={0.85}
             >
-              {saveMutation.isPending ? (
-                <ActivityIndicator color="#fff" size="small" />
-              ) : (
-                <>
-                  <Ionicons name="save-outline" size={15} color="#fff" />
-                  <Text style={styles.saveText}>Save Changes</Text>
-                </>
-              )}
+              {saveMutation.isPending
+                ? <ActivityIndicator color="#fff" size="small" />
+                : <><Ionicons name="save-outline" size={15} color="#fff" /><Text style={styles.saveText}>Save Changes</Text></>
+              }
             </TouchableOpacity>
           </View>
         </CollapsibleCard>
 
-        {/* ── Sign Out ─────────────────────────────────────────────────── */}
+        {/* Sign Out */}
         <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.85}>
           <Ionicons name="log-out-outline" size={18} color={Colors.error} />
           <Text style={styles.logoutText}>Sign Out</Text>
@@ -467,67 +688,67 @@ export default function ExpertProfile() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      {/* Section edit modal */}
+      <SectionEditModal
+        section={editSection}
+        expert={expert}
+        onClose={() => setEditSection(null)}
+        onSaved={(data) => {
+          updateExpert(data);
+          setEditSection(null);
+        }}
+      />
     </View>
   );
 }
 
-// ── Collapsible card styles ─────────────────────────────────────────────────
+// ── Card styles ──────────────────────────────────────────────────────────────
 const card = StyleSheet.create({
-  wrap: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    marginBottom: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-    overflow: "hidden",
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 15,
-  },
+  wrap: { backgroundColor: "#fff", borderRadius: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2, overflow: "hidden" },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 15 },
   headerLeft: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1 },
-  iconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: "#FFF0E6",
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  iconWrap: { width: 32, height: 32, borderRadius: 10, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
   title: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flex: 1 },
-  badge: {
-    backgroundColor: "#FFF0E6",
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
+  badge: { backgroundColor: "#FFF0E6", borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
   badgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.primary },
-  editBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#FFF0E6",
-    borderRadius: 10,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-  },
+  editBtn: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#FFF0E6", borderRadius: 10, paddingHorizontal: 9, paddingVertical: 5 },
   editBtnText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   divider: { height: 1, backgroundColor: "#F0EBE6", marginHorizontal: 16 },
   body: { paddingHorizontal: 16, paddingBottom: 16 },
 });
 
-// ── Screen styles ──────────────────────────────────────────────────────────
+// ── Section edit modal styles ────────────────────────────────────────────────
+const em = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#FBF7F4" },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 18, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: "#F0EBE6", backgroundColor: "#fff" },
+  headerTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  scroll: { padding: 20, gap: 0 },
+  fieldGroup: { marginBottom: 14 },
+  label: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 },
+  input: { borderWidth: 1, borderColor: Colors.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: Platform.OS === "ios" ? 13 : 10, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, backgroundColor: "#fff" },
+  tagsWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, minHeight: 40 },
+  emptyTagHint: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, fontStyle: "italic" },
+  tagChip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#FFF0E6", borderRadius: 14, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: "#FFD0B0" },
+  tagChipText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary },
+  addRow: { flexDirection: "row", gap: 10, marginTop: 4 },
+  addInput: { flex: 1, borderWidth: 1, borderColor: Colors.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: Platform.OS === "ios" ? 12 : 9, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, backgroundColor: "#fff" },
+  addBtn: { backgroundColor: Colors.primary, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 12, justifyContent: "center" },
+  addBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  modesWrap: { gap: 10 },
+  modeChip: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#fff", borderRadius: 12, borderWidth: 1.5, borderColor: Colors.border, paddingHorizontal: 14, paddingVertical: 13 },
+  modeChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  modeChipText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  modeChipTextActive: { color: "#fff" },
+  error: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.error, textAlign: "center", marginTop: 8 },
+  saveBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 16, marginTop: 24 },
+  saveBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
+});
+
+// ── Screen styles ────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
   scroll: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 20 },
-
-  // Header
   headerCard: { backgroundColor: "#fff", borderRadius: 20, padding: 24, alignItems: "center", marginBottom: 14, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   avatar: { width: 84, height: 84, borderRadius: 42, marginBottom: 12, backgroundColor: Colors.surface },
   avatarFallback: { alignItems: "center", justifyContent: "center", backgroundColor: Colors.primary },
@@ -535,38 +756,25 @@ const styles = StyleSheet.create({
   name: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary, textAlign: "center" },
   role: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 4 },
   email: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 6 },
-  editProfileBtn: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: "#FFF0E6", borderRadius: 18 },
-  editProfileText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
-
-  // Email warning
   emailWarning: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#FFF4E5", borderWidth: 1, borderColor: "#FFB74D", borderRadius: 12, padding: 14, marginBottom: 12 },
   emailWarningTitle: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#8A4B00" },
   emailWarningBody: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#8A4B00", marginTop: 2, lineHeight: 16 },
-
-  // Wallet
   walletBtn: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16, marginBottom: 10, shadowColor: Colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 4 },
   walletBtnLeft: { flexDirection: "row", alignItems: "center", gap: 12 },
   walletBtnIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" },
   walletBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
-
-  // Stats
   statsRow: { flexDirection: "row", gap: 10, marginBottom: 14 },
   statCard: { flex: 1, backgroundColor: "#fff", borderRadius: 14, paddingVertical: 14, alignItems: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 },
   statValue: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   statLabel: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 2 },
-
-  // Info rows (inside Profile card)
   infoRow: { flexDirection: "row", alignItems: "center", paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: "#F0EBE6" },
   infoIcon: { width: 30, height: 30, borderRadius: 10, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center", marginRight: 12 },
   infoLabel: { fontSize: 10, fontFamily: "Inter_500Medium", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.6 },
   infoValue: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textPrimary, marginTop: 1 },
-
-  // Tags
   tagsBox: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingTop: 12 },
   tag: { backgroundColor: "#F7F3F0", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: Colors.border },
   tagText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
-
-  // Schedule
+  emptyHint: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, fontStyle: "italic", paddingTop: 10, paddingBottom: 4 },
   scheduleSubtitle: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 10, marginBottom: 14 },
   dayRowWrap: { marginBottom: 14 },
   dayRow: { gap: 8, alignItems: "center" },
@@ -590,8 +798,6 @@ const styles = StyleSheet.create({
   saveBtn: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: Colors.primary, paddingVertical: 12, paddingHorizontal: 20, borderRadius: 12 },
   saveBtnDisabled: { opacity: 0.5 },
   saveText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
-
-  // Logout
   logoutBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#fff", borderWidth: 1, borderColor: "#FFEBEE", borderRadius: 14, paddingVertical: 14, marginTop: 4 },
   logoutText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.error },
 });
