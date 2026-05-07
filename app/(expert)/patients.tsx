@@ -626,7 +626,7 @@ export default function ExpertPatients() {
           testID="register-patient-btn"
         >
           <Ionicons name="person-add-outline" size={16} color="#fff" />
-          <Text style={styles.addBtnText}>Register</Text>
+          <Text style={styles.addBtnText}>Add Patient</Text>
         </TouchableOpacity>
       </View>
 
