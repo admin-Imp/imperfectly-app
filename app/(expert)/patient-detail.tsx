@@ -843,11 +843,6 @@ function CaseReportsCard({ patient, onUnlocked }: { patient: PrivatePatient | nu
         )}
       </View>
 
-      <Text style={s.toolCardDesc}>
-        {unlocked
-          ? "Case Reports active. Generate and manage clinical reports for this patient."
-          : "Unlock to generate structured clinical case reports for this patient."}
-      </Text>
     </View>
   );
 }
