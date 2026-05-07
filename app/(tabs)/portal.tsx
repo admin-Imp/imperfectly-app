@@ -24,10 +24,106 @@ async function clearStoredPw() {
 
 type LockState = "loading" | "set-password" | "locked" | "unlocked";
 
+const TABS = [
+  "Personal Details",
+  "MH History",
+  "Medical History",
+  "Assessment",
+  "Home Work",
+  "eRx",
+  "Documents",
+  "Package",
+] as const;
+type Tab = (typeof TABS)[number];
+
 function initials(name: string) {
   return name.split(" ").filter(Boolean).slice(0, 2).map(p => p[0]).join("").toUpperCase();
 }
 
+// ── Placeholder tab content ──────────────────────────────────────────────────
+function ComingSoonTab({ label }: { label: string }) {
+  return (
+    <View style={ph.wrap}>
+      <View style={ph.iconCircle}>
+        <Ionicons name="time-outline" size={32} color={Colors.primary} />
+      </View>
+      <Text style={ph.title}>{label}</Text>
+      <Text style={ph.sub}>This section is coming soon.</Text>
+    </View>
+  );
+}
+const ph = StyleSheet.create({
+  wrap:       { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 60, paddingHorizontal: 32 },
+  iconCircle: { width: 72, height: 72, borderRadius: 36, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center", marginBottom: 18 },
+  title:      { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 8, textAlign: "center" },
+  sub:        { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 20 },
+});
+
+// ── Personal Details tab ─────────────────────────────────────────────────────
+function PersonalDetailsTab({ user }: { user: any }) {
+  const INFO_ROWS: { icon: any; label: string; value: string }[] = [
+    { icon: "call-outline",     label: "PHONE",    value: user?.phone    || "—" },
+    { icon: "mail-outline",     label: "EMAIL",    value: user?.email    || "—" },
+    { icon: "person-outline",   label: "AGE",      value: user?.age ? `${user.age} years` : "—" },
+    { icon: "location-outline", label: "CITY",     value: user?.city     || "—" },
+    { icon: "map-outline",      label: "ZIP CODE", value: user?.zipCode  || "—" },
+  ];
+
+  return (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={pd.scroll} showsVerticalScrollIndicator={false}>
+      {/* Edit row */}
+      <TouchableOpacity style={pd.editRow} activeOpacity={0.7}>
+        <Ionicons name="create-outline" size={18} color={Colors.primary} />
+        <Text style={pd.editText}>Edit Patient Info</Text>
+        <Ionicons name="chevron-forward" size={16} color={Colors.primary} style={{ marginLeft: "auto" }} />
+      </TouchableOpacity>
+
+      {/* Basic Info */}
+      <Text style={pd.sectionHeader}>BASIC INFO</Text>
+      <View style={pd.card}>
+        {INFO_ROWS.map((row, i) => (
+          <View key={row.label}>
+            {i > 0 && <View style={pd.divider} />}
+            <View style={pd.row}>
+              <View style={pd.iconWrap}>
+                <Ionicons name={row.icon} size={16} color={Colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={pd.rowLabel}>{row.label}</Text>
+                <Text style={pd.rowValue}>{row.value}</Text>
+              </View>
+            </View>
+          </View>
+        ))}
+      </View>
+
+      {/* Bio */}
+      {!!user?.bio && (
+        <>
+          <Text style={pd.sectionHeader}>ABOUT</Text>
+          <View style={pd.card}>
+            <Text style={pd.bioText}>{user.bio}</Text>
+          </View>
+        </>
+      )}
+    </ScrollView>
+  );
+}
+const pd = StyleSheet.create({
+  scroll:        { padding: 16, paddingBottom: 40 },
+  editRow:       { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#fff", borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, marginBottom: 20, borderWidth: 1, borderColor: Colors.primary + "30" },
+  editText:      { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  sectionHeader: { fontSize: 11, fontFamily: "Inter_700Bold", color: Colors.textSecondary, letterSpacing: 1, marginBottom: 8, paddingLeft: 4 },
+  card:          { backgroundColor: "#fff", borderRadius: 16, paddingHorizontal: 16, marginBottom: 20, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 1 },
+  divider:       { height: 1, backgroundColor: "#F2F2F2" },
+  row:           { flexDirection: "row", alignItems: "center", paddingVertical: 14, gap: 14 },
+  iconWrap:      { width: 38, height: 38, borderRadius: 19, backgroundColor: Colors.primary + "12", alignItems: "center", justifyContent: "center" },
+  rowLabel:      { fontSize: 10, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, letterSpacing: 0.8, marginBottom: 3 },
+  rowValue:      { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  bioText:       { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 22, paddingVertical: 14 },
+});
+
+// ── Main component ───────────────────────────────────────────────────────────
 export default function PortalScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -37,7 +133,7 @@ export default function PortalScreen() {
   const [pwError, setPwError]         = useState("");
   const [showPw, setShowPw]           = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [infoExpanded, setInfoExpanded] = useState(true);
+  const [activeTab, setActiveTab]     = useState<Tab>("Personal Details");
 
   useEffect(() => {
     getStoredPw().then(stored => setLockState(stored ? "locked" : "set-password"));
@@ -178,9 +274,7 @@ export default function PortalScreen() {
           </LinearGradient>
 
           <Text style={styles.lockTitle}>Portal Locked</Text>
-          <Text style={styles.lockSubtitle}>
-            Enter your password to access the portal.
-          </Text>
+          <Text style={styles.lockSubtitle}>Enter your password to access the portal.</Text>
 
           <Text style={styles.inputLabel}>Password</Text>
           <View style={styles.inputRow}>
@@ -222,97 +316,73 @@ export default function PortalScreen() {
     );
   }
 
-  // ── Unlocked — patient details ──────────────────────────────────────────────
-  const INFO_ROWS: { icon: any; label: string; value: string | undefined }[] = [
-    { icon: "mail-outline",      label: "Email",    value: user?.email },
-    { icon: "call-outline",      label: "Phone",    value: user?.phone },
-    { icon: "calendar-outline",  label: "Age",      value: user?.age ? `${user.age} years` : undefined },
-    { icon: "location-outline",  label: "City",     value: user?.city },
-    { icon: "map-outline",       label: "ZIP Code", value: user?.zipCode },
-  ].filter(r => !!r.value);
-
+  // ── Unlocked ─────────────────────────────────────────────────────────────────
   return (
-    <View style={{ flex: 1, backgroundColor: "#FBF7F4" }}>
-      {/* Header bar */}
-      <View style={[styles.unlockedHeader, { paddingTop: insets.top + 12 }]}>
-        <Text style={styles.unlockedTitle}>My Portal</Text>
-        <TouchableOpacity onPress={handleLock} style={styles.lockBtn} activeOpacity={0.7}>
-          <Ionicons name="lock-closed-outline" size={16} color={Colors.primary} />
-          <Text style={styles.lockBtnText}>Lock</Text>
-        </TouchableOpacity>
-      </View>
+    <View style={{ flex: 1, backgroundColor: "#F2F2F7" }}>
 
-      <ScrollView
-        contentContainerStyle={[styles.detailsScroll, { paddingBottom: insets.bottom + 32 }]}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Avatar + name hero */}
-        <LinearGradient colors={[Colors.primary, "#FF9A5C"]} style={styles.avatarCard}>
-          {user?.profileImage ? (
-            <Image source={{ uri: user.profileImage }} style={styles.avatar} />
-          ) : (
-            <View style={styles.avatarFallback}>
-              <Text style={styles.avatarInitials}>{user ? initials(user.fullName) : "?"}</Text>
-            </View>
-          )}
-          <Text style={styles.heroName}>{user?.fullName ?? "—"}</Text>
-          <View style={styles.heroBadge}>
-            <Ionicons name="person-outline" size={12} color={Colors.primary} />
-            <Text style={styles.heroBadgeText}>Patient</Text>
-          </View>
-        </LinearGradient>
-
-        {/* Details card */}
-        <View style={styles.detailsCard}>
-          <TouchableOpacity
-            style={[styles.detailsCardHeader, { marginBottom: infoExpanded ? 14 : 0 }]}
-            onPress={() => setInfoExpanded(p => !p)}
-            activeOpacity={0.7}
-          >
-            <View style={styles.infoIcon}>
-              <Ionicons name="id-card-outline" size={16} color={Colors.primary} />
-            </View>
-            <Text style={[styles.detailsCardTitle, { flex: 1 }]}>Personal Details</Text>
-            <Ionicons
-              name={infoExpanded ? "chevron-up" : "chevron-down"}
-              size={18}
-              color={Colors.textSecondary}
-            />
+      {/* Orange hero header */}
+      <View style={[styles.hero, { paddingTop: insets.top + 10 }]}>
+        {/* Top row: title + lock */}
+        <View style={styles.heroTopRow}>
+          <Text style={styles.heroPageTitle}>Patient Profile</Text>
+          <TouchableOpacity onPress={handleLock} style={styles.lockBtn} activeOpacity={0.7}>
+            <Ionicons name="lock-closed-outline" size={15} color="#fff" />
+            <Text style={styles.lockBtnText}>Lock</Text>
           </TouchableOpacity>
-
-          {infoExpanded && (
-            INFO_ROWS.length === 0 ? (
-              <Text style={styles.noData}>No profile details available.</Text>
-            ) : (
-              INFO_ROWS.map((row, i) => (
-                <View key={row.label}>
-                  {i > 0 && <View style={styles.divider} />}
-                  <View style={styles.infoRow}>
-                    <View style={styles.infoIcon}>
-                      <Ionicons name={row.icon} size={16} color={Colors.primary} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.infoLabel}>{row.label}</Text>
-                      <Text style={styles.infoValue}>{row.value}</Text>
-                    </View>
-                  </View>
-                </View>
-              ))
-            )
-          )}
         </View>
 
-        {/* Bio card */}
-        {!!user?.bio && (
-          <View style={styles.detailsCard}>
-            <View style={styles.detailsCardHeader}>
-              <Ionicons name="document-text-outline" size={16} color={Colors.primary} />
-              <Text style={styles.detailsCardTitle}>About</Text>
+        {/* Avatar + info row */}
+        <View style={styles.heroInfoRow}>
+          {user?.profileImage ? (
+            <Image source={{ uri: user.profileImage }} style={styles.heroAvatar} />
+          ) : (
+            <View style={styles.heroAvatarFallback}>
+              <Text style={styles.heroAvatarInitials}>{user ? initials(user.fullName) : "?"}</Text>
             </View>
-            <Text style={styles.bioText}>{user.bio}</Text>
+          )}
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroName}>{user?.fullName ?? "—"}</Text>
+            {!!user?.age && (
+              <Text style={styles.heroMeta}>{user.age} yrs</Text>
+            )}
+            {!!user?.email && (
+              <Text style={styles.heroMeta} numberOfLines={1}>{user.email}</Text>
+            )}
           </View>
-        )}
-      </ScrollView>
+        </View>
+      </View>
+
+      {/* Sliding tab bar */}
+      <View style={styles.tabBarWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabBarScroll}
+        >
+          {TABS.map(tab => {
+            const active = tab === activeTab;
+            return (
+              <TouchableOpacity
+                key={tab}
+                style={styles.tabItem}
+                onPress={() => setActiveTab(tab)}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{tab}</Text>
+                {active && <View style={styles.tabUnderline} />}
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* Tab content */}
+      <View style={{ flex: 1 }}>
+        {activeTab === "Personal Details"
+          ? <PersonalDetailsTab user={user} />
+          : <ComingSoonTab label={activeTab} />
+        }
+      </View>
     </View>
   );
 }
@@ -340,31 +410,25 @@ const styles = StyleSheet.create({
   resetBtn:     { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 20, paddingVertical: 8 },
   resetBtnText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
 
-  unlockedHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 14, backgroundColor: "#FBF7F4" },
-  unlockedTitle:  { fontSize: 22, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  lockBtn:        { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "08" },
-  lockBtnText:    { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  // Hero header
+  hero:          { backgroundColor: Colors.primary, paddingHorizontal: 20, paddingBottom: 22 },
+  heroTopRow:    { flexDirection: "row", alignItems: "center", justifyContent: "center", marginBottom: 18, position: "relative" },
+  heroPageTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff" },
+  lockBtn:       { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: "rgba(255,255,255,0.45)", backgroundColor: "rgba(255,255,255,0.15)", position: "absolute", right: 0 },
+  lockBtnText:   { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
-  detailsScroll:     { padding: 16, gap: 14 },
+  heroInfoRow:          { flexDirection: "row", alignItems: "center", gap: 16 },
+  heroAvatar:           { width: 72, height: 72, borderRadius: 36, borderWidth: 2, borderColor: "rgba(255,255,255,0.5)" },
+  heroAvatarFallback:   { width: 72, height: 72, borderRadius: 36, backgroundColor: "rgba(255,255,255,0.25)", alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "rgba(255,255,255,0.4)" },
+  heroAvatarInitials:   { fontSize: 26, fontFamily: "Inter_700Bold", color: "#fff" },
+  heroName:             { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff", marginBottom: 4 },
+  heroMeta:             { fontSize: 13, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", marginBottom: 2 },
 
-  avatarCard:        { borderRadius: 20, padding: 28, alignItems: "center", marginBottom: 2 },
-  avatar:            { width: 88, height: 88, borderRadius: 44, borderWidth: 3, borderColor: "rgba(255,255,255,0.5)", marginBottom: 14 },
-  avatarFallback:    { width: 88, height: 88, borderRadius: 44, backgroundColor: "rgba(255,255,255,0.25)", alignItems: "center", justifyContent: "center", marginBottom: 14, borderWidth: 3, borderColor: "rgba(255,255,255,0.4)" },
-  avatarInitials:    { fontSize: 32, fontFamily: "Inter_700Bold", color: "#fff" },
-  heroName:          { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff", marginBottom: 8 },
-  heroBadge:         { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "rgba(255,255,255,0.9)", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 5 },
-  heroBadgeText:     { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
-
-  detailsCard:       { backgroundColor: "#fff", borderRadius: 18, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 8, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  detailsCardHeader: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 2 },
-  detailsCardTitle:  { fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-
-  infoRow:   { flexDirection: "row", alignItems: "center", paddingVertical: 12, gap: 14 },
-  infoIcon:  { width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.primary + "12", alignItems: "center", justifyContent: "center" },
-  infoLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 3 },
-  infoValue: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
-  divider:   { height: 1, backgroundColor: "#F5F5F5" },
-  noData:    { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, paddingVertical: 12 },
-
-  bioText:   { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 22, paddingBottom: 12 },
+  // Tab bar
+  tabBarWrap:   { backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: "#EBEBEB" },
+  tabBarScroll: { paddingHorizontal: 16, gap: 4 },
+  tabItem:      { paddingHorizontal: 12, paddingTop: 14, paddingBottom: 0, alignItems: "center", minWidth: 80 },
+  tabLabel:     { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginBottom: 10 },
+  tabLabelActive: { color: Colors.primary, fontFamily: "Inter_700Bold" },
+  tabUnderline: { height: 3, borderRadius: 2, backgroundColor: Colors.primary, alignSelf: "stretch", marginTop: -2 },
 });
