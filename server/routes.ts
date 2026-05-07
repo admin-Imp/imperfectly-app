@@ -20,6 +20,7 @@ import {
   notifyBookingRescheduled,
   notifyWalletRecharge,
   notifyPasswordReset,
+  notifyExpertPatientWelcome,
 } from "./email/notifications";
 import { sendMail, getAppBaseUrl, ADMIN_BCC, fireAndForget } from "./email/mailer";
 import { buildDnsHealth, type DnsHealth } from "./email/dnsHealth";
@@ -1079,14 +1080,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.status(201).json(patient);
 
-      // Fire-and-forget: activate portal for the patient's app account (if they have one)
+      // Fire-and-forget: auto-register patient in users table (for Admin Dashboard)
+      // and send welcome email with credentials. If account already exists, skip
+      // creation but still activate portal.
       void (async () => {
         try {
-          const patientUser = await storage.getUserByEmail(patient.email.trim().toLowerCase());
-          if (patientUser) {
-            await storage.updateUser(patientUser.id, { portalActivated: true });
+          const normalizedEmail = patient.email.trim().toLowerCase();
+          let existingUser = await storage.getUserByEmail(normalizedEmail);
+
+          if (!existingUser) {
+            // Generate a readable random password: Imp + 6 alphanumeric chars
+            const charset = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+            const rawPassword = "Imp" + Array.from({ length: 6 }, () =>
+              charset[Math.floor(Math.random() * charset.length)]
+            ).join("");
+
+            await storage.createUser({
+              fullName: patient.name,
+              email:    normalizedEmail,
+              phone:    patient.phone  ?? "",
+              password: rawPassword,
+              age:      patient.age    ?? undefined,
+              portalActivated: true,
+            });
+
+            // Resolve expert name for the email
+            const docForEmail = await storage.getDoctorById(doctorId);
+
+            notifyExpertPatientWelcome({
+              fullName:   patient.name,
+              email:      normalizedEmail,
+              phone:      patient.phone ?? undefined,
+              password:   rawPassword,
+              expertName: docForEmail?.name ?? undefined,
+            });
+          } else {
+            // Account already exists — just activate portal
+            await storage.updateUser(existingUser.id, { portalActivated: true });
           }
-        } catch {}
+        } catch (err: any) {
+          console.error("[expert/private-patients] user auto-create failed:", err?.message ?? err);
+        }
       })();
 
       // Fire-and-forget: push new patient into the portal so the expert can

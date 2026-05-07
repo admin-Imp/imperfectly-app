@@ -52,6 +52,82 @@ export function welcomePatient(p: WelcomePatientPayload) {
   return { subject, html, text };
 }
 
+export type ExpertPatientWelcomePayload = {
+  fullName: string;
+  email: string;
+  phone?: string;
+  password: string;
+  expertName?: string;
+};
+
+export function expertPatientWelcome(p: ExpertPatientWelcomePayload) {
+  const subject = `Welcome to ${BRAND.name} — Your Account Details`;
+
+  const html = layout(
+    `
+    <h1 style="margin:0 0 12px;font-size:24px;font-weight:700;color:${BRAND.text};">
+      Welcome to ${escapeHtml(BRAND.name)}, ${escapeHtml(p.fullName.split(" ")[0])} 🌿
+    </h1>
+    <p style="margin:0 0 20px;color:${BRAND.muted};font-size:15px;line-height:1.6;">
+      ${p.expertName ? `Your wellness expert, <strong style="color:${BRAND.text};">${escapeHtml(p.expertName)}</strong>, has registered you on ${BRAND.name}.` : `An expert has registered you on ${BRAND.name}.`}
+      Here are your account details — please keep them safe.
+    </p>
+    <h3 style="margin:0 0 8px;font-size:15px;font-weight:600;color:${BRAND.text};">Your Registration Details</h3>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
+      style="border:1px solid ${BRAND.border};border-radius:12px;border-collapse:separate;overflow:hidden;margin:0 0 20px;">
+      <tr>
+        <td style="padding:12px 16px;background:#FAFAFA;font-size:13px;color:${BRAND.muted};width:38%;border-bottom:1px solid ${BRAND.border};">Name</td>
+        <td style="padding:12px 16px;background:#FAFAFA;font-size:14px;font-weight:600;color:${BRAND.text};border-bottom:1px solid ${BRAND.border};">${escapeHtml(p.fullName)}</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 16px;font-size:13px;color:${BRAND.muted};border-bottom:1px solid ${BRAND.border};">Email ID</td>
+        <td style="padding:12px 16px;font-size:14px;color:${BRAND.text};border-bottom:1px solid ${BRAND.border};">${escapeHtml(p.email)}</td>
+      </tr>
+      ${p.phone ? `
+      <tr>
+        <td style="padding:12px 16px;background:#FAFAFA;font-size:13px;color:${BRAND.muted};border-bottom:1px solid ${BRAND.border};">Phone Number</td>
+        <td style="padding:12px 16px;background:#FAFAFA;font-size:14px;color:${BRAND.text};border-bottom:1px solid ${BRAND.border};">${escapeHtml(p.phone)}</td>
+      </tr>` : ""}
+      <tr>
+        <td style="padding:12px 16px;font-size:13px;color:${BRAND.muted};">Password</td>
+        <td style="padding:12px 16px;font-size:15px;font-weight:700;color:${BRAND.primary};font-family:monospace,monospace;letter-spacing:1px;">${escapeHtml(p.password)}</td>
+      </tr>
+    </table>
+    <p style="margin:0 0 16px;color:${BRAND.muted};font-size:13px;line-height:1.6;">
+      Download the <strong style="color:${BRAND.text};">Imperfectly</strong> app and log in with the credentials above.
+      We recommend changing your password after your first login.
+    </p>
+    `,
+    {
+      preheader: `Your Imperfectly account is ready. Here are your login credentials.`,
+      ctaLabel: "Open Imperfectly",
+      ctaHref: BRAND.websiteUrl,
+    },
+  );
+
+  const text = textWrap([
+    `Welcome to ${BRAND.name}, ${p.fullName}!`,
+    ``,
+    p.expertName
+      ? `Your wellness expert ${p.expertName} has registered you on ${BRAND.name}.`
+      : `An expert has registered you on ${BRAND.name}.`,
+    ``,
+    `Your Registration Details`,
+    `──────────────────────────`,
+    `Name         : ${p.fullName}`,
+    `Email ID     : ${p.email}`,
+    p.phone ? `Phone Number : ${p.phone}` : "",
+    `Password     : ${p.password}`,
+    ``,
+    `Download the Imperfectly app and log in with the above credentials.`,
+    `We recommend changing your password after your first login.`,
+    ``,
+    `— The Imperfectly Team`,
+  ]);
+
+  return { subject, html, text };
+}
+
 export function welcomeAdminNotice(p: WelcomePatientPayload & { phone?: string; city?: string }) {
   const subject = `New patient signup: ${p.fullName}`;
   const html = layout(

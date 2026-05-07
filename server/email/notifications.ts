@@ -3,6 +3,7 @@ import { sendMail, fireAndForget, type IcalEventAttachment } from "./mailer";
 import {
   welcomePatient,
   welcomeAdminNotice,
+  expertPatientWelcome,
   bookingPatient,
   bookingExpert,
   bookingAdmin,
@@ -257,6 +258,29 @@ export function notifyWelcome(user: {
       return { ok: true } as const;
     })(),
     "email:welcome",
+  );
+}
+
+export function notifyExpertPatientWelcome(p: {
+  fullName: string;
+  email: string;
+  phone?: string;
+  password: string;
+  expertName?: string;
+}): void {
+  fireAndForget(
+    (async () => {
+      const tpl = expertPatientWelcome(p);
+      const result = await sendMail({
+        to: p.email,
+        subject: tpl.subject,
+        html: tpl.html,
+        text: tpl.text,
+        suppressAdminBcc: true, // contains plain-text password — never bcc admin
+      });
+      return result;
+    })(),
+    "email:expert-patient-welcome",
   );
 }
 
