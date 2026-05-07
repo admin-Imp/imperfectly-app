@@ -17,6 +17,7 @@ export default function TabLayout() {
   // here; it would render twice.
   return (
     <Tabs
+      initialRouteName="portal"
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: Colors.primary,

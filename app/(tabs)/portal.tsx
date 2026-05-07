@@ -1,6 +1,259 @@
-import React from "react";
-import { View } from "react-native";
+import React, { useState, useEffect } from "react";
+import {
+  View, Text, StyleSheet, TouchableOpacity, Alert, Platform,
+  TextInput, KeyboardAvoidingView, ScrollView, ActivityIndicator,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Colors from "@/constants/colors";
+
+const LOCK_KEY = "portal_lock_password_v1";
+
+async function getStoredPw(): Promise<string | null> {
+  try { return await AsyncStorage.getItem(LOCK_KEY); } catch { return null; }
+}
+async function saveStoredPw(pw: string) {
+  await AsyncStorage.setItem(LOCK_KEY, pw);
+}
+async function clearStoredPw() {
+  await AsyncStorage.removeItem(LOCK_KEY);
+}
+
+type LockState = "loading" | "set-password" | "locked" | "unlocked";
 
 export default function PortalScreen() {
-  return <View style={{ flex: 1, backgroundColor: "#fff" }} />;
+  const insets = useSafeAreaInsets();
+  const [lockState, setLockState]     = useState<LockState>("loading");
+  const [pw, setPw]                   = useState("");
+  const [confirmPw, setConfirmPw]     = useState("");
+  const [pwError, setPwError]         = useState("");
+  const [showPw, setShowPw]           = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+
+  useEffect(() => {
+    getStoredPw().then(stored => setLockState(stored ? "locked" : "set-password"));
+  }, []);
+
+  const handleSetPassword = async () => {
+    setPwError("");
+    if (pw.trim().length < 4) { setPwError("Password must be at least 4 characters."); return; }
+    if (pw !== confirmPw)      { setPwError("Passwords do not match."); return; }
+    await saveStoredPw(pw.trim());
+    setPw(""); setConfirmPw("");
+    setLockState("unlocked");
+  };
+
+  const handleUnlock = async () => {
+    setPwError("");
+    const stored = await getStoredPw();
+    if (pw.trim() === stored) {
+      setPw("");
+      setLockState("unlocked");
+    } else {
+      setPwError("Incorrect password. Please try again.");
+    }
+  };
+
+  const handleReset = () => {
+    Alert.alert(
+      "Reset Portal Password",
+      "Your portal password will be removed. You will need to set a new one.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Reset", style: "destructive",
+          onPress: async () => {
+            await clearStoredPw();
+            setPw(""); setConfirmPw(""); setPwError("");
+            setLockState("set-password");
+          },
+        },
+      ]
+    );
+  };
+
+  const handleLock = () => {
+    setPw(""); setPwError("");
+    setLockState("locked");
+  };
+
+  // ── Loading ─────────────────────────────────────────────────────────────────
+  if (lockState === "loading") {
+    return (
+      <View style={[styles.center, { paddingTop: insets.top }]}>
+        <ActivityIndicator color={Colors.primary} size="large" />
+      </View>
+    );
+  }
+
+  // ── Set Password ────────────────────────────────────────────────────────────
+  if (lockState === "set-password") {
+    return (
+      <KeyboardAvoidingView style={{ flex: 1, backgroundColor: "#FBF7F4" }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <ScrollView
+          contentContainerStyle={[styles.lockScroll, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 36 }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <LinearGradient colors={[Colors.primary, "#FF9A5C"]} style={styles.lockIconGrad}>
+            <Ionicons name="lock-closed-outline" size={38} color="#fff" />
+          </LinearGradient>
+
+          <Text style={styles.lockTitle}>Secure Your Portal</Text>
+          <Text style={styles.lockSubtitle}>
+            Set a password to protect this section. You'll need to enter it each time you open the Portal.
+          </Text>
+
+          <Text style={styles.inputLabel}>New Password</Text>
+          <View style={styles.inputRow}>
+            <TextInput
+              style={styles.input}
+              placeholder="At least 4 characters"
+              placeholderTextColor={Colors.textLight}
+              secureTextEntry={!showPw}
+              value={pw}
+              onChangeText={v => { setPw(v); setPwError(""); }}
+              autoCapitalize="none"
+              returnKeyType="next"
+            />
+            <TouchableOpacity onPress={() => setShowPw(p => !p)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name={showPw ? "eye-off-outline" : "eye-outline"} size={20} color={Colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+
+          <Text style={[styles.inputLabel, { marginTop: 16 }]}>Confirm Password</Text>
+          <View style={styles.inputRow}>
+            <TextInput
+              style={styles.input}
+              placeholder="Re-enter password"
+              placeholderTextColor={Colors.textLight}
+              secureTextEntry={!showConfirm}
+              value={confirmPw}
+              onChangeText={v => { setConfirmPw(v); setPwError(""); }}
+              autoCapitalize="none"
+              returnKeyType="done"
+              onSubmitEditing={handleSetPassword}
+            />
+            <TouchableOpacity onPress={() => setShowConfirm(p => !p)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name={showConfirm ? "eye-off-outline" : "eye-outline"} size={20} color={Colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+
+          {!!pwError && (
+            <View style={styles.errorBox}>
+              <Ionicons name="alert-circle-outline" size={14} color="#C62828" />
+              <Text style={styles.errorText}>{pwError}</Text>
+            </View>
+          )}
+
+          <TouchableOpacity style={styles.primaryBtn} onPress={handleSetPassword} activeOpacity={0.85}>
+            <Ionicons name="lock-closed" size={16} color="#fff" />
+            <Text style={styles.primaryBtnText}>Set Password</Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    );
+  }
+
+  // ── Locked ──────────────────────────────────────────────────────────────────
+  if (lockState === "locked") {
+    return (
+      <KeyboardAvoidingView style={{ flex: 1, backgroundColor: "#FBF7F4" }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <ScrollView
+          contentContainerStyle={[styles.lockScroll, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 36 }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <LinearGradient colors={[Colors.primary, "#FF9A5C"]} style={styles.lockIconGrad}>
+            <Ionicons name="lock-closed" size={38} color="#fff" />
+          </LinearGradient>
+
+          <Text style={styles.lockTitle}>Portal Locked</Text>
+          <Text style={styles.lockSubtitle}>
+            Enter your password to access the portal.
+          </Text>
+
+          <Text style={styles.inputLabel}>Password</Text>
+          <View style={styles.inputRow}>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your password"
+              placeholderTextColor={Colors.textLight}
+              secureTextEntry={!showPw}
+              value={pw}
+              onChangeText={v => { setPw(v); setPwError(""); }}
+              autoCapitalize="none"
+              returnKeyType="done"
+              onSubmitEditing={handleUnlock}
+              autoFocus
+            />
+            <TouchableOpacity onPress={() => setShowPw(p => !p)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name={showPw ? "eye-off-outline" : "eye-outline"} size={20} color={Colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+
+          {!!pwError && (
+            <View style={styles.errorBox}>
+              <Ionicons name="alert-circle-outline" size={14} color="#C62828" />
+              <Text style={styles.errorText}>{pwError}</Text>
+            </View>
+          )}
+
+          <TouchableOpacity style={styles.primaryBtn} onPress={handleUnlock} activeOpacity={0.85}>
+            <Ionicons name="lock-open-outline" size={16} color="#fff" />
+            <Text style={styles.primaryBtnText}>Unlock</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity onPress={handleReset} style={styles.resetBtn} activeOpacity={0.7}>
+            <Ionicons name="refresh-outline" size={14} color={Colors.textSecondary} />
+            <Text style={styles.resetBtnText}>Forgot password? Reset</Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    );
+  }
+
+  // ── Unlocked ────────────────────────────────────────────────────────────────
+  return (
+    <View style={{ flex: 1, backgroundColor: "#fff", paddingTop: insets.top }}>
+      <View style={styles.unlockedHeader}>
+        <Text style={styles.unlockedTitle}>Portal</Text>
+        <TouchableOpacity onPress={handleLock} style={styles.lockBtn} activeOpacity={0.7} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <Ionicons name="lock-closed-outline" size={18} color={Colors.primary} />
+          <Text style={styles.lockBtnText}>Lock</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#FBF7F4" },
+
+  lockScroll:   { flexGrow: 1, paddingHorizontal: 28, alignItems: "center" },
+  lockIconGrad: { width: 88, height: 88, borderRadius: 44, alignItems: "center", justifyContent: "center", marginBottom: 28,
+    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 12, elevation: 6 },
+  lockTitle:    { fontSize: 24, fontFamily: "Inter_700Bold", color: Colors.textPrimary, textAlign: "center", marginBottom: 10 },
+  lockSubtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 21, marginBottom: 32, paddingHorizontal: 8 },
+
+  inputLabel: { alignSelf: "flex-start", fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginBottom: 8, width: "100%" },
+  inputRow:   { flexDirection: "row", alignItems: "center", backgroundColor: "#fff", borderWidth: 1, borderColor: "#E8E8E8", borderRadius: 14, paddingHorizontal: 16, width: "100%", marginBottom: 4 },
+  input:      { flex: 1, height: 52, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
+
+  errorBox:  { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#FFEBEE", borderRadius: 10, padding: 12, marginTop: 8, width: "100%" },
+  errorText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#C62828", flex: 1 },
+
+  primaryBtn:     { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 16, marginTop: 24, width: "100%",
+    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 4 },
+  primaryBtnText: { fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" },
+
+  resetBtn:     { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 20, paddingVertical: 8 },
+  resetBtnText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+
+  unlockedHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: "#F0F0F0" },
+  unlockedTitle:  { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  lockBtn:        { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "08" },
+  lockBtnText:    { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+});
