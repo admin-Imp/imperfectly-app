@@ -108,12 +108,6 @@ function AppointmentsTab({ user }: { user: any }) {
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={ap.scroll} showsVerticalScrollIndicator={false}>
 
-      {/* Book button */}
-      <TouchableOpacity style={ap.bookBtn} onPress={() => router.push("/appointments/book")} activeOpacity={0.85}>
-        <Ionicons name="calendar-outline" size={18} color="#fff" />
-        <Text style={ap.bookBtnText}>Book New Appointment</Text>
-      </TouchableOpacity>
-
       {/* Upcoming */}
       <Text style={ap.sectionHeader}>UPCOMING</Text>
       {upcoming.length === 0 ? (
