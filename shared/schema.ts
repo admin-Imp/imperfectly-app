@@ -433,6 +433,7 @@ export const caseReports = pgTable("case_reports", {
   assessmentScores: text("assessment_scores"),
   behavioralObservations: text("behavioral_observations"),
   riskScreening: text("risk_screening"),
+  clinicalImpression: text("clinical_impression"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

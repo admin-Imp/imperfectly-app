@@ -1460,6 +1460,17 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
 
 const AFFECTS = ["euthymic", "dysphoric", "elated", "euphoric", "flat", "anxious", "irritable", "fearful"] as const;
 const RISK_LEVELS = ["Absent", "Mild", "Moderate", "Severe"] as const;
+const CI_SEVERITY   = ["mild", "moderate", "severe"] as const;
+const CI_DURATION   = ["continuous", "episodic", "intermittent"] as const;
+const CI_FUNCTIONING = ["work", "school", "family", "social", "daily activities"] as const;
+const CI_DIAGNOSIS  = [
+  "Mood Disorder", "Anxiety Disorder", "OCD", "Depression", "ADHD",
+  "Bipolar Disorder", "Personality Disorder", "Psychotic Disorder",
+  "Trauma-Related Disorder", "Autism Spectrum Disorder", "Substance Use Disorder",
+  "Panic Disorder", "Generalized Anxiety Disorder", "Social Anxiety Disorder",
+  "Adjustment Disorder", "Eating Disorder", "Sleep Disorder",
+  "Neurodevelopmental Disorder", "Behavioral Disorder", "Stress-Related Disorder",
+] as const;
 
 type ObsState = { pronoun: string; affect: string };
 
@@ -1528,6 +1539,23 @@ const cr = StyleSheet.create({
   riskDropOptTextActive: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
   riskConcernsLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginTop: 14, marginBottom: 6 },
   riskConcernsInput: { borderWidth: 1.5, borderColor: Colors.primary + "50", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, backgroundColor: "#fff", minHeight: 72 },
+  ciCard: { borderWidth: 1.5, borderColor: Colors.primary + "40", borderRadius: 14, backgroundColor: "#FFF8F4", marginTop: 10, padding: 14 },
+  ciSentenceBox: { backgroundColor: "#fff", borderRadius: 10, padding: 12, marginBottom: 14, borderWidth: 1, borderColor: Colors.primary + "25" },
+  ciSentence: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 22 },
+  ciSentenceVal: { color: Colors.primary, fontFamily: "Inter_700Bold" },
+  ciRow: { flexDirection: "row", alignItems: "flex-start", marginBottom: 10 },
+  ciRowSingle: { marginBottom: 10 },
+  ciGap: { width: 12 },
+  ciDropWrap: {},
+  ciDropLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginBottom: 6 },
+  ciDropRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1.5, borderColor: Colors.primary + "50", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: "#fff" },
+  ciDropRowOpen: { borderColor: Colors.primary, backgroundColor: "#FFF0E6" },
+  ciDropValue: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary, flex: 1, marginRight: 6 },
+  ciDropMenu: { marginTop: 4, borderWidth: 1.5, borderColor: Colors.primary + "40", borderRadius: 10, backgroundColor: "#fff", overflow: "hidden" },
+  ciDropOpt: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
+  ciDropOptActive: { backgroundColor: "#FFF0E6" },
+  ciDropOptText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
+  ciDropOptTextActive: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
 });
 
 const ASSESSMENT_TOOLS = [
@@ -1614,6 +1642,47 @@ function RiskDropdown({ label, value, field, open, onOpen, onSelect }: {
   );
 }
 
+function CiDropdown({ label, value, field, open, onOpen, onSelect, options, flex }: {
+  label: string; value: string; field: string;
+  open: string | null; onOpen: (f: string | null) => void; onSelect: (v: string) => void;
+  options: readonly string[]; flex?: number;
+}) {
+  const isOpen = open === field;
+  return (
+    <View style={[cr.ciDropWrap, flex ? { flex } : {}]}>
+      <Text style={cr.ciDropLabel}>{label}</Text>
+      <TouchableOpacity
+        style={[cr.ciDropRow, isOpen && cr.ciDropRowOpen]}
+        onPress={() => onOpen(isOpen ? null : field)}
+        activeOpacity={0.85}
+      >
+        <Text style={cr.ciDropValue} numberOfLines={1}>{value}</Text>
+        <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={14} color={Colors.primary} />
+      </TouchableOpacity>
+      {isOpen ? (
+        <View style={cr.ciDropMenu}>
+          <ScrollView style={{ maxHeight: 180 }} nestedScrollEnabled showsVerticalScrollIndicator={false}>
+            {(options as readonly string[]).map(opt => {
+              const active = value === opt;
+              return (
+                <TouchableOpacity
+                  key={opt}
+                  style={[cr.ciDropOpt, active && cr.ciDropOptActive]}
+                  onPress={() => { onSelect(opt); onOpen(null); }}
+                  activeOpacity={0.75}
+                >
+                  {active ? <Ionicons name="checkmark" size={12} color={Colors.primary} style={{ marginRight: 4 }} /> : null}
+                  <Text style={[cr.ciDropOptText, active && cr.ciDropOptTextActive]}>{opt}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function ObsTag({ label }: { label: string }) {
   return (
     <View style={cr.obsTag}>
@@ -1659,6 +1728,11 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
   const [selfHarmRisk, setSelfHarmRisk] = useState("Absent");
   const [immediateConcerns, setImmediateConcerns] = useState("");
   const [riskDropOpen, setRiskDropOpen] = useState<string | null>(null);
+  const [ciSeverity, setCiSeverity] = useState("mild");
+  const [ciDuration, setCiDuration] = useState("continuous");
+  const [ciFunctioningArea, setCiFunctioningArea] = useState("work");
+  const [ciDiagnosis, setCiDiagnosis] = useState("Mood Disorder");
+  const [ciDropOpen, setCiDropOpen] = useState<string | null>(null);
 
   const reset = () => {
     setTitle(""); setReportDate(today); setChiefComplaint("");
@@ -1666,6 +1740,7 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
     setExpandedTool(null); setToolScores({});
     setObs({ pronoun: defaultPronoun, affect: "euthymic" });
     setSuicidalIdeation("Absent"); setSelfHarmRisk("Absent"); setImmediateConcerns(""); setRiskDropOpen(null);
+    setCiSeverity("mild"); setCiDuration("continuous"); setCiFunctioningArea("work"); setCiDiagnosis("Mood Disorder"); setCiDropOpen(null);
   };
 
   const handleClose = () => { reset(); onClose(); };
@@ -1694,10 +1769,11 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
       `Affect: ${a}.`,
     ].join(" ");
     const riskScreening = JSON.stringify({ suicidalIdeation, selfHarmRisk, immediateConcerns: immediateConcerns.trim() || null });
+    const clinicalImpression = JSON.stringify({ ciSeverity, ciDuration, ciFunctioningArea, ciDiagnosis });
     try {
       const res = await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
         title, reportDate, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate,
-        assessmentScores, behavioralObservations, riskScreening,
+        assessmentScores, behavioralObservations, riskScreening, clinicalImpression,
       });
       if (res.ok) { reset(); onSaved(); }
       else { const d = await res.json(); setError(d?.error || "Failed to save report."); }
@@ -1899,6 +1975,35 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
               numberOfLines={3}
               textAlignVertical="top"
             />
+          </View>
+
+          {/* ── Clinical Impression ── */}
+          <Text style={cr.sectionHeading}>Clinical Impression</Text>
+          <View style={cr.ciCard}>
+            <View style={cr.ciSentenceBox}>
+              <Text style={cr.ciSentence}>
+                {"Based on clinical interview and observations, the client's difficulties appear to be of "}
+                <Text style={cr.ciSentenceVal}>{ciSeverity}</Text>
+                {" severity and have been "}
+                <Text style={cr.ciSentenceVal}>{ciDuration}</Text>
+                {" in nature. They are currently impacting the client's functioning in "}
+                <Text style={cr.ciSentenceVal}>{ciFunctioningArea}</Text>
+                {". Overall, the presentation is suggestive of "}
+                <Text style={cr.ciSentenceVal}>{ciDiagnosis}</Text>
+                {"."}
+              </Text>
+            </View>
+            <View style={cr.ciRow}>
+              <CiDropdown label="Severity" value={ciSeverity} field="ci_sev" open={ciDropOpen} onOpen={setCiDropOpen} onSelect={setCiSeverity} options={CI_SEVERITY} flex={1} />
+              <View style={cr.ciGap} />
+              <CiDropdown label="Duration" value={ciDuration} field="ci_dur" open={ciDropOpen} onOpen={setCiDropOpen} onSelect={setCiDuration} options={CI_DURATION} flex={1} />
+            </View>
+            <View style={cr.ciRowSingle}>
+              <CiDropdown label="Functioning Area" value={ciFunctioningArea} field="ci_func" open={ciDropOpen} onOpen={setCiDropOpen} onSelect={setCiFunctioningArea} options={CI_FUNCTIONING} flex={1} />
+            </View>
+            <View style={cr.ciRowSingle}>
+              <CiDropdown label="Diagnosis" value={ciDiagnosis} field="ci_diag" open={ciDropOpen} onOpen={setCiDropOpen} onSelect={setCiDiagnosis} options={CI_DIAGNOSIS} flex={1} />
+            </View>
           </View>
 
           <Text style={cr.sectionHeading}>Clinical Details</Text>
