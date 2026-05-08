@@ -1463,6 +1463,8 @@ const RISK_LEVELS = ["Absent", "Mild", "Moderate", "Severe"] as const;
 const CI_SEVERITY   = ["mild", "moderate", "severe"] as const;
 const CI_DURATION   = ["continuous", "episodic", "intermittent"] as const;
 const CI_FUNCTIONING = ["work", "school", "family", "social", "daily activities"] as const;
+const PSYCHO_SESSIONS = ["4–6 Sessions", "6–8 Sessions", "8–10 Sessions", "10–12 Sessions", "12–16 Sessions", "Long-term Therapy"] as const;
+
 const CI_DIAGNOSIS  = [
   "Mood Disorder", "Anxiety Disorder", "OCD", "Depression", "ADHD",
   "Bipolar Disorder", "Personality Disorder", "Psychotic Disorder",
@@ -1556,6 +1558,16 @@ const cr = StyleSheet.create({
   ciDropOptActive: { backgroundColor: "#FFF0E6" },
   ciDropOptText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
   ciDropOptTextActive: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
+  rfCard: { borderWidth: 1.5, borderColor: Colors.primary + "40", borderRadius: 14, backgroundColor: "#FFF8F4", marginTop: 10, padding: 14 },
+  rfSubHeading: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 12 },
+  rfLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginBottom: 6 },
+  rfToggleRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
+  rfToggleChip: { paddingHorizontal: 20, paddingVertical: 8, borderRadius: 20, borderWidth: 1.5, borderColor: Colors.primary + "50", backgroundColor: "#fff" },
+  rfToggleChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  rfToggleChipText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  rfToggleChipTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
+  rfDropSection: { marginBottom: 12 },
+  rfSentenceBox: { backgroundColor: "#fff", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: Colors.primary + "25" },
 });
 
 const ASSESSMENT_TOOLS = [
@@ -1733,6 +1745,9 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
   const [ciFunctioningArea, setCiFunctioningArea] = useState("work");
   const [ciDiagnosis, setCiDiagnosis] = useState("Mood Disorder");
   const [ciDropOpen, setCiDropOpen] = useState<string | null>(null);
+  const [psychoInclude, setPsychoInclude] = useState<"Yes" | "No">("Yes");
+  const [psychoSession, setPsychoSession] = useState("4–6 Sessions");
+  const [psychoDropOpen, setPsychoDropOpen] = useState<string | null>(null);
 
   const reset = () => {
     setTitle(""); setReportDate(today); setChiefComplaint("");
@@ -1741,6 +1756,7 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
     setObs({ pronoun: defaultPronoun, affect: "euthymic" });
     setSuicidalIdeation("Absent"); setSelfHarmRisk("Absent"); setImmediateConcerns(""); setRiskDropOpen(null);
     setCiSeverity("mild"); setCiDuration("continuous"); setCiFunctioningArea("work"); setCiDiagnosis("Mood Disorder"); setCiDropOpen(null);
+    setPsychoInclude("Yes"); setPsychoSession("4–6 Sessions"); setPsychoDropOpen(null);
   };
 
   const handleClose = () => { reset(); onClose(); };
@@ -1770,10 +1786,11 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
     ].join(" ");
     const riskScreening = JSON.stringify({ suicidalIdeation, selfHarmRisk, immediateConcerns: immediateConcerns.trim() || null });
     const clinicalImpression = JSON.stringify({ ciSeverity, ciDuration, ciFunctioningArea, ciDiagnosis });
+    const psychotherapyPlan = JSON.stringify({ include: psychoInclude, sessionPlan: psychoInclude === "Yes" ? psychoSession : null });
     try {
       const res = await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
         title, reportDate, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate,
-        assessmentScores, behavioralObservations, riskScreening, clinicalImpression,
+        assessmentScores, behavioralObservations, riskScreening, clinicalImpression, psychotherapyPlan,
       });
       if (res.ok) { reset(); onSaved(); }
       else { const d = await res.json(); setError(d?.error || "Failed to save report."); }
@@ -2004,6 +2021,37 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
             <View style={cr.ciRowSingle}>
               <CiDropdown label="Diagnosis" value={ciDiagnosis} field="ci_diag" open={ciDropOpen} onOpen={setCiDropOpen} onSelect={setCiDiagnosis} options={CI_DIAGNOSIS} flex={1} />
             </View>
+          </View>
+
+          {/* ── Recommendations & Follow-up ── */}
+          <Text style={cr.sectionHeading}>Recommendations & Follow-up</Text>
+          <View style={cr.rfCard}>
+            <Text style={cr.rfSubHeading}>Psychotherapy Plan</Text>
+            <Text style={cr.rfLabel}>Include</Text>
+            <View style={cr.rfToggleRow}>
+              {(["Yes", "No"] as const).map(opt => {
+                const active = psychoInclude === opt;
+                return (
+                  <TouchableOpacity key={opt} style={[cr.rfToggleChip, active && cr.rfToggleChipActive]} onPress={() => setPsychoInclude(opt)} activeOpacity={0.8}>
+                    <Text style={[cr.rfToggleChipText, active && cr.rfToggleChipTextActive]}>{opt}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            {psychoInclude === "Yes" ? (
+              <>
+                <View style={cr.rfDropSection}>
+                  <CiDropdown label="Session Plan" value={psychoSession} field="psycho_session" open={psychoDropOpen} onOpen={setPsychoDropOpen} onSelect={setPsychoSession} options={PSYCHO_SESSIONS} flex={1} />
+                </View>
+                <View style={cr.rfSentenceBox}>
+                  <Text style={cr.ciSentence}>
+                    {"It is recommended that the client begin regular psychotherapy. An initial plan of "}
+                    <Text style={cr.ciSentenceVal}>{psychoSession}</Text>
+                    {" (approximately one session every 5–7 days) is suggested to help address current concerns, build coping skills, and support emotional regulation."}
+                  </Text>
+                </View>
+              </>
+            ) : null}
           </View>
 
           <Text style={cr.sectionHeading}>Clinical Details</Text>
