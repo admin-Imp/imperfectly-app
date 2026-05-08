@@ -2,15 +2,16 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   Platform, ActivityIndicator, Alert, Modal,
-  KeyboardAvoidingView, TextInput, Animated,
+  KeyboardAvoidingView, TextInput, Animated, Image,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { format, addDays, parseISO, subDays, isAfter, startOfDay } from "date-fns";
+import * as ImagePicker from "expo-image-picker";
 import Colors from "@/constants/colors";
-import { apiRequest } from "@/lib/query-client";
+import { apiRequest, getApiUrl } from "@/lib/query-client";
 
 const TABS = ["Personal Details", "Appointments", "MH History", "Medical History", "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents", "Package"] as const;
 type Tab = typeof TABS[number];
@@ -36,6 +37,13 @@ type PrivatePatient = {
   emergencyContactName?: string | null;
   emergencyContactPhone?: string | null;
   emergencyContactRelation?: string | null;
+  city?: string | null;
+  country?: string | null;
+  pinCode?: string | null;
+  maritalStatus?: string | null;
+  occupation?: string | null;
+  profilePhoto?: string | null;
+  preferredLanguage?: string | null;
   createdAt: string;
 };
 
@@ -64,15 +72,25 @@ type FormState = {
   name: string; phone: string; email: string; age: string; gender: string; notes: string;
   address: string;
   emergencyContactName: string; emergencyContactPhone: string; emergencyContactRelation: string;
+  city: string; country: string; pinCode: string;
+  maritalStatus: string; occupation: string; preferredLanguage: string;
 };
 const GENDERS = ["Male", "Female", "Other"];
+const MARITAL_STATUSES = ["Single", "Married", "Divorced", "Widowed", "Separated"];
+const LANGUAGES = ["English", "Hindi", "Tamil", "Telugu", "Kannada", "Malayalam", "Bengali", "Marathi", "Gujarati", "Punjabi", "Other"];
 
 function EditModal({ visible, patient, onClose, onSaved }: {
   visible: boolean; patient: PrivatePatient | null;
   onClose: () => void; onSaved: (updated: PrivatePatient) => void;
 }) {
-  const [form, setForm] = useState<FormState>({ name: "", phone: "", email: "", age: "", gender: "", notes: "", address: "", emergencyContactName: "", emergencyContactPhone: "", emergencyContactRelation: "" });
+  const [form, setForm] = useState<FormState>({
+    name: "", phone: "", email: "", age: "", gender: "", notes: "", address: "",
+    emergencyContactName: "", emergencyContactPhone: "", emergencyContactRelation: "",
+    city: "", country: "", pinCode: "", maritalStatus: "", occupation: "", preferredLanguage: "",
+  });
   const [error, setError] = useState("");
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [localPhotoUri, setLocalPhotoUri] = useState<string | null>(null);
   const qc = useQueryClient();
 
   useEffect(() => {
@@ -85,12 +103,52 @@ function EditModal({ visible, patient, onClose, onSaved }: {
         emergencyContactName: patient.emergencyContactName ?? "",
         emergencyContactPhone: patient.emergencyContactPhone ?? "",
         emergencyContactRelation: patient.emergencyContactRelation ?? "",
+        city: patient.city ?? "", country: patient.country ?? "",
+        pinCode: patient.pinCode ?? "", maritalStatus: patient.maritalStatus ?? "",
+        occupation: patient.occupation ?? "", preferredLanguage: patient.preferredLanguage ?? "",
       });
+      setLocalPhotoUri(patient.profilePhoto ?? null);
       setError("");
     }
   }, [visible, patient]);
 
   const set = (k: keyof FormState) => (v: string) => setForm(f => ({ ...f, [k]: v }));
+
+  const pickPhoto = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) { Alert.alert("Permission needed", "Please allow photo library access."); return; }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: "images", quality: 0.7, allowsEditing: true, aspect: [1, 1] });
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+    setLocalPhotoUri(asset.uri);
+    setPhotoUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("photo", { uri: asset.uri, name: "photo.jpg", type: asset.mimeType ?? "image/jpeg" } as any);
+      const apiBase = getApiUrl();
+      const token = await (async () => {
+        const { default: AsyncStorage } = await import("@react-native-async-storage/async-storage");
+        return AsyncStorage.getItem("expertToken");
+      })();
+      const res = await fetch(new URL(`/api/expert/private-patients/${patient!.id}/photo`, apiBase).toString(), {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setLocalPhotoUri(data.url);
+        qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
+        onSaved(data.patient);
+      } else {
+        Alert.alert("Upload failed", "Could not upload photo. Try again.");
+      }
+    } catch {
+      Alert.alert("Upload failed", "Could not upload photo. Try again.");
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -106,6 +164,12 @@ function EditModal({ visible, patient, onClose, onSaved }: {
         emergencyContactName: form.emergencyContactName.trim() || undefined,
         emergencyContactPhone: form.emergencyContactPhone.trim() || undefined,
         emergencyContactRelation: form.emergencyContactRelation.trim() || undefined,
+        city: form.city.trim() || undefined,
+        country: form.country.trim() || undefined,
+        pinCode: form.pinCode.trim() || undefined,
+        maritalStatus: form.maritalStatus || undefined,
+        occupation: form.occupation.trim() || undefined,
+        preferredLanguage: form.preferredLanguage || undefined,
       };
       const res = await apiRequest("PUT", `/api/expert/private-patients/${patient!.id}`, body);
       if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error((d as any).error || "Failed to save"); }
@@ -117,6 +181,10 @@ function EditModal({ visible, patient, onClose, onSaved }: {
     },
     onError: (e: any) => setError(e.message || "Something went wrong"),
   });
+
+  const photoUrl = localPhotoUri
+    ? (localPhotoUri.startsWith("/uploads/") ? new URL(localPhotoUri, getApiUrl()).toString() : localPhotoUri)
+    : null;
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
@@ -130,6 +198,24 @@ function EditModal({ visible, patient, onClose, onSaved }: {
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={m.body} keyboardShouldPersistTaps="handled">
             {error ? <View style={m.errorBox}><Ionicons name="alert-circle-outline" size={14} color="#C62828" /><Text style={m.errorText}>{error}</Text></View> : null}
+
+            {/* Profile Photo */}
+            <View style={m.photoRow}>
+              <TouchableOpacity style={m.photoCircle} onPress={pickPhoto} activeOpacity={0.8}>
+                {photoUploading ? (
+                  <ActivityIndicator color={Colors.primary} size="small" />
+                ) : photoUrl ? (
+                  <Image source={{ uri: photoUrl }} style={m.photoImg} />
+                ) : (
+                  <Ionicons name="camera-outline" size={28} color={Colors.primary} />
+                )}
+              </TouchableOpacity>
+              <View style={{ flex: 1 }}>
+                <Text style={m.photoLabel}>Profile Photo</Text>
+                <Text style={m.photoHint}>Tap to upload from library</Text>
+              </View>
+            </View>
+
             <Text style={m.label}>Full Name *</Text>
             <TextInput style={m.input} placeholder="Patient's full name" placeholderTextColor={Colors.textLight} value={form.name} onChangeText={set("name")} autoCapitalize="words" />
             <Text style={m.label}>Mobile Number *</Text>
@@ -156,8 +242,47 @@ function EditModal({ visible, patient, onClose, onSaved }: {
                 </View>
               </View>
             </View>
+
+            <Text style={m.sectionHeading}>Location</Text>
+            <View style={m.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={m.label}>City</Text>
+                <TextInput style={m.input} placeholder="e.g. Mumbai" placeholderTextColor={Colors.textLight} value={form.city} onChangeText={set("city")} autoCapitalize="words" />
+              </View>
+              <View style={{ width: 12 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={m.label}>PIN Code</Text>
+                <TextInput style={m.input} placeholder="e.g. 400001" placeholderTextColor={Colors.textLight} value={form.pinCode} onChangeText={set("pinCode")} keyboardType="number-pad" />
+              </View>
+            </View>
+            <Text style={m.label}>Country</Text>
+            <TextInput style={m.input} placeholder="e.g. India" placeholderTextColor={Colors.textLight} value={form.country} onChangeText={set("country")} autoCapitalize="words" />
             <Text style={m.label}>Address</Text>
-            <TextInput style={[m.input, m.textArea]} placeholder="House / Flat, Street, City, PIN" placeholderTextColor={Colors.textLight} value={form.address} onChangeText={set("address")} multiline numberOfLines={2} textAlignVertical="top" />
+            <TextInput style={[m.input, m.textArea]} placeholder="House / Flat, Street" placeholderTextColor={Colors.textLight} value={form.address} onChangeText={set("address")} multiline numberOfLines={2} textAlignVertical="top" />
+
+            <Text style={m.sectionHeading}>Additional Info</Text>
+            <Text style={m.label}>Occupation</Text>
+            <TextInput style={m.input} placeholder="e.g. Software Engineer" placeholderTextColor={Colors.textLight} value={form.occupation} onChangeText={set("occupation")} autoCapitalize="words" />
+
+            <Text style={m.label}>Marital Status</Text>
+            <View style={m.chipWrap}>
+              {MARITAL_STATUSES.map(s => (
+                <TouchableOpacity key={s} onPress={() => set("maritalStatus")(form.maritalStatus === s ? "" : s)}
+                  style={[m.genderChip, form.maritalStatus === s && m.genderChipActive]} activeOpacity={0.85}>
+                  <Text style={[m.genderText, form.maritalStatus === s && m.genderTextActive]}>{s}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={m.label}>Preferred Language</Text>
+            <View style={m.chipWrap}>
+              {LANGUAGES.map(l => (
+                <TouchableOpacity key={l} onPress={() => set("preferredLanguage")(form.preferredLanguage === l ? "" : l)}
+                  style={[m.genderChip, form.preferredLanguage === l && m.genderChipActive]} activeOpacity={0.85}>
+                  <Text style={[m.genderText, form.preferredLanguage === l && m.genderTextActive]}>{l}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
 
             <Text style={m.sectionHeading}>Emergency Contact</Text>
             <Text style={m.label}>Contact Name</Text>
@@ -776,6 +901,13 @@ export default function PatientDetail() {
               <Ionicons name="chevron-forward" size={16} color={Colors.primary} style={{ marginLeft: "auto" }} />
             </TouchableOpacity>
 
+            {/* Profile photo */}
+            {patient.profilePhoto ? (
+              <View style={s.profilePhotoWrap}>
+                <Image source={{ uri: new URL(patient.profilePhoto, getApiUrl()).toString() }} style={s.profilePhotoImg} />
+              </View>
+            ) : null}
+
             <Text style={s.sectionLabel}>Basic Info</Text>
             <View style={s.card}>
               <DetailRow icon="call-outline" label="Phone" value={patient.phone || "—"} />
@@ -786,7 +918,22 @@ export default function PatientDetail() {
               <View style={s.divider} />
               <DetailRow icon="transgender-outline" label="Gender" value={patient.gender || "—"} />
               <View style={s.divider} />
+              <DetailRow icon="briefcase-outline" label="Occupation" value={patient.occupation || "—"} />
+              <View style={s.divider} />
+              <DetailRow icon="heart-circle-outline" label="Marital Status" value={patient.maritalStatus || "—"} />
+              <View style={s.divider} />
+              <DetailRow icon="language-outline" label="Preferred Language" value={patient.preferredLanguage || "—"} />
+            </View>
+
+            <Text style={s.sectionLabel}>Location</Text>
+            <View style={s.card}>
               <DetailRow icon="location-outline" label="Address" value={patient.address || "—"} />
+              <View style={s.divider} />
+              <DetailRow icon="business-outline" label="City" value={patient.city || "—"} />
+              <View style={s.divider} />
+              <DetailRow icon="map-outline" label="PIN Code" value={patient.pinCode || "—"} />
+              <View style={s.divider} />
+              <DetailRow icon="flag-outline" label="Country" value={patient.country || "—"} />
             </View>
 
             <Text style={s.sectionLabel}>Emergency Contact</Text>
@@ -1524,6 +1671,8 @@ const s = StyleSheet.create({
   detailValue: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
 
   notesText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 22, paddingVertical: 14 },
+  profilePhotoWrap: { alignItems: "center", marginBottom: 12 },
+  profilePhotoImg: { width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: Colors.primary },
 
   apptRow: { flexDirection: "row", alignItems: "center", paddingVertical: 14, gap: 12 },
   statusDot: { width: 9, height: 9, borderRadius: 5 },
@@ -1563,6 +1712,12 @@ const m = StyleSheet.create({
   genderChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   genderText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   genderTextActive: { color: "#fff" },
+  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 2 },
+  photoRow: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 8, marginTop: 8 },
+  photoCircle: { width: 72, height: 72, borderRadius: 36, borderWidth: 2, borderColor: Colors.primary, backgroundColor: Colors.primary + "12", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  photoImg: { width: 72, height: 72, borderRadius: 36 },
+  photoLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  photoHint: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
   errorBox: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#FFEBEE", borderRadius: 10, padding: 12, marginBottom: 4 },
   errorText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#C62828", flex: 1 },
   footer: { flexDirection: "row", gap: 12, padding: 20, borderTopWidth: 1, borderTopColor: Colors.borderLight },

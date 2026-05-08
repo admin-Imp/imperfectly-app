@@ -409,6 +409,13 @@ export const expertPrivatePatients = pgTable("expert_private_patients", {
   emergencyContactName: text("emergency_contact_name"),
   emergencyContactPhone: text("emergency_contact_phone"),
   emergencyContactRelation: text("emergency_contact_relation"),
+  city: text("city"),
+  country: text("country"),
+  pinCode: text("pin_code"),
+  maritalStatus: text("marital_status"),
+  occupation: text("occupation"),
+  profilePhoto: text("profile_photo"),
+  preferredLanguage: text("preferred_language"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

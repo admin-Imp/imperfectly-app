@@ -1278,9 +1278,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (emergencyContactName !== undefined) updates.emergencyContactName = emergencyContactName?.trim() || null;
       if (emergencyContactPhone !== undefined) updates.emergencyContactPhone = emergencyContactPhone?.trim() || null;
       if (emergencyContactRelation !== undefined) updates.emergencyContactRelation = emergencyContactRelation?.trim() || null;
+      if (req.body.city !== undefined) updates.city = req.body.city?.trim() || null;
+      if (req.body.country !== undefined) updates.country = req.body.country?.trim() || null;
+      if (req.body.pinCode !== undefined) updates.pinCode = req.body.pinCode?.trim() || null;
+      if (req.body.maritalStatus !== undefined) updates.maritalStatus = req.body.maritalStatus?.trim() || null;
+      if (req.body.occupation !== undefined) updates.occupation = req.body.occupation?.trim() || null;
+      if (req.body.profilePhoto !== undefined) updates.profilePhoto = req.body.profilePhoto?.trim() || null;
+      if (req.body.preferredLanguage !== undefined) updates.preferredLanguage = req.body.preferredLanguage?.trim() || null;
       const updated = await storage.updateExpertPrivatePatient(id, doctorId, updates);
       if (!updated) return res.status(404).json({ error: "Patient not found" });
       res.json(updated);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Upload profile photo for a private patient
+  app.post("/api/expert/private-patients/:id/photo", expertAuth, upload.single("photo"), async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+      const ext = req.file.mimetype === "image/png" ? "png" : req.file.mimetype === "image/webp" ? "webp" : "jpg";
+      const filename = `patient_photo_${id}_${Date.now()}.${ext}`;
+      const filepath = path.join(process.cwd(), "uploads", filename);
+      const { writeFileSync, mkdirSync } = await import("fs");
+      mkdirSync(path.join(process.cwd(), "uploads"), { recursive: true });
+      writeFileSync(filepath, req.file.buffer);
+      const photoUrl = `/uploads/${filename}`;
+      const updated = await storage.updateExpertPrivatePatient(id, doctorId, { profilePhoto: photoUrl });
+      if (!updated) return res.status(404).json({ error: "Patient not found" });
+      res.json({ url: photoUrl, patient: updated });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

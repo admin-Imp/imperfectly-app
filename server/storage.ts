@@ -2409,6 +2409,9 @@ export const storage = {
     familyHistory?: string | null; substanceUseHistory?: string | null;
     emergencyContactName?: string | null; emergencyContactPhone?: string | null;
     emergencyContactRelation?: string | null;
+    city?: string | null; country?: string | null; pinCode?: string | null;
+    maritalStatus?: string | null; occupation?: string | null;
+    profilePhoto?: string | null; preferredLanguage?: string | null;
   }) {
     const [row] = await db.update(expertPrivatePatients)
       .set(data)
