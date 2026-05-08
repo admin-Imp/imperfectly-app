@@ -1595,10 +1595,18 @@ function CrDetail({ label, value, full }: { label: string; value: string; full?:
   );
 }
 
+function genderPronoun(gender?: string | null): string {
+  const g = (gender ?? "").toLowerCase().trim();
+  if (g === "female") return "She";
+  if (g === "other" || g === "non-binary" || g === "nonbinary" || g === "they") return "They";
+  return "He";
+}
+
 function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
   visible: boolean; patientId: number; patient: PrivatePatient; onClose: () => void; onSaved: () => void;
 }) {
   const today = format(new Date(), "yyyy-MM-dd");
+  const defaultPronoun = genderPronoun(patient.gender);
   const [title, setTitle] = useState("");
   const [reportDate, setReportDate] = useState(today);
   const [chiefComplaint, setChiefComplaint] = useState("");
@@ -1610,14 +1618,14 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
   const [error, setError] = useState("");
   const [expandedTool, setExpandedTool] = useState<string | null>(null);
   const [toolScores, setToolScores] = useState<Record<string, string>>({});
-  const [obs, setObs] = useState<ObsState>({ pronoun: "He", verb: "was", affect: "euthymic" });
+  const [obs, setObs] = useState<ObsState>({ pronoun: defaultPronoun, verb: "was", affect: "euthymic" });
   const [obsPickerOpen, setObsPickerOpen] = useState<keyof ObsState | null>(null);
 
   const reset = () => {
     setTitle(""); setReportDate(today); setChiefComplaint("");
     setDiagnosis(""); setTreatmentPlan(""); setObservations(""); setFollowUpDate(""); setError("");
     setExpandedTool(null); setToolScores({});
-    setObs({ pronoun: "He", verb: "was", affect: "euthymic" }); setObsPickerOpen(null);
+    setObs({ pronoun: defaultPronoun, verb: "was", affect: "euthymic" }); setObsPickerOpen(null);
   };
 
   const handleClose = () => { reset(); onClose(); };
