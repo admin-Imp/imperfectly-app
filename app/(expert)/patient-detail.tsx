@@ -1547,16 +1547,31 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
             </View>
             {/* Detail grid */}
             <View style={cr.patientGrid}>
-              {patient.phone       ? <CrDetail label="Phone"     value={patient.phone} /> : null}
-              {patient.email       ? <CrDetail label="Email"     value={patient.email} /> : null}
-              {patient.occupation  ? <CrDetail label="Occupation" value={patient.occupation} /> : null}
-              {patient.maritalStatus ? <CrDetail label="Marital Status" value={patient.maritalStatus} /> : null}
-              {patient.city        ? <CrDetail label="City"      value={patient.city} /> : null}
-              {patient.country     ? <CrDetail label="Country"   value={patient.country} /> : null}
-              {patient.pinCode     ? <CrDetail label="PIN Code"  value={patient.pinCode} /> : null}
-              {patient.preferredLanguage ? <CrDetail label="Language" value={patient.preferredLanguage} /> : null}
-              {patient.address     ? <CrDetail label="Address"   value={patient.address} full /> : null}
+              {patient.phone         ? <CrDetail label="Phone"           value={patient.phone} /> : null}
+              {patient.email         ? <CrDetail label="Email"           value={patient.email} full /> : null}
+              {patient.age           ? <CrDetail label="Age"             value={`${patient.age} years`} /> : null}
+              {patient.gender        ? <CrDetail label="Gender"          value={patient.gender} /> : null}
+              {patient.maritalStatus ? <CrDetail label="Marital Status"  value={patient.maritalStatus} /> : null}
+              {patient.occupation    ? <CrDetail label="Occupation"      value={patient.occupation} /> : null}
+              {patient.preferredLanguage ? <CrDetail label="Language"    value={patient.preferredLanguage} /> : null}
+              {patient.city          ? <CrDetail label="City"            value={patient.city} /> : null}
+              {patient.pinCode       ? <CrDetail label="PIN Code"        value={patient.pinCode} /> : null}
+              {patient.country       ? <CrDetail label="Country"         value={patient.country} /> : null}
+              {patient.address       ? <CrDetail label="Address"         value={patient.address} full /> : null}
             </View>
+
+            {/* Emergency Contact */}
+            {(patient.emergencyContactName || patient.emergencyContactPhone) ? (
+              <>
+                <View style={cr.miniDivider} />
+                <Text style={cr.miniHeading}>Emergency Contact</Text>
+                <View style={cr.patientGrid}>
+                  {patient.emergencyContactName     ? <CrDetail label="Name"     value={patient.emergencyContactName} /> : null}
+                  {patient.emergencyContactPhone    ? <CrDetail label="Phone"    value={patient.emergencyContactPhone} /> : null}
+                  {patient.emergencyContactRelation ? <CrDetail label="Relation" value={patient.emergencyContactRelation} /> : null}
+                </View>
+              </>
+            ) : null}
           </View>
 
           <Text style={cr.label}>Report Title *</Text>
@@ -1619,6 +1634,8 @@ const cr = StyleSheet.create({
   detailItem: { width: "47%" },
   detailLabel: { fontSize: 10, fontFamily: "Inter_600SemiBold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 2 },
   detailValue: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+  miniDivider: { height: 1, backgroundColor: Colors.primary + "20", marginVertical: 10 },
+  miniHeading: { fontSize: 10, fontFamily: "Inter_700Bold", color: Colors.primary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
 });
 
 // ── Styles ────────────────────────────────────────────────────────────────────
