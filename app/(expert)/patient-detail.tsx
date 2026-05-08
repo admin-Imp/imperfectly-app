@@ -1574,8 +1574,8 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
             ) : null}
           </View>
 
-          <Text style={cr.label}>Report Title *</Text>
-          <TextInput style={cr.input} placeholder="e.g. Initial Assessment" placeholderTextColor={Colors.textLight}
+          <Text style={cr.label}>Brief Case History *</Text>
+          <TextInput style={cr.input} placeholder="e.g. Patient presented with anxiety and sleep issues" placeholderTextColor={Colors.textLight}
             value={title} onChangeText={setTitle} />
 
           <Text style={cr.label}>Report Date *</Text>
