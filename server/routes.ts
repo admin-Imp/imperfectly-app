@@ -1371,7 +1371,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doctorId = (req as any).doctorId as number;
       const privatePatientId = parseInt(req.params.id, 10);
       if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid id" });
-      const { title, reportDate, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate } = req.body;
+      const { title, reportDate, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate, assessmentScores } = req.body;
       if (!title?.trim()) return res.status(400).json({ error: "Title is required" });
       if (!reportDate?.trim()) return res.status(400).json({ error: "Report date is required" });
       const report = await storage.createCaseReport({
@@ -1382,6 +1382,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         treatmentPlan: treatmentPlan?.trim() || null,
         observations: observations?.trim() || null,
         followUpDate: followUpDate?.trim() || null,
+        assessmentScores: assessmentScores || null,
       });
       res.status(201).json(report);
     } catch (error: any) {

@@ -1458,6 +1458,52 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
   );
 }
 
+const ASSESSMENT_TOOLS = [
+  {
+    id: "hama",
+    name: "Hamilton Anxiety Rating Scale (HAM-A)",
+    options: [
+      "<8: Subclinical",
+      "8–17: Mild anxiety",
+      "18–24: Mild to moderate anxiety",
+      "25–30: Moderate to severe anxiety",
+      "31–56: Severe to very severe anxiety",
+    ],
+  },
+  {
+    id: "bdiii",
+    name: "Beck Depression Inventory – II (BDI-II)",
+    options: [
+      "0–13: None/minimal depression",
+      "14–19: Mild depression",
+      "20–28: Moderate depression",
+      "29–63: Severe depression",
+    ],
+  },
+  {
+    id: "ybocs",
+    name: "Yale–Brown Obsessive–Compulsive Scale (Y-BOCS)",
+    options: [
+      "0–7: Subclinical/No Symptoms",
+      "8–15: Mild",
+      "16–23: Moderate",
+      "24–31: Severe",
+      "32–40: Extreme",
+    ],
+  },
+  {
+    id: "cybocs",
+    name: "Children's Y-BOCS (CY-BOCS)",
+    options: [
+      "0–7: Subclinical/No Symptoms",
+      "8–15: Mild",
+      "16–23: Moderate",
+      "24–31: Severe",
+      "32–40: Extreme",
+    ],
+  },
+] as const;
+
 function CrDetail({ label, value, full }: { label: string; value: string; full?: boolean }) {
   return (
     <View style={[cr.detailItem, full && { width: "100%" }]}>
@@ -1480,21 +1526,36 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
   const [followUpDate, setFollowUpDate] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [expandedTool, setExpandedTool] = useState<string | null>(null);
+  const [toolScores, setToolScores] = useState<Record<string, string>>({});
 
   const reset = () => {
     setTitle(""); setReportDate(today); setChiefComplaint("");
     setDiagnosis(""); setTreatmentPlan(""); setObservations(""); setFollowUpDate(""); setError("");
+    setExpandedTool(null); setToolScores({});
   };
 
   const handleClose = () => { reset(); onClose(); };
+
+  const toggleTool = (id: string) => setExpandedTool(prev => prev === id ? null : id);
+  const selectScore = (toolId: string, option: string) => {
+    setToolScores(prev => {
+      const next = { ...prev };
+      if (next[toolId] === option) { delete next[toolId]; } else { next[toolId] = option; }
+      return next;
+    });
+  };
 
   const handleSave = async () => {
     if (!title.trim()) { setError("Report title is required."); return; }
     if (!reportDate.trim()) { setError("Report date is required."); return; }
     setSaving(true); setError("");
+    const assessmentScores = Object.keys(toolScores).length
+      ? JSON.stringify(toolScores) : undefined;
     try {
       const res = await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
         title, reportDate, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate,
+        assessmentScores,
       });
       if (res.ok) { reset(); onSaved(); }
       else { const d = await res.json(); setError(d?.error || "Failed to save report."); }
@@ -1582,6 +1643,48 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
           <TextInput style={cr.input} placeholder="YYYY-MM-DD" placeholderTextColor={Colors.textLight}
             value={reportDate} onChangeText={setReportDate} />
 
+          {/* ── Assessment Tools ── */}
+          <Text style={cr.sectionHeading}>Select Assessment Tools Administered</Text>
+          {ASSESSMENT_TOOLS.map(tool => {
+            const isOpen = expandedTool === tool.id;
+            const selected = toolScores[tool.id];
+            return (
+              <View key={tool.id} style={[cr.toolCard, isOpen && cr.toolCardOpen]}>
+                <TouchableOpacity style={cr.toolHeader} onPress={() => toggleTool(tool.id)} activeOpacity={0.8}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={cr.toolName}>{tool.name}</Text>
+                    {selected && !isOpen ? (
+                      <Text style={cr.toolSelected}>{selected}</Text>
+                    ) : null}
+                  </View>
+                  <Ionicons
+                    name={isOpen ? "chevron-up" : "chevron-down"}
+                    size={16}
+                    color={isOpen ? Colors.primary : Colors.textSecondary}
+                  />
+                </TouchableOpacity>
+                {isOpen ? (
+                  <View style={cr.toolOptions}>
+                    {tool.options.map(opt => {
+                      const active = selected === opt;
+                      return (
+                        <TouchableOpacity
+                          key={opt}
+                          style={[cr.toolOption, active && cr.toolOptionActive]}
+                          onPress={() => selectScore(tool.id, opt)}
+                          activeOpacity={0.75}
+                        >
+                          <View style={[cr.toolOptionDot, active && cr.toolOptionDotActive]} />
+                          <Text style={[cr.toolOptionText, active && cr.toolOptionTextActive]}>{opt}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+
           <Text style={cr.sectionHeading}>Clinical Details</Text>
 
           <Text style={cr.label}>Chief Complaint</Text>
@@ -1636,6 +1739,18 @@ const cr = StyleSheet.create({
   detailValue: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
   miniDivider: { height: 1, backgroundColor: Colors.primary + "20", marginVertical: 10 },
   miniHeading: { fontSize: 10, fontFamily: "Inter_700Bold", color: Colors.primary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
+  toolCard: { borderWidth: 1, borderColor: Colors.borderLight, borderRadius: 12, backgroundColor: "#FAFAFA", marginTop: 10, overflow: "hidden" },
+  toolCardOpen: { borderColor: Colors.primary + "60", backgroundColor: "#FFF8F4" },
+  toolHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
+  toolName: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flex: 1 },
+  toolSelected: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.primary, marginTop: 2 },
+  toolOptions: { borderTopWidth: 1, borderTopColor: Colors.borderLight, paddingHorizontal: 14, paddingVertical: 8 },
+  toolOption: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 9 },
+  toolOptionActive: { },
+  toolOptionDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: Colors.borderLight, backgroundColor: "#fff" },
+  toolOptionDotActive: { borderColor: Colors.primary, backgroundColor: Colors.primary },
+  toolOptionText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, flex: 1 },
+  toolOptionTextActive: { color: Colors.textPrimary, fontFamily: "Inter_600SemiBold" },
 });
 
 // ── Styles ────────────────────────────────────────────────────────────────────
