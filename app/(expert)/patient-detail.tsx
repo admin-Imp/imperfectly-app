@@ -1458,6 +1458,65 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
   );
 }
 
+const PRONOUNS = ["He", "She", "They"] as const;
+const VERBS    = ["was", "was not"] as const;
+const AFFECTS  = ["euthymic", "dysphoric", "elated", "euphoric", "flat", "anxious", "irritable", "fearful"] as const;
+
+type ObsState = { pronoun: string; verb: string; affect: string };
+
+const cr = StyleSheet.create({
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: Colors.borderLight, backgroundColor: "#fff" },
+  headerBtn: { width: 44, alignItems: "center" },
+  headerTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  saveText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  body: { padding: 20, gap: 2 },
+  label: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginBottom: 6, marginTop: 14 },
+  input: { borderWidth: 1, borderColor: Colors.borderLight, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, backgroundColor: "#FAFAFA" },
+  textArea: { minHeight: 80, paddingTop: 12 },
+  sectionHeading: { fontSize: 12, fontFamily: "Inter_700Bold", color: Colors.primary, marginTop: 22, marginBottom: 0, textTransform: "uppercase", letterSpacing: 0.6 },
+  errorBox: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#FFEBEE", borderRadius: 10, padding: 12, marginBottom: 8 },
+  errorText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#C62828", flex: 1 },
+  patientCard: { backgroundColor: "#FFF8F4", borderRadius: 14, borderWidth: 1, borderColor: Colors.primary + "30", padding: 14, marginTop: 8, marginBottom: 4 },
+  patientAvatarRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 12 },
+  patientAvatar: { width: 52, height: 52, borderRadius: 26 },
+  patientAvatarFallback: { backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center" },
+  patientAvatarText: { fontSize: 18, fontFamily: "Inter_700Bold", color: "#fff" },
+  patientName: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  patientMeta: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  patientGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  detailItem: { width: "47%" },
+  detailLabel: { fontSize: 10, fontFamily: "Inter_600SemiBold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 2 },
+  detailValue: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+  miniDivider: { height: 1, backgroundColor: Colors.primary + "20", marginVertical: 10 },
+  miniHeading: { fontSize: 10, fontFamily: "Inter_700Bold", color: Colors.primary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
+  toolCard: { borderWidth: 1, borderColor: Colors.borderLight, borderRadius: 12, backgroundColor: "#FAFAFA", marginTop: 10, overflow: "hidden" },
+  toolCardOpen: { borderColor: Colors.primary + "60", backgroundColor: "#FFF8F4" },
+  toolHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
+  toolName: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flex: 1 },
+  toolSelected: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.primary, marginTop: 2 },
+  toolOptions: { borderTopWidth: 1, borderTopColor: Colors.borderLight, paddingHorizontal: 14, paddingVertical: 8 },
+  toolOption: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 9 },
+  toolOptionActive: { },
+  toolOptionDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: Colors.borderLight, backgroundColor: "#fff" },
+  toolOptionDotActive: { borderColor: Colors.primary, backgroundColor: Colors.primary },
+  toolOptionText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, flex: 1 },
+  toolOptionTextActive: { color: Colors.textPrimary, fontFamily: "Inter_600SemiBold" },
+  obsCard: { borderWidth: 1, borderColor: Colors.borderLight, borderRadius: 12, backgroundColor: "#FFF8F4", marginTop: 10, padding: 14 },
+  obsSentence: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginBottom: 8 },
+  obsText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 22 },
+  obsPill: { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 20, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: "#FFF0E6", marginHorizontal: 2 },
+  obsPillActive: { backgroundColor: Colors.primary },
+  obsPillText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary, lineHeight: 18 },
+  obsPillTextActive: { color: "#fff" },
+  obsPickerBox: { marginTop: 10, borderTopWidth: 1, borderTopColor: Colors.primary + "25", paddingTop: 10 },
+  obsPickerLabel: { fontSize: 10, fontFamily: "Inter_700Bold", color: Colors.primary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
+  obsPickerRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  obsPickerChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, borderWidth: 1.5, borderColor: Colors.borderLight, backgroundColor: "#fff" },
+  obsPickerChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  obsPickerChipText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  obsPickerChipTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
+});
+
 const ASSESSMENT_TOOLS = [
   {
     id: "hama",
@@ -1504,6 +1563,29 @@ const ASSESSMENT_TOOLS = [
   },
 ] as const;
 
+function ObsSentence({ children }: { children: React.ReactNode }) {
+  return <View style={cr.obsSentence}>{children}</View>;
+}
+
+function ObsPill({ label, field, open, onPress }: {
+  label: string;
+  field: keyof ObsState;
+  open: keyof ObsState | null;
+  onPress: (f: keyof ObsState | null) => void;
+}) {
+  const active = open === field;
+  return (
+    <TouchableOpacity
+      style={[cr.obsPill, active && cr.obsPillActive]}
+      onPress={() => onPress(active ? null : field)}
+      activeOpacity={0.8}
+    >
+      <Text style={[cr.obsPillText, active && cr.obsPillTextActive]}>{label}</Text>
+      <Ionicons name={active ? "chevron-up" : "chevron-down"} size={10} color={active ? "#fff" : Colors.primary} />
+    </TouchableOpacity>
+  );
+}
+
 function CrDetail({ label, value, full }: { label: string; value: string; full?: boolean }) {
   return (
     <View style={[cr.detailItem, full && { width: "100%" }]}>
@@ -1528,11 +1610,14 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
   const [error, setError] = useState("");
   const [expandedTool, setExpandedTool] = useState<string | null>(null);
   const [toolScores, setToolScores] = useState<Record<string, string>>({});
+  const [obs, setObs] = useState<ObsState>({ pronoun: "He", verb: "was", affect: "euthymic" });
+  const [obsPickerOpen, setObsPickerOpen] = useState<keyof ObsState | null>(null);
 
   const reset = () => {
     setTitle(""); setReportDate(today); setChiefComplaint("");
     setDiagnosis(""); setTreatmentPlan(""); setObservations(""); setFollowUpDate(""); setError("");
     setExpandedTool(null); setToolScores({});
+    setObs({ pronoun: "He", verb: "was", affect: "euthymic" }); setObsPickerOpen(null);
   };
 
   const handleClose = () => { reset(); onClose(); };
@@ -1552,10 +1637,18 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
     setSaving(true); setError("");
     const assessmentScores = Object.keys(toolScores).length
       ? JSON.stringify(toolScores) : undefined;
+    const { pronoun: p, verb: v, affect: a } = obs;
+    const behavioralObservations = [
+      `On clinical observation, ${p} ${v} found to be conscious and motivated for the test.`,
+      `${p} ${v} able to understand the rationale for testing and ${p} ${v} able to comprehend all commands.`,
+      `${p} ${v} cooperative and responsive.`,
+      `${p} ${v} able to maintain eye contact.`,
+      `Affect: ${a}.`,
+    ].join(" ");
     try {
       const res = await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
         title, reportDate, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate,
-        assessmentScores,
+        assessmentScores, behavioralObservations,
       });
       if (res.ok) { reset(); onSaved(); }
       else { const d = await res.json(); setError(d?.error || "Failed to save report."); }
@@ -1685,6 +1778,74 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
             );
           })}
 
+          {/* ── Behavioral Observations ── */}
+          <Text style={cr.sectionHeading}>Behavioral Observations During Assessment</Text>
+          <View style={cr.obsCard}>
+            <ObsSentence>
+              <Text style={cr.obsText}>On clinical observation, </Text>
+              <ObsPill label={obs.pronoun} field="pronoun" open={obsPickerOpen} onPress={setObsPickerOpen} />
+              <Text style={cr.obsText}> </Text>
+              <ObsPill label={obs.verb} field="verb" open={obsPickerOpen} onPress={setObsPickerOpen} />
+              <Text style={cr.obsText}> found to be conscious and motivated for the test.</Text>
+            </ObsSentence>
+
+            <ObsSentence>
+              <ObsPill label={obs.pronoun} field="pronoun" open={obsPickerOpen} onPress={setObsPickerOpen} />
+              <Text style={cr.obsText}> </Text>
+              <ObsPill label={obs.verb} field="verb" open={obsPickerOpen} onPress={setObsPickerOpen} />
+              <Text style={cr.obsText}> able to understand the rationale for testing and </Text>
+              <ObsPill label={obs.pronoun} field="pronoun" open={obsPickerOpen} onPress={setObsPickerOpen} />
+              <Text style={cr.obsText}> </Text>
+              <ObsPill label={obs.verb} field="verb" open={obsPickerOpen} onPress={setObsPickerOpen} />
+              <Text style={cr.obsText}> able to comprehend all commands.</Text>
+            </ObsSentence>
+
+            <ObsSentence>
+              <ObsPill label={obs.pronoun} field="pronoun" open={obsPickerOpen} onPress={setObsPickerOpen} />
+              <Text style={cr.obsText}> </Text>
+              <ObsPill label={obs.verb} field="verb" open={obsPickerOpen} onPress={setObsPickerOpen} />
+              <Text style={cr.obsText}> cooperative and responsive.</Text>
+            </ObsSentence>
+
+            <ObsSentence>
+              <ObsPill label={obs.pronoun} field="pronoun" open={obsPickerOpen} onPress={setObsPickerOpen} />
+              <Text style={cr.obsText}> </Text>
+              <ObsPill label={obs.verb} field="verb" open={obsPickerOpen} onPress={setObsPickerOpen} />
+              <Text style={cr.obsText}> able to maintain eye contact.</Text>
+            </ObsSentence>
+
+            <ObsSentence>
+              <Text style={cr.obsText}>Affect: </Text>
+              <ObsPill label={obs.affect} field="affect" open={obsPickerOpen} onPress={setObsPickerOpen} />
+              <Text style={cr.obsText}>.</Text>
+            </ObsSentence>
+
+            {/* Inline picker */}
+            {obsPickerOpen ? (
+              <View style={cr.obsPickerBox}>
+                <Text style={cr.obsPickerLabel}>
+                  {obsPickerOpen === "pronoun" ? "Pronoun" : obsPickerOpen === "verb" ? "Verb" : "Affect"}
+                </Text>
+                <View style={cr.obsPickerRow}>
+                  {(obsPickerOpen === "pronoun" ? PRONOUNS : obsPickerOpen === "verb" ? VERBS : AFFECTS).map(opt => {
+                    const isActive = obs[obsPickerOpen] === opt;
+                    const field = obsPickerOpen;
+                    return (
+                      <TouchableOpacity
+                        key={opt}
+                        style={[cr.obsPickerChip, isActive && cr.obsPickerChipActive]}
+                        onPress={() => { setObs(prev => ({ ...prev, [field]: opt })); setObsPickerOpen(null); }}
+                        activeOpacity={0.75}
+                      >
+                        <Text style={[cr.obsPickerChipText, isActive && cr.obsPickerChipTextActive]}>{opt}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+          </View>
+
           <Text style={cr.sectionHeading}>Clinical Details</Text>
 
           <Text style={cr.label}>Chief Complaint</Text>
@@ -1713,45 +1874,6 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
     </Modal>
   );
 }
-
-const cr = StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: Colors.borderLight, backgroundColor: "#fff" },
-  headerBtn: { width: 44, alignItems: "center" },
-  headerTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  saveText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.primary },
-  body: { padding: 20, gap: 2 },
-  label: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginBottom: 6, marginTop: 14 },
-  input: { borderWidth: 1, borderColor: Colors.borderLight, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, backgroundColor: "#FAFAFA" },
-  textArea: { minHeight: 80, paddingTop: 12 },
-  sectionHeading: { fontSize: 12, fontFamily: "Inter_700Bold", color: Colors.primary, marginTop: 22, marginBottom: 0, textTransform: "uppercase", letterSpacing: 0.6 },
-  errorBox: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#FFEBEE", borderRadius: 10, padding: 12, marginBottom: 8 },
-  errorText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#C62828", flex: 1 },
-  patientCard: { backgroundColor: "#FFF8F4", borderRadius: 14, borderWidth: 1, borderColor: Colors.primary + "30", padding: 14, marginTop: 8, marginBottom: 4 },
-  patientAvatarRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 12 },
-  patientAvatar: { width: 52, height: 52, borderRadius: 26 },
-  patientAvatarFallback: { backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center" },
-  patientAvatarText: { fontSize: 18, fontFamily: "Inter_700Bold", color: "#fff" },
-  patientName: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  patientMeta: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
-  patientGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  detailItem: { width: "47%" },
-  detailLabel: { fontSize: 10, fontFamily: "Inter_600SemiBold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 2 },
-  detailValue: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
-  miniDivider: { height: 1, backgroundColor: Colors.primary + "20", marginVertical: 10 },
-  miniHeading: { fontSize: 10, fontFamily: "Inter_700Bold", color: Colors.primary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
-  toolCard: { borderWidth: 1, borderColor: Colors.borderLight, borderRadius: 12, backgroundColor: "#FAFAFA", marginTop: 10, overflow: "hidden" },
-  toolCardOpen: { borderColor: Colors.primary + "60", backgroundColor: "#FFF8F4" },
-  toolHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
-  toolName: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flex: 1 },
-  toolSelected: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.primary, marginTop: 2 },
-  toolOptions: { borderTopWidth: 1, borderTopColor: Colors.borderLight, paddingHorizontal: 14, paddingVertical: 8 },
-  toolOption: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 9 },
-  toolOptionActive: { },
-  toolOptionDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: Colors.borderLight, backgroundColor: "#fff" },
-  toolOptionDotActive: { borderColor: Colors.primary, backgroundColor: Colors.primary },
-  toolOptionText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, flex: 1 },
-  toolOptionTextActive: { color: Colors.textPrimary, fontFamily: "Inter_600SemiBold" },
-});
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
