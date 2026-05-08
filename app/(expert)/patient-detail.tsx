@@ -1459,6 +1459,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
 }
 
 const AFFECTS = ["euthymic", "dysphoric", "elated", "euphoric", "flat", "anxious", "irritable", "fearful"] as const;
+const RISK_LEVELS = ["Absent", "Mild", "Moderate", "Severe"] as const;
 
 type ObsState = { pronoun: string; affect: string };
 
@@ -1511,6 +1512,22 @@ const cr = StyleSheet.create({
   obsAffectChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   obsAffectChipText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   obsAffectChipTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
+  riskCard: { borderWidth: 1.5, borderColor: Colors.primary + "40", borderRadius: 14, backgroundColor: "#FFF8F4", marginTop: 10, padding: 14 },
+  riskRow: { flexDirection: "row", alignItems: "flex-start" },
+  riskGap: { width: 12 },
+  riskDropWrap: { flex: 1 },
+  riskDropLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginBottom: 6 },
+  riskDropRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1.5, borderColor: Colors.primary + "50", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: "#fff" },
+  riskDropRowOpen: { borderColor: Colors.primary, backgroundColor: "#FFF0E6" },
+  riskDropValue: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary, flex: 1 },
+  riskDropValueSel: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
+  riskDropMenu: { marginTop: 4, borderWidth: 1.5, borderColor: Colors.primary + "40", borderRadius: 10, backgroundColor: "#fff", overflow: "hidden" },
+  riskDropOpt: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
+  riskDropOptActive: { backgroundColor: "#FFF0E6" },
+  riskDropOptText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
+  riskDropOptTextActive: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
+  riskConcernsLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginTop: 14, marginBottom: 6 },
+  riskConcernsInput: { borderWidth: 1.5, borderColor: Colors.primary + "50", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, backgroundColor: "#fff", minHeight: 72 },
 });
 
 const ASSESSMENT_TOOLS = [
@@ -1559,6 +1576,44 @@ const ASSESSMENT_TOOLS = [
   },
 ] as const;
 
+function RiskDropdown({ label, value, field, open, onOpen, onSelect }: {
+  label: string; value: string; field: string;
+  open: string | null; onOpen: (f: string | null) => void; onSelect: (v: string) => void;
+}) {
+  const isOpen = open === field;
+  return (
+    <View style={cr.riskDropWrap}>
+      <Text style={cr.riskDropLabel}>{label}</Text>
+      <TouchableOpacity
+        style={[cr.riskDropRow, isOpen && cr.riskDropRowOpen]}
+        onPress={() => onOpen(isOpen ? null : field)}
+        activeOpacity={0.85}
+      >
+        <Text style={[cr.riskDropValue, value !== "Absent" && cr.riskDropValueSel]}>{value}</Text>
+        <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={14} color={Colors.primary} />
+      </TouchableOpacity>
+      {isOpen ? (
+        <View style={cr.riskDropMenu}>
+          {RISK_LEVELS.map(opt => {
+            const active = value === opt;
+            return (
+              <TouchableOpacity
+                key={opt}
+                style={[cr.riskDropOpt, active && cr.riskDropOptActive]}
+                onPress={() => { onSelect(opt); onOpen(null); }}
+                activeOpacity={0.75}
+              >
+                {active ? <Ionicons name="checkmark" size={12} color={Colors.primary} style={{ marginRight: 4 }} /> : null}
+                <Text style={[cr.riskDropOptText, active && cr.riskDropOptTextActive]}>{opt}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function ObsTag({ label }: { label: string }) {
   return (
     <View style={cr.obsTag}>
@@ -1600,12 +1655,17 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
   const [expandedTool, setExpandedTool] = useState<string | null>(null);
   const [toolScores, setToolScores] = useState<Record<string, string>>({});
   const [obs, setObs] = useState<ObsState>({ pronoun: defaultPronoun, affect: "euthymic" });
+  const [suicidalIdeation, setSuicidalIdeation] = useState("Absent");
+  const [selfHarmRisk, setSelfHarmRisk] = useState("Absent");
+  const [immediateConcerns, setImmediateConcerns] = useState("");
+  const [riskDropOpen, setRiskDropOpen] = useState<string | null>(null);
 
   const reset = () => {
     setTitle(""); setReportDate(today); setChiefComplaint("");
     setDiagnosis(""); setTreatmentPlan(""); setObservations(""); setFollowUpDate(""); setError("");
     setExpandedTool(null); setToolScores({});
     setObs({ pronoun: defaultPronoun, affect: "euthymic" });
+    setSuicidalIdeation("Absent"); setSelfHarmRisk("Absent"); setImmediateConcerns(""); setRiskDropOpen(null);
   };
 
   const handleClose = () => { reset(); onClose(); };
@@ -1633,10 +1693,11 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
       `${p} was able to maintain eye contact.`,
       `Affect: ${a}.`,
     ].join(" ");
+    const riskScreening = JSON.stringify({ suicidalIdeation, selfHarmRisk, immediateConcerns: immediateConcerns.trim() || null });
     try {
       const res = await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
         title, reportDate, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate,
-        assessmentScores, behavioralObservations,
+        assessmentScores, behavioralObservations, riskScreening,
       });
       if (res.ok) { reset(); onSaved(); }
       else { const d = await res.json(); setError(d?.error || "Failed to save report."); }
@@ -1803,6 +1864,41 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
                 })}
               </View>
             </View>
+          </View>
+
+          {/* ── Risk Screening ── */}
+          <Text style={cr.sectionHeading}>Risk Screening</Text>
+          <View style={cr.riskCard}>
+            <View style={cr.riskRow}>
+              <RiskDropdown
+                label="Suicidal Ideation"
+                value={suicidalIdeation}
+                field="suicidal"
+                open={riskDropOpen}
+                onOpen={setRiskDropOpen}
+                onSelect={setSuicidalIdeation}
+              />
+              <View style={cr.riskGap} />
+              <RiskDropdown
+                label="Self-Harm Risk"
+                value={selfHarmRisk}
+                field="selfharm"
+                open={riskDropOpen}
+                onOpen={setRiskDropOpen}
+                onSelect={setSelfHarmRisk}
+              />
+            </View>
+            <Text style={cr.riskConcernsLabel}>Immediate Concerns</Text>
+            <TextInput
+              style={cr.riskConcernsInput}
+              placeholder="Type here…"
+              placeholderTextColor={Colors.textLight}
+              value={immediateConcerns}
+              onChangeText={setImmediateConcerns}
+              multiline
+              numberOfLines={3}
+              textAlignVertical="top"
+            />
           </View>
 
           <Text style={cr.sectionHeading}>Clinical Details</Text>

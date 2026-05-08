@@ -2671,7 +2671,7 @@ export const storage = {
   async createCaseReport(data: {
     privatePatientId: number; doctorId: number; title: string; reportDate: string;
     chiefComplaint?: string; diagnosis?: string; treatmentPlan?: string;
-    observations?: string; followUpDate?: string; assessmentScores?: string | null; behavioralObservations?: string | null;
+    observations?: string; followUpDate?: string; assessmentScores?: string | null; behavioralObservations?: string | null; riskScreening?: string | null;
   }) {
     const [row] = await db.insert(caseReports).values(data).returning();
     return row;
