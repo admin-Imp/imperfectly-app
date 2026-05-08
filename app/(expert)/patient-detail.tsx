@@ -1449,6 +1449,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
         <CaseReportModal
           visible={formVisible}
           patientId={patient.id}
+          patient={patient}
           onClose={() => setFormVisible(false)}
           onSaved={() => { setFormVisible(false); onReportSaved(); }}
         />
@@ -1457,8 +1458,17 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
   );
 }
 
-function CaseReportModal({ visible, patientId, onClose, onSaved }: {
-  visible: boolean; patientId: number; onClose: () => void; onSaved: () => void;
+function CrDetail({ label, value, full }: { label: string; value: string; full?: boolean }) {
+  return (
+    <View style={[cr.detailItem, full && { width: "100%" }]}>
+      <Text style={cr.detailLabel}>{label}</Text>
+      <Text style={cr.detailValue} numberOfLines={full ? 3 : 2}>{value}</Text>
+    </View>
+  );
+}
+
+function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
+  visible: boolean; patientId: number; patient: PrivatePatient; onClose: () => void; onSaved: () => void;
 }) {
   const today = format(new Date(), "yyyy-MM-dd");
   const [title, setTitle] = useState("");
@@ -1492,6 +1502,8 @@ function CaseReportModal({ visible, patientId, onClose, onSaved }: {
     finally { setSaving(false); }
   };
 
+  const photoUri = patient.profilePhoto ? new URL(patient.profilePhoto, getApiUrl()).toString() : null;
+
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -1513,6 +1525,39 @@ function CaseReportModal({ visible, patientId, onClose, onSaved }: {
               <Text style={cr.errorText}>{error}</Text>
             </View>
           ) : null}
+
+          {/* ── Patient Details (auto-filled, read-only) ── */}
+          <Text style={cr.sectionHeading}>Patient Details</Text>
+          <View style={cr.patientCard}>
+            {/* Avatar row */}
+            <View style={cr.patientAvatarRow}>
+              {photoUri ? (
+                <Image source={{ uri: photoUri }} style={cr.patientAvatar} />
+              ) : (
+                <View style={[cr.patientAvatar, cr.patientAvatarFallback]}>
+                  <Text style={cr.patientAvatarText}>{initials(patient.name)}</Text>
+                </View>
+              )}
+              <View style={{ flex: 1 }}>
+                <Text style={cr.patientName}>{patient.name}</Text>
+                <Text style={cr.patientMeta}>
+                  {[patient.gender, patient.age ? `${patient.age} yrs` : null].filter(Boolean).join(" · ")}
+                </Text>
+              </View>
+            </View>
+            {/* Detail grid */}
+            <View style={cr.patientGrid}>
+              {patient.phone       ? <CrDetail label="Phone"     value={patient.phone} /> : null}
+              {patient.email       ? <CrDetail label="Email"     value={patient.email} /> : null}
+              {patient.occupation  ? <CrDetail label="Occupation" value={patient.occupation} /> : null}
+              {patient.maritalStatus ? <CrDetail label="Marital Status" value={patient.maritalStatus} /> : null}
+              {patient.city        ? <CrDetail label="City"      value={patient.city} /> : null}
+              {patient.country     ? <CrDetail label="Country"   value={patient.country} /> : null}
+              {patient.pinCode     ? <CrDetail label="PIN Code"  value={patient.pinCode} /> : null}
+              {patient.preferredLanguage ? <CrDetail label="Language" value={patient.preferredLanguage} /> : null}
+              {patient.address     ? <CrDetail label="Address"   value={patient.address} full /> : null}
+            </View>
+          </View>
 
           <Text style={cr.label}>Report Title *</Text>
           <TextInput style={cr.input} placeholder="e.g. Initial Assessment" placeholderTextColor={Colors.textLight}
@@ -1563,6 +1608,17 @@ const cr = StyleSheet.create({
   sectionHeading: { fontSize: 12, fontFamily: "Inter_700Bold", color: Colors.primary, marginTop: 22, marginBottom: 0, textTransform: "uppercase", letterSpacing: 0.6 },
   errorBox: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#FFEBEE", borderRadius: 10, padding: 12, marginBottom: 8 },
   errorText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#C62828", flex: 1 },
+  patientCard: { backgroundColor: "#FFF8F4", borderRadius: 14, borderWidth: 1, borderColor: Colors.primary + "30", padding: 14, marginTop: 8, marginBottom: 4 },
+  patientAvatarRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 12 },
+  patientAvatar: { width: 52, height: 52, borderRadius: 26 },
+  patientAvatarFallback: { backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center" },
+  patientAvatarText: { fontSize: 18, fontFamily: "Inter_700Bold", color: "#fff" },
+  patientName: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  patientMeta: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  patientGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  detailItem: { width: "47%" },
+  detailLabel: { fontSize: 10, fontFamily: "Inter_600SemiBold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 2 },
+  detailValue: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
 });
 
 // ── Styles ────────────────────────────────────────────────────────────────────
