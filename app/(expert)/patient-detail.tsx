@@ -2452,22 +2452,47 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
     try {
       if (Platform.OS === "web") {
         await generateAndSharePrescriptionPdf(item, patient, expertProfile, "view", (html) => {
-          // Inject PDF-viewer shell styles so it looks like an A4 page in a viewer
+          // Inject PDF-viewer shell: gray bg, A4 page scaled to fit viewport
           const viewerHtml = html.replace("</head>", `<style>
             html, body {
               background: #525659 !important;
               margin: 0 !important;
-              padding: 28px 0 48px !important;
-              min-height: 100vh !important;
+              padding: 0 !important;
+              overflow-x: hidden !important;
             }
             .page {
               background: #fff !important;
-              box-shadow: 0 6px 32px rgba(0,0,0,0.45) !important;
+              box-shadow: 0 6px 32px rgba(0,0,0,0.5) !important;
               border-radius: 2px !important;
-              max-width: 794px !important;
+              width: 794px !important;
+              max-width: none !important;
+              transform-origin: top center !important;
               margin: 0 auto !important;
             }
-          </style></head>`);
+            #pdf-wrap {
+              display: flex;
+              justify-content: center;
+              padding: 28px 0 60px;
+              overflow-x: hidden;
+            }
+          </style>
+          <script>
+            (function () {
+              function applyScale() {
+                var page = document.querySelector('.page');
+                var wrap = document.getElementById('pdf-wrap');
+                if (!page || !wrap) return;
+                var vw = window.innerWidth;
+                var s = Math.min(1, (vw - 16) / 794);
+                page.style.transform = 'scale(' + s + ')';
+                page.style.marginBottom = ((s - 1) * page.scrollHeight) + 'px';
+                wrap.style.minHeight = (page.scrollHeight * s + 88) + 'px';
+              }
+              window.addEventListener('load', applyScale);
+              window.addEventListener('resize', applyScale);
+              document.addEventListener('DOMContentLoaded', applyScale);
+            })();
+          </script></head>`).replace('<div class="page">', '<div id="pdf-wrap"><div class="page">').replace('</body>', '</div></body>');
           const blob = new Blob([viewerHtml], { type: "text/html" });
           const url = URL.createObjectURL(blob);
           setPdfPreviewUrl(url);
