@@ -2751,7 +2751,7 @@ const cr = StyleSheet.create({
   ciDropOptActive: { backgroundColor: "#FFF0E6" },
   ciDropOptText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
   ciDropOptTextActive: { color: Colors.primary, fontFamily: "Inter_600SemiBold" },
-  rfCard: { borderWidth: 1.5, borderColor: Colors.primary + "40", borderRadius: 14, backgroundColor: "#FFF8F4", marginTop: 10, padding: 14 },
+  rfCard: { borderWidth: 1.5, borderColor: Colors.primary + "40", borderRadius: 14, backgroundColor: "#FFF8F4", marginTop: 10, padding: 10, justifyContent: "center" },
   rfSubHeading: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 12 },
   rfLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginBottom: 6 },
   rfToggleRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
