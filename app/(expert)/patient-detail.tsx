@@ -1617,34 +1617,34 @@ body{
 }
 .page{width:100%;max-width:794px;margin:0 auto;}
 
-/* Orange accent bar */
-.top-bar{height:6px;background-color:#FF6B22 !important;width:100%;}
+/* Top border */
+.top-bar{height:3px;background-color:#1a1a1a !important;width:100%;}
 
 /* ── Header ── */
 .hdr{display:flex;justify-content:center;align-items:center;padding:20px 36px 16px;}
 .logo-img{width:80px;height:auto;display:block;}
-.logo-fallback{font-size:17px;font-weight:bold;color:#FF6B22 !important;letter-spacing:1px;line-height:1.2;}
+.logo-fallback{font-size:17px;font-weight:bold;color:#1a1a1a !important;letter-spacing:1px;line-height:1.2;}
 .logo-tag{font-size:7px;color:#999;letter-spacing:0.5px;margin-top:2px;}
 .clinic-block{text-align:right;}
-.clinic-name{font-size:13px;font-weight:bold;color:#FF6B22 !important;margin-bottom:4px;}
+.clinic-name{font-size:13px;font-weight:bold;color:#1a1a1a !important;margin-bottom:4px;}
 .clinic-line{font-size:8.5px;color:#555;line-height:1.9;}
-.hdr-divider{height:1px;background-color:#ddd !important;margin:0 36px;}
+.hdr-divider{height:1px;background-color:#ccc !important;margin:0 36px;}
 
 /* ── Patient strip ── */
 .patient-strip{
-  background-color:#FFF3EE !important;
+  background-color:#f5f5f5 !important;
   padding:14px 36px;
-  border-top:2px solid #FF6B22 !important;
-  border-bottom:2px solid #FF6B22 !important;
+  border-top:1.5px solid #1a1a1a !important;
+  border-bottom:1.5px solid #1a1a1a !important;
 }
 .strip-inner{display:flex;justify-content:space-between;align-items:flex-start;}
-.strip-section-lbl{font-size:7px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#FF6B22 !important;margin-bottom:8px;}
+.strip-section-lbl{font-size:7px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#1a1a1a !important;margin-bottom:8px;}
 .patient-cols{display:flex;gap:36px;}
 .pr{display:flex;margin-bottom:4px;}
 .pk{width:86px;font-size:9px;color:#666;flex-shrink:0;}
 .pv{font-size:9px;font-weight:700;color:#1a1a1a;}
 .rx-badge-wrap{text-align:right;flex-shrink:0;}
-.rx-num{font-size:14px;font-weight:bold;color:#FF6B22 !important;line-height:1.2;}
+.rx-num{font-size:14px;font-weight:bold;color:#1a1a1a !important;line-height:1.2;}
 .rx-date-line{font-size:9.5px;color:#444;margin-top:4px;font-weight:600;}
 .rx-time-line{font-size:8.5px;color:#777;margin-top:2px;}
 
@@ -1653,8 +1653,8 @@ body{
 
 /* Section header */
 .sec-hdr{display:flex;align-items:center;gap:8px;margin:16px 0 8px;}
-.sec-title{font-size:7.5px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#FF6B22 !important;white-space:nowrap;}
-.sec-line{flex:1;height:1px;background-color:#ddd !important;}
+.sec-title{font-size:7.5px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#1a1a1a !important;white-space:nowrap;}
+.sec-line{flex:1;height:1px;background-color:#ccc !important;}
 .sec-body{font-size:10px;line-height:1.7;color:#333;margin-bottom:4px;}
 .sec-lbl{font-weight:700;color:#1a1a1a;}
 
@@ -1662,9 +1662,9 @@ body{
 .vitals-grid{display:flex;flex-wrap:wrap;gap:6px 16px;}
 .vital-chip{
   display:flex;align-items:center;gap:6px;
-  border:1px solid #FF6B22 !important;
+  border:1px solid #bbb !important;
   border-radius:5px;padding:4px 10px;
-  background-color:#FFF3EE !important;
+  background-color:#fff !important;
 }
 .vk{font-size:8.5px;color:#777;min-width:46px;}
 .vv{font-size:9.5px;font-weight:700;color:#1a1a1a;}
@@ -1674,24 +1674,24 @@ body{
 .col{flex:1;}
 
 /* Rx symbol */
-.rx-sym{font-size:28px;font-style:italic;font-family:Georgia,serif;color:#FF6B22 !important;line-height:1;margin:16px 0 8px;}
+.rx-sym{font-size:28px;font-style:italic;font-family:Georgia,serif;color:#1a1a1a !important;line-height:1;margin:16px 0 8px;}
 
 /* Meds table */
-table.mt{width:100%;border-collapse:collapse;font-size:9px;margin-top:0;border:1px solid #ddd !important;}
-table.mt thead tr{background-color:#FF6B22 !important;}
+table.mt{width:100%;border-collapse:collapse;font-size:9px;margin-top:0;border:1px solid #ccc !important;}
+table.mt thead tr{background-color:#1a1a1a !important;}
 table.mt th{
   font-size:8px;font-weight:bold;text-transform:uppercase;
   letter-spacing:0.6px;padding:8px 9px;
   color:#fff !important;text-align:left;
-  background-color:#FF6B22 !important;
+  background-color:#1a1a1a !important;
 }
 table.mt td{padding:7px 9px;border-bottom:1px solid #eee !important;vertical-align:top;}
-table.mt tr.alt td{background-color:#FFF3EE !important;}
+table.mt tr.alt td{background-color:#f9f9f9 !important;}
 .med-name{font-weight:700;color:#1a1a1a;}
 .no-data{text-align:center;color:#bbb;padding:16px 0 !important;}
 
 /* Footer */
-.footer-bar{height:4px;background-color:#FF6B22 !important;margin-top:22px;}
+.footer-bar{height:3px;background-color:#1a1a1a !important;margin-top:22px;}
 .footer{padding:16px 36px 10px;display:flex;justify-content:flex-end;}
 .sig-box{text-align:center;min-width:185px;}
 .sig-img{max-width:155px;height:68px;object-fit:contain;display:block;margin:0 auto 6px;}
@@ -1701,13 +1701,13 @@ table.mt tr.alt td{background-color:#FFF3EE !important;}
 .sig-reg{font-size:8px;color:#888;margin-top:3px;}
 
 /* Disclaimer */
-.disclaimer{padding:10px 36px;border-top:1px solid #eee !important;}
-.disc-title{font-size:7.5px;font-weight:bold;color:#cc3333 !important;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;}
+.disclaimer{padding:10px 36px;border-top:1px solid #ddd !important;}
+.disc-title{font-size:7.5px;font-weight:bold;color:#1a1a1a !important;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;}
 .disc-body{font-size:7.5px;color:#888;line-height:1.75;}
 
 /* Company footer */
-.co-foot{text-align:center;padding:8px 36px 16px;border-top:1px solid #eee !important;}
-.co-name{font-size:10px;font-weight:bold;color:#FF6B22 !important;}
+.co-foot{text-align:center;padding:8px 36px 16px;border-top:1px solid #ddd !important;}
+.co-name{font-size:10px;font-weight:bold;color:#1a1a1a !important;}
 .co-sub{font-size:8px;color:#aaa;margin-top:3px;}
 
 /* Print */
