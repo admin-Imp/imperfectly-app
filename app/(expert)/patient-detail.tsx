@@ -1942,7 +1942,7 @@ const rx = StyleSheet.create({
   chipTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
 
   // Medication rows
-  addMedBtn: { flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1.5, borderColor: Colors.primary, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
+  addMedBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderWidth: 1.5, borderColor: Colors.primary, borderRadius: 10, paddingVertical: 11, marginTop: 10 },
   addMedBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   medCard: { backgroundColor: "#FFF8F4", borderRadius: 10, padding: 12, marginTop: 10, borderWidth: 1, borderColor: Colors.primary + "30" },
   medCardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
@@ -2394,10 +2394,6 @@ function PrescriptionModal({ visible, patient, editRx, onClose, onSaved }: {
             <View style={rx.sectionCard}>
               <View style={rx.sectionRow}>
                 <Text style={rx.sectionCardTitle}>8. Medications</Text>
-                <TouchableOpacity style={rx.addMedBtn} onPress={addMed} activeOpacity={0.8}>
-                  <Ionicons name="add" size={14} color={Colors.primary} />
-                  <Text style={rx.addMedBtnText}>+ Add Medicine</Text>
-                </TouchableOpacity>
               </View>
               {meds.map((med, i) => (
                 <View key={med.id} style={rx.medCard}>
@@ -2421,6 +2417,10 @@ function PrescriptionModal({ visible, patient, editRx, onClose, onSaved }: {
                   <TextInput style={rx.medInput} value={med.instructions} onChangeText={v => updateMed(med.id, "instructions", v)} placeholder="Instructions (optional)" placeholderTextColor={Colors.textLight} />
                 </View>
               ))}
+              <TouchableOpacity style={rx.addMedBtn} onPress={addMed} activeOpacity={0.8}>
+                <Ionicons name="add" size={15} color={Colors.primary} />
+                <Text style={rx.addMedBtnText}>+ Add Medicine</Text>
+              </TouchableOpacity>
             </View>
 
             {/* §9 Investigations */}
