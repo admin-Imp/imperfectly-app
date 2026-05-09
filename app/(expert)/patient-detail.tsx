@@ -1479,6 +1479,165 @@ function newMedRow(): MedRow {
   return { id: Date.now().toString() + Math.random().toString(36).substr(2, 5), name: "", strength: "", dose: "", frequency: "", duration: "", instructions: "" };
 }
 
+// ── Standalone PDF generator (shared by card button + detail modal) ──────────
+
+type ExpertProfile = { name: string; expertType?: string | null; qualifications?: string[] | null };
+
+async function generateAndSharePrescriptionPdf(
+  rxItem: RxItem,
+  patient: PrivatePatient | null,
+  expertProfile: ExpertProfile | undefined,
+): Promise<void> {
+  const parseJson = (v: string | null | undefined) => {
+    try { return v ? JSON.parse(v) : null; } catch { return null; }
+  };
+  const vitals = parseJson(rxItem.vitals);
+  const comorbData = parseJson(rxItem.comorbidities);
+  const medsData: MedRow[] = parseJson(rxItem.medications) ?? [];
+  const invData = parseJson(rxItem.investigationsAdvised);
+  const therapyData = parseJson(rxItem.therapyAdvised);
+  const vitalsLabels: Record<string, string> = { height: "Height", weight: "Weight", temperature: "Temperature", pulse: "Pulse", spo2: "SpO2", bp: "BP" };
+
+  let logoSrc = "";
+  try {
+    const asset = Asset.fromModule(require("../../assets/logo.jpg"));
+    await asset.downloadAsync();
+    if (asset.localUri) {
+      const b64 = await FileSystem.readAsStringAsync(asset.localUri, { encoding: FileSystem.EncodingType.Base64 });
+      logoSrc = `data:image/jpeg;base64,${b64}`;
+    }
+  } catch { /* logo load failed — omit */ }
+
+  const rxYear = new Date(rxItem.createdAt).getFullYear();
+  const rxNo = `IMP-${rxYear}-${String(rxItem.id).padStart(4, "0")}`;
+  const doctorName = expertProfile?.name || "—";
+  const quals = Array.isArray(expertProfile?.qualifications) && expertProfile!.qualifications!.length > 0
+    ? expertProfile!.qualifications!.join(", ")
+    : "MBBS, MD";
+  const specialty = expertProfile?.expertType || "Consultant Psychiatrist";
+  const consultShort = rxItem.consultationType?.toLowerCase().includes("tele") ? "Tele-Consult" : "In-Clinic";
+
+  const medsRows = medsData.length > 0
+    ? medsData.map(m => `<tr>
+        <td style="font-weight:bold">${m.name || "—"}</td>
+        <td>${m.strength || "—"}</td>
+        <td>${m.dose || "—"}</td>
+        <td>${m.frequency || "—"}</td>
+        <td>${m.duration || "—"}</td>
+        <td>${m.instructions || "—"}</td>
+      </tr>`).join("")
+    : `<tr><td colspan="6" style="text-align:center;color:#aaa;padding:14px 0;">No medications recorded</td></tr>`;
+
+  const vitalsHtml = vitals
+    ? (["height","weight","temperature","pulse","spo2","bp"] as const)
+        .filter(k => vitals[k])
+        .map(k => `<div class="field-row"><span class="fk">${vitalsLabels[k]}</span><span class="fv">${vitals[k]}</span></div>`)
+        .join("")
+    : "";
+
+  const html = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#222;background:#fff;}
+.page{width:595px;margin:0 auto;padding:32px 40px 24px;}
+.hdr{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;}
+.logo-wrap img{width:72px;height:auto;display:block;}
+.brand{font-size:13px;font-weight:bold;letter-spacing:1px;margin-top:5px;}
+.tagline{font-size:7.5px;color:#888;letter-spacing:0.4px;}
+.rx-meta{text-align:right;font-size:10.5px;line-height:1.7;}
+hr{border:none;border-top:1px solid #bbb;margin:12px 0;}
+.two-col{display:flex;gap:48px;margin-bottom:2px;}
+.col{flex:1;}
+.col-lbl{font-size:8.5px;font-weight:bold;letter-spacing:1.8px;text-transform:uppercase;color:#777;margin-bottom:7px;}
+.field-row{display:flex;margin-bottom:3px;font-size:10.5px;}
+.fk{width:88px;color:#555;flex-shrink:0;}
+.fv{font-weight:bold;color:#222;}
+.vitals-lbl{font-size:8.5px;font-weight:bold;letter-spacing:1.8px;text-transform:uppercase;color:#777;margin:10px 0 6px;}
+.section{margin-bottom:9px;font-size:10.5px;line-height:1.55;}
+.section-title{font-weight:bold;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:4px;font-size:10.5px;}
+.il{font-weight:bold;}
+.rx-sym{font-size:30px;font-style:italic;font-family:Georgia,serif;margin-bottom:6px;line-height:1;}
+table.mt{width:100%;border-collapse:collapse;font-size:9.5px;margin-top:2px;}
+table.mt th{font-size:8.5px;font-weight:bold;text-transform:uppercase;letter-spacing:0.4px;padding:5px 7px;border-bottom:1.5px solid #bbb;text-align:left;color:#555;}
+table.mt td{padding:6px 7px;border-bottom:1px solid #e8e8e8;vertical-align:top;}
+.sig-wrap{display:flex;flex-direction:column;align-items:flex-end;margin-top:22px;}
+.sig-blank{width:170px;height:44px;}
+.sig-line{width:170px;border-top:1px solid #222;padding-top:5px;}
+.sig-name{font-size:11.5px;font-weight:bold;}
+.sig-q{font-size:9.5px;color:#555;margin-top:1px;}
+.footer{margin-top:22px;padding-top:10px;border-top:1px solid #ccc;}
+.disc-title{font-size:8.5px;font-weight:bold;margin-bottom:5px;}
+.disc-body{font-size:7.5px;color:#555;line-height:1.55;margin-bottom:10px;}
+.co-name{text-align:center;font-size:10px;font-weight:bold;margin-bottom:3px;}
+.co-sub{text-align:center;font-size:8.5px;color:#555;}
+</style></head><body>
+<div class="page">
+  <div class="hdr">
+    <div>
+      ${logoSrc ? `<div class="logo-wrap"><img src="${logoSrc}" alt="Imperfectly"/></div>` : ""}
+      <div class="brand">IMPERFECTLY</div>
+      <div class="tagline">ADD PERFECTLY MINE MISSION</div>
+    </div>
+    <div class="rx-meta">
+      <div>Date: <strong>${format(new Date(rxItem.createdAt), "dd MMMM yyyy")}</strong></div>
+      <div>Rx No.: <strong>${rxNo}</strong></div>
+    </div>
+  </div>
+  <hr/>
+  <div class="two-col">
+    <div class="col">
+      <div class="col-lbl">Patient</div>
+      <div class="field-row"><span class="fk">Name</span><span class="fv">${patient?.name || "—"}</span></div>
+      <div class="field-row"><span class="fk">Age</span><span class="fv">${patient?.age ? patient.age + " yrs" : "—"}</span></div>
+      <div class="field-row"><span class="fk">Gender</span><span class="fv">${patient?.gender || "—"}</span></div>
+      ${vitalsHtml ? `<div class="vitals-lbl">Vitals</div>${vitalsHtml}` : ""}
+    </div>
+    <div class="col">
+      <div class="col-lbl">Prescriber</div>
+      <div class="field-row"><span class="fk">Name</span><span class="fv">${doctorName}</span></div>
+      <div class="field-row"><span class="fk">Consultation</span><span class="fv">${consultShort}</span></div>
+    </div>
+  </div>
+  <hr/>
+  ${rxItem.chiefComplaint ? `<div class="section"><div class="section-title">C/O — Chief Complaint</div><div>${rxItem.chiefComplaint}</div></div>` : ""}
+  ${comorbData ? `<div class="section"><span class="il">PHYSICAL COMORBIDITIES: </span>${[...(comorbData.selected || []), comorbData.other].filter(Boolean).join(", ") || "—"}</div>` : ""}
+  ${rxItem.pastTreatmentHistory ? `<div class="section"><span class="il">PAST TREATMENT HISTORY: </span>${rxItem.pastTreatmentHistory}</div>` : ""}
+  ${rxItem.provisionalDiagnosis ? `<div class="section"><span class="il">PROVISIONAL DIAGNOSIS: </span>${rxItem.provisionalDiagnosis}</div>` : ""}
+  <hr/>
+  <div class="rx-sym">&#x211E;</div>
+  <table class="mt">
+    <thead><tr>
+      <th>Medicine</th><th>Strength</th><th>Dose</th><th>Freq.</th><th>Duration</th><th>Instructions</th>
+    </tr></thead>
+    <tbody>${medsRows}</tbody>
+  </table>
+  <hr/>
+  ${invData ? `<div class="section"><span class="il">INVESTIGATIONS ADVISED: </span>${[...(invData.selected || []), invData.other].filter(Boolean).join(", ") || "—"}</div>` : ""}
+  ${therapyData ? `<div class="section"><span class="il">THERAPY ADVISED: </span>${[...(therapyData.selected || []), therapyData.other].filter(Boolean).join(", ") || "—"}</div>` : ""}
+  ${rxItem.nextFollowUp ? `<div class="section">Next Follow-up: <strong>${rxItem.nextFollowUp}</strong></div>` : ""}
+  <div class="sig-wrap">
+    <div class="sig-blank"></div>
+    <div class="sig-line">
+      <div class="sig-name">${doctorName}</div>
+      <div class="sig-q">${quals}</div>
+      <div class="sig-q">${specialty}</div>
+    </div>
+  </div>
+  <div class="footer">
+    <div class="disc-title">NOT VALID FOR MEDICO-LEGAL CASES (IDENTITY NOT VERIFIED)</div>
+    <p class="disc-body">Important Instructions: Psycho education has been provided regarding the nature of the illness and its outcome. The patient has been counselled on possible side effects of medicines and necessary precautions. Attendants are advised to closely observe the patient at all times and not leave them alone due to the risk of self-harm or aggression. Medicines are prescribed only for the mentioned period or until the next visit, whichever is earlier, and should be kept away from the patient and given under proper supervision. The patient should visit the clinic accompanied by attendants. In case of any side effects, deterioration or reactions, the patient should be taken to the nearest hospital immediately. Kindly inform if pregnant, breastfeeding or having any illness/allergies. Do not drive or operate heavy machinery.</p>
+    <div class="co-name">Imperfectly Tech Pvt. Ltd.</div>
+    <div class="co-sub">C-140, Sector 2, Palam Vihar, Gurugram, Haryana 122017</div>
+    <div class="co-sub">+91 8448073838 &nbsp;&middot;&nbsp; hello@imperfectly.co &nbsp;&middot;&nbsp; www.imperfectly.co</div>
+  </div>
+</div>
+</body></html>`;
+
+  const { uri } = await Print.printToFileAsync({ html, base64: false });
+  await Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: "Save Prescription PDF", UTI: "com.adobe.pdf" });
+}
+
 // rx StyleSheet must be declared before the components that use it (React Compiler constraint)
 const rx = StyleSheet.create({
   // Tab header row
@@ -1630,11 +1789,26 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
   const [modalVisible, setModalVisible] = useState(false);
   const [editRx, setEditRx] = useState<RxItem | null>(null);
   const [detailRx, setDetailRx] = useState<RxItem | null>(null);
+  const [generatingPdfId, setGeneratingPdfId] = useState<number | null>(null);
 
   const { data: rxList = [], isLoading } = useQuery<RxItem[]>({
     queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"],
     enabled: !!patient?.id,
   });
+
+  const { data: expertProfile } = useQuery<ExpertProfile>({ queryKey: ["/api/expert/me"] });
+
+  const handleViewPdf = async (item: RxItem) => {
+    if (generatingPdfId) return;
+    setGeneratingPdfId(item.id);
+    try {
+      await generateAndSharePrescriptionPdf(item, patient, expertProfile);
+    } catch (e: any) {
+      if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not generate PDF. Please try again.");
+    } finally {
+      setGeneratingPdfId(null);
+    }
+  };
 
   const handleSaved = () => {
     setModalVisible(false);
@@ -1674,11 +1848,14 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
               {item.status === "submitted" ? (
                 <TouchableOpacity
                   style={rx.rxViewPdfBtn}
-                  onPress={(e) => { e.stopPropagation(); setDetailRx(item); }}
+                  onPress={(e) => { e.stopPropagation(); handleViewPdf(item); }}
                   activeOpacity={0.75}
+                  disabled={generatingPdfId === item.id}
                 >
-                  <Ionicons name="document-text-outline" size={14} color={Colors.primary} />
-                  <Text style={rx.rxViewPdfBtnText}>View PDF</Text>
+                  {generatingPdfId === item.id
+                    ? <ActivityIndicator size={14} color={Colors.primary} />
+                    : <Ionicons name="document-text-outline" size={14} color={Colors.primary} />}
+                  <Text style={rx.rxViewPdfBtnText}>{generatingPdfId === item.id ? "Generating…" : "View PDF"}</Text>
                 </TouchableOpacity>
               ) : (
                 <View style={[rx.rxBadge, rx.rxBadgeDraft]}>
@@ -2102,155 +2279,7 @@ function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClo
   const handleDownloadPdf = async () => {
     setGeneratingPdf(true);
     try {
-      // Load logo as base64
-      let logoSrc = "";
-      try {
-        const asset = Asset.fromModule(require("../../assets/logo.jpg"));
-        await asset.downloadAsync();
-        if (asset.localUri) {
-          const b64 = await FileSystem.readAsStringAsync(asset.localUri, { encoding: FileSystem.EncodingType.Base64 });
-          logoSrc = `data:image/jpeg;base64,${b64}`;
-        }
-      } catch { /* logo load failed — omit image */ }
-
-      const rxYear = new Date(rxItem.createdAt).getFullYear();
-      const rxNo = `IMP-${rxYear}-${String(rxItem.id).padStart(4, "0")}`;
-      const doctorName = expertProfile?.name || "—";
-      const quals = Array.isArray(expertProfile?.qualifications) && expertProfile.qualifications.length > 0
-        ? expertProfile.qualifications.join(", ")
-        : "MBBS, MD";
-      const specialty = expertProfile?.expertType || "Consultant Psychiatrist";
-      const consultShort = rxItem.consultationType?.toLowerCase().includes("tele") ? "Tele-Consult" : "In-Clinic";
-
-      const medsRows = medsData.length > 0
-        ? medsData.map(m => `<tr>
-            <td style="font-weight:bold">${m.name || "—"}</td>
-            <td>${m.strength || "—"}</td>
-            <td>${m.dose || "—"}</td>
-            <td>${m.frequency || "—"}</td>
-            <td>${m.duration || "—"}</td>
-            <td>${m.instructions || "—"}</td>
-          </tr>`).join("")
-        : `<tr><td colspan="6" style="text-align:center;color:#aaa;padding:14px 0;">No medications recorded</td></tr>`;
-
-      const vitalsHtml = vitals
-        ? (["height","weight","temperature","pulse","spo2","bp"] as const)
-            .filter(k => vitals[k])
-            .map(k => `<div class="field-row"><span class="fk">${vitalsLabels[k]}</span><span class="fv">${vitals[k]}</span></div>`)
-            .join("")
-        : "";
-
-      const html = `<!DOCTYPE html>
-<html><head><meta charset="utf-8"/>
-<style>
-*{margin:0;padding:0;box-sizing:border-box;}
-body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#222;background:#fff;}
-.page{width:595px;margin:0 auto;padding:32px 40px 24px;}
-.hdr{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;}
-.logo-wrap img{width:72px;height:auto;display:block;}
-.brand{font-size:13px;font-weight:bold;letter-spacing:1px;margin-top:5px;}
-.tagline{font-size:7.5px;color:#888;letter-spacing:0.4px;}
-.rx-meta{text-align:right;font-size:10.5px;line-height:1.7;}
-hr{border:none;border-top:1px solid #bbb;margin:12px 0;}
-.two-col{display:flex;gap:48px;margin-bottom:2px;}
-.col{flex:1;}
-.col-lbl{font-size:8.5px;font-weight:bold;letter-spacing:1.8px;text-transform:uppercase;color:#777;margin-bottom:7px;}
-.field-row{display:flex;margin-bottom:3px;font-size:10.5px;}
-.fk{width:88px;color:#555;flex-shrink:0;}
-.fv{font-weight:bold;color:#222;}
-.vitals-lbl{font-size:8.5px;font-weight:bold;letter-spacing:1.8px;text-transform:uppercase;color:#777;margin:10px 0 6px;}
-.section{margin-bottom:9px;font-size:10.5px;line-height:1.55;}
-.section-title{font-weight:bold;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:4px;font-size:10.5px;}
-.il{font-weight:bold;}
-.rx-sym{font-size:30px;font-style:italic;font-family:Georgia,serif;margin-bottom:6px;line-height:1;}
-table.mt{width:100%;border-collapse:collapse;font-size:9.5px;margin-top:2px;}
-table.mt th{font-size:8.5px;font-weight:bold;text-transform:uppercase;letter-spacing:0.4px;padding:5px 7px;border-bottom:1.5px solid #bbb;text-align:left;color:#555;}
-table.mt td{padding:6px 7px;border-bottom:1px solid #e8e8e8;vertical-align:top;}
-.sig-wrap{display:flex;flex-direction:column;align-items:flex-end;margin-top:22px;}
-.sig-blank{width:170px;height:44px;}
-.sig-line{width:170px;border-top:1px solid #222;padding-top:5px;}
-.sig-name{font-size:11.5px;font-weight:bold;}
-.sig-q{font-size:9.5px;color:#555;margin-top:1px;}
-.footer{margin-top:22px;padding-top:10px;border-top:1px solid #ccc;}
-.disc-title{font-size:8.5px;font-weight:bold;margin-bottom:5px;}
-.disc-body{font-size:7.5px;color:#555;line-height:1.55;margin-bottom:10px;}
-.co-name{text-align:center;font-size:10px;font-weight:bold;margin-bottom:3px;}
-.co-sub{text-align:center;font-size:8.5px;color:#555;}
-</style></head><body>
-<div class="page">
-  <div class="hdr">
-    <div>
-      ${logoSrc ? `<div class="logo-wrap"><img src="${logoSrc}" alt="Imperfectly"/></div>` : ""}
-      <div class="brand">IMPERFECTLY</div>
-      <div class="tagline">ADD PERFECTLY MINE MISSION</div>
-    </div>
-    <div class="rx-meta">
-      <div>Date: <strong>${format(new Date(rxItem.createdAt), "dd MMMM yyyy")}</strong></div>
-      <div>Rx No.: <strong>${rxNo}</strong></div>
-    </div>
-  </div>
-
-  <hr/>
-
-  <div class="two-col">
-    <div class="col">
-      <div class="col-lbl">Patient</div>
-      <div class="field-row"><span class="fk">Name</span><span class="fv">${patient?.name || "—"}</span></div>
-      <div class="field-row"><span class="fk">Age</span><span class="fv">${patient?.age ? patient.age + " yrs" : "—"}</span></div>
-      <div class="field-row"><span class="fk">Gender</span><span class="fv">${patient?.gender || "—"}</span></div>
-      ${vitalsHtml ? `<div class="vitals-lbl">Vitals</div>${vitalsHtml}` : ""}
-    </div>
-    <div class="col">
-      <div class="col-lbl">Prescriber</div>
-      <div class="field-row"><span class="fk">Name</span><span class="fv">${doctorName}</span></div>
-      <div class="field-row"><span class="fk">Consultation</span><span class="fv">${consultShort}</span></div>
-    </div>
-  </div>
-
-  <hr/>
-
-  ${rxItem.chiefComplaint ? `<div class="section"><div class="section-title">C/O — Chief Complaint</div><div>${rxItem.chiefComplaint}</div></div>` : ""}
-  ${comorbData ? `<div class="section"><span class="il">PHYSICAL COMORBIDITIES: </span>${[...(comorbData.selected || []), comorbData.other].filter(Boolean).join(", ") || "—"}</div>` : ""}
-  ${rxItem.pastTreatmentHistory ? `<div class="section"><span class="il">PAST TREATMENT HISTORY: </span>${rxItem.pastTreatmentHistory}</div>` : ""}
-  ${rxItem.provisionalDiagnosis ? `<div class="section"><span class="il">PROVISIONAL DIAGNOSIS: </span>${rxItem.provisionalDiagnosis}</div>` : ""}
-
-  <hr/>
-
-  <div class="rx-sym">&#x211E;</div>
-  <table class="mt">
-    <thead><tr>
-      <th>Medicine</th><th>Strength</th><th>Dose</th><th>Freq.</th><th>Duration</th><th>Instructions</th>
-    </tr></thead>
-    <tbody>${medsRows}</tbody>
-  </table>
-
-  <hr/>
-
-  ${invData ? `<div class="section"><span class="il">INVESTIGATIONS ADVISED: </span>${[...(invData.selected || []), invData.other].filter(Boolean).join(", ") || "—"}</div>` : ""}
-  ${therapyData ? `<div class="section"><span class="il">THERAPY ADVISED: </span>${[...(therapyData.selected || []), therapyData.other].filter(Boolean).join(", ") || "—"}</div>` : ""}
-  ${rxItem.nextFollowUp ? `<div class="section">Next Follow-up: <strong>${rxItem.nextFollowUp}</strong></div>` : ""}
-
-  <div class="sig-wrap">
-    <div class="sig-blank"></div>
-    <div class="sig-line">
-      <div class="sig-name">${doctorName}</div>
-      <div class="sig-q">${quals}</div>
-      <div class="sig-q">${specialty}</div>
-    </div>
-  </div>
-
-  <div class="footer">
-    <div class="disc-title">NOT VALID FOR MEDICO-LEGAL CASES (IDENTITY NOT VERIFIED)</div>
-    <p class="disc-body">Important Instructions: Psycho education has been provided regarding the nature of the illness and its outcome. The patient has been counselled on possible side effects of medicines and necessary precautions. Attendants are advised to closely observe the patient at all times and not leave them alone due to the risk of self-harm or aggression. Medicines are prescribed only for the mentioned period or until the next visit, whichever is earlier, and should be kept away from the patient and given under proper supervision. The patient should visit the clinic accompanied by attendants. In case of any side effects, deterioration or reactions, the patient should be taken to the nearest hospital immediately. Kindly inform if pregnant, breastfeeding or having any illness/allergies. Do not drive or operate heavy machinery.</p>
-    <div class="co-name">Imperfectly Tech Pvt. Ltd.</div>
-    <div class="co-sub">C-140, Sector 2, Palam Vihar, Gurugram, Haryana 122017</div>
-    <div class="co-sub">+91 8448073838 &nbsp;&middot;&nbsp; hello@imperfectly.co &nbsp;&middot;&nbsp; www.imperfectly.co</div>
-  </div>
-</div>
-</body></html>`;
-
-      const { uri } = await Print.printToFileAsync({ html, base64: false });
-      await Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: "Save Prescription PDF", UTI: "com.adobe.pdf" });
+      await generateAndSharePrescriptionPdf(rxItem, patient, expertProfile);
     } catch (e: any) {
       if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not generate PDF. Please try again.");
     } finally {
