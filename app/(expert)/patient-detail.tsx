@@ -1481,7 +1481,16 @@ function newMedRow(): MedRow {
 
 // ── Standalone PDF generator (shared by card button + detail modal) ──────────
 
-type ExpertProfile = { name: string; expertType?: string | null; qualifications?: string[] | null };
+type ExpertProfile = {
+  name: string;
+  expertType?: string | null;
+  qualifications?: string[] | null;
+  registrationNumber?: string | null;
+  stampUrl?: string | null;
+  area?: string | null;
+  city?: string | null;
+  email?: string | null;
+};
 
 async function generateAndSharePrescriptionPdf(
   rxItem: RxItem,
@@ -1496,8 +1505,12 @@ async function generateAndSharePrescriptionPdf(
   const medsData: MedRow[] = parseJson(rxItem.medications) ?? [];
   const invData = parseJson(rxItem.investigationsAdvised);
   const therapyData = parseJson(rxItem.therapyAdvised);
-  const vitalsLabels: Record<string, string> = { height: "Height", weight: "Weight", temperature: "Temperature", pulse: "Pulse", spo2: "SpO2", bp: "BP" };
+  const vitalsLabels: Record<string, string> = {
+    height: "Height", weight: "Weight", temperature: "Temp.",
+    pulse: "Pulse", spo2: "SpO2", bp: "B.P.",
+  };
 
+  // Load logo as base64
   let logoSrc = "";
   try {
     const asset = Asset.fromModule(require("../../assets/logo.png"));
@@ -1506,127 +1519,273 @@ async function generateAndSharePrescriptionPdf(
       const b64 = await FileSystem.readAsStringAsync(asset.localUri, { encoding: FileSystem.EncodingType.Base64 });
       logoSrc = `data:image/png;base64,${b64}`;
     }
-  } catch { /* logo load failed — omit */ }
+  } catch { /* omit */ }
+
+  // Load expert stamp/signature as base64
+  let stampSrc = "";
+  if (expertProfile?.stampUrl) {
+    try {
+      const stampUrl = expertProfile.stampUrl.startsWith("http")
+        ? expertProfile.stampUrl
+        : `https://${process.env.EXPO_PUBLIC_DOMAIN}${expertProfile.stampUrl}`;
+      const tmpPath = FileSystem.cacheDirectory + "stamp_tmp.jpg";
+      const dl = await FileSystem.downloadAsync(stampUrl, tmpPath);
+      if (dl.status === 200) {
+        const b64 = await FileSystem.readAsStringAsync(dl.uri, { encoding: FileSystem.EncodingType.Base64 });
+        const mime = stampUrl.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
+        stampSrc = `data:${mime};base64,${b64}`;
+      }
+    } catch { /* omit */ }
+  }
 
   const rxYear = new Date(rxItem.createdAt).getFullYear();
   const rxNo = `IMP-${rxYear}-${String(rxItem.id).padStart(4, "0")}`;
   const doctorName = expertProfile?.name || "—";
   const quals = Array.isArray(expertProfile?.qualifications) && expertProfile!.qualifications!.length > 0
     ? expertProfile!.qualifications!.join(", ")
-    : "MBBS, MD";
-  const specialty = expertProfile?.expertType || "Consultant Psychiatrist";
-  const consultShort = rxItem.consultationType?.toLowerCase().includes("tele") ? "Tele-Consult" : "In-Clinic";
+    : "";
+  const specialty = expertProfile?.expertType || "Consultant";
+  const regNo = expertProfile?.registrationNumber || "";
+  const consultShort = rxItem.consultationType || "Tele-Consultation";
 
+  // Vitals chips
+  const vitalsHtml = vitals
+    ? (["height", "weight", "temperature", "pulse", "spo2", "bp"] as const)
+        .filter(k => vitals[k])
+        .map(k => `<div class="vital-chip"><span class="vk">${vitalsLabels[k]}</span><span class="vv">${vitals[k]}</span></div>`)
+        .join("")
+    : "";
+
+  // Medications table rows
   const medsRows = medsData.length > 0
-    ? medsData.map(m => `<tr>
-        <td style="font-weight:bold">${m.name || "—"}</td>
+    ? medsData.map((m, i) => `
+      <tr class="${i % 2 === 1 ? "alt" : ""}">
+        <td class="med-name">${m.name || "—"}</td>
         <td>${m.strength || "—"}</td>
         <td>${m.dose || "—"}</td>
         <td>${m.frequency || "—"}</td>
         <td>${m.duration || "—"}</td>
         <td>${m.instructions || "—"}</td>
       </tr>`).join("")
-    : `<tr><td colspan="6" style="text-align:center;color:#aaa;padding:14px 0;">No medications recorded</td></tr>`;
+    : `<tr><td colspan="6" class="no-data">No medications recorded</td></tr>`;
 
-  const vitalsHtml = vitals
-    ? (["height","weight","temperature","pulse","spo2","bp"] as const)
-        .filter(k => vitals[k])
-        .map(k => `<div class="field-row"><span class="fk">${vitalsLabels[k]}</span><span class="fv">${vitals[k]}</span></div>`)
-        .join("")
-    : "";
+  const rxDate = new Date(rxItem.createdAt);
+  const rxDateStr = format(rxDate, "dd MMMM yyyy");
+  const rxTimeStr = format(rxDate, "hh:mm a");
 
   const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"/>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
-body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#222;background:#fff;}
-.page{width:595px;margin:0 auto;padding:32px 40px 24px;}
-.hdr{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;}
-.logo-wrap img{width:110px;height:auto;display:block;}
-.rx-meta{text-align:right;font-size:10.5px;line-height:1.7;}
-hr{border:none;border-top:1px solid #bbb;margin:12px 0;}
-.two-col{display:flex;gap:48px;margin-bottom:2px;}
+body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;font-size:10px;color:#1a1a1a;background:#fff;}
+.page{width:100%;max-width:794px;margin:0 auto;}
+
+/* Orange accent bar */
+.top-bar{height:5px;background:#FF6B22;width:100%;}
+
+/* ── Header ── */
+.hdr{display:flex;justify-content:space-between;align-items:flex-start;padding:20px 36px 16px;}
+.logo-img{width:100px;height:auto;display:block;}
+.logo-fallback{font-size:16px;font-weight:bold;color:#FF6B22;letter-spacing:1px;line-height:1.2;}
+.logo-tag{font-size:7px;color:#999;letter-spacing:0.5px;margin-top:2px;}
+.clinic-block{text-align:right;}
+.clinic-name{font-size:12px;font-weight:bold;color:#FF6B22;margin-bottom:4px;}
+.clinic-line{font-size:8px;color:#666;line-height:1.8;}
+.hdr-divider{height:1px;background:#eee;margin:0 36px;}
+
+/* ── Patient strip ── */
+.patient-strip{background:#FFF6F2;padding:14px 36px;border-top:1px solid #FFD5C0;border-bottom:1px solid #FFD5C0;}
+.strip-inner{display:flex;justify-content:space-between;align-items:flex-start;}
+.strip-section-lbl{font-size:7px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#FF6B22;margin-bottom:7px;}
+.patient-cols{display:flex;gap:36px;}
+.patient-col{}
+.pr{display:flex;margin-bottom:3px;}
+.pk{width:82px;font-size:9px;color:#777;flex-shrink:0;}
+.pv{font-size:9px;font-weight:600;color:#1a1a1a;}
+.rx-badge-wrap{text-align:right;}
+.rx-num{font-size:13px;font-weight:bold;color:#FF6B22;line-height:1.2;}
+.rx-date-line{font-size:9px;color:#555;margin-top:3px;}
+.rx-time-line{font-size:8px;color:#888;margin-top:1px;}
+
+/* ── Body ── */
+.body{padding:14px 36px 4px;}
+
+/* Section header */
+.sec-hdr{display:flex;align-items:center;gap:8px;margin:14px 0 8px;}
+.sec-title{font-size:7px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#FF6B22;white-space:nowrap;}
+.sec-line{flex:1;height:1px;background:#e8e8e8;}
+.sec-body{font-size:9.5px;line-height:1.65;color:#333;margin-bottom:3px;}
+.sec-lbl{font-weight:700;color:#1a1a1a;}
+
+/* Vitals chips */
+.vitals-grid{display:flex;flex-wrap:wrap;gap:5px 20px;}
+.vital-chip{display:flex;align-items:center;gap:5px;background:#fff;border:1px solid #FFD5C0;border-radius:6px;padding:3px 9px;}
+.vk{font-size:8px;color:#888;min-width:42px;}
+.vv{font-size:9px;font-weight:600;color:#1a1a1a;}
+
+/* Two col */
+.two-col{display:flex;gap:28px;}
 .col{flex:1;}
-.col-lbl{font-size:8.5px;font-weight:bold;letter-spacing:1.8px;text-transform:uppercase;color:#777;margin-bottom:7px;}
-.field-row{display:flex;margin-bottom:3px;font-size:10.5px;}
-.fk{width:88px;color:#555;flex-shrink:0;}
-.fv{font-weight:bold;color:#222;}
-.vitals-lbl{font-size:8.5px;font-weight:bold;letter-spacing:1.8px;text-transform:uppercase;color:#777;margin:10px 0 6px;}
-.section{margin-bottom:9px;font-size:10.5px;line-height:1.55;}
-.section-title{font-weight:bold;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:4px;font-size:10.5px;}
-.il{font-weight:bold;}
-.rx-sym{font-size:30px;font-style:italic;font-family:Georgia,serif;margin-bottom:6px;line-height:1;}
-table.mt{width:100%;border-collapse:collapse;font-size:9.5px;margin-top:2px;}
-table.mt th{font-size:8.5px;font-weight:bold;text-transform:uppercase;letter-spacing:0.4px;padding:5px 7px;border-bottom:1.5px solid #bbb;text-align:left;color:#555;}
-table.mt td{padding:6px 7px;border-bottom:1px solid #e8e8e8;vertical-align:top;}
-.sig-wrap{display:flex;flex-direction:column;align-items:flex-end;margin-top:22px;}
-.sig-blank{width:170px;height:44px;}
-.sig-line{width:170px;border-top:1px solid #222;padding-top:5px;}
-.sig-name{font-size:11.5px;font-weight:bold;}
-.sig-q{font-size:9.5px;color:#555;margin-top:1px;}
-.footer{margin-top:22px;padding-top:10px;border-top:1px solid #ccc;}
-.disc-title{font-size:8.5px;font-weight:bold;margin-bottom:5px;}
-.disc-body{font-size:7.5px;color:#555;line-height:1.55;margin-bottom:10px;}
-.co-name{text-align:center;font-size:10px;font-weight:bold;margin-bottom:3px;}
-.co-sub{text-align:center;font-size:8.5px;color:#555;}
+
+/* Rx symbol */
+.rx-sym{font-size:26px;font-style:italic;font-family:Georgia,serif;color:#FF6B22;line-height:1;margin:14px 0 8px;}
+
+/* Meds table */
+table.mt{width:100%;border-collapse:collapse;font-size:9px;margin-top:0;}
+table.mt thead{background:#FF6B22;}
+table.mt th{font-size:7.5px;font-weight:bold;text-transform:uppercase;letter-spacing:0.6px;padding:7px 8px;color:#fff;text-align:left;}
+table.mt td{padding:7px 8px;border-bottom:1px solid #f0f0f0;vertical-align:top;}
+table.mt tr.alt td{background:#FFF6F2;}
+.med-name{font-weight:600;}
+.no-data{text-align:center;color:#bbb;padding:14px 0 !important;}
+
+/* Footer */
+.footer-bar{height:3px;background:#FF6B22;margin-top:20px;}
+.footer{padding:14px 36px 10px;display:flex;justify-content:flex-end;}
+.sig-box{text-align:center;min-width:180px;}
+.sig-img{max-width:150px;height:64px;object-fit:contain;display:block;margin:0 auto 4px;}
+.sig-underline{border-top:1.5px solid #1a1a1a;padding-top:5px;margin-top:2px;}
+.sig-name{font-size:11px;font-weight:bold;color:#1a1a1a;}
+.sig-qual{font-size:8px;color:#555;margin-top:2px;line-height:1.5;}
+.sig-reg{font-size:7.5px;color:#888;margin-top:3px;}
+
+/* Disclaimer */
+.disclaimer{padding:8px 36px;border-top:1px solid #eee;}
+.disc-title{font-size:7px;font-weight:bold;color:#c44;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:3px;}
+.disc-body{font-size:7px;color:#888;line-height:1.7;}
+
+/* Company footer */
+.co-foot{text-align:center;padding:8px 36px 16px;border-top:1px solid #eee;}
+.co-name{font-size:9.5px;font-weight:bold;color:#FF6B22;}
+.co-sub{font-size:7.5px;color:#aaa;margin-top:2px;}
+
+/* Print page breaks */
+@media print{
+  @page{margin:0;size:A4;}
+  .page-break{page-break-before:always;}
+}
 </style></head><body>
 <div class="page">
+
+  <div class="top-bar"></div>
+
+  <!-- HEADER -->
   <div class="hdr">
     <div>
-      ${logoSrc ? `<div class="logo-wrap"><img src="${logoSrc}" alt="Imperfectly"/></div>` : `<div style="font-size:15px;font-weight:bold;letter-spacing:1px;">IMPERFECTLY</div><div style="font-size:8px;color:#888;">FOR PERFECT MIND WISDOM</div>`}
+      ${logoSrc
+        ? `<img src="${logoSrc}" class="logo-img" alt="Imperfectly"/>`
+        : `<div class="logo-fallback">IMPERFECTLY</div><div class="logo-tag">FOR PERFECT MIND WISDOM</div>`}
     </div>
-    <div class="rx-meta">
-      <div>Date: <strong>${format(new Date(rxItem.createdAt), "dd MMMM yyyy")}</strong></div>
-      <div>Rx No.: <strong>${rxNo}</strong></div>
-    </div>
-  </div>
-  <hr/>
-  <div class="two-col">
-    <div class="col">
-      <div class="col-lbl">Patient</div>
-      <div class="field-row"><span class="fk">Name</span><span class="fv">${patient?.name || "—"}</span></div>
-      <div class="field-row"><span class="fk">Age</span><span class="fv">${patient?.age ? patient.age + " yrs" : "—"}</span></div>
-      <div class="field-row"><span class="fk">Gender</span><span class="fv">${patient?.gender || "—"}</span></div>
-      ${vitalsHtml ? `<div class="vitals-lbl">Vitals</div>${vitalsHtml}` : ""}
-    </div>
-    <div class="col">
-      <div class="col-lbl">Prescriber</div>
-      <div class="field-row"><span class="fk">Name</span><span class="fv">${doctorName}</span></div>
-      <div class="field-row"><span class="fk">Consultation</span><span class="fv">${consultShort}</span></div>
+    <div class="clinic-block">
+      <div class="clinic-name">Imperfectly Tech Pvt. Ltd.</div>
+      <div class="clinic-line">C-140, Sector 2, Palam Vihar, Gurugram, Haryana 122017</div>
+      <div class="clinic-line">+91 8448073838 &nbsp;&middot;&nbsp; hello@imperfectly.co</div>
+      <div class="clinic-line">www.imperfectly.co</div>
     </div>
   </div>
-  <hr/>
-  ${rxItem.chiefComplaint ? `<div class="section"><div class="section-title">C/O — Chief Complaint</div><div>${rxItem.chiefComplaint}</div></div>` : ""}
-  ${comorbData ? `<div class="section"><span class="il">PHYSICAL COMORBIDITIES: </span>${[...(comorbData.selected || []), comorbData.other].filter(Boolean).join(", ") || "—"}</div>` : ""}
-  ${rxItem.pastTreatmentHistory ? `<div class="section"><span class="il">PAST TREATMENT HISTORY: </span>${rxItem.pastTreatmentHistory}</div>` : ""}
-  ${rxItem.provisionalDiagnosis ? `<div class="section"><span class="il">PROVISIONAL DIAGNOSIS: </span>${rxItem.provisionalDiagnosis}</div>` : ""}
-  <hr/>
-  <div class="rx-sym">&#x211E;</div>
-  <table class="mt">
-    <thead><tr>
-      <th>Medicine</th><th>Strength</th><th>Dose</th><th>Freq.</th><th>Duration</th><th>Instructions</th>
-    </tr></thead>
-    <tbody>${medsRows}</tbody>
-  </table>
-  <hr/>
-  ${invData ? `<div class="section"><span class="il">INVESTIGATIONS ADVISED: </span>${[...(invData.selected || []), invData.other].filter(Boolean).join(", ") || "—"}</div>` : ""}
-  ${therapyData ? `<div class="section"><span class="il">THERAPY ADVISED: </span>${[...(therapyData.selected || []), therapyData.other].filter(Boolean).join(", ") || "—"}</div>` : ""}
-  ${rxItem.nextFollowUp ? `<div class="section">Next Follow-up: <strong>${rxItem.nextFollowUp}</strong></div>` : ""}
-  <div class="sig-wrap">
-    <div class="sig-blank"></div>
-    <div class="sig-line">
-      <div class="sig-name">${doctorName}</div>
-      <div class="sig-q">${quals}</div>
-      <div class="sig-q">${specialty}</div>
+  <div class="hdr-divider"></div>
+
+  <!-- PATIENT STRIP -->
+  <div class="patient-strip">
+    <div class="strip-inner">
+      <div>
+        <div class="strip-section-lbl">Patient &amp; Consultation Details</div>
+        <div class="patient-cols">
+          <div class="patient-col">
+            <div class="pr"><span class="pk">Patient Name</span><span class="pv">${patient?.name || "—"}</span></div>
+            <div class="pr"><span class="pk">Age</span><span class="pv">${patient?.age ? patient.age + " yrs" : "—"}</span></div>
+            <div class="pr"><span class="pk">Gender</span><span class="pv">${patient?.gender || "—"}</span></div>
+          </div>
+          <div class="patient-col">
+            <div class="pr"><span class="pk">Prescriber</span><span class="pv">${doctorName}</span></div>
+            <div class="pr"><span class="pk">Speciality</span><span class="pv">${specialty}</span></div>
+            <div class="pr"><span class="pk">Consultation</span><span class="pv">${consultShort}</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="rx-badge-wrap">
+        <div class="rx-num">${rxNo}</div>
+        <div class="rx-date-line">${rxDateStr}</div>
+        <div class="rx-time-line">${rxTimeStr}</div>
+      </div>
     </div>
   </div>
+
+  <!-- BODY -->
+  <div class="body">
+
+    ${vitalsHtml ? `
+    <div class="sec-hdr"><div class="sec-title">Vitals</div><div class="sec-line"></div></div>
+    <div class="vitals-grid">${vitalsHtml}</div>
+    ` : ""}
+
+    ${rxItem.chiefComplaint ? `
+    <div class="sec-hdr"><div class="sec-title">Chief Complaint</div><div class="sec-line"></div></div>
+    <div class="sec-body">${rxItem.chiefComplaint}</div>
+    ` : ""}
+
+    ${(comorbData || rxItem.pastTreatmentHistory || rxItem.provisionalDiagnosis) ? `
+    <div class="sec-hdr"><div class="sec-title">Clinical Assessment</div><div class="sec-line"></div></div>
+    <div class="two-col">
+      <div class="col">
+        ${comorbData ? `<div class="sec-body"><span class="sec-lbl">Physical Comorbidities:</span> ${[...(comorbData.selected || []), comorbData.other].filter(Boolean).join(", ") || "—"}</div>` : ""}
+        ${rxItem.pastTreatmentHistory ? `<div class="sec-body" style="margin-top:5px;"><span class="sec-lbl">Past Treatment History:</span> ${rxItem.pastTreatmentHistory}</div>` : ""}
+      </div>
+      <div class="col">
+        ${rxItem.provisionalDiagnosis ? `<div class="sec-body"><span class="sec-lbl">Provisional Diagnosis:</span> ${rxItem.provisionalDiagnosis}</div>` : ""}
+      </div>
+    </div>
+    ` : ""}
+
+    <div class="rx-sym">&#x211E;</div>
+    <table class="mt">
+      <thead><tr>
+        <th>Medicine</th><th>Strength</th><th>Dose</th><th>Frequency</th><th>Duration</th><th>Instructions</th>
+      </tr></thead>
+      <tbody>${medsRows}</tbody>
+    </table>
+
+    ${(invData || therapyData) ? `
+    <div class="sec-hdr" style="margin-top:16px;"><div class="sec-title">Advice &amp; Investigations</div><div class="sec-line"></div></div>
+    <div class="two-col">
+      ${invData ? `<div class="col"><div class="sec-body"><span class="sec-lbl">Investigations Advised:</span> ${[...(invData.selected || []), invData.other].filter(Boolean).join(", ") || "—"}</div></div>` : "<div class='col'></div>"}
+      ${therapyData ? `<div class="col"><div class="sec-body"><span class="sec-lbl">Therapy Advised:</span> ${[...(therapyData.selected || []), therapyData.other].filter(Boolean).join(", ") || "—"}</div></div>` : "<div class='col'></div>"}
+    </div>
+    ` : ""}
+
+    ${rxItem.nextFollowUp ? `
+    <div class="sec-hdr" style="margin-top:16px;"><div class="sec-title">Follow-Up</div><div class="sec-line"></div></div>
+    <div class="sec-body">Next follow-up: <strong>${rxItem.nextFollowUp}</strong></div>
+    ` : ""}
+
+  </div>
+
+  <!-- FOOTER -->
+  <div class="footer-bar"></div>
   <div class="footer">
-    <div class="disc-title">NOT VALID FOR MEDICO-LEGAL CASES (IDENTITY NOT VERIFIED)</div>
-    <p class="disc-body">Important Instructions: Psycho education has been provided regarding the nature of the illness and its outcome. The patient has been counselled on possible side effects of medicines and necessary precautions. Attendants are advised to closely observe the patient at all times and not leave them alone due to the risk of self-harm or aggression. Medicines are prescribed only for the mentioned period or until the next visit, whichever is earlier, and should be kept away from the patient and given under proper supervision. The patient should visit the clinic accompanied by attendants. In case of any side effects, deterioration or reactions, the patient should be taken to the nearest hospital immediately. Kindly inform if pregnant, breastfeeding or having any illness/allergies. Do not drive or operate heavy machinery.</p>
-    <div class="co-name">Imperfectly Tech Pvt. Ltd.</div>
-    <div class="co-sub">C-140, Sector 2, Palam Vihar, Gurugram, Haryana 122017</div>
-    <div class="co-sub">+91 8448073838 &nbsp;&middot;&nbsp; hello@imperfectly.co &nbsp;&middot;&nbsp; www.imperfectly.co</div>
+    <div class="sig-box">
+      ${stampSrc ? `<img src="${stampSrc}" class="sig-img" alt="Signature"/>` : `<div style="height:64px;"></div>`}
+      <div class="sig-underline">
+        <div class="sig-name">${doctorName}</div>
+        ${quals ? `<div class="sig-qual">${quals}</div>` : ""}
+        <div class="sig-qual">${specialty}</div>
+        ${regNo ? `<div class="sig-reg">Reg. No.: ${regNo}</div>` : ""}
+      </div>
+    </div>
   </div>
+
+  <!-- DISCLAIMER -->
+  <div class="disclaimer">
+    <div class="disc-title">Important Notice &mdash; Not Valid for Medico-Legal Cases (Identity Not Verified)</div>
+    <div class="disc-body">Psycho education has been provided regarding the nature of the illness and its outcome. The patient has been counselled on possible side effects of medicines and necessary precautions. Attendants are advised to closely observe the patient at all times and not leave them alone due to the risk of self-harm or aggression. Medicines are prescribed only for the mentioned period or until the next visit, whichever is earlier, and should be kept away from the patient and given under proper supervision. In case of any side effects, deterioration or adverse reactions, the patient should be taken to the nearest hospital immediately. Kindly inform your doctor if pregnant, breastfeeding or having any known illness or allergies. Do not drive or operate heavy machinery.</div>
+  </div>
+
+  <!-- COMPANY FOOTER -->
+  <div class="co-foot">
+    <div class="co-name">Imperfectly Tech Pvt. Ltd.</div>
+    <div class="co-sub">C-140, Sector 2, Palam Vihar, Gurugram, Haryana 122017 &nbsp;&middot;&nbsp; +91 8448073838 &nbsp;&middot;&nbsp; hello@imperfectly.co &nbsp;&middot;&nbsp; www.imperfectly.co</div>
+  </div>
+
 </div>
 </body></html>`;
 
