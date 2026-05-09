@@ -2535,6 +2535,14 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
                 <>
                   <TouchableOpacity
                     style={rx.rxFooterBtn}
+                    onPress={(e) => { e.stopPropagation(); handleViewPdf(item); }}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="eye-outline" size={13} color={Colors.primary} />
+                    <Text style={rx.rxFooterBtnText}>View</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={rx.rxFooterBtn}
                     onPress={(e) => { e.stopPropagation(); handleDownloadPdf(item); }}
                     activeOpacity={0.75}
                     disabled={generatingPdfId === item.id}
