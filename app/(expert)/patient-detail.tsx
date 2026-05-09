@@ -3017,11 +3017,7 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         {/* Header */}
         <View style={cr.header}>
-          <TouchableOpacity onPress={handleClose} style={cr.headerBtn}>
-            <Ionicons name="close" size={22} color={Colors.textPrimary} />
-          </TouchableOpacity>
           <Text style={cr.headerTitle}>Case Report</Text>
-          <View style={cr.headerBtn} />
         </View>
 
         <ScrollView style={{ flex: 1 }} contentContainerStyle={cr.body} keyboardShouldPersistTaps="handled">
