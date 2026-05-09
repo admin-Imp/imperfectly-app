@@ -2431,6 +2431,7 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
   const [modalVisible, setModalVisible] = useState(false);
   const [editRx, setEditRx] = useState<RxItem | null>(null);
   const [detailRx, setDetailRx] = useState<RxItem | null>(null);
+  const [viewingPdfId, setViewingPdfId] = useState<number | null>(null);
   const [generatingPdfId, setGeneratingPdfId] = useState<number | null>(null);
   const [approvingId, setApprovingId] = useState<number | null>(null);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
@@ -2443,8 +2444,8 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
   const { data: expertProfile } = useQuery<ExpertProfile>({ queryKey: ["/api/expert/me"] });
 
   const handleViewPdf = async (item: RxItem) => {
-    if (generatingPdfId) return;
-    setGeneratingPdfId(item.id);
+    if (viewingPdfId) return;
+    setViewingPdfId(item.id);
     try {
       if (Platform.OS === "web") {
         await generateAndSharePrescriptionPdf(item, patient, expertProfile, "view", (html) => {
@@ -2477,7 +2478,7 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
     } catch (e: any) {
       if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not generate PDF. Please try again.");
     } finally {
-      setGeneratingPdfId(null);
+      setViewingPdfId(null);
     }
   };
 
@@ -2572,9 +2573,12 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
                     style={rx.rxFooterBtn}
                     onPress={(e) => { e.stopPropagation(); handleViewPdf(item); }}
                     activeOpacity={0.75}
+                    disabled={viewingPdfId === item.id}
                   >
-                    <Ionicons name="eye-outline" size={13} color={Colors.primary} />
-                    <Text style={rx.rxFooterBtnText}>View</Text>
+                    {viewingPdfId === item.id
+                      ? <ActivityIndicator size={13} color={Colors.primary} />
+                      : <Ionicons name="eye-outline" size={13} color={Colors.primary} />}
+                    <Text style={rx.rxFooterBtnText}>{viewingPdfId === item.id ? "Loading…" : "View"}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={rx.rxFooterBtn}
