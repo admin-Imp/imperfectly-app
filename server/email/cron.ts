@@ -5,9 +5,10 @@ import {
   sendStartingSoonReminderForAppointment,
 } from "./notifications";
 import { sendStartingSoonPushForAppointment } from "../push/notifications";
-import { sendMail, ADMIN_BCC, FROM_ADDRESS } from "./mailer";
+import { sendMail, ADMIN_BCC, FROM_ADDRESS, getAppBaseUrl } from "./mailer";
 import { buildDnsHealth } from "./dnsHealth";
-import { dnsHealthAlert } from "./templates";
+import { dnsHealthAlert, syncStuckAlert } from "./templates";
+import { getStuckEventCounts } from "../sync/dispatcher";
 
 // Parse "9:00 AM" / "14:30" into a Date relative to YYYY-MM-DD.
 function parseAppointmentDateTime(dateStr: string, timeStr: string): Date | null {
@@ -405,6 +406,82 @@ export function _resetDnsAlertDebounceForTests(): void {
   lastDnsAlert = null;
 }
 
+// ---------------------------------------------------------------------------
+// Hourly portal-sync stuck-events alert
+// ---------------------------------------------------------------------------
+// Checks if any outbound_events row has been in `pending` or `failed` state
+// for more than 2 hours. If so, emails the admin team so they can investigate
+// without having to manually check the Portal Sync tab.
+//
+// Cooldown: at most one alert every 6 hours per "stuck" state. The in-memory
+// key is the total stuck count — if the count changes (e.g. more events pile
+// up) a fresh alert is sent immediately to reflect the new severity. The
+// state is per-process, so a restart means at most one extra alert, which is
+// an acceptable trade-off for keeping this dependency-free.
+
+const SYNC_STUCK_THRESHOLD_MS = 2 * 60 * 60 * 1000;  // 2 hours
+const SYNC_ALERT_COOLDOWN_MS  = 6 * 60 * 60 * 1000;  // 6 hours
+let lastSyncAlert: { sentAt: number; totalKey: number } | null = null;
+
+async function runSyncStuckAlertTick(): Promise<void> {
+  try {
+    const counts = await getStuckEventCounts(SYNC_STUCK_THRESHOLD_MS);
+    if (counts.total === 0) {
+      // Nothing stuck — clear debounce so the next alert fires immediately.
+      lastSyncAlert = null;
+      return;
+    }
+
+    const now = Date.now();
+    if (
+      lastSyncAlert &&
+      lastSyncAlert.totalKey === counts.total &&
+      now - lastSyncAlert.sentAt < SYNC_ALERT_COOLDOWN_MS
+    ) {
+      console.log(
+        `[sync-alert] suppressing duplicate alert (${counts.total} stuck, debounced)`,
+      );
+      return;
+    }
+
+    const checkedAt = new Date().toUTCString();
+    const adminSyncUrl = `${getAppBaseUrl()}/admin#sync`;
+    const tpl = syncStuckAlert({
+      pendingCount: counts.pending,
+      failedCount: counts.failed,
+      totalCount: counts.total,
+      adminSyncUrl,
+      checkedAt,
+    });
+
+    const result = await sendMail({
+      to: FROM_ADDRESS,
+      bcc: ADMIN_BCC,
+      subject: tpl.subject,
+      html: tpl.html,
+      text: tpl.text,
+      suppressAdminBcc: true,
+    });
+
+    if (result.ok || result.skipped) {
+      lastSyncAlert = { sentAt: now, totalKey: counts.total };
+      console.log(
+        `[sync-alert] alerted on ${counts.total} stuck event(s) ` +
+        `(pending=${counts.pending}, failed=${counts.failed})`,
+      );
+    } else {
+      console.error(`[sync-alert] failed to send alert: ${result.error}`);
+    }
+  } catch (err: any) {
+    console.error("[sync-alert] tick error:", err?.message || err);
+  }
+}
+
+// Test-only hook to reset the sync-alert debounce between cases.
+export function _resetSyncAlertDebounceForTests(): void {
+  lastSyncAlert = null;
+}
+
 export function startReminderCron(): void {
   // Run every 30 minutes, on the hour and half-hour, to keep the 23-25h window snug.
   cron.schedule("*/30 * * * *", () => {
@@ -459,4 +536,16 @@ export function startReminderCron(): void {
     void runDnsHealthAlertTick();
   });
   console.log("[email:dns-alert] DNS health alert scheduled (daily 09:15 UTC)");
+
+  // Hourly portal-sync stuck-events alert. Checks for any event that has been
+  // in pending or failed state for more than 2 hours and emails the admin team.
+  // The 6-hour in-memory cooldown prevents flooding if the portal stays down.
+  // We deliberately skip a boot tick here — the same restart-resets-debounce
+  // concern applies: a stuck queue at restart would fire immediately otherwise,
+  // and if events are truly stuck the first scheduled tick (within 1 hour) will
+  // catch it. The 2-hour threshold already provides plenty of buffer.
+  cron.schedule("45 * * * *", () => {
+    void runSyncStuckAlertTick();
+  });
+  console.log("[sync-alert] stuck-events alert scheduled (hourly)");
 }

@@ -5,3 +5,4 @@ export * from "./walletRecharge";
 export * from "./reminder";
 export * from "./passwordReset";
 export * from "./dnsHealth";
+export * from "./syncAlert";

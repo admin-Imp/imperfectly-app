@@ -262,6 +262,41 @@ export async function getSyncStats(): Promise<{
   return { pending, delivered, failed, oldestPendingAge, lastDeliveredAt };
 }
 
+// Returns the count of events that are still pending or failed and whose
+// occurredAt timestamp is older than `olderThanMs` milliseconds — these are
+// the "stuck" events that the sync-alert cron checks for.
+export async function getStuckEventCounts(olderThanMs: number): Promise<{
+  pending: number;
+  failed: number;
+  total: number;
+}> {
+  const { sql: rawSql, lt } = await import("drizzle-orm");
+  const cutoff = new Date(Date.now() - olderThanMs);
+  const rows = await db
+    .select({
+      status: outboundEvents.status,
+      count: rawSql<number>`cast(count(*) as int)`,
+    })
+    .from(outboundEvents)
+    .where(
+      and(
+        or(
+          eq(outboundEvents.status, "pending"),
+          eq(outboundEvents.status, "failed"),
+        ),
+        lt(outboundEvents.occurredAt, cutoff),
+      ),
+    )
+    .groupBy(outboundEvents.status);
+
+  let pending = 0, failed = 0;
+  for (const r of rows) {
+    if (r.status === "pending") pending = r.count;
+    else if (r.status === "failed") failed = r.count;
+  }
+  return { pending, failed, total: pending + failed };
+}
+
 export async function getRecentEvents(limit = 50): Promise<typeof outboundEvents.$inferSelect[]> {
   return db
     .select()
