@@ -430,7 +430,17 @@ async function showDashboard() {
   showSection('overview');
 }
 
+let _syncPollInterval = null;
+
+function _stopSyncPolling() {
+  if (_syncPollInterval !== null) {
+    clearInterval(_syncPollInterval);
+    _syncPollInterval = null;
+  }
+}
+
 async function showSection(name) {
+  if (name !== 'portal-sync') _stopSyncPolling();
   ['overview','users','patients','moods','journals','music','assessments','doctors','catalogue','services','packages','appointments','coupons','corporate','portal-tools','portal-sync','transactions','email','settings'].forEach(s => {
     document.getElementById('section-'+s).style.display = s === name ? 'block' : 'none';
   });
@@ -2116,6 +2126,21 @@ async function loadPortalSync() {
   const el = document.getElementById('section-portal-sync');
   el.innerHTML = `<div class="header"><h2>Portal Sync</h2><button class="btn btn-primary" style="width:auto" onclick="retryAllSyncEvents()">Retry All Failed</button></div><div id="portal-sync-stats" style="margin-bottom:16px"><p style="color:#6b6b6b">Loading stats…</p></div><div id="portal-sync-events"><p style="color:#6b6b6b">Loading events…</p></div>`;
   await Promise.all([loadSyncStats(), loadSyncEvents()]);
+  _stopSyncPolling();
+  let _syncPollInFlight = false;
+  _syncPollInterval = setInterval(async () => {
+    if (document.getElementById('section-portal-sync').style.display === 'none') {
+      _stopSyncPolling();
+      return;
+    }
+    if (_syncPollInFlight) return;
+    _syncPollInFlight = true;
+    try {
+      await Promise.all([loadSyncStats(), loadSyncEvents()]);
+    } finally {
+      _syncPollInFlight = false;
+    }
+  }, 30000);
 }
 
 async function loadSyncStats() {
