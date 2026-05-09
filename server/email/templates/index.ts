@@ -7,3 +7,4 @@ export * from "./reminder";
 export * from "./passwordReset";
 export * from "./dnsHealth";
 export * from "./syncAlert";
+export * from "./prescription";

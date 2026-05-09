@@ -17,6 +17,7 @@ import {
   reminderStartingSoonPatient,
   reminderStartingSoonExpert,
   passwordReset,
+  prescriptionSubmitted,
   type BookingKind,
   type BookingPayload,
 } from "./templates";
@@ -311,6 +312,52 @@ export function notifyPortalToolRefund(args: {
       return result;
     })(),
     "email:portal-tool-refund",
+  );
+}
+
+export function notifyPrescriptionSubmitted(args: {
+  prescriptionId: number;
+  privatePatientId: number;
+  doctorId: number;
+  consultationType?: string | null;
+  medications?: string | null;
+  nextFollowUp?: string | null;
+  createdAt: Date;
+}): void {
+  fireAndForget(
+    (async () => {
+      const patient = await storage.getExpertPrivatePatientById(args.privatePatientId, args.doctorId);
+      if (!patient || !patient.email) return { ok: false, skipped: true } as const;
+
+      const doctor = await storage.getDoctorById(args.doctorId);
+      const expertName = doctor?.name || "Your Expert";
+
+      const date = args.createdAt.toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      });
+
+      const tpl = prescriptionSubmitted({
+        patientName: patient.name,
+        patientEmail: patient.email,
+        expertName,
+        prescriptionId: args.prescriptionId,
+        date,
+        consultationType: args.consultationType,
+        medications: args.medications,
+        nextFollowUp: args.nextFollowUp,
+      });
+
+      const result = await sendMail({
+        to: patient.email,
+        subject: tpl.subject,
+        html: tpl.html,
+        text: tpl.text,
+      });
+      return result;
+    })(),
+    "email:prescription-submitted",
   );
 }
 

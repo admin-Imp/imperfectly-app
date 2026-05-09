@@ -23,6 +23,7 @@ import {
   notifyPortalToolRefund,
   notifyPasswordReset,
   notifyExpertPatientWelcome,
+  notifyPrescriptionSubmitted,
 } from "./email/notifications";
 import { sendMail, getAppBaseUrl, ADMIN_BCC, fireAndForget } from "./email/mailer";
 import { buildDnsHealth, type DnsHealth } from "./email/dnsHealth";
@@ -1425,6 +1426,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         medications: medications || null, investigationsAdvised: investigationsAdvised || null,
         therapyAdvised: therapyAdvised || null, nextFollowUp: nextFollowUp || null,
       });
+      if ((status || "draft") === "submitted") {
+        notifyPrescriptionSubmitted({
+          prescriptionId: rx.id,
+          privatePatientId,
+          doctorId,
+          consultationType: rx.consultationType,
+          medications: rx.medications,
+          nextFollowUp: rx.nextFollowUp,
+          createdAt: rx.createdAt,
+        });
+      }
       res.status(201).json(rx);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
