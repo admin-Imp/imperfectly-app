@@ -847,7 +847,7 @@ export default function PatientDetail() {
       <View style={s.hero}>
         {/* Top bar */}
         <View style={s.topBar}>
-          <TouchableOpacity onPress={() => router.back()} style={s.iconBtn} hitSlop={{ top:10,bottom:10,left:10,right:10 }}>
+          <TouchableOpacity onPress={() => router.push("/(expert)/patients")} style={s.iconBtn} hitSlop={{ top:10,bottom:10,left:10,right:10 }}>
             <Ionicons name="chevron-back" size={22} color="#fff" />
           </TouchableOpacity>
           <Text style={s.heroTitle}>Patient Profile</Text>
