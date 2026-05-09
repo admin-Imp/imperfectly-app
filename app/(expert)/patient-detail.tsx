@@ -2280,7 +2280,7 @@ const rx = StyleSheet.create({
   rxCardDate: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginBottom: 2 },
   rxCardCC: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
   rxCardFollowUp: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 4 },
-  rxCardFooter: { flexDirection: "row", justifyContent: "flex-end", marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.borderLight },
+  rxCardFooter: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 10, marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: Colors.borderLight },
   rxViewPdfBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primary + "10" },
   rxEditBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primary + "10" },
   rxApproveBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: Colors.primary },
@@ -2288,6 +2288,14 @@ const rx = StyleSheet.create({
   rxDraftActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   rxApprovedBadge: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: "#E8F5E9", borderWidth: 1.5, borderColor: "#A5D6A7" },
   rxApprovedBadgeText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#2E7D32" },
+  rxFooterBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 9, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primary + "10" },
+  rxFooterBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  rxFooterApproveBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 9, backgroundColor: Colors.primary },
+  rxFooterApproveBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  rxFooterApproved: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 9, backgroundColor: "#E8F5E9", borderWidth: 1.5, borderColor: "#A5D6A7" },
+  rxFooterApprovedText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#2E7D32" },
+  rxBadgeApproved: { backgroundColor: "#E8F5E9", borderWidth: 1, borderColor: "#A5D6A7" },
+  rxBadgeTextApproved: { color: "#2E7D32" },
   rxViewPdfBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   rxBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20 },
   rxBadgeDraft: { backgroundColor: "#F5F5F5", borderWidth: 1, borderColor: "#E0E0E0" },
@@ -2498,71 +2506,87 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
         <EmptyState icon="receipt-outline" title="No prescriptions yet" desc="Tap 'Add New' to create the first prescription for this patient." />
       ) : (
         rxList.map(item => (
-          <TouchableOpacity key={item.id} style={rx.rxCard} onPress={() => item.status === "draft" ? setDetailRx(item) : handleViewPdf(item)} activeOpacity={0.85} >
+          <TouchableOpacity key={item.id} style={rx.rxCard} onPress={() => item.status === "draft" ? setDetailRx(item) : handleViewPdf(item)} activeOpacity={0.85}>
+            {/* Header row */}
             <View style={rx.rxCardTop}>
               <View style={rx.rxCardLeft}>
                 <Ionicons name="receipt-outline" size={16} color={Colors.primary} />
                 <Text style={rx.rxCardType}>{item.consultationType || "Prescription"}</Text>
               </View>
+              <View style={[rx.rxBadge,
+                item.status === "approved" ? rx.rxBadgeApproved :
+                item.status === "submitted" ? rx.rxBadgeSubmitted : rx.rxBadgeDraft]}>
+                <Text style={[rx.rxBadgeText,
+                  item.status === "approved" ? rx.rxBadgeTextApproved :
+                  item.status === "submitted" ? rx.rxBadgeTextSubmitted : rx.rxBadgeTextDraft]}>
+                  {item.status === "approved" ? "Approved" : item.status === "submitted" ? "Submitted" : "Draft"}
+                </Text>
+              </View>
+            </View>
+
+            {/* Meta info */}
+            <Text style={rx.rxCardDate}>{format(new Date(item.createdAt), "dd MMM yyyy, hh:mm a")}</Text>
+            {item.chiefComplaint ? <Text style={rx.rxCardCC} numberOfLines={1}>C/O: {item.chiefComplaint}</Text> : null}
+            {item.nextFollowUp ? <Text style={rx.rxCardFollowUp}>Follow-up: {item.nextFollowUp}</Text> : null}
+
+            {/* Action footer */}
+            <View style={rx.rxCardFooter}>
               {item.status === "submitted" || item.status === "approved" ? (
-                <View style={rx.rxDraftActions}>
+                <>
                   <TouchableOpacity
-                    style={rx.rxViewPdfBtn}
+                    style={rx.rxFooterBtn}
                     onPress={(e) => { e.stopPropagation(); handleDownloadPdf(item); }}
                     activeOpacity={0.75}
                     disabled={generatingPdfId === item.id}
                   >
                     {generatingPdfId === item.id
-                      ? <ActivityIndicator size={14} color={Colors.primary} />
-                      : <Ionicons name="download-outline" size={14} color={Colors.primary} />}
-                    <Text style={rx.rxViewPdfBtnText}>{generatingPdfId === item.id ? "Generating…" : "Download"}</Text>
+                      ? <ActivityIndicator size={13} color={Colors.primary} />
+                      : <Ionicons name="download-outline" size={13} color={Colors.primary} />}
+                    <Text style={rx.rxFooterBtnText}>{generatingPdfId === item.id ? "Generating…" : "Download"}</Text>
                   </TouchableOpacity>
                   {item.status === "approved" ? (
-                    <View style={rx.rxApprovedBadge}>
+                    <View style={rx.rxFooterApproved}>
                       <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
-                      <Text style={rx.rxApprovedBadgeText}>Approved</Text>
+                      <Text style={rx.rxFooterApprovedText}>Approved</Text>
                     </View>
                   ) : (
                     <TouchableOpacity
-                      style={rx.rxApproveBtn}
+                      style={rx.rxFooterApproveBtn}
                       onPress={(e) => { e.stopPropagation(); handleApprove(item); }}
                       activeOpacity={0.75}
                       disabled={approvingId === item.id}
                     >
                       {approvingId === item.id
-                        ? <ActivityIndicator size={14} color="#fff" />
-                        : <Ionicons name="checkmark-circle-outline" size={14} color="#fff" />}
-                      <Text style={rx.rxApproveBtnText}>{approvingId === item.id ? "…" : "Approve"}</Text>
+                        ? <ActivityIndicator size={13} color="#fff" />
+                        : <Ionicons name="checkmark-circle-outline" size={13} color="#fff" />}
+                      <Text style={rx.rxFooterApproveBtnText}>{approvingId === item.id ? "Approving…" : "Approve"}</Text>
                     </TouchableOpacity>
                   )}
-                </View>
+                </>
               ) : (
-                <View style={rx.rxDraftActions}>
+                <>
                   <TouchableOpacity
-                    style={rx.rxEditBtn}
+                    style={rx.rxFooterBtn}
                     onPress={(e) => { e.stopPropagation(); setEditRx(item); setModalVisible(true); }}
                     activeOpacity={0.75}
                   >
-                    <Ionicons name="create-outline" size={14} color={Colors.primary} />
-                    <Text style={rx.rxViewPdfBtnText}>Edit</Text>
+                    <Ionicons name="create-outline" size={13} color={Colors.primary} />
+                    <Text style={rx.rxFooterBtnText}>Edit Draft</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={rx.rxApproveBtn}
+                    style={rx.rxFooterApproveBtn}
                     onPress={(e) => { e.stopPropagation(); handleApprove(item); }}
                     activeOpacity={0.75}
                     disabled={approvingId === item.id}
                   >
                     {approvingId === item.id
-                      ? <ActivityIndicator size={14} color="#fff" />
-                      : <Ionicons name="checkmark-circle-outline" size={14} color="#fff" />}
-                    <Text style={rx.rxApproveBtnText}>{approvingId === item.id ? "Approving…" : "Approve"}</Text>
+                      ? <ActivityIndicator size={13} color="#fff" />
+                      : <Ionicons name="checkmark-circle-outline" size={13} color="#fff" />}
+                    <Text style={rx.rxFooterApproveBtnText}>{approvingId === item.id ? "Approving…" : "Approve"}</Text>
                   </TouchableOpacity>
-                </View>
+                </>
               )}
             </View>
-            <Text style={rx.rxCardDate}>{format(new Date(item.createdAt), "dd MMM yyyy, hh:mm a")}</Text>
-            {item.chiefComplaint ? <Text style={rx.rxCardCC} numberOfLines={1}>C/O: {item.chiefComplaint}</Text> : null}
-            {item.nextFollowUp ? <Text style={rx.rxCardFollowUp}>Follow-up: {item.nextFollowUp}</Text> : null}
           </TouchableOpacity>
         ))
       )}
