@@ -3380,28 +3380,6 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
             ) : null}
           </View>
 
-          <Text style={cr.sectionHeading}>Clinical Details</Text>
-
-          <Text style={cr.label}>Chief Complaint</Text>
-          <TextInput style={[cr.input, cr.textArea]} placeholder="Primary reason for visit…" placeholderTextColor={Colors.textLight}
-            value={chiefComplaint} onChangeText={setChiefComplaint} multiline numberOfLines={3} textAlignVertical="top" />
-
-          <Text style={cr.label}>Diagnosis</Text>
-          <TextInput style={[cr.input, cr.textArea]} placeholder="Clinical diagnosis…" placeholderTextColor={Colors.textLight}
-            value={diagnosis} onChangeText={setDiagnosis} multiline numberOfLines={3} textAlignVertical="top" />
-
-          <Text style={cr.label}>Treatment Plan</Text>
-          <TextInput style={[cr.input, cr.textArea]} placeholder="Recommended treatment…" placeholderTextColor={Colors.textLight}
-            value={treatmentPlan} onChangeText={setTreatmentPlan} multiline numberOfLines={3} textAlignVertical="top" />
-
-          <Text style={cr.label}>Observations / Notes</Text>
-          <TextInput style={[cr.input, cr.textArea]} placeholder="Additional observations…" placeholderTextColor={Colors.textLight}
-            value={observations} onChangeText={setObservations} multiline numberOfLines={3} textAlignVertical="top" />
-
-          <Text style={cr.label}>Follow-up Date</Text>
-          <TextInput style={cr.input} placeholder="YYYY-MM-DD (optional)" placeholderTextColor={Colors.textLight}
-            value={followUpDate} onChangeText={setFollowUpDate} />
-
           <View style={{ height: 32 }} />
         </ScrollView>
       </KeyboardAvoidingView>
