@@ -2052,7 +2052,7 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
         <EmptyState icon="receipt-outline" title="No prescriptions yet" desc="Tap 'Add New' to create the first prescription for this patient." />
       ) : (
         rxList.map(item => (
-          <TouchableOpacity key={item.id} style={rx.rxCard} onPress={() => setDetailRx(item)} activeOpacity={0.85}>
+          <TouchableOpacity key={item.id} style={rx.rxCard} onPress={() => handleViewPdf(item)} activeOpacity={0.85}>
             <View style={rx.rxCardTop}>
               <View style={rx.rxCardLeft}>
                 <Ionicons name="receipt-outline" size={16} color={Colors.primary} />
