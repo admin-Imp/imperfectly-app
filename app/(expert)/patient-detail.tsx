@@ -2762,6 +2762,13 @@ const cr = StyleSheet.create({
   rfToggleChipTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
   rfDropSection: { marginBottom: 12 },
   rfSentenceBox: { backgroundColor: "#fff", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: Colors.primary + "25" },
+
+  // Footer action bar
+  actionBar: { flexDirection: "row", gap: 8, paddingHorizontal: 14, paddingTop: 10, backgroundColor: "#fff", borderTopWidth: 1, borderTopColor: Colors.borderLight },
+  draftBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: "#F0F0F0", alignItems: "center" },
+  draftBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
+  submitBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: Colors.primary, alignItems: "center" },
+  submitBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
 });
 
 const ASSESSMENT_TOOLS = [
@@ -2974,7 +2981,8 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
     });
   };
 
-  const handleSave = async () => {
+  const insets = useSafeAreaInsets();
+  const handleSave = async (status: "draft" | "submitted" = "submitted") => {
     if (!title.trim()) { setError("Report title is required."); return; }
     if (!reportDate.trim()) { setError("Report date is required."); return; }
     setSaving(true); setError("");
@@ -3013,9 +3021,7 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
             <Ionicons name="close" size={22} color={Colors.textPrimary} />
           </TouchableOpacity>
           <Text style={cr.headerTitle}>Case Report</Text>
-          <TouchableOpacity onPress={handleSave} style={cr.headerBtn} disabled={saving}>
-            {saving ? <ActivityIndicator size="small" color={Colors.primary} /> : <Text style={cr.saveText}>Save</Text>}
-          </TouchableOpacity>
+          <View style={cr.headerBtn} />
         </View>
 
         <ScrollView style={{ flex: 1 }} contentContainerStyle={cr.body} keyboardShouldPersistTaps="handled">
@@ -3380,8 +3386,18 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
             ) : null}
           </View>
 
-          <View style={{ height: 32 }} />
+          <View style={{ height: 16 }} />
         </ScrollView>
+
+        {/* Footer action bar */}
+        <View style={[cr.actionBar, { paddingBottom: insets.bottom + 8 }]}>
+          <TouchableOpacity style={cr.draftBtn} onPress={() => handleSave("draft")} disabled={saving} activeOpacity={0.8}>
+            <Text style={cr.draftBtnText}>{saving ? "Saving…" : "Save as Draft"}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={cr.submitBtn} onPress={() => handleSave("submitted")} disabled={saving} activeOpacity={0.8}>
+            <Text style={cr.submitBtnText}>Submit</Text>
+          </TouchableOpacity>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );
