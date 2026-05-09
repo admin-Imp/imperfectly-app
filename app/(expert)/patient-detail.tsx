@@ -1617,8 +1617,11 @@ async function generateAndShareCaseReportPdf(
   // ── Load logo ──
   let logoSrc = "";
   try {
+    const logoAsset = Asset.fromModule(require("../../assets/imperfectly-logo.jpg"));
+    await logoAsset.downloadAsync();
     if (Platform.OS === "web") {
-      const resp = await fetch(`https://${process.env.EXPO_PUBLIC_DOMAIN}/assets/imperfectly-logo.jpg`);
+      // On web, asset.uri is the correct hashed production URL
+      const resp = await fetch(logoAsset.uri);
       if (resp.ok) {
         const blob = await resp.blob();
         logoSrc = await new Promise<string>((resolve) => {
@@ -1628,10 +1631,8 @@ async function generateAndShareCaseReportPdf(
         });
       }
     } else {
-      const asset = Asset.fromModule(require("../../assets/imperfectly-logo.jpg"));
-      await asset.downloadAsync();
-      if (asset.localUri) {
-        const b64 = await FileSystem.readAsStringAsync(asset.localUri, { encoding: "base64" });
+      if (logoAsset.localUri) {
+        const b64 = await FileSystem.readAsStringAsync(logoAsset.localUri, { encoding: "base64" });
         logoSrc = `data:image/jpeg;base64,${b64}`;
       }
     }
@@ -1641,9 +1642,12 @@ async function generateAndShareCaseReportPdf(
   let stampSrc = "";
   if (expertProfile?.stampUrl) {
     try {
+      const origin = Platform.OS === "web" && typeof window !== "undefined"
+        ? window.location.origin
+        : `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
       const stampUrl = expertProfile.stampUrl.startsWith("http")
         ? expertProfile.stampUrl
-        : `https://${process.env.EXPO_PUBLIC_DOMAIN}${expertProfile.stampUrl}`;
+        : `${origin}${expertProfile.stampUrl}`;
       const mime = stampUrl.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
       if (Platform.OS === "web") {
         const resp = await fetch(stampUrl);
@@ -1905,8 +1909,11 @@ async function generateAndSharePrescriptionPdf(
   // Load logo as base64
   let logoSrc = "";
   try {
+    const logoAsset = Asset.fromModule(require("../../assets/imperfectly-logo.jpg"));
+    await logoAsset.downloadAsync();
     if (Platform.OS === "web") {
-      const resp = await fetch(`https://${process.env.EXPO_PUBLIC_DOMAIN}/assets/imperfectly-logo.jpg`);
+      // asset.uri is the correct hashed production URL — works in both dev and prod
+      const resp = await fetch(logoAsset.uri);
       if (resp.ok) {
         const blob = await resp.blob();
         logoSrc = await new Promise<string>((resolve) => {
@@ -1916,10 +1923,8 @@ async function generateAndSharePrescriptionPdf(
         });
       }
     } else {
-      const asset = Asset.fromModule(require("../../assets/imperfectly-logo.jpg"));
-      await asset.downloadAsync();
-      if (asset.localUri) {
-        const b64 = await FileSystem.readAsStringAsync(asset.localUri, { encoding: "base64" });
+      if (logoAsset.localUri) {
+        const b64 = await FileSystem.readAsStringAsync(logoAsset.localUri, { encoding: "base64" });
         logoSrc = `data:image/jpeg;base64,${b64}`;
       }
     }
@@ -1929,12 +1934,14 @@ async function generateAndSharePrescriptionPdf(
   let stampSrc = "";
   if (expertProfile?.stampUrl) {
     try {
+      const origin = Platform.OS === "web" && typeof window !== "undefined"
+        ? window.location.origin
+        : `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
       const stampUrl = expertProfile.stampUrl.startsWith("http")
         ? expertProfile.stampUrl
-        : `https://${process.env.EXPO_PUBLIC_DOMAIN}${expertProfile.stampUrl}`;
+        : `${origin}${expertProfile.stampUrl}`;
       const mime = stampUrl.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
       if (Platform.OS === "web") {
-        // On web, use fetch + FileReader to convert to base64
         const resp = await fetch(stampUrl);
         if (resp.ok) {
           const blob = await resp.blob();
@@ -1945,7 +1952,6 @@ async function generateAndSharePrescriptionPdf(
           });
         }
       } else {
-        // On native, use expo-file-system
         const tmpPath = (FileSystem as any).cacheDirectory + "stamp_tmp.jpg";
         const dl = await FileSystem.downloadAsync(stampUrl, tmpPath);
         if (dl.status === 200) {
