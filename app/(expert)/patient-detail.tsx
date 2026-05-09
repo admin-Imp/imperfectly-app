@@ -1962,12 +1962,12 @@ const rx = StyleSheet.create({
   errorText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#C62828", flex: 1 },
 
   // Bottom action bar
-  actionBar: { flexDirection: "row", gap: 8, paddingHorizontal: 14, paddingTop: 10, backgroundColor: "#fff", borderTopWidth: 1, borderTopColor: Colors.borderLight },
-  draftBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: "#F0F0F0", alignItems: "center" },
+  actionBar: { flexDirection: "row", gap: 8, paddingHorizontal: 14, paddingTop: 10, backgroundColor: "#fff", borderTopWidth: 1, borderTopColor: Colors.borderLight, justifyContent: "flex-end" },
+  draftBtn: { paddingVertical: 12, paddingHorizontal: 24, borderRadius: 10, backgroundColor: "#F0F0F0", alignItems: "center" },
   draftBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
   pdfBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: "#fff" },
   pdfBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
-  submitBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: Colors.primary, alignItems: "center" },
+  submitBtn: { paddingVertical: 12, paddingHorizontal: 32, borderRadius: 10, backgroundColor: Colors.primary, alignItems: "center" },
   submitBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
   // Edit draft button (in detail modal header)
