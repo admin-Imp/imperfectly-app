@@ -10,7 +10,7 @@ import ExpertCard from "@/components/ExpertCard";
 
 type IoniconsName = React.ComponentProps<typeof Ionicons>["name"];
 
-const EXPERT_TYPES = ["All", "Psychiatrist", "Psychologist", "Therapist", "Counselor", "Life Coach", "Neurologist"];
+const EXPERT_TYPES = ["All", "Psychiatrist", "Psychologist", "Counselor", "General Physician"];
 const MODE_OPTIONS = ["All Modes", "In Clinic", "At Home", "Video Call", "Audio Call", "Chat"];
 const EXPERIENCE_OPTIONS = ["Any", "2+ years", "5+ years", "10+ years", "15+ years"];
 const QUALIFICATION_OPTIONS = [
