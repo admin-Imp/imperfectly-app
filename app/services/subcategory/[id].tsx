@@ -31,9 +31,9 @@ export default function SubcategoryDetailScreen() {
 
   const { data, isLoading, isError } = useQuery<{ subcategory: Subcategory; category: Category }>({
     queryKey: ["/api/service-subcategories", id],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const url = new URL(`/api/service-subcategories/${id}`, getApiUrl());
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), { signal });
       if (!res.ok) throw new Error("Subcategory not found");
       return res.json();
     },

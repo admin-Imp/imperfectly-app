@@ -108,9 +108,9 @@ export default function SearchScreen() {
 
   const { data, isLoading } = useQuery<{ experts: any[]; services: any[]; packages: any[] }>({
     queryKey: ["search", searchUrl],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!searchUrl) return { experts: [], services: [], packages: [] };
-      const res = await fetch(searchUrl);
+      const res = await fetch(searchUrl, { signal });
       if (!res.ok) throw new Error(`${res.status}`);
       return res.json();
     },
@@ -124,9 +124,9 @@ export default function SearchScreen() {
 
   const { data: liveCategories } = useQuery<any[]>({
     queryKey: ["/api/service-categories"],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const url = new URL("/api/service-categories", getApiUrl());
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), { signal });
       if (!res.ok) return [];
       return res.json();
     },
@@ -134,9 +134,9 @@ export default function SearchScreen() {
   // Source of cities + languages for filter dropdowns
   const { data: allDoctors = [] } = useQuery<any[]>({
     queryKey: ["/api/doctors"],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const url = new URL("/api/doctors", getApiUrl());
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), { signal });
       if (!res.ok) return [];
       return res.json();
     },

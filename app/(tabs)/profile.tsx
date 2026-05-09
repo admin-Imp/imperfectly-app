@@ -80,9 +80,9 @@ export default function ProfileScreen() {
 
   const { data: walletData } = useQuery<{ balance: number }>({
     queryKey: ["/api/wallet", user?.id],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!user?.id) return { balance: 0 };
-      const res = await apiRequest("GET", `/api/wallet/${user.id}`);
+      const res = await apiRequest("GET", `/api/wallet/${user.id}`, undefined, { signal });
       return res.json();
     },
     enabled: !!user?.id,
@@ -95,9 +95,9 @@ export default function ProfileScreen() {
 
   const { data: emergencyContact } = useQuery<any>({
     queryKey: ["/api/emergency-contact", user?.id],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!user?.id) return null;
-      const res = await apiRequest("GET", `/api/emergency-contact/${user.id}`);
+      const res = await apiRequest("GET", `/api/emergency-contact/${user.id}`, undefined, { signal });
       return res.json();
     },
     enabled: !!user?.id,

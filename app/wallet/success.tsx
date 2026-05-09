@@ -27,8 +27,8 @@ export default function WalletSuccessScreen() {
 
   const { data: walletData, isLoading } = useQuery<{ balance: number; transactions: any[] }>({
     queryKey: ["/api/wallet", user?.id],
-    queryFn: async () => {
-      const res = await apiRequest("GET", `/api/wallet/${user?.id}`);
+    queryFn: async ({ signal }) => {
+      const res = await apiRequest("GET", `/api/wallet/${user?.id}`, undefined, { signal });
       return res.json();
     },
     enabled: !!user?.id,

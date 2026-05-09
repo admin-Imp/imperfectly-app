@@ -14,9 +14,9 @@ export default function ServiceDetailScreen() {
 
   const { data, isLoading, isError } = useQuery<any>({
     queryKey: ["/api/services", id],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const url = new URL(`/api/services/${id}`, getApiUrl());
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), { signal });
       if (!res.ok) throw new Error("Service not found");
       return res.json();
     },
@@ -28,9 +28,9 @@ export default function ServiceDetailScreen() {
 
   const { data: liveCategories = [] } = useQuery<any[]>({
     queryKey: ["/api/service-categories"],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const url = new URL("/api/service-categories", getApiUrl());
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), { signal });
       if (!res.ok) return [];
       return res.json();
     },

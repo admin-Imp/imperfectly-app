@@ -127,9 +127,9 @@ export default function BookAppointmentScreen() {
 
   const { data: serviceData } = useQuery<any>({
     queryKey: ["/api/services", serviceId],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const url = new URL(`/api/services/${serviceId}`, getApiUrl());
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), { signal });
       if (!res.ok) throw new Error("Service not found");
       return res.json();
     },
@@ -139,9 +139,9 @@ export default function BookAppointmentScreen() {
 
   const { data: packageData } = useQuery<any>({
     queryKey: ["/api/packages", packageId],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const url = new URL(`/api/packages/${packageId}`, getApiUrl());
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), { signal });
       if (!res.ok) throw new Error("Package not found");
       return res.json();
     },
@@ -151,9 +151,9 @@ export default function BookAppointmentScreen() {
 
   const { data: subcategoryData } = useQuery<any>({
     queryKey: ["/api/service-subcategories", subcategoryId],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const url = new URL(`/api/service-subcategories/${subcategoryId}`, getApiUrl());
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), { signal });
       if (!res.ok) throw new Error("Subcategory not found");
       return res.json();
     },
@@ -186,8 +186,8 @@ export default function BookAppointmentScreen() {
 
   const { data: walletData } = useQuery<{ balance: number }>({
     queryKey: ["/api/wallet", user?.id],
-    queryFn: async () => {
-      const res = await apiRequest("GET", `/api/wallet/${user?.id}`);
+    queryFn: async ({ signal }) => {
+      const res = await apiRequest("GET", `/api/wallet/${user?.id}`, undefined, { signal });
       return res.json();
     },
     enabled: !!user?.id,

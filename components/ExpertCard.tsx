@@ -176,8 +176,8 @@ export default function ExpertCard({ expert }: { expert: any }) {
 
   const { data: walletData, isLoading: walletLoading, isFetching: walletFetching } = useQuery<{ balance: number }>({
     queryKey: ["/api/wallet", user?.id],
-    queryFn: async () => {
-      const res = await apiRequest("GET", `/api/wallet/${user?.id}`);
+    queryFn: async ({ signal }) => {
+      const res = await apiRequest("GET", `/api/wallet/${user?.id}`, undefined, { signal });
       return res.json();
     },
     enabled: !!user?.id && expanded,

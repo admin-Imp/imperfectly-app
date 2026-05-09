@@ -58,9 +58,9 @@ function AppointmentsTab({ user }: { user: any }) {
 
   const { data: appointments = [], isLoading } = useQuery<any[]>({
     queryKey: ["/api/appointments/user", user?.id],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!user?.id) return [];
-      const res = await apiRequest("GET", `/api/appointments/user/${user.id}`);
+      const res = await apiRequest("GET", `/api/appointments/user/${user.id}`, undefined, { signal });
       return res.json();
     },
     enabled: !!user?.id,
@@ -273,8 +273,8 @@ export default function PortalScreen() {
 
   const { data: activationData, isLoading: activationLoading } = useQuery<{ activated: boolean }>({
     queryKey: ["/api/portal/activation", user?.id],
-    queryFn: async () => {
-      const res = await apiRequest("GET", "/api/portal/activation");
+    queryFn: async ({ signal }) => {
+      const res = await apiRequest("GET", "/api/portal/activation", undefined, { signal });
       return res.json();
     },
     enabled: !!user,

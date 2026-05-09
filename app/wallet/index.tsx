@@ -88,8 +88,8 @@ export default function WalletScreen() {
 
   const { data: walletData, isLoading } = useQuery<{ balance: number; transactions: any[] }>({
     queryKey: ["/api/wallet", user?.id],
-    queryFn: async () => {
-      const res = await apiRequest("GET", `/api/wallet/${user?.id}`);
+    queryFn: async ({ signal }) => {
+      const res = await apiRequest("GET", `/api/wallet/${user?.id}`, undefined, { signal });
       return res.json();
     },
     enabled: !!user?.id,
@@ -97,8 +97,8 @@ export default function WalletScreen() {
 
   const { data: invoiceList = [] } = useQuery<any[]>({
     queryKey: ["/api/invoices", user?.id],
-    queryFn: async () => {
-      const res = await apiRequest("GET", `/api/invoices/${user?.id}`);
+    queryFn: async ({ signal }) => {
+      const res = await apiRequest("GET", `/api/invoices/${user?.id}`, undefined, { signal });
       return res.json();
     },
     enabled: !!user?.id,
@@ -106,8 +106,8 @@ export default function WalletScreen() {
 
   const { data: portalPurchases = [] } = useQuery<any[]>({
     queryKey: ["/api/wallet/portal-purchases", user?.id],
-    queryFn: async () => {
-      const res = await apiRequest("GET", `/api/wallet/${user?.id}/portal-purchases`);
+    queryFn: async ({ signal }) => {
+      const res = await apiRequest("GET", `/api/wallet/${user?.id}/portal-purchases`, undefined, { signal });
       return res.json();
     },
     enabled: !!user?.id,

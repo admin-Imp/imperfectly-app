@@ -108,11 +108,11 @@ export default function HomeScreen() {
   const { data: appointments = [] } = useQuery<any[]>({
     queryKey: ["/api/appointments/user", user?.id],
     enabled: !!user?.id,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!user?.id) return [];
       // apiRequest attaches the bearer token; the server now requires it
       // and ignores any client-supplied requesterId/userId param.
-      const res = await apiRequest("GET", `/api/appointments/user/${user.id}`);
+      const res = await apiRequest("GET", `/api/appointments/user/${user.id}`, undefined, { signal });
       return res.json();
     },
   });

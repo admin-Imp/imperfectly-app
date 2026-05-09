@@ -32,9 +32,9 @@ export default function ServicesCategoryListScreen() {
 
   const { data, isLoading, isError } = useQuery<Category[]>({
     queryKey: ["/api/service-categories"],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const url = new URL("/api/service-categories", getApiUrl());
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), { signal });
       if (!res.ok) throw new Error("Failed");
       return res.json();
     },

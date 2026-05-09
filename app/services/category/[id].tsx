@@ -35,9 +35,9 @@ export default function CategoryDetailScreen() {
 
   const { data, isLoading, isError } = useQuery<{ category: Category; subcategories: Subcategory[] }>({
     queryKey: ["/api/service-categories", id],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const url = new URL(`/api/service-categories/${id}`, getApiUrl());
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), { signal });
       if (!res.ok) throw new Error("Category not found");
       return res.json();
     },

@@ -14,9 +14,9 @@ export default function PackageDetailScreen() {
 
   const { data, isLoading, isError } = useQuery<any>({
     queryKey: ["/api/packages", id],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const url = new URL(`/api/packages/${id}`, getApiUrl());
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), { signal });
       if (!res.ok) throw new Error("Package not found");
       return res.json();
     },
