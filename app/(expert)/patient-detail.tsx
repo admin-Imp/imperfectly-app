@@ -3144,18 +3144,20 @@ function CaseReportModal({ visible, patientId, patient, editReport, onClose, onS
       reportDate, status, assessmentScores, behavioralObservations, riskScreening, clinicalImpression, psychotherapyPlan,
     };
     try {
-      let res: Response;
       if (editReport) {
-        res = await apiRequest("PATCH", `/api/expert/private-patients/${patientId}/case-reports/${editReport.id}`, payload);
+        await apiRequest("PATCH", `/api/expert/private-patients/${patientId}/case-reports/${editReport.id}`, payload);
       } else {
-        res = await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
+        await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
           ...payload, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate,
         });
       }
-      if (res.ok) { reset(); onSaved(); }
-      else { const d = await res.json(); setError(d?.error || "Failed to save report."); }
-    } catch { setError("Could not save report."); }
-    finally { setSaving(false); }
+      reset();
+      onSaved();
+    } catch (e: any) {
+      const msg = e?.message || "";
+      const clean = msg.replace(/^\d+:\s*/, "");
+      setError(clean || "Could not save report.");
+    } finally { setSaving(false); }
   };
 
   const photoUri = patient.profilePhoto ? new URL(patient.profilePhoto, getApiUrl()).toString() : null;
