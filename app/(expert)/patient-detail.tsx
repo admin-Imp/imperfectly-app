@@ -2452,7 +2452,23 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
     try {
       if (Platform.OS === "web") {
         await generateAndSharePrescriptionPdf(item, patient, expertProfile, "view", (html) => {
-          const blob = new Blob([html], { type: "text/html" });
+          // Inject PDF-viewer shell styles so it looks like an A4 page in a viewer
+          const viewerHtml = html.replace("</head>", `<style>
+            html, body {
+              background: #525659 !important;
+              margin: 0 !important;
+              padding: 28px 0 48px !important;
+              min-height: 100vh !important;
+            }
+            .page {
+              background: #fff !important;
+              box-shadow: 0 6px 32px rgba(0,0,0,0.45) !important;
+              border-radius: 2px !important;
+              max-width: 794px !important;
+              margin: 0 auto !important;
+            }
+          </style></head>`);
+          const blob = new Blob([viewerHtml], { type: "text/html" });
           const url = URL.createObjectURL(blob);
           setPdfPreviewUrl(url);
         });
