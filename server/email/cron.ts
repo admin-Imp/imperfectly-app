@@ -8,7 +8,7 @@ import { sendStartingSoonPushForAppointment } from "../push/notifications";
 import { sendMail, ADMIN_BCC, FROM_ADDRESS, getAppBaseUrl } from "./mailer";
 import { buildDnsHealth } from "./dnsHealth";
 import { dnsHealthAlert, syncStuckAlert } from "./templates";
-import { getStuckEventCounts } from "../sync/dispatcher";
+import { getStuckEventCounts, getSyncAlertState, setSyncAlertState } from "../sync/dispatcher";
 
 // Parse "9:00 AM" / "14:30" into a Date relative to YYYY-MM-DD.
 function parseAppointmentDateTime(dateStr: string, timeStr: string): Date | null {
@@ -415,20 +415,45 @@ export function _resetDnsAlertDebounceForTests(): void {
 //
 // Cooldown: at most one alert every 6 hours per "stuck" state. The in-memory
 // key is the total stuck count — if the count changes (e.g. more events pile
-// up) a fresh alert is sent immediately to reflect the new severity. The
-// state is per-process, so a restart means at most one extra alert, which is
-// an acceptable trade-off for keeping this dependency-free.
+// up) a fresh alert is sent immediately to reflect the new severity.
+//
+// Persistence: the last-alerted timestamp and count are stored in the
+// `system_settings` DB table so the 6-hour cooldown survives server restarts.
+// Without this, every restart would reset the debounce and potentially fire
+// a duplicate alert immediately if the queue is still stuck. The in-memory
+// variable acts as a write-through cache — it is populated lazily on the
+// first tick and updated alongside the DB on every state change.
 
 const SYNC_STUCK_THRESHOLD_MS = 2 * 60 * 60 * 1000;  // 2 hours
 const SYNC_ALERT_COOLDOWN_MS  = 6 * 60 * 60 * 1000;  // 6 hours
 let lastSyncAlert: { sentAt: number; totalKey: number } | null = null;
+let syncAlertStateLoaded = false;
 
 async function runSyncStuckAlertTick(): Promise<void> {
   try {
+    // Lazy-load the persisted state from the DB on the first tick so that the
+    // 6-hour cooldown is respected even after a server restart. Only mark the
+    // state as loaded on a confirmed read (ok: true) — a transient DB error
+    // returns ok: false and leaves syncAlertStateLoaded=false so the next
+    // tick retries instead of silently running without persisted cooldown.
+    if (!syncAlertStateLoaded) {
+      const loaded = await getSyncAlertState();
+      if (loaded.ok) {
+        lastSyncAlert = loaded.state;
+        syncAlertStateLoaded = true;
+      }
+      // If ok: false (DB error), fall through using in-memory state (null on
+      // first boot) — the tick may over-alert on a truly transient error, but
+      // the next tick will retry the load and restore correct behaviour.
+    }
+
     const counts = await getStuckEventCounts(SYNC_STUCK_THRESHOLD_MS);
     if (counts.total === 0) {
       // Nothing stuck — clear debounce so the next alert fires immediately.
-      lastSyncAlert = null;
+      if (lastSyncAlert !== null) {
+        lastSyncAlert = null;
+        await setSyncAlertState(null);
+      }
       return;
     }
 
@@ -464,7 +489,9 @@ async function runSyncStuckAlertTick(): Promise<void> {
     });
 
     if (result.ok || result.skipped) {
-      lastSyncAlert = { sentAt: now, totalKey: counts.total };
+      const newState = { sentAt: now, totalKey: counts.total };
+      lastSyncAlert = newState;
+      await setSyncAlertState(newState);
       console.log(
         `[sync-alert] alerted on ${counts.total} stuck event(s) ` +
         `(pending=${counts.pending}, failed=${counts.failed})`,
@@ -480,6 +507,7 @@ async function runSyncStuckAlertTick(): Promise<void> {
 // Test-only hook to reset the sync-alert debounce between cases.
 export function _resetSyncAlertDebounceForTests(): void {
   lastSyncAlert = null;
+  syncAlertStateLoaded = false;
 }
 
 export function startReminderCron(): void {

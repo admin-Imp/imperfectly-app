@@ -28,6 +28,7 @@ import { createHmac, randomUUID } from "crypto";
 import { db, type DbOrTx } from "../db";
 import { outboundEvents } from "@shared/schema";
 import { eq, and, lte, or, isNull, inArray, desc } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 
 // ── Configuration ─────────────────────────────────────────────────────────────
 
@@ -339,6 +340,62 @@ export async function retryEvent(id: number): Promise<boolean> {
     .set({ status: "pending", attempts: 0, lastError: null, nextRetryAt: null })
     .where(eq(outboundEvents.id, id));
   return true;
+}
+
+// ── Alert state persistence ────────────────────────────────────────────────────
+//
+// The sync-stuck alert cooldown is stored in the `system_settings` table so it
+// survives server restarts. Without this, every restart would reset the 6-hour
+// debounce and potentially fire a duplicate alert immediately if the queue is
+// still stuck. The helpers below provide a simple read/write interface; the
+// cron in server/email/cron.ts uses them as a write-through cache.
+
+const SYNC_ALERT_STATE_KEY = "sync_alert_state";
+
+// Returns a tagged result so callers can distinguish a confirmed "no row"
+// (ok: true, state: null) from a transient DB error (ok: false). This prevents
+// the cron from permanently marking syncAlertStateLoaded=true when the table
+// isn't ready yet or a transient connection error occurs on first boot.
+export async function getSyncAlertState(): Promise<
+  | { ok: true; state: { sentAt: number; totalKey: number } | null }
+  | { ok: false }
+> {
+  try {
+    const result = await db.execute(
+      sql`SELECT value FROM system_settings WHERE key = ${SYNC_ALERT_STATE_KEY} LIMIT 1`,
+    );
+    if (result.rows.length === 0) return { ok: true, state: null };
+    const val = result.rows[0].value as { sentAt: number; totalKey: number } | null;
+    if (!val || typeof val.sentAt !== "number" || typeof val.totalKey !== "number") {
+      return { ok: true, state: null };
+    }
+    return { ok: true, state: val };
+  } catch (e: any) {
+    console.error("[sync-alert] failed to read alert state from DB:", e?.message ?? e);
+    return { ok: false };
+  }
+}
+
+export async function setSyncAlertState(
+  state: { sentAt: number; totalKey: number } | null,
+): Promise<void> {
+  try {
+    if (state === null) {
+      await db.execute(
+        sql`DELETE FROM system_settings WHERE key = ${SYNC_ALERT_STATE_KEY}`,
+      );
+    } else {
+      await db.execute(sql`
+        INSERT INTO system_settings (key, value, updated_at)
+        VALUES (${SYNC_ALERT_STATE_KEY}, ${JSON.stringify(state)}::jsonb, CURRENT_TIMESTAMP)
+        ON CONFLICT (key) DO UPDATE
+          SET value = EXCLUDED.value,
+              updated_at = CURRENT_TIMESTAMP
+      `);
+    }
+  } catch (e: any) {
+    console.error("[sync-alert] failed to persist alert state to DB:", e?.message ?? e);
+  }
 }
 
 // ── Start ──────────────────────────────────────────────────────────────────────

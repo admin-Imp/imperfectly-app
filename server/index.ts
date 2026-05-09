@@ -282,7 +282,24 @@ function setupErrorHandler(app: express.Application) {
     },
     async () => {
       log(`express server serving on port ${port}`);
+      // Bootstrap system_settings key-value table used to persist durable
+      // alert state (e.g. sync-stuck alert cooldown) across server restarts.
+      // IMPORTANT: must complete before startReminderCron() so the first
+      // sync-alert tick can always read/write the table without a race.
+      try {
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS system_settings (
+            key TEXT PRIMARY KEY,
+            value JSONB NOT NULL,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `);
+        log("[system] system_settings table ready");
+      } catch (e: any) {
+        log("[system] system_settings table bootstrap error:", e?.message ?? e);
+      }
       startReminderCron();
+
       // Bootstrap outbound_events table if it doesn't exist yet
       try {
         await db.execute(sql`
