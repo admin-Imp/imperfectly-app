@@ -1513,11 +1513,23 @@ async function generateAndSharePrescriptionPdf(
   // Load logo as base64
   let logoSrc = "";
   try {
-    const asset = Asset.fromModule(require("../../assets/logo.png"));
-    await asset.downloadAsync();
-    if (asset.localUri) {
-      const b64 = await FileSystem.readAsStringAsync(asset.localUri, { encoding: FileSystem.EncodingType.Base64 });
-      logoSrc = `data:image/png;base64,${b64}`;
+    if (Platform.OS === "web") {
+      const resp = await fetch(`https://${process.env.EXPO_PUBLIC_DOMAIN}/assets/imperfectly-logo.jpg`);
+      if (resp.ok) {
+        const blob = await resp.blob();
+        logoSrc = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result as string);
+          reader.readAsDataURL(blob);
+        });
+      }
+    } else {
+      const asset = Asset.fromModule(require("../../assets/imperfectly-logo.jpg"));
+      await asset.downloadAsync();
+      if (asset.localUri) {
+        const b64 = await FileSystem.readAsStringAsync(asset.localUri, { encoding: FileSystem.EncodingType.Base64 });
+        logoSrc = `data:image/jpeg;base64,${b64}`;
+      }
     }
   } catch { /* omit */ }
 
@@ -1610,7 +1622,7 @@ body{
 
 /* ── Header ── */
 .hdr{display:flex;justify-content:space-between;align-items:flex-start;padding:20px 36px 16px;}
-.logo-img{width:105px;height:auto;display:block;}
+.logo-img{width:120px;height:auto;display:block;}
 .logo-fallback{font-size:17px;font-weight:bold;color:#FF6B22 !important;letter-spacing:1px;line-height:1.2;}
 .logo-tag{font-size:7px;color:#999;letter-spacing:0.5px;margin-top:2px;}
 .clinic-block{text-align:right;}
