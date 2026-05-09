@@ -201,9 +201,10 @@ function SectionEditModal({
   const [stampUri, setStampUri] = useState<string | null>(null);
   const [stampUploading, setStampUploading] = useState(false);
 
-  // Reset state whenever section changes
+  // Reset state whenever section changes (also clears any stale error)
   useEffect(() => {
     setError("");
+    setStampUploading(false);
     if (!section || !expert) return;
     if (section === "profile") {
       setName(expert.name ?? "");

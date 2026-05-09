@@ -215,6 +215,7 @@ function configureExpoAndLanding(app: express.Application) {
   });
 
   app.use("/assets", express.static(path.resolve(process.cwd(), "assets")));
+  app.use("/uploads", express.static(path.resolve(process.cwd(), "uploads")));
   app.use(express.static(path.resolve(process.cwd(), "static-build")));
 
   if (hasWebBuild) {
@@ -254,6 +255,11 @@ function setupErrorHandler(app: express.Application) {
 (async () => {
   setupCors(app);
   setupBodyParsing(app);
+
+  // Serve uploaded files (profile photos, stamps, etc.) before ANY other
+  // middleware so nothing can intercept /uploads/* requests.
+  app.use("/uploads", express.static(path.resolve(process.cwd(), "uploads")));
+
   setupRequestLogging(app);
 
   // Apple/Google fetch `/.well-known/...` JSON to verify Universal Links and
