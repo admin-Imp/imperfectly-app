@@ -3375,7 +3375,9 @@ function CaseReportModal({ visible, patientId, patient, editReport, onClose, onS
     };
     try {
       if (editReport) {
-        await apiRequest("PUT", `/api/expert/case-reports/${editReport.id}`, payload);
+        await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
+          ...payload, _reportId: editReport.id,
+        });
       } else {
         await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
           ...payload, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate,

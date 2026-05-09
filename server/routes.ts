@@ -1462,7 +1462,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doctorId = (req as any).doctorId as number;
       const privatePatientId = parseInt(req.params.id, 10);
       if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid id" });
-      const { title, reportDate, status, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate, assessmentScores, behavioralObservations, riskScreening, clinicalImpression, psychotherapyPlan } = req.body;
+      const { _reportId, title, reportDate, status, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate, assessmentScores, behavioralObservations, riskScreening, clinicalImpression, psychotherapyPlan } = req.body;
+
+      // If _reportId is provided, this is an update of an existing draft
+      if (_reportId) {
+        const reportId = parseInt(_reportId, 10);
+        if (isNaN(reportId)) return res.status(400).json({ error: "Invalid _reportId" });
+        const report = await storage.updateCaseReport(reportId, doctorId, {
+          ...(title !== undefined && { title: (title || "").trim() || "Report" }),
+          ...(reportDate !== undefined && { reportDate: reportDate.trim() }),
+          ...(status !== undefined && { status }),
+          ...(assessmentScores !== undefined && { assessmentScores }),
+          ...(behavioralObservations !== undefined && { behavioralObservations }),
+          ...(riskScreening !== undefined && { riskScreening }),
+          ...(clinicalImpression !== undefined && { clinicalImpression }),
+          ...(psychotherapyPlan !== undefined && { psychotherapyPlan }),
+        });
+        if (!report) return res.status(404).json({ error: "Not found" });
+        return res.json(report);
+      }
+
       if (!reportDate?.trim()) return res.status(400).json({ error: "Report date is required" });
       const report = await storage.createCaseReport({
         privatePatientId, doctorId,
@@ -1509,7 +1528,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/expert/case-reports/:reportId", expertAuth, async (req: Request, res: Response) => {
+  app.patch("/api/expert/case-reports/:reportId", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;
       const reportId = parseInt(req.params.reportId, 10);
