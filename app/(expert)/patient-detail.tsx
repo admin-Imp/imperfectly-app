@@ -1294,23 +1294,23 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
   const [confirming, setConfirming] = useState(false);
   const [walletBalance, setWalletBalance] = useState(0);
   const [unlockError, setUnlockError] = useState("");
+  const [generatingPdfId, setGeneratingPdfId] = useState<number | null>(null);
   const unlocked = !!patient?.caseReportsUnlocked;
 
+  const { data: expertProfile } = useQuery<ExpertProfile>({ queryKey: ["/api/expert/me"] });
+
   const handleEdit = (r: CaseReport) => { setEditReport(r); setFormVisible(true); };
-  const handleDownload = async (r: CaseReport) => {
-    if (Platform.OS === "web") {
-      const html = buildCaseReportHtml(r, patient);
-      const blob = new Blob([html], { type: "text/html" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = `CaseReport_${r.reportDate || r.id}.html`; a.click();
-      URL.revokeObjectURL(url);
-    } else {
-      const { printToFileAsync } = await import("expo-print");
-      const { shareAsync } = await import("expo-sharing");
-      const html = buildCaseReportHtml(r, patient);
-      const { uri } = await printToFileAsync({ html });
-      await shareAsync(uri, { mimeType: "application/pdf", dialogTitle: "Download Case Report" });
+
+  const handleViewPdf = async (r: CaseReport) => {
+    if (generatingPdfId) return;
+    setGeneratingPdfId(r.id);
+    try {
+      await generateAndShareCaseReportPdf(r, patient, expertProfile, "view");
+    } catch (e: any) {
+      if (!String(e?.message).toLowerCase().includes("cancel"))
+        Alert.alert("Error", "Could not generate PDF. Please try again.");
+    } finally {
+      setGeneratingPdfId(null);
     }
   };
 
@@ -1456,7 +1456,12 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
             {reports.length > 0 && (
               <View style={{ marginTop: 12, gap: 8 }}>
                 {reports.map(r => (
-                  <View key={r.id} style={rx.rxCard}>
+                  <TouchableOpacity
+                    key={r.id}
+                    style={rx.rxCard}
+                    activeOpacity={r.status === "submitted" ? 0.75 : 1}
+                    onPress={() => r.status === "submitted" ? handleViewPdf(r) : undefined}
+                  >
                     <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
                       <View style={{ flex: 1 }}>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 }}>
@@ -1466,18 +1471,31 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
                         <Text style={rx.rxCardDate}>{r.reportDate}</Text>
                       </View>
                       {r.status === "submitted" ? (
-                        <TouchableOpacity style={rx.rxViewPdfBtn} onPress={() => handleDownload(r)} activeOpacity={0.8}>
-                          <Ionicons name="download-outline" size={13} color={Colors.primary} />
-                          <Text style={rx.rxViewPdfBtnText}>Download</Text>
+                        <TouchableOpacity
+                          style={rx.rxViewPdfBtn}
+                          onPress={(e) => { e.stopPropagation?.(); handleViewPdf(r); }}
+                          activeOpacity={0.75}
+                          disabled={generatingPdfId === r.id}
+                        >
+                          {generatingPdfId === r.id
+                            ? <ActivityIndicator size={14} color={Colors.primary} />
+                            : <Ionicons name="eye-outline" size={13} color={Colors.primary} />}
+                          <Text style={rx.rxViewPdfBtnText}>
+                            {generatingPdfId === r.id ? "Generating…" : "View PDF"}
+                          </Text>
                         </TouchableOpacity>
                       ) : (
-                        <TouchableOpacity style={rx.rxEditBtn} onPress={() => handleEdit(r)} activeOpacity={0.8}>
+                        <TouchableOpacity
+                          style={rx.rxEditBtn}
+                          onPress={(e) => { e.stopPropagation?.(); handleEdit(r); }}
+                          activeOpacity={0.75}
+                        >
                           <Ionicons name="create-outline" size={13} color={Colors.primary} />
                           <Text style={rx.rxViewPdfBtnText}>Edit</Text>
                         </TouchableOpacity>
                       )}
                     </View>
-                  </View>
+                  </TouchableOpacity>
                 ))}
               </View>
             )}
@@ -1500,49 +1518,271 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
   );
 }
 
-// ── Case Report PDF Builder ───────────────────────────────────────────────────
+// ── Case Report PDF Generator ─────────────────────────────────────────────────
 
-function buildCaseReportHtml(r: CaseReport, patient: PrivatePatient | null): string {
-  const safe = (v: string | null | undefined) => (v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const formatJson = (raw: string | null | undefined, fallback = "—") => {
-    if (!raw) return fallback;
+async function generateAndShareCaseReportPdf(
+  r: CaseReport,
+  patient: PrivatePatient | null,
+  expertProfile: ExpertProfile | undefined,
+  mode: "view" | "download" = "view",
+): Promise<void> {
+  const safe = (v: string | null | undefined) =>
+    (v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+  const formatJson = (raw: string | null | undefined): string => {
+    if (!raw) return "";
     try {
       const obj = JSON.parse(raw);
-      return Object.entries(obj).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join(", ");
-    } catch { return raw; }
+      if (typeof obj !== "object" || Array.isArray(obj)) return raw;
+      return Object.entries(obj)
+        .filter(([, v]) => v !== null && v !== undefined && v !== "")
+        .map(([k, v]) => `<span class="sec-lbl">${safe(k)}:</span> ${safe(String(v))}`)
+        .join("<br/>");
+    } catch { return safe(raw); }
   };
-  const row = (label: string, value: string) =>
-    value && value !== "—"
-      ? `<tr><td style="padding:5px 10px 5px 0;color:#666;font-size:13px;white-space:nowrap">${safe(label)}</td><td style="padding:5px 0;font-size:13px">${safe(value)}</td></tr>`
+
+  const sec = (title: string, body: string) =>
+    body.trim()
+      ? `<div class="sec-hdr"><div class="sec-title">${title}</div><div class="sec-line"></div></div><div class="sec-body">${body}</div>`
       : "";
-  const section = (title: string, content: string) =>
-    `<div style="margin-bottom:20px"><div style="font-size:13px;font-weight:700;color:#FF6B22;text-transform:uppercase;letter-spacing:0.5px;border-bottom:1px solid #FFE0CC;padding-bottom:4px;margin-bottom:10px">${title}</div>${content}</div>`;
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-    body{font-family:Arial,sans-serif;margin:0;padding:32px;color:#333;background:#fff}
-    h1{color:#FF6B22;font-size:22px;margin:0 0 4px}
-    .sub{color:#888;font-size:12px;margin-bottom:24px}
-    table{border-collapse:collapse;width:100%}
-  </style></head><body>
-    <h1>Case Report</h1>
-    <div class="sub">Date: ${safe(r.reportDate)} &nbsp;·&nbsp; Generated: ${new Date().toLocaleDateString()}</div>
+  // ── Load logo ──
+  let logoSrc = "";
+  try {
+    if (Platform.OS === "web") {
+      const resp = await fetch(`https://${process.env.EXPO_PUBLIC_DOMAIN}/assets/imperfectly-logo.jpg`);
+      if (resp.ok) {
+        const blob = await resp.blob();
+        logoSrc = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result as string);
+          reader.readAsDataURL(blob);
+        });
+      }
+    } else {
+      const asset = Asset.fromModule(require("../../assets/imperfectly-logo.jpg"));
+      await asset.downloadAsync();
+      if (asset.localUri) {
+        const b64 = await FileSystem.readAsStringAsync(asset.localUri, { encoding: "base64" });
+        logoSrc = `data:image/jpeg;base64,${b64}`;
+      }
+    }
+  } catch { /* omit */ }
 
-    ${section("Patient Details", `<table>
-      ${row("Name", patient?.name || "")}
-      ${row("Age", patient?.age ? `${patient.age} years` : "")}
-      ${row("Gender", patient?.gender || "")}
-      ${row("Phone", patient?.phone || "")}
-      ${row("Email", patient?.email || "")}
-    </table>`)}
+  // ── Load stamp ──
+  let stampSrc = "";
+  if (expertProfile?.stampUrl) {
+    try {
+      const stampUrl = expertProfile.stampUrl.startsWith("http")
+        ? expertProfile.stampUrl
+        : `https://${process.env.EXPO_PUBLIC_DOMAIN}${expertProfile.stampUrl}`;
+      const mime = stampUrl.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
+      if (Platform.OS === "web") {
+        const resp = await fetch(stampUrl);
+        if (resp.ok) {
+          const blob = await resp.blob();
+          stampSrc = await new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result as string);
+            reader.readAsDataURL(blob);
+          });
+        }
+      } else {
+        const tmpPath = (FileSystem as any).cacheDirectory + "cr_stamp_tmp.jpg";
+        const dl = await FileSystem.downloadAsync(stampUrl, tmpPath);
+        if (dl.status === 200) {
+          const b64 = await FileSystem.readAsStringAsync(dl.uri, { encoding: "base64" });
+          stampSrc = `data:${mime};base64,${b64}`;
+        }
+      }
+    } catch { /* omit */ }
+  }
 
-    ${r.clinicalImpression ? section("Clinical Impression", `<p style="font-size:13px;margin:0">${safe(formatJson(r.clinicalImpression))}</p>`) : ""}
-    ${r.assessmentScores ? section("Assessment Scores", `<p style="font-size:13px;margin:0">${safe(formatJson(r.assessmentScores))}</p>`) : ""}
-    ${r.behavioralObservations ? section("Behavioral Observations", `<p style="font-size:13px;margin:0">${safe(r.behavioralObservations)}</p>`) : ""}
-    ${r.riskScreening ? section("Risk Screening", `<p style="font-size:13px;margin:0">${safe(formatJson(r.riskScreening))}</p>`) : ""}
-    ${r.psychotherapyPlan ? section("Recommendations & Plan", `<p style="font-size:13px;margin:0">${safe(formatJson(r.psychotherapyPlan))}</p>`) : ""}
-    ${r.observations ? section("Observations", `<p style="font-size:13px;margin:0">${safe(r.observations)}</p>`) : ""}
-    ${r.followUpDate ? section("Follow-up Date", `<p style="font-size:13px;margin:0">${safe(r.followUpDate)}</p>`) : ""}
-  </body></html>`;
+  const crYear = new Date(r.createdAt).getFullYear();
+  const crNo = `CR-${crYear}-${String(r.id).padStart(4, "0")}`;
+  const doctorName = expertProfile?.name || "—";
+  const quals = Array.isArray(expertProfile?.qualifications) && expertProfile!.qualifications!.length > 0
+    ? expertProfile!.qualifications!.join(", ") : "";
+  const specialty = expertProfile?.expertType || "Consultant";
+  const regNo = expertProfile?.registrationNumber || "";
+  const crDate = new Date(r.createdAt);
+  const crDateStr = format(crDate, "dd MMMM yyyy");
+  const crTimeStr = format(crDate, "hh:mm a");
+
+  const html = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;
+  -webkit-print-color-adjust:exact !important;
+  print-color-adjust:exact !important;
+  color-adjust:exact !important;}
+body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
+  font-size:10px;color:#1a1a1a;background:#fff;
+  -webkit-print-color-adjust:exact !important;
+  print-color-adjust:exact !important;}
+.page{width:100%;max-width:794px;margin:0 auto;}
+.top-bar{height:3px;background-color:#1a1a1a !important;width:100%;}
+.hdr{display:flex;justify-content:center;align-items:center;padding:20px 36px 16px;}
+.logo-img{width:80px;height:auto;display:block;}
+.logo-fallback{font-size:17px;font-weight:bold;color:#1a1a1a !important;letter-spacing:1px;}
+.hdr-divider{height:1px;background-color:#ccc !important;margin:0 36px;}
+.patient-strip{background-color:#f5f5f5 !important;padding:14px 36px;
+  border-top:1.5px solid #1a1a1a !important;border-bottom:1.5px solid #1a1a1a !important;}
+.strip-inner{display:flex;justify-content:space-between;align-items:flex-start;}
+.strip-section-lbl{font-size:7px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;
+  color:#1a1a1a !important;margin-bottom:8px;}
+.patient-cols{display:flex;gap:36px;}
+.pr{display:flex;margin-bottom:4px;}
+.pk{width:86px;font-size:9px;color:#666;flex-shrink:0;}
+.pv{font-size:9px;font-weight:700;color:#1a1a1a;}
+.cr-badge-wrap{text-align:right;flex-shrink:0;}
+.cr-num{font-size:14px;font-weight:bold;color:#1a1a1a !important;line-height:1.2;}
+.cr-date-line{font-size:9.5px;color:#444;margin-top:4px;font-weight:600;}
+.cr-time-line{font-size:8.5px;color:#777;margin-top:2px;}
+.body{padding:14px 36px 4px;}
+.sec-hdr{display:flex;align-items:center;gap:8px;margin:16px 0 8px;}
+.sec-title{font-size:7.5px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;
+  color:#1a1a1a !important;white-space:nowrap;}
+.sec-line{flex:1;height:1px;background-color:#ccc !important;}
+.sec-body{font-size:10px;line-height:1.8;color:#333;margin-bottom:4px;}
+.sec-lbl{font-weight:700;color:#1a1a1a;}
+.two-col{display:flex;gap:28px;}
+.col{flex:1;}
+.footer-bar{height:3px;background-color:#1a1a1a !important;margin-top:22px;}
+.footer{padding:16px 36px 10px;display:flex;justify-content:flex-end;}
+.sig-box{text-align:center;min-width:185px;}
+.sig-img{max-width:155px;height:68px;object-fit:contain;display:block;margin:0 auto 6px;}
+.sig-underline{border-top:1.5px solid #1a1a1a !important;padding-top:6px;margin-top:2px;}
+.sig-name{font-size:11.5px;font-weight:bold;color:#1a1a1a;}
+.sig-qual{font-size:8.5px;color:#555;margin-top:3px;line-height:1.6;}
+.sig-reg{font-size:8px;color:#888;margin-top:3px;}
+.disclaimer{padding:10px 36px;border-top:1px solid #ddd !important;}
+.disc-title{font-size:7.5px;font-weight:bold;color:#1a1a1a !important;
+  text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;}
+.disc-body{font-size:7.5px;color:#888;line-height:1.75;}
+.co-foot{text-align:center;padding:8px 36px 16px;border-top:1px solid #ddd !important;}
+.co-name{font-size:10px;font-weight:bold;color:#1a1a1a !important;}
+.co-sub{font-size:8px;color:#aaa;margin-top:3px;}
+@media print{
+  html,body{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}
+  @page{margin:10mm;size:A4;}
+}
+</style></head><body>
+<div class="page">
+
+  <div class="top-bar"></div>
+
+  <!-- HEADER -->
+  <div class="hdr">
+    ${logoSrc
+      ? `<img src="${logoSrc}" class="logo-img" alt="Imperfectly"/>`
+      : `<div class="logo-fallback">IMPERFECTLY</div>`}
+  </div>
+  <div class="hdr-divider"></div>
+
+  <!-- PATIENT STRIP -->
+  <div class="patient-strip">
+    <div class="strip-inner">
+      <div>
+        <div class="strip-section-lbl">Patient &amp; Clinician Details</div>
+        <div class="patient-cols">
+          <div class="patient-col">
+            <div class="pr"><span class="pk">Patient Name</span><span class="pv">${safe(patient?.name)}</span></div>
+            <div class="pr"><span class="pk">Age</span><span class="pv">${patient?.age ? patient.age + " yrs" : "—"}</span></div>
+            <div class="pr"><span class="pk">Gender</span><span class="pv">${safe(patient?.gender) || "—"}</span></div>
+          </div>
+          <div class="patient-col">
+            <div class="pr"><span class="pk">Clinician</span><span class="pv">${safe(doctorName)}</span></div>
+            <div class="pr"><span class="pk">Speciality</span><span class="pv">${safe(specialty)}</span></div>
+            <div class="pr"><span class="pk">Report Date</span><span class="pv">${safe(r.reportDate) || crDateStr}</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cr-badge-wrap">
+        <div class="cr-num">${crNo}</div>
+        <div class="cr-date-line">${crDateStr}</div>
+        <div class="cr-time-line">${crTimeStr}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BODY -->
+  <div class="body">
+
+    ${r.chiefComplaint ? sec("Chief Complaint", safe(r.chiefComplaint)) : ""}
+
+    ${r.diagnosis ? sec("Diagnosis", safe(r.diagnosis)) : ""}
+
+    ${r.clinicalImpression ? sec("Clinical Impression", formatJson(r.clinicalImpression) || safe(r.clinicalImpression)) : ""}
+
+    ${r.assessmentScores ? sec("Assessment Scores", formatJson(r.assessmentScores) || safe(r.assessmentScores)) : ""}
+
+    ${r.behavioralObservations ? sec("Behavioral Observations", safe(r.behavioralObservations)) : ""}
+
+    ${r.riskScreening ? sec("Risk Screening", formatJson(r.riskScreening) || safe(r.riskScreening)) : ""}
+
+    ${r.psychotherapyPlan ? sec("Recommendations &amp; Plan", formatJson(r.psychotherapyPlan) || safe(r.psychotherapyPlan)) : ""}
+
+    ${r.treatmentPlan ? sec("Treatment Plan", safe(r.treatmentPlan)) : ""}
+
+    ${r.observations ? sec("Additional Observations", safe(r.observations)) : ""}
+
+    ${r.followUpDate ? sec("Follow-Up", `Next follow-up: <strong>${safe(r.followUpDate)}</strong>`) : ""}
+
+  </div>
+
+  <!-- FOOTER -->
+  <div class="footer-bar"></div>
+  <div class="footer">
+    <div class="sig-box">
+      ${stampSrc ? `<img src="${stampSrc}" class="sig-img" alt="Signature &amp; Stamp"/>` : `<div style="height:64px;"></div>`}
+      <div class="sig-underline">
+        <div class="sig-name">${safe(doctorName)}</div>
+        ${quals ? `<div class="sig-qual">${safe(quals)}</div>` : ""}
+        <div class="sig-qual">${safe(specialty)}</div>
+        ${regNo ? `<div class="sig-reg">Reg. No.: ${safe(regNo)}</div>` : ""}
+      </div>
+    </div>
+  </div>
+
+  <!-- DISCLAIMER -->
+  <div class="disclaimer">
+    <div class="disc-title">Confidential Clinical Document</div>
+    <div class="disc-body">This case report is a confidential clinical document prepared by the treating clinician. It is intended solely for use by authorised healthcare professionals and the patient. Unauthorised disclosure, copying, or distribution is strictly prohibited. This document does not constitute a medico-legal certificate and has not been prepared for use in legal proceedings. The information herein reflects the clinical assessment at the time of consultation and may be subject to revision.</div>
+  </div>
+
+  <!-- COMPANY FOOTER -->
+  <div class="co-foot">
+    <div class="co-name">Imperfectly Tech Pvt. Ltd.</div>
+    <div class="co-sub">C-140, Sector 2, Palam Vihar, Gurugram, Haryana 122017 &nbsp;&middot;&nbsp; +91 8448073838 &nbsp;&middot;&nbsp; hello@imperfectly.co &nbsp;&middot;&nbsp; www.imperfectly.co</div>
+  </div>
+
+</div>
+</body></html>`;
+
+  if (Platform.OS === "web") {
+    if (mode === "download") {
+      const blob = new Blob([html], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `case-report-${crNo}.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } else {
+      const win = window.open("", "_blank");
+      if (win) { win.document.write(html); win.document.close(); }
+    }
+  } else {
+    const { uri } = await Print.printToFileAsync({ html, base64: false });
+    await Sharing.shareAsync(uri, {
+      mimeType: "application/pdf",
+      dialogTitle: "View Case Report",
+      UTI: "com.adobe.pdf",
+    });
+  }
 }
 
 // ── eRx Types & Helpers ───────────────────────────────────────────────────────
