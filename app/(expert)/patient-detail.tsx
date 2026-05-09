@@ -1576,92 +1576,118 @@ async function generateAndSharePrescriptionPdf(
   const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"/>
 <style>
-*{margin:0;padding:0;box-sizing:border-box;}
-body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;font-size:10px;color:#1a1a1a;background:#fff;}
+/* Force ALL backgrounds & colors to print exactly as on screen */
+*{
+  margin:0;padding:0;box-sizing:border-box;
+  -webkit-print-color-adjust:exact !important;
+  print-color-adjust:exact !important;
+  color-adjust:exact !important;
+}
+body{
+  font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
+  font-size:10px;color:#1a1a1a;background:#fff;
+  -webkit-print-color-adjust:exact !important;
+  print-color-adjust:exact !important;
+}
 .page{width:100%;max-width:794px;margin:0 auto;}
 
 /* Orange accent bar */
-.top-bar{height:5px;background:#FF6B22;width:100%;}
+.top-bar{height:6px;background-color:#FF6B22 !important;width:100%;}
 
 /* ── Header ── */
 .hdr{display:flex;justify-content:space-between;align-items:flex-start;padding:20px 36px 16px;}
-.logo-img{width:100px;height:auto;display:block;}
-.logo-fallback{font-size:16px;font-weight:bold;color:#FF6B22;letter-spacing:1px;line-height:1.2;}
+.logo-img{width:105px;height:auto;display:block;}
+.logo-fallback{font-size:17px;font-weight:bold;color:#FF6B22 !important;letter-spacing:1px;line-height:1.2;}
 .logo-tag{font-size:7px;color:#999;letter-spacing:0.5px;margin-top:2px;}
 .clinic-block{text-align:right;}
-.clinic-name{font-size:12px;font-weight:bold;color:#FF6B22;margin-bottom:4px;}
-.clinic-line{font-size:8px;color:#666;line-height:1.8;}
-.hdr-divider{height:1px;background:#eee;margin:0 36px;}
+.clinic-name{font-size:13px;font-weight:bold;color:#FF6B22 !important;margin-bottom:4px;}
+.clinic-line{font-size:8.5px;color:#555;line-height:1.9;}
+.hdr-divider{height:1px;background-color:#ddd !important;margin:0 36px;}
 
 /* ── Patient strip ── */
-.patient-strip{background:#FFF6F2;padding:14px 36px;border-top:1px solid #FFD5C0;border-bottom:1px solid #FFD5C0;}
+.patient-strip{
+  background-color:#FFF3EE !important;
+  padding:14px 36px;
+  border-top:2px solid #FF6B22 !important;
+  border-bottom:2px solid #FF6B22 !important;
+}
 .strip-inner{display:flex;justify-content:space-between;align-items:flex-start;}
-.strip-section-lbl{font-size:7px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#FF6B22;margin-bottom:7px;}
+.strip-section-lbl{font-size:7px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#FF6B22 !important;margin-bottom:8px;}
 .patient-cols{display:flex;gap:36px;}
-.patient-col{}
-.pr{display:flex;margin-bottom:3px;}
-.pk{width:82px;font-size:9px;color:#777;flex-shrink:0;}
-.pv{font-size:9px;font-weight:600;color:#1a1a1a;}
-.rx-badge-wrap{text-align:right;}
-.rx-num{font-size:13px;font-weight:bold;color:#FF6B22;line-height:1.2;}
-.rx-date-line{font-size:9px;color:#555;margin-top:3px;}
-.rx-time-line{font-size:8px;color:#888;margin-top:1px;}
+.pr{display:flex;margin-bottom:4px;}
+.pk{width:86px;font-size:9px;color:#666;flex-shrink:0;}
+.pv{font-size:9px;font-weight:700;color:#1a1a1a;}
+.rx-badge-wrap{text-align:right;flex-shrink:0;}
+.rx-num{font-size:14px;font-weight:bold;color:#FF6B22 !important;line-height:1.2;}
+.rx-date-line{font-size:9.5px;color:#444;margin-top:4px;font-weight:600;}
+.rx-time-line{font-size:8.5px;color:#777;margin-top:2px;}
 
 /* ── Body ── */
 .body{padding:14px 36px 4px;}
 
 /* Section header */
-.sec-hdr{display:flex;align-items:center;gap:8px;margin:14px 0 8px;}
-.sec-title{font-size:7px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#FF6B22;white-space:nowrap;}
-.sec-line{flex:1;height:1px;background:#e8e8e8;}
-.sec-body{font-size:9.5px;line-height:1.65;color:#333;margin-bottom:3px;}
+.sec-hdr{display:flex;align-items:center;gap:8px;margin:16px 0 8px;}
+.sec-title{font-size:7.5px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#FF6B22 !important;white-space:nowrap;}
+.sec-line{flex:1;height:1px;background-color:#ddd !important;}
+.sec-body{font-size:10px;line-height:1.7;color:#333;margin-bottom:4px;}
 .sec-lbl{font-weight:700;color:#1a1a1a;}
 
 /* Vitals chips */
-.vitals-grid{display:flex;flex-wrap:wrap;gap:5px 20px;}
-.vital-chip{display:flex;align-items:center;gap:5px;background:#fff;border:1px solid #FFD5C0;border-radius:6px;padding:3px 9px;}
-.vk{font-size:8px;color:#888;min-width:42px;}
-.vv{font-size:9px;font-weight:600;color:#1a1a1a;}
+.vitals-grid{display:flex;flex-wrap:wrap;gap:6px 16px;}
+.vital-chip{
+  display:flex;align-items:center;gap:6px;
+  border:1px solid #FF6B22 !important;
+  border-radius:5px;padding:4px 10px;
+  background-color:#FFF3EE !important;
+}
+.vk{font-size:8.5px;color:#777;min-width:46px;}
+.vv{font-size:9.5px;font-weight:700;color:#1a1a1a;}
 
 /* Two col */
 .two-col{display:flex;gap:28px;}
 .col{flex:1;}
 
 /* Rx symbol */
-.rx-sym{font-size:26px;font-style:italic;font-family:Georgia,serif;color:#FF6B22;line-height:1;margin:14px 0 8px;}
+.rx-sym{font-size:28px;font-style:italic;font-family:Georgia,serif;color:#FF6B22 !important;line-height:1;margin:16px 0 8px;}
 
 /* Meds table */
-table.mt{width:100%;border-collapse:collapse;font-size:9px;margin-top:0;}
-table.mt thead{background:#FF6B22;}
-table.mt th{font-size:7.5px;font-weight:bold;text-transform:uppercase;letter-spacing:0.6px;padding:7px 8px;color:#fff;text-align:left;}
-table.mt td{padding:7px 8px;border-bottom:1px solid #f0f0f0;vertical-align:top;}
-table.mt tr.alt td{background:#FFF6F2;}
-.med-name{font-weight:600;}
-.no-data{text-align:center;color:#bbb;padding:14px 0 !important;}
+table.mt{width:100%;border-collapse:collapse;font-size:9px;margin-top:0;border:1px solid #ddd !important;}
+table.mt thead tr{background-color:#FF6B22 !important;}
+table.mt th{
+  font-size:8px;font-weight:bold;text-transform:uppercase;
+  letter-spacing:0.6px;padding:8px 9px;
+  color:#fff !important;text-align:left;
+  background-color:#FF6B22 !important;
+}
+table.mt td{padding:7px 9px;border-bottom:1px solid #eee !important;vertical-align:top;}
+table.mt tr.alt td{background-color:#FFF3EE !important;}
+.med-name{font-weight:700;color:#1a1a1a;}
+.no-data{text-align:center;color:#bbb;padding:16px 0 !important;}
 
 /* Footer */
-.footer-bar{height:3px;background:#FF6B22;margin-top:20px;}
-.footer{padding:14px 36px 10px;display:flex;justify-content:flex-end;}
-.sig-box{text-align:center;min-width:180px;}
-.sig-img{max-width:150px;height:64px;object-fit:contain;display:block;margin:0 auto 4px;}
-.sig-underline{border-top:1.5px solid #1a1a1a;padding-top:5px;margin-top:2px;}
-.sig-name{font-size:11px;font-weight:bold;color:#1a1a1a;}
-.sig-qual{font-size:8px;color:#555;margin-top:2px;line-height:1.5;}
-.sig-reg{font-size:7.5px;color:#888;margin-top:3px;}
+.footer-bar{height:4px;background-color:#FF6B22 !important;margin-top:22px;}
+.footer{padding:16px 36px 10px;display:flex;justify-content:flex-end;}
+.sig-box{text-align:center;min-width:185px;}
+.sig-img{max-width:155px;height:68px;object-fit:contain;display:block;margin:0 auto 6px;}
+.sig-underline{border-top:1.5px solid #1a1a1a !important;padding-top:6px;margin-top:2px;}
+.sig-name{font-size:11.5px;font-weight:bold;color:#1a1a1a;}
+.sig-qual{font-size:8.5px;color:#555;margin-top:3px;line-height:1.6;}
+.sig-reg{font-size:8px;color:#888;margin-top:3px;}
 
 /* Disclaimer */
-.disclaimer{padding:8px 36px;border-top:1px solid #eee;}
-.disc-title{font-size:7px;font-weight:bold;color:#c44;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:3px;}
-.disc-body{font-size:7px;color:#888;line-height:1.7;}
+.disclaimer{padding:10px 36px;border-top:1px solid #eee !important;}
+.disc-title{font-size:7.5px;font-weight:bold;color:#cc3333 !important;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;}
+.disc-body{font-size:7.5px;color:#888;line-height:1.75;}
 
 /* Company footer */
-.co-foot{text-align:center;padding:8px 36px 16px;border-top:1px solid #eee;}
-.co-name{font-size:9.5px;font-weight:bold;color:#FF6B22;}
-.co-sub{font-size:7.5px;color:#aaa;margin-top:2px;}
+.co-foot{text-align:center;padding:8px 36px 16px;border-top:1px solid #eee !important;}
+.co-name{font-size:10px;font-weight:bold;color:#FF6B22 !important;}
+.co-sub{font-size:8px;color:#aaa;margin-top:3px;}
 
-/* Print page breaks */
+/* Print */
 @media print{
-  @page{margin:0;size:A4;}
+  html,body{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}
+  @page{margin:10mm;size:A4;}
   .page-break{page-break-before:always;}
 }
 </style></head><body>
