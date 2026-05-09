@@ -1816,8 +1816,12 @@ table.mt tr.alt td{background-color:#FFF3EE !important;}
 </body></html>`;
 
   if (Platform.OS === "web") {
-    // On web, printAsync renders our HTML in a hidden iframe then triggers browser print
-    await Print.printAsync({ html });
+    // On web, open a new tab and write the prescription HTML directly into it
+    const win = window.open("", "_blank");
+    if (win) {
+      win.document.write(html);
+      win.document.close();
+    }
   } else {
     // On native, generate a real PDF file and open it in the system viewer (Quick Look on iOS)
     const { uri } = await Print.printToFileAsync({ html, base64: false });
