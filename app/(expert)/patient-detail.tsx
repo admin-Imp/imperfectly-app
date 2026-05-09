@@ -2419,7 +2419,7 @@ function PrescriptionModal({ visible, patient, editRx, onClose, onSaved }: {
             </TouchableOpacity>
 
             <TouchableOpacity style={rx.submitBtn} onPress={() => handleSave("submitted")} disabled={saving} activeOpacity={0.8}>
-              <Text style={rx.submitBtnText}>Save & Submit</Text>
+              <Text style={rx.submitBtnText}>Submit</Text>
             </TouchableOpacity>
           </View>
         </View>
