@@ -2417,10 +2417,7 @@ function PrescriptionModal({ visible, patient, editRx, onClose, onSaved }: {
             <TouchableOpacity style={rx.draftBtn} onPress={() => handleSave("draft")} disabled={saving} activeOpacity={0.8}>
               <Text style={rx.draftBtnText}>{saving ? "Saving…" : "Save as Draft"}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={rx.pdfBtn} onPress={handleShare} activeOpacity={0.8}>
-              <Ionicons name="share-outline" size={15} color={Colors.primary} />
-              <Text style={rx.pdfBtnText}>Generate PDF</Text>
-            </TouchableOpacity>
+
             <TouchableOpacity style={rx.submitBtn} onPress={() => handleSave("submitted")} disabled={saving} activeOpacity={0.8}>
               <Text style={rx.submitBtnText}>Save & Submit</Text>
             </TouchableOpacity>
