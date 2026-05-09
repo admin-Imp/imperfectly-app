@@ -670,6 +670,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       for (const key of allowed) {
         if (key in req.body) updates[key] = req.body[key];
       }
+      if (Object.keys(updates).length === 0) {
+        const doc = await storage.getDoctorById(doctorId);
+        if (!doc) return res.status(404).json({ error: "Expert not found" });
+        const { password: _, ...safe } = doc;
+        return res.json(safe);
+      }
       const updated = await db.transaction(async (tx) => {
         const u = await storage.updateDoctor(doctorId, updates, tx);
         await enqueueEvent("doctor.updated", "doctor", String(doctorId), {

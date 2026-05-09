@@ -233,7 +233,13 @@ function SectionEditModal({
     setStampUploading(true);
     try {
       const formData = new FormData();
-      formData.append("stamp", { uri: asset.uri, name: "stamp.jpg", type: asset.mimeType ?? "image/jpeg" } as any);
+      if (Platform.OS === "web") {
+        const blobRes = await fetch(asset.uri);
+        const blob = await blobRes.blob();
+        formData.append("stamp", blob, "stamp.jpg");
+      } else {
+        formData.append("stamp", { uri: asset.uri, name: "stamp.jpg", type: asset.mimeType ?? "image/jpeg" } as any);
+      }
       const apiBase = getApiUrl();
       const { default: AsyncStorage } = await import("@react-native-async-storage/async-storage");
       const token = await AsyncStorage.getItem("expertToken");
