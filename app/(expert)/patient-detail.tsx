@@ -2286,6 +2286,8 @@ const rx = StyleSheet.create({
   rxApproveBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: Colors.primary },
   rxApproveBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#fff" },
   rxDraftActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  rxApprovedBadge: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: "#E8F5E9", borderWidth: 1.5, borderColor: "#A5D6A7" },
+  rxApprovedBadgeText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#2E7D32" },
   rxViewPdfBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   rxBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20 },
   rxBadgeDraft: { backgroundColor: "#F5F5F5", borderWidth: 1, borderColor: "#E0E0E0" },
@@ -2457,7 +2459,7 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
     if (approvingId) return;
     setApprovingId(item.id);
     try {
-      await apiRequest("PATCH", `/api/expert/prescriptions/${item.id}`, { status: "submitted" });
+      await apiRequest("PATCH", `/api/expert/prescriptions/${item.id}`, { status: "approved" });
       qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"] });
       setDetailRx(null);
     } catch (e: any) {
@@ -2496,24 +2498,44 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
         <EmptyState icon="receipt-outline" title="No prescriptions yet" desc="Tap 'Add New' to create the first prescription for this patient." />
       ) : (
         rxList.map(item => (
-          <TouchableOpacity key={item.id} style={rx.rxCard} onPress={() => item.status === "draft" ? setDetailRx(item) : handleViewPdf(item)} activeOpacity={0.85}>
+          <TouchableOpacity key={item.id} style={rx.rxCard} onPress={() => item.status === "draft" ? setDetailRx(item) : handleViewPdf(item)} activeOpacity={0.85} >
             <View style={rx.rxCardTop}>
               <View style={rx.rxCardLeft}>
                 <Ionicons name="receipt-outline" size={16} color={Colors.primary} />
                 <Text style={rx.rxCardType}>{item.consultationType || "Prescription"}</Text>
               </View>
-              {item.status === "submitted" ? (
-                <TouchableOpacity
-                  style={rx.rxViewPdfBtn}
-                  onPress={(e) => { e.stopPropagation(); handleDownloadPdf(item); }}
-                  activeOpacity={0.75}
-                  disabled={generatingPdfId === item.id}
-                >
-                  {generatingPdfId === item.id
-                    ? <ActivityIndicator size={14} color={Colors.primary} />
-                    : <Ionicons name="download-outline" size={14} color={Colors.primary} />}
-                  <Text style={rx.rxViewPdfBtnText}>{generatingPdfId === item.id ? "Generating…" : "Download"}</Text>
-                </TouchableOpacity>
+              {item.status === "submitted" || item.status === "approved" ? (
+                <View style={rx.rxDraftActions}>
+                  <TouchableOpacity
+                    style={rx.rxViewPdfBtn}
+                    onPress={(e) => { e.stopPropagation(); handleDownloadPdf(item); }}
+                    activeOpacity={0.75}
+                    disabled={generatingPdfId === item.id}
+                  >
+                    {generatingPdfId === item.id
+                      ? <ActivityIndicator size={14} color={Colors.primary} />
+                      : <Ionicons name="download-outline" size={14} color={Colors.primary} />}
+                    <Text style={rx.rxViewPdfBtnText}>{generatingPdfId === item.id ? "Generating…" : "Download"}</Text>
+                  </TouchableOpacity>
+                  {item.status === "approved" ? (
+                    <View style={rx.rxApprovedBadge}>
+                      <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
+                      <Text style={rx.rxApprovedBadgeText}>Approved</Text>
+                    </View>
+                  ) : (
+                    <TouchableOpacity
+                      style={rx.rxApproveBtn}
+                      onPress={(e) => { e.stopPropagation(); handleApprove(item); }}
+                      activeOpacity={0.75}
+                      disabled={approvingId === item.id}
+                    >
+                      {approvingId === item.id
+                        ? <ActivityIndicator size={14} color="#fff" />
+                        : <Ionicons name="checkmark-circle-outline" size={14} color="#fff" />}
+                      <Text style={rx.rxApproveBtnText}>{approvingId === item.id ? "…" : "Approve"}</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
               ) : (
                 <View style={rx.rxDraftActions}>
                   <TouchableOpacity
