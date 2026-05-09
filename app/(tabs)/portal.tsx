@@ -271,7 +271,12 @@ export default function PortalScreen() {
   const [activeTab, setActiveTab]     = useState<Tab>("Appointments");
   const [portalLoading, setPortalLoading] = useState(false);
 
-  const { data: activationData, isLoading: activationLoading } = useQuery<{ activated: boolean }>({
+  const {
+    data: activationData,
+    isLoading: activationLoading,
+    isError: activationError,
+    refetch: refetchActivation,
+  } = useQuery<{ activated: boolean }>({
     queryKey: ["/api/portal/activation", user?.id],
     queryFn: async ({ signal }) => {
       const res = await apiRequest("GET", "/api/portal/activation", undefined, { signal });
@@ -376,6 +381,29 @@ export default function PortalScreen() {
     return (
       <View style={[styles.center, { paddingTop: insets.top }]}>
         <ActivityIndicator color={Colors.primary} size="large" />
+      </View>
+    );
+  }
+
+  // ── Activation error ─────────────────────────────────────────────────────────
+  if (activationError) {
+    return (
+      <View style={[styles.center, { paddingTop: insets.top, paddingHorizontal: 36 }]}>
+        <View style={styles.errorIconCircle}>
+          <Ionicons name="cloud-offline-outline" size={38} color={Colors.primary} />
+        </View>
+        <Text style={styles.inactiveTitle}>Couldn't Load Portal</Text>
+        <Text style={styles.inactiveSub}>
+          There was a problem connecting to the portal. Please check your connection and try again.
+        </Text>
+        <TouchableOpacity
+          style={styles.inactiveBtn}
+          onPress={() => refetchActivation()}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="refresh-outline" size={18} color="#fff" />
+          <Text style={styles.inactiveBtnText}>Try Again</Text>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -663,6 +691,7 @@ const styles = StyleSheet.create({
 
   // Inactive (not activated) screen
   inactiveIconCircle: { width: 88, height: 88, borderRadius: 44, alignItems: "center", justifyContent: "center", marginBottom: 24 },
+  errorIconCircle:    { width: 88, height: 88, borderRadius: 44, backgroundColor: Colors.primary + "18", alignItems: "center", justifyContent: "center", marginBottom: 24 },
   inactiveTitle:      { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 10, textAlign: "center" },
   inactiveSub:        { fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 22, marginBottom: 32 },
   inactiveBtn:        { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 28 },
