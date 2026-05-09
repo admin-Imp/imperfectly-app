@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, Alert, Platform,
-  TextInput, KeyboardAvoidingView, ScrollView, ActivityIndicator, Image,
+  TextInput, KeyboardAvoidingView, ScrollView, ActivityIndicator, Image, Linking,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -13,6 +13,7 @@ import { router } from "expo-router";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient } from "@/lib/query-client";
+import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
 
 const LOCK_KEY = "portal_lock_password_v1";
 
@@ -268,6 +269,7 @@ export default function PortalScreen() {
   const [showPw, setShowPw]           = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [activeTab, setActiveTab]     = useState<Tab>("Appointments");
+  const [portalLoading, setPortalLoading] = useState(false);
 
   const { data: activationData, isLoading: activationLoading } = useQuery<{ activated: boolean }>({
     queryKey: ["/api/portal/activation", user?.id],
@@ -326,6 +328,47 @@ export default function PortalScreen() {
   const handleLock = () => {
     setPw(""); setPwError("");
     setLockState("locked");
+  };
+
+  const PORTAL_URL = "https://portal.imperfectly.co";
+
+  /**
+   * Fetches a short-lived SSO token before opening the external patient portal,
+   * so the user is logged in automatically.  Uses apiRequestWithTimeout so the
+   * button cannot spin indefinitely — the fetch is aborted after 9 seconds and
+   * falls back to the direct portal URL rather than leaving a stuck spinner.
+   */
+  const handleOpenPortal = async () => {
+    if (portalLoading) return;
+    setPortalLoading(true);
+    try {
+      const res  = await apiRequestWithTimeout("GET", "/api/portal/sso-token");
+      const body = await res.json() as { token: string | null };
+      const url  = body.token
+        ? `${PORTAL_URL}/bridge/sso?token=${encodeURIComponent(body.token)}`
+        : PORTAL_URL;
+      if (Platform.OS === "web") {
+        window.open(url, "_blank", "noopener,noreferrer");
+      } else {
+        await Linking.openURL(url);
+      }
+    } catch (err: any) {
+      const isTimeout = err?.name === "AbortError";
+      if (Platform.OS === "web") {
+        window.open(PORTAL_URL, "_blank", "noopener,noreferrer");
+      } else if (isTimeout) {
+        Alert.alert(
+          "Connection Timeout",
+          "Could not reach the portal in time. Opening the portal directly.",
+          [{ text: "Open", onPress: () => Linking.openURL(PORTAL_URL).catch(() => {}) },
+           { text: "Cancel", style: "cancel" }],
+        );
+      } else {
+        Linking.openURL(PORTAL_URL).catch(() => {});
+      }
+    } finally {
+      setPortalLoading(false);
+    }
   };
 
   // ── Activation loading ───────────────────────────────────────────────────────
@@ -503,13 +546,26 @@ export default function PortalScreen() {
 
       {/* Orange hero header */}
       <View style={[styles.hero, { paddingTop: insets.top + 10 }]}>
-        {/* Top row: title + lock */}
+        {/* Top row: title + portal button + lock */}
         <View style={styles.heroTopRow}>
           <Text style={styles.heroPageTitle}>Patient Profile</Text>
-          <TouchableOpacity onPress={handleLock} style={styles.lockBtn} activeOpacity={0.7}>
-            <Ionicons name="lock-closed-outline" size={15} color="#fff" />
-            <Text style={styles.lockBtnText}>Lock</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, position: "absolute", right: 0 }}>
+            <TouchableOpacity
+              onPress={handleOpenPortal}
+              style={styles.portalBtn}
+              activeOpacity={0.7}
+              disabled={portalLoading}
+            >
+              {portalLoading
+                ? <ActivityIndicator size="small" color="#fff" style={{ width: 13, height: 13 }} />
+                : <Ionicons name="open-outline" size={13} color="#fff" />}
+              <Text style={styles.lockBtnText}>Portal</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={handleLock} style={styles.lockBtn} activeOpacity={0.7}>
+              <Ionicons name="lock-closed-outline" size={15} color="#fff" />
+              <Text style={styles.lockBtnText}>Lock</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Avatar + info row */}
@@ -594,7 +650,8 @@ const styles = StyleSheet.create({
   hero:          { backgroundColor: Colors.primary, paddingHorizontal: 20, paddingBottom: 22 },
   heroTopRow:    { flexDirection: "row", alignItems: "center", justifyContent: "center", marginBottom: 18, position: "relative" },
   heroPageTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff" },
-  lockBtn:       { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: "rgba(255,255,255,0.45)", backgroundColor: "rgba(255,255,255,0.15)", position: "absolute", right: 0 },
+  portalBtn:     { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: "rgba(255,255,255,0.45)", backgroundColor: "rgba(255,255,255,0.15)" },
+  lockBtn:       { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: "rgba(255,255,255,0.45)", backgroundColor: "rgba(255,255,255,0.15)" },
   lockBtnText:   { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
   heroInfoRow:          { flexDirection: "row", alignItems: "center", gap: 16 },
