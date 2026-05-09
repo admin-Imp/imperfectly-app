@@ -1642,20 +1642,18 @@ async function generateAndShareCaseReportPdf(
   let stampSrc = "";
   if (expertProfile?.stampUrl) {
     try {
-      const origin = Platform.OS === "web" && typeof window !== "undefined"
-        ? window.location.origin
-        : `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
       const stampUrl = expertProfile.stampUrl.startsWith("http")
         ? expertProfile.stampUrl
-        : `${origin}${expertProfile.stampUrl}`;
+        : new URL(expertProfile.stampUrl, getApiUrl()).toString();
       const mime = stampUrl.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
       if (Platform.OS === "web") {
         const resp = await fetch(stampUrl);
         if (resp.ok) {
           const blob = await resp.blob();
-          stampSrc = await new Promise<string>((resolve) => {
+          stampSrc = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
             reader.onloadend = () => resolve(reader.result as string);
+            reader.onerror = reject;
             reader.readAsDataURL(blob);
           });
         }
@@ -1935,20 +1933,18 @@ async function generateAndSharePrescriptionPdf(
   let stampSrc = "";
   if (expertProfile?.stampUrl) {
     try {
-      const origin = Platform.OS === "web" && typeof window !== "undefined"
-        ? window.location.origin
-        : `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
       const stampUrl = expertProfile.stampUrl.startsWith("http")
         ? expertProfile.stampUrl
-        : `${origin}${expertProfile.stampUrl}`;
+        : new URL(expertProfile.stampUrl, getApiUrl()).toString();
       const mime = stampUrl.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
       if (Platform.OS === "web") {
         const resp = await fetch(stampUrl);
         if (resp.ok) {
           const blob = await resp.blob();
-          stampSrc = await new Promise<string>((resolve) => {
+          stampSrc = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
             reader.onloadend = () => resolve(reader.result as string);
+            reader.onerror = reject;
             reader.readAsDataURL(blob);
           });
         }
