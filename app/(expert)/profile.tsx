@@ -540,7 +540,7 @@ export default function ExpertProfile() {
         {/* ── Collapsible sections ──────────────────────────────────────── */}
 
         <CollapsibleCard
-          title="Profile"
+          title="Personal Details"
           icon="person-circle-outline"
           defaultOpen
           onEdit={() => setEditSection("profile")}
