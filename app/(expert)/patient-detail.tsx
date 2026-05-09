@@ -1892,6 +1892,7 @@ async function generateAndSharePrescriptionPdf(
   patient: PrivatePatient | null,
   expertProfile: ExpertProfile | undefined,
   mode: "view" | "download" = "view",
+  onHtml?: (html: string) => void,
 ): Promise<void> {
   const parseJson = (v: string | null | undefined) => {
     try { return v ? JSON.parse(v) : null; } catch { return null; }
@@ -2246,11 +2247,12 @@ table.mt tr.alt td{background-color:#f9f9f9 !important;}
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } else {
-      // View mode: open a new tab with the prescription HTML
-      const win = window.open("", "_blank");
-      if (win) {
-        win.document.write(html);
-        win.document.close();
+      // View mode: show inline if callback provided, otherwise new tab fallback
+      if (onHtml) {
+        onHtml(html);
+      } else {
+        const win = window.open("", "_blank");
+        if (win) { win.document.write(html); win.document.close(); }
       }
     }
   } else {
@@ -2296,6 +2298,10 @@ const rx = StyleSheet.create({
   rxFooterApprovedText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#2E7D32" },
   rxBadgeApproved: { backgroundColor: "#E8F5E9", borderWidth: 1, borderColor: "#A5D6A7" },
   rxBadgeTextApproved: { color: "#2E7D32" },
+  pdfPreviewContainer: { flex: 1, backgroundColor: "#fff" },
+  pdfPreviewHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: Colors.primary, paddingHorizontal: 16, paddingVertical: 14, paddingTop: 48 },
+  pdfPreviewTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" },
+  pdfPreviewClose: { width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" },
   rxViewPdfBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   rxBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20 },
   rxBadgeDraft: { backgroundColor: "#F5F5F5", borderWidth: 1, borderColor: "#E0E0E0" },
@@ -2431,6 +2437,7 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
   const [detailRx, setDetailRx] = useState<RxItem | null>(null);
   const [generatingPdfId, setGeneratingPdfId] = useState<number | null>(null);
   const [approvingId, setApprovingId] = useState<number | null>(null);
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
 
   const { data: rxList = [], isLoading } = useQuery<RxItem[]>({
     queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"],
@@ -2443,12 +2450,25 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
     if (generatingPdfId) return;
     setGeneratingPdfId(item.id);
     try {
-      await generateAndSharePrescriptionPdf(item, patient, expertProfile, "view");
+      if (Platform.OS === "web") {
+        await generateAndSharePrescriptionPdf(item, patient, expertProfile, "view", (html) => {
+          const blob = new Blob([html], { type: "text/html" });
+          const url = URL.createObjectURL(blob);
+          setPdfPreviewUrl(url);
+        });
+      } else {
+        await generateAndSharePrescriptionPdf(item, patient, expertProfile, "view");
+      }
     } catch (e: any) {
       if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not generate PDF. Please try again.");
     } finally {
       setGeneratingPdfId(null);
     }
+  };
+
+  const closePdfPreview = () => {
+    if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
+    setPdfPreviewUrl(null);
   };
 
   const handleDownloadPdf = async (item: RxItem) => {
@@ -2617,6 +2637,22 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
           approving={approvingId === detailRx.id}
         />
       ) : null}
+
+      {/* Inline PDF Preview Modal (web only) */}
+      <Modal visible={!!pdfPreviewUrl} animationType="slide" transparent={false} onRequestClose={closePdfPreview} statusBarTranslucent>
+        <View style={rx.pdfPreviewContainer}>
+          <View style={rx.pdfPreviewHeader}>
+            <Text style={rx.pdfPreviewTitle}>Prescription Preview</Text>
+            <TouchableOpacity style={rx.pdfPreviewClose} onPress={closePdfPreview} activeOpacity={0.75}>
+              <Ionicons name="close" size={20} color="#fff" />
+            </TouchableOpacity>
+          </View>
+          {pdfPreviewUrl && Platform.OS === "web" ? (
+            // @ts-ignore — iframe is web-only
+            <iframe src={pdfPreviewUrl} style={{ flex: 1, border: "none", width: "100%", height: "100%" }} title="Prescription Preview" />
+          ) : null}
+        </View>
+      </Modal>
     </>
   );
 }
