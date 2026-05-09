@@ -8,6 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import * as ImagePicker from "expo-image-picker";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { getApiUrl, apiRequest } from "@/lib/query-client";
@@ -35,7 +36,7 @@ const TIME_SLOTS = [
   "1:00 PM", "2:00 PM", "3:00 PM", "4:00 PM", "5:00 PM", "6:00 PM", "7:00 PM",
 ];
 
-type EditSection = "profile" | "specialties" | "skills" | "modes" | "languages";
+type EditSection = "profile" | "specialties" | "skills" | "modes" | "languages" | "medical";
 
 // ── CollapsibleCard ─────────────────────────────────────────────────────────
 function CollapsibleCard({
@@ -194,6 +195,11 @@ function SectionEditModal({
   // Modes
   const [modes, setModes] = useState<string[]>([]);
 
+  // Medical Record fields
+  const [registrationNumber, setRegistrationNumber] = useState("");
+  const [stampUri, setStampUri] = useState<string | null>(null);
+  const [stampUploading, setStampUploading] = useState(false);
+
   // Reset state whenever section changes
   useEffect(() => {
     setError("");
@@ -211,8 +217,44 @@ function SectionEditModal({
       setTags(expert.languages ?? []);
     } else if (section === "modes") {
       setModes(expert.consultationModes ?? []);
+    } else if (section === "medical") {
+      setRegistrationNumber(expert.registrationNumber ?? "");
+      setStampUri(expert.stampUrl ? resolveUrl(expert.stampUrl) : null);
     }
   }, [section]);
+
+  const pickStamp = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) { Alert.alert("Permission needed", "Please allow photo library access."); return; }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: "images", quality: 0.8, allowsEditing: false });
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+    setStampUri(asset.uri);
+    setStampUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("stamp", { uri: asset.uri, name: "stamp.jpg", type: asset.mimeType ?? "image/jpeg" } as any);
+      const apiBase = getApiUrl();
+      const { default: AsyncStorage } = await import("@react-native-async-storage/async-storage");
+      const token = await AsyncStorage.getItem("expertToken");
+      const res = await fetch(new URL("/api/expert/stamp", apiBase).toString(), {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setStampUri(resolveUrl(data.url));
+        qc.invalidateQueries({ queryKey: ["/api/expert/me"] });
+      } else {
+        Alert.alert("Upload failed", "Could not upload stamp. Try again.");
+      }
+    } catch {
+      Alert.alert("Upload failed", "Could not upload stamp. Try again.");
+    } finally {
+      setStampUploading(false);
+    }
+  };
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -228,6 +270,8 @@ function SectionEditModal({
         payload = { languages: tags };
       } else if (section === "modes") {
         payload = { consultationModes: modes };
+      } else if (section === "medical") {
+        payload = { registrationNumber: registrationNumber.trim() || null };
       }
       const res = await apiRequest("PUT", "/api/expert/profile", payload);
       if (!res.ok) {
@@ -250,6 +294,7 @@ function SectionEditModal({
     skills: "Edit Skills",
     modes: "Edit Consultation Modes",
     languages: "Edit Languages",
+    medical: "Edit Medical Record",
   };
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
@@ -353,6 +398,51 @@ function SectionEditModal({
                     </TouchableOpacity>
                   );
                 })}
+              </View>
+            ) : null}
+
+            {/* Medical Record */}
+            {section === "medical" ? (
+              <View style={{ gap: 14 }}>
+                <View style={em.fieldGroup}>
+                  <Text style={em.label}>Expert Registration Number</Text>
+                  <TextInput
+                    style={em.input}
+                    value={registrationNumber}
+                    onChangeText={setRegistrationNumber}
+                    placeholder="e.g. MCI-12345-2019"
+                    placeholderTextColor={Colors.textLight}
+                    autoCapitalize="characters"
+                  />
+                </View>
+
+                <View style={em.fieldGroup}>
+                  <Text style={em.label}>Expert Stamp</Text>
+                  <TouchableOpacity
+                    style={em.stampUploadBox}
+                    onPress={pickStamp}
+                    activeOpacity={0.8}
+                    disabled={stampUploading}
+                  >
+                    {stampUploading ? (
+                      <ActivityIndicator color={Colors.primary} size="small" />
+                    ) : stampUri ? (
+                      <View style={em.stampPreviewWrap}>
+                        <Image source={{ uri: stampUri }} style={em.stampPreview} resizeMode="contain" />
+                        <View style={em.stampChangeOverlay}>
+                          <Ionicons name="camera-outline" size={16} color="#fff" />
+                          <Text style={em.stampChangeText}>Change</Text>
+                        </View>
+                      </View>
+                    ) : (
+                      <View style={em.stampPlaceholder}>
+                        <Ionicons name="cloud-upload-outline" size={28} color={Colors.primary} />
+                        <Text style={em.stampPlaceholderText}>Tap to upload stamp</Text>
+                        <Text style={em.stampPlaceholderSub}>PNG or JPG — white background preferred</Text>
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                </View>
               </View>
             ) : null}
 
@@ -549,6 +639,33 @@ export default function ExpertProfile() {
           <InfoRow icon="person-outline" label="Registered Name" value={expert?.name} />
           <InfoRow icon="location-outline" label="Location" value={[expert?.area, expert?.city].filter(Boolean).join(", ")} />
           <InfoRow icon="pin-outline" label="Pincode" value={expert?.pincode} />
+        </CollapsibleCard>
+
+        <CollapsibleCard
+          title="Medical Record"
+          icon="medkit-outline"
+          onEdit={() => setEditSection("medical")}
+        >
+          <InfoRow
+            icon="ribbon-outline"
+            label="Registration Number"
+            value={expert?.registrationNumber || undefined}
+          />
+          {expert?.stampUrl ? (
+            <View style={{ paddingTop: 12 }}>
+              <Text style={[styles.infoLabel, { marginBottom: 8 }]}>Expert Stamp</Text>
+              <Image
+                source={{ uri: resolveUrl(expert.stampUrl) ?? undefined }}
+                style={styles.stampThumb}
+                resizeMode="contain"
+              />
+            </View>
+          ) : (
+            <View style={{ paddingTop: 12 }}>
+              <Text style={[styles.infoLabel, { marginBottom: 6 }]}>Expert Stamp</Text>
+              <Text style={styles.emptyHint}>No stamp uploaded yet.</Text>
+            </View>
+          )}
         </CollapsibleCard>
 
         {(expert?.specialties?.length ?? 0) > 0 ? (
@@ -761,6 +878,14 @@ const em = StyleSheet.create({
   error: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.error, textAlign: "center", marginTop: 8 },
   saveBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 16, marginTop: 24 },
   saveBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  stampUploadBox: { borderWidth: 1.5, borderColor: Colors.border, borderStyle: "dashed", borderRadius: 14, backgroundColor: "#FFFAF7", overflow: "hidden", minHeight: 140, justifyContent: "center", alignItems: "center" },
+  stampPreviewWrap: { width: "100%", alignItems: "center", paddingVertical: 12, position: "relative" },
+  stampPreview: { width: 200, height: 120 },
+  stampChangeOverlay: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 8, backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 },
+  stampChangeText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  stampPlaceholder: { alignItems: "center", gap: 6, padding: 24 },
+  stampPlaceholderText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  stampPlaceholderSub: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center" },
 });
 
 // ── Screen styles ────────────────────────────────────────────────────────────
@@ -820,4 +945,5 @@ const styles = StyleSheet.create({
   logoutText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.error },
   policyText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 20, paddingTop: 10 },
   policyHeading: { fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  stampThumb: { width: 180, height: 110, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: "#f9f9f9" },
 });

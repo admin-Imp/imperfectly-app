@@ -665,7 +665,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put("/api/expert/profile", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;
-      const allowed = ["name", "photoUrl", "area", "city", "pincode", "experienceYears", "skills", "consultationModes", "specialties", "languages", "consultationFee", "expertType", "qualifications"];
+      const allowed = ["name", "photoUrl", "area", "city", "pincode", "experienceYears", "skills", "consultationModes", "specialties", "languages", "consultationFee", "expertType", "qualifications", "registrationNumber", "stampUrl"];
       const updates: Record<string, any> = {};
       for (const key of allowed) {
         if (key in req.body) updates[key] = req.body[key];
@@ -1310,6 +1310,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const updated = await storage.updateExpertPrivatePatient(id, doctorId, { profilePhoto: photoUrl });
       if (!updated) return res.status(404).json({ error: "Patient not found" });
       res.json({ url: photoUrl, patient: updated });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/expert/stamp", expertAuth, upload.single("stamp"), async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+      const ext = req.file.mimetype === "image/png" ? "png" : req.file.mimetype === "image/webp" ? "webp" : "jpg";
+      const filename = `expert_stamp_${doctorId}_${Date.now()}.${ext}`;
+      const filepath = path.join(process.cwd(), "uploads", filename);
+      const { writeFileSync, mkdirSync } = await import("fs");
+      mkdirSync(path.join(process.cwd(), "uploads"), { recursive: true });
+      writeFileSync(filepath, req.file.buffer);
+      const stampUrl = `/uploads/${filename}`;
+      await storage.updateDoctor(doctorId, { stampUrl });
+      res.json({ url: stampUrl });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

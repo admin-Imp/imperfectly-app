@@ -136,6 +136,8 @@ export const doctors = pgTable("doctors", {
   // (pairExpertsWithPatientProfiles) creates or links the matching user
   // row, then sets this column.
   userId: varchar("user_id").references(() => users.id),
+  registrationNumber: text("registration_number"),
+  stampUrl: text("stamp_url"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
