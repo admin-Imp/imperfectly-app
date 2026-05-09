@@ -1917,7 +1917,7 @@ const rx = StyleSheet.create({
   draftBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
   pdfBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: "#fff" },
   pdfBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
-  submitBtn: { flex: 1.5, paddingVertical: 12, borderRadius: 10, backgroundColor: Colors.primary, alignItems: "center" },
+  submitBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: Colors.primary, alignItems: "center" },
   submitBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
   // Edit draft button (in detail modal header)
