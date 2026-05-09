@@ -1495,6 +1495,9 @@ const rx = StyleSheet.create({
   rxCardDate: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginBottom: 2 },
   rxCardCC: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
   rxCardFollowUp: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 4 },
+  rxCardFooter: { flexDirection: "row", justifyContent: "flex-end", marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.borderLight },
+  rxViewPdfBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primary + "10" },
+  rxViewPdfBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   rxBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20 },
   rxBadgeDraft: { backgroundColor: "#F5F5F5", borderWidth: 1, borderColor: "#E0E0E0" },
   rxBadgeSubmitted: { backgroundColor: "#E8F5E9", borderWidth: 1, borderColor: "#A5D6A7" },
@@ -1677,6 +1680,18 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
             <Text style={rx.rxCardDate}>{format(new Date(item.createdAt), "dd MMM yyyy, hh:mm a")}</Text>
             {item.chiefComplaint ? <Text style={rx.rxCardCC} numberOfLines={1}>C/O: {item.chiefComplaint}</Text> : null}
             {item.nextFollowUp ? <Text style={rx.rxCardFollowUp}>Follow-up: {item.nextFollowUp}</Text> : null}
+            {item.status === "submitted" && (
+              <View style={rx.rxCardFooter}>
+                <TouchableOpacity
+                  style={rx.rxViewPdfBtn}
+                  onPress={(e) => { e.stopPropagation(); setDetailRx(item); }}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="document-text-outline" size={14} color={Colors.primary} />
+                  <Text style={rx.rxViewPdfBtnText}>View PDF</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </TouchableOpacity>
         ))
       )}
