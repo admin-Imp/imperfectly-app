@@ -2946,6 +2946,9 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
   const [psychiatricConsult, setPsychiatricConsult] = useState<"Yes" | "No">("No");
   const [psychiatricOption, setPsychiatricOption] = useState<string>("is recommended (for medication assessment)");
   const [psychiatricDropOpen, setPsychiatricDropOpen] = useState<string | null>(null);
+  const [familyInvolvement, setFamilyInvolvement] = useState<"Yes" | "No">("No");
+  const [riskSupport, setRiskSupport] = useState<"Yes" | "No">("No");
+  const [progressReview, setProgressReview] = useState<"Yes" | "No">("No");
 
   const reset = () => {
     setTitle(""); setReportDate(today); setChiefComplaint("");
@@ -2957,6 +2960,7 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
     setPsychoInclude("Yes"); setPsychoSession("4–6 Sessions"); setPsychoDropOpen(null);
     setFurtherEvaluation("No");
     setPsychiatricConsult("No"); setPsychiatricOption("is recommended (for medication assessment)"); setPsychiatricDropOpen(null);
+    setFamilyInvolvement("No"); setRiskSupport("No"); setProgressReview("No");
   };
 
   const handleClose = () => { reset(); onClose(); };
@@ -2986,7 +2990,7 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
     ].join(" ");
     const riskScreening = JSON.stringify({ suicidalIdeation, selfHarmRisk, immediateConcerns: immediateConcerns.trim() || null });
     const clinicalImpression = JSON.stringify({ ciSeverity, ciDuration, ciFunctioningArea, ciDiagnosis });
-    const psychotherapyPlan = JSON.stringify({ include: psychoInclude, sessionPlan: psychoInclude === "Yes" ? psychoSession : null, furtherEvaluation, psychiatricConsult: psychiatricConsult === "Yes" ? psychiatricOption : null });
+    const psychotherapyPlan = JSON.stringify({ include: psychoInclude, sessionPlan: psychoInclude === "Yes" ? psychoSession : null, furtherEvaluation, psychiatricConsult: psychiatricConsult === "Yes" ? psychiatricOption : null, familyInvolvement, riskSupport, progressReview });
     try {
       const res = await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
         title, reportDate, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate,
@@ -3307,6 +3311,72 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
                   </Text>
                 </View>
               </>
+            ) : null}
+          </View>
+
+          {/* Family Involvement card */}
+          <View style={[cr.rfCard, { marginTop: 8 }]}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: familyInvolvement === "Yes" ? 10 : 0 }}>
+              <Text style={[cr.rfSubHeading, { marginBottom: 0 }]}>Family Involvement</Text>
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                {(["Yes", "No"] as const).map(opt => {
+                  const active = familyInvolvement === opt;
+                  return (
+                    <TouchableOpacity key={opt} style={[cr.rfToggleChip, active && cr.rfToggleChipActive, { paddingHorizontal: 12, paddingVertical: 5 }]} onPress={() => setFamilyInvolvement(opt)} activeOpacity={0.8}>
+                      <Text style={[cr.rfToggleChipText, active && cr.rfToggleChipTextActive, { fontSize: 11 }]}>{opt}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+            {familyInvolvement === "Yes" ? (
+              <View style={cr.rfSentenceBox}>
+                <Text style={cr.ciSentence}>Where appropriate, involving family members or significant others in the process may be helpful in providing additional support and improving understanding of the client's needs.</Text>
+              </View>
+            ) : null}
+          </View>
+
+          {/* Risk & Support card */}
+          <View style={[cr.rfCard, { marginTop: 8 }]}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: riskSupport === "Yes" ? 10 : 0 }}>
+              <Text style={[cr.rfSubHeading, { marginBottom: 0 }]}>Risk & Support</Text>
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                {(["Yes", "No"] as const).map(opt => {
+                  const active = riskSupport === opt;
+                  return (
+                    <TouchableOpacity key={opt} style={[cr.rfToggleChip, active && cr.rfToggleChipActive, { paddingHorizontal: 12, paddingVertical: 5 }]} onPress={() => setRiskSupport(opt)} activeOpacity={0.8}>
+                      <Text style={[cr.rfToggleChipText, active && cr.rfToggleChipTextActive, { fontSize: 11 }]}>{opt}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+            {riskSupport === "Yes" ? (
+              <View style={cr.rfSentenceBox}>
+                <Text style={cr.ciSentence}>If at any point the client experiences a significant increase in distress, troubling thoughts, or difficulty coping, it is important to seek immediate professional support or reach out to a trusted support system.</Text>
+              </View>
+            ) : null}
+          </View>
+
+          {/* Progress Review card */}
+          <View style={[cr.rfCard, { marginTop: 8 }]}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: progressReview === "Yes" ? 10 : 0 }}>
+              <Text style={[cr.rfSubHeading, { marginBottom: 0 }]}>Progress Review</Text>
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                {(["Yes", "No"] as const).map(opt => {
+                  const active = progressReview === opt;
+                  return (
+                    <TouchableOpacity key={opt} style={[cr.rfToggleChip, active && cr.rfToggleChipActive, { paddingHorizontal: 12, paddingVertical: 5 }]} onPress={() => setProgressReview(opt)} activeOpacity={0.8}>
+                      <Text style={[cr.rfToggleChipText, active && cr.rfToggleChipTextActive, { fontSize: 11 }]}>{opt}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+            {progressReview === "Yes" ? (
+              <View style={cr.rfSentenceBox}>
+                <Text style={cr.ciSentence}>Progress should be reviewed periodically, and the plan can be adjusted to ensure that the support remains relevant and helpful to the client's needs.</Text>
+              </View>
             ) : null}
           </View>
 
