@@ -1528,12 +1528,26 @@ async function generateAndSharePrescriptionPdf(
       const stampUrl = expertProfile.stampUrl.startsWith("http")
         ? expertProfile.stampUrl
         : `https://${process.env.EXPO_PUBLIC_DOMAIN}${expertProfile.stampUrl}`;
-      const tmpPath = FileSystem.cacheDirectory + "stamp_tmp.jpg";
-      const dl = await FileSystem.downloadAsync(stampUrl, tmpPath);
-      if (dl.status === 200) {
-        const b64 = await FileSystem.readAsStringAsync(dl.uri, { encoding: FileSystem.EncodingType.Base64 });
-        const mime = stampUrl.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
-        stampSrc = `data:${mime};base64,${b64}`;
+      const mime = stampUrl.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
+      if (Platform.OS === "web") {
+        // On web, use fetch + FileReader to convert to base64
+        const resp = await fetch(stampUrl);
+        if (resp.ok) {
+          const blob = await resp.blob();
+          stampSrc = await new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result as string);
+            reader.readAsDataURL(blob);
+          });
+        }
+      } else {
+        // On native, use expo-file-system
+        const tmpPath = FileSystem.cacheDirectory + "stamp_tmp.jpg";
+        const dl = await FileSystem.downloadAsync(stampUrl, tmpPath);
+        if (dl.status === 200) {
+          const b64 = await FileSystem.readAsStringAsync(dl.uri, { encoding: FileSystem.EncodingType.Base64 });
+          stampSrc = `data:${mime};base64,${b64}`;
+        }
       }
     } catch { /* omit */ }
   }
