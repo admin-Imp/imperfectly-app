@@ -1500,11 +1500,11 @@ async function generateAndSharePrescriptionPdf(
 
   let logoSrc = "";
   try {
-    const asset = Asset.fromModule(require("../../assets/logo.jpg"));
+    const asset = Asset.fromModule(require("../../assets/logo.png"));
     await asset.downloadAsync();
     if (asset.localUri) {
       const b64 = await FileSystem.readAsStringAsync(asset.localUri, { encoding: FileSystem.EncodingType.Base64 });
-      logoSrc = `data:image/jpeg;base64,${b64}`;
+      logoSrc = `data:image/png;base64,${b64}`;
     }
   } catch { /* logo load failed — omit */ }
 
@@ -1542,9 +1542,7 @@ async function generateAndSharePrescriptionPdf(
 body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#222;background:#fff;}
 .page{width:595px;margin:0 auto;padding:32px 40px 24px;}
 .hdr{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;}
-.logo-wrap img{width:72px;height:auto;display:block;}
-.brand{font-size:13px;font-weight:bold;letter-spacing:1px;margin-top:5px;}
-.tagline{font-size:7.5px;color:#888;letter-spacing:0.4px;}
+.logo-wrap img{width:110px;height:auto;display:block;}
 .rx-meta{text-align:right;font-size:10.5px;line-height:1.7;}
 hr{border:none;border-top:1px solid #bbb;margin:12px 0;}
 .two-col{display:flex;gap:48px;margin-bottom:2px;}
@@ -1575,9 +1573,7 @@ table.mt td{padding:6px 7px;border-bottom:1px solid #e8e8e8;vertical-align:top;}
 <div class="page">
   <div class="hdr">
     <div>
-      ${logoSrc ? `<div class="logo-wrap"><img src="${logoSrc}" alt="Imperfectly"/></div>` : ""}
-      <div class="brand">IMPERFECTLY</div>
-      <div class="tagline">ADD PERFECTLY MINE MISSION</div>
+      ${logoSrc ? `<div class="logo-wrap"><img src="${logoSrc}" alt="Imperfectly"/></div>` : `<div style="font-size:15px;font-weight:bold;letter-spacing:1px;">IMPERFECTLY</div><div style="font-size:8px;color:#888;">FOR PERFECT MIND WISDOM</div>`}
     </div>
     <div class="rx-meta">
       <div>Date: <strong>${format(new Date(rxItem.createdAt), "dd MMMM yyyy")}</strong></div>
