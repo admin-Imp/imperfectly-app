@@ -10,6 +10,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { format, addDays, parseISO, subDays, isAfter, startOfDay } from "date-fns";
 import * as ImagePicker from "expo-image-picker";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
 import Colors from "@/constants/colors";
 import { apiRequest, getApiUrl } from "@/lib/query-client";
 
@@ -1578,6 +1580,10 @@ const rx = StyleSheet.create({
   editDraftBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: Colors.primary },
   editDraftBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
+  // Download PDF button (in submitted detail bottom bar)
+  pdfDownloadBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 14, borderRadius: 12, backgroundColor: Colors.primary },
+  pdfDownloadBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
+
   // Detail (read-only) view
   detailText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, marginBottom: 4, lineHeight: 20 },
   detailTextLight: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2, lineHeight: 18 },
@@ -2060,6 +2066,8 @@ function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClo
   visible: boolean; prescription: RxItem | null; patient: PrivatePatient | null; onClose: () => void; onEdit: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const [generatingPdf, setGeneratingPdf] = useState(false);
+
   if (!rxItem) return null;
 
   const parseJson = (v: string | null | undefined) => {
@@ -2072,6 +2080,67 @@ function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClo
   const therapyData = parseJson(rxItem.therapyAdvised);
 
   const vitalsLabels: Record<string, string> = { height: "Height", weight: "Weight", temperature: "Temperature", pulse: "Pulse", spo2: "SpO2", bp: "BP" };
+
+  const handleDownloadPdf = async () => {
+    setGeneratingPdf(true);
+    try {
+      const medsHtml = medsData.length > 0
+        ? `<table class="meds-table"><thead><tr><th>#</th><th>Medicine</th><th>Strength</th><th>Dose</th><th>Frequency</th><th>Duration</th></tr></thead><tbody>${medsData.map((m, i) => `<tr><td>${i + 1}</td><td><strong>${m.name || "—"}</strong>${m.instructions ? `<br/><span class="note">${m.instructions}</span>` : ""}</td><td>${m.strength || "—"}</td><td>${m.dose || "—"}</td><td>${m.frequency || "—"}</td><td>${m.duration || "—"}</td></tr>`).join("")}</tbody></table>`
+        : "<p>No medications recorded.</p>";
+      const vSection = vitals ? Object.entries(vitals).filter(([, v]) => v).map(([k, v]) => `<span class="vital-chip"><strong>${vitalsLabels[k] || k}:</strong> ${v}</span>`).join(" ") : "";
+      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>
+        body{font-family:Arial,sans-serif;color:#222;margin:0;padding:0;}
+        .page{max-width:700px;margin:0 auto;padding:32px 28px;}
+        .header{background:#FF6B22;color:#fff;border-radius:10px;padding:18px 24px;margin-bottom:24px;}
+        .header h1{margin:0;font-size:22px;letter-spacing:0.5px;}
+        .header p{margin:4px 0 0;font-size:13px;opacity:0.9;}
+        .badge{display:inline-block;background:#fff;color:#FF6B22;border-radius:20px;padding:3px 14px;font-size:12px;font-weight:bold;margin-top:8px;}
+        .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:0;}
+        .grid-item{background:#FFF7F3;border-radius:8px;padding:10px 12px;}
+        .grid-item label{display:block;font-size:11px;color:#888;margin-bottom:2px;}
+        .grid-item span{font-size:14px;font-weight:600;color:#222;}
+        .section{background:#fff;border:1px solid #F0E8E0;border-radius:10px;padding:14px 16px;margin-bottom:12px;}
+        .section h3{margin:0 0 8px;font-size:13px;color:#FF6B22;text-transform:uppercase;letter-spacing:0.5px;}
+        .section p{margin:0;font-size:13px;line-height:1.6;color:#333;}
+        .vital-chip{display:inline-block;background:#FFF7F3;border:1px solid #FFD4B8;border-radius:6px;padding:4px 10px;margin:3px;font-size:12px;}
+        .meds-table{width:100%;border-collapse:collapse;font-size:12px;}
+        .meds-table th{background:#FF6B22;color:#fff;padding:8px 10px;text-align:left;}
+        .meds-table td{padding:8px 10px;border-bottom:1px solid #F0E8E0;vertical-align:top;}
+        .meds-table tr:nth-child(even) td{background:#FFFBF9;}
+        .note{color:#888;font-size:11px;}
+        .footer{margin-top:24px;text-align:center;font-size:11px;color:#aaa;border-top:1px solid #F0E8E0;padding-top:12px;}
+      </style></head><body><div class="page">
+        <div class="header">
+          <h1>Imperfectly — ePrescription</h1>
+          <p>${rxItem.consultationType || "Consultation"} &nbsp;·&nbsp; ${format(new Date(rxItem.createdAt), "dd MMM yyyy, hh:mm a")}</p>
+          <span class="badge">Submitted</span>
+        </div>
+        <div class="section"><h3>Patient Details</h3>
+          <div class="grid">
+            <div class="grid-item"><label>Name</label><span>${patient?.name || "—"}</span></div>
+            <div class="grid-item"><label>Age</label><span>${patient?.age ?? "—"}</span></div>
+            <div class="grid-item"><label>Gender</label><span>${patient?.gender || "—"}</span></div>
+          </div>
+        </div>
+        ${vSection ? `<div class="section"><h3>Patient Vitals</h3><p>${vSection}</p></div>` : ""}
+        ${rxItem.chiefComplaint ? `<div class="section"><h3>Chief Complaint</h3><p>${rxItem.chiefComplaint}</p></div>` : ""}
+        ${comorbData ? `<div class="section"><h3>Physical Comorbidities</h3><p>${[...(comorbData.selected || []), comorbData.other].filter(Boolean).join(", ") || "—"}</p></div>` : ""}
+        ${rxItem.pastTreatmentHistory ? `<div class="section"><h3>Past Treatment History</h3><p>${rxItem.pastTreatmentHistory}</p></div>` : ""}
+        ${rxItem.provisionalDiagnosis ? `<div class="section"><h3>Provisional Diagnosis (Dx)</h3><p>${rxItem.provisionalDiagnosis}</p></div>` : ""}
+        <div class="section"><h3>Rx — Medications</h3>${medsHtml}</div>
+        ${invData ? `<div class="section"><h3>Investigations Advised</h3><p>${[...(invData.selected || []), invData.other].filter(Boolean).join(", ") || "—"}</p></div>` : ""}
+        ${therapyData ? `<div class="section"><h3>Therapy Advised</h3><p>${[...(therapyData.selected || []), therapyData.other].filter(Boolean).join(", ") || "—"}</p></div>` : ""}
+        ${rxItem.nextFollowUp ? `<div class="section"><h3>Next Follow-up</h3><p>${rxItem.nextFollowUp}</p></div>` : ""}
+        <div class="footer">Generated by Imperfectly · ${format(new Date(), "dd MMM yyyy")}</div>
+      </div></body></html>`;
+      const { uri } = await Print.printToFileAsync({ html, base64: false });
+      await Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: "Save Prescription PDF", UTI: "com.adobe.pdf" });
+    } catch (e: any) {
+      if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not generate PDF. Please try again.");
+    } finally {
+      setGeneratingPdf(false);
+    }
+  };
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
@@ -2173,8 +2242,21 @@ function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClo
             </View>
           ) : null}
 
-          <View style={{ height: 40 }} />
+          <View style={{ height: rxItem.status === "submitted" ? 100 : 40 }} />
         </ScrollView>
+
+        {rxItem.status === "submitted" ? (
+          <View style={[rx.actionBar, { paddingBottom: insets.bottom + 8 }]}>
+            <TouchableOpacity style={rx.pdfDownloadBtn} onPress={handleDownloadPdf} disabled={generatingPdf} activeOpacity={0.8}>
+              {generatingPdf ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Ionicons name="download-outline" size={18} color="#fff" />
+              )}
+              <Text style={rx.pdfDownloadBtnText}>{generatingPdf ? "Generating…" : "Download PDF"}</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
       </View>
     </Modal>
   );
