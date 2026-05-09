@@ -229,6 +229,7 @@ export async function getSyncStats(): Promise<{
   failed: number;
   oldestPendingAge: number | null;
   lastDeliveredAt: Date | null;
+  stuckCount: number;
 }> {
   const { sql: rawSql } = await import("drizzle-orm");
   const rows = await db
@@ -259,7 +260,10 @@ export async function getSyncStats(): Promise<{
     }
   }
 
-  return { pending, delivered, failed, oldestPendingAge, lastDeliveredAt };
+  const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+  const stuck = await getStuckEventCounts(TWO_HOURS_MS);
+
+  return { pending, delivered, failed, oldestPendingAge, lastDeliveredAt, stuckCount: stuck.total };
 }
 
 // Returns the count of events that are still pending or failed and whose
