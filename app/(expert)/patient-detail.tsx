@@ -1948,7 +1948,7 @@ const rx = StyleSheet.create({
   medCardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   medCardNum: { fontSize: 12, fontFamily: "Inter_700Bold", color: Colors.primary },
   medInput: { borderWidth: 1.5, borderColor: Colors.primary + "40", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, backgroundColor: "#fff", marginBottom: 8 },
-  medRow2: { flexDirection: "row", overflow: "hidden" },
+  medRow2: { flexDirection: "row", gap: 8, marginBottom: 8 },
 
   // Follow-up chips
   followUpChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
@@ -2407,12 +2407,12 @@ function PrescriptionModal({ visible, patient, editRx, onClose, onSaved }: {
                   </View>
                   <TextInput style={rx.medInput} value={med.name} onChangeText={v => updateMed(med.id, "name", v)} placeholder="Medicine name" placeholderTextColor={Colors.textLight} />
                   <View style={rx.medRow2}>
-                    <TextInput style={[rx.medInput, { flex: 1, marginRight: 8 }]} value={med.strength} onChangeText={v => updateMed(med.id, "strength", v)} placeholder="Strength" placeholderTextColor={Colors.textLight} />
-                    <TextInput style={[rx.medInput, { flex: 1 }]} value={med.dose} onChangeText={v => updateMed(med.id, "dose", v)} placeholder="Dose" placeholderTextColor={Colors.textLight} />
+                    <TextInput style={[rx.medInput, { flex: 1, marginBottom: 0 }]} value={med.strength} onChangeText={v => updateMed(med.id, "strength", v)} placeholder="Strength" placeholderTextColor={Colors.textLight} />
+                    <TextInput style={[rx.medInput, { flex: 1, marginBottom: 0 }]} value={med.dose} onChangeText={v => updateMed(med.id, "dose", v)} placeholder="Dose" placeholderTextColor={Colors.textLight} />
                   </View>
                   <View style={rx.medRow2}>
-                    <TextInput style={[rx.medInput, { flex: 1, marginRight: 8 }]} value={med.frequency} onChangeText={v => updateMed(med.id, "frequency", v)} placeholder="Frequency" placeholderTextColor={Colors.textLight} />
-                    <TextInput style={[rx.medInput, { flex: 1 }]} value={med.duration} onChangeText={v => updateMed(med.id, "duration", v)} placeholder="Duration" placeholderTextColor={Colors.textLight} />
+                    <TextInput style={[rx.medInput, { flex: 1, marginBottom: 0 }]} value={med.frequency} onChangeText={v => updateMed(med.id, "frequency", v)} placeholder="Frequency" placeholderTextColor={Colors.textLight} />
+                    <TextInput style={[rx.medInput, { flex: 1, marginBottom: 0 }]} value={med.duration} onChangeText={v => updateMed(med.id, "duration", v)} placeholder="Duration" placeholderTextColor={Colors.textLight} />
                   </View>
                   <TextInput style={rx.medInput} value={med.instructions} onChangeText={v => updateMed(med.id, "instructions", v)} placeholder="Instructions (optional)" placeholderTextColor={Colors.textLight} />
                 </View>
