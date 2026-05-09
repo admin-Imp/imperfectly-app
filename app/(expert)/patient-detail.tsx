@@ -1621,8 +1621,8 @@ body{
 .top-bar{height:6px;background-color:#FF6B22 !important;width:100%;}
 
 /* ── Header ── */
-.hdr{display:flex;justify-content:space-between;align-items:flex-start;padding:20px 36px 16px;}
-.logo-img{width:120px;height:auto;display:block;}
+.hdr{display:flex;justify-content:center;align-items:center;padding:20px 36px 16px;}
+.logo-img{width:80px;height:auto;display:block;}
 .logo-fallback{font-size:17px;font-weight:bold;color:#FF6B22 !important;letter-spacing:1px;line-height:1.2;}
 .logo-tag{font-size:7px;color:#999;letter-spacing:0.5px;margin-top:2px;}
 .clinic-block{text-align:right;}
@@ -1723,17 +1723,9 @@ table.mt tr.alt td{background-color:#FFF3EE !important;}
 
   <!-- HEADER -->
   <div class="hdr">
-    <div>
-      ${logoSrc
-        ? `<img src="${logoSrc}" class="logo-img" alt="Imperfectly"/>`
-        : `<div class="logo-fallback">IMPERFECTLY</div><div class="logo-tag">FOR PERFECT MIND WISDOM</div>`}
-    </div>
-    <div class="clinic-block">
-      <div class="clinic-name">Imperfectly Tech Pvt. Ltd.</div>
-      <div class="clinic-line">C-140, Sector 2, Palam Vihar, Gurugram, Haryana 122017</div>
-      <div class="clinic-line">+91 8448073838 &nbsp;&middot;&nbsp; hello@imperfectly.co</div>
-      <div class="clinic-line">www.imperfectly.co</div>
-    </div>
+    ${logoSrc
+      ? `<img src="${logoSrc}" class="logo-img" alt="Imperfectly"/>`
+      : `<div class="logo-fallback">IMPERFECTLY</div><div class="logo-tag">FOR PERFECT MIND WISDOM</div>`}
   </div>
   <div class="hdr-divider"></div>
 
