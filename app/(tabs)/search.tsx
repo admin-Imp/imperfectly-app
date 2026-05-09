@@ -18,7 +18,7 @@ function resolveUrl(url: string | null | undefined): string | null {
   try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
 }
 
-const EXPERT_TYPES = ["All", "Psychiatrist", "Psychologist", "Therapist", "Counselor", "Life Coach", "Neurologist", "Nutritionist", "Child Specialist"];
+const EXPERT_TYPES = ["All", "Psychiatrist", "Psychologist", "Counselor", "General Physician", "Nutritionist", "Child Specialist"];
 const MODES = ["All Modes", "Online", "Offline", "Both"];
 const QUALIFICATIONS = [
   "All", "MBBS", "MD (Psychiatry)", "MD (Neurology)", "MD (Pediatrics)",
