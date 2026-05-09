@@ -1496,6 +1496,7 @@ async function generateAndSharePrescriptionPdf(
   rxItem: RxItem,
   patient: PrivatePatient | null,
   expertProfile: ExpertProfile | undefined,
+  mode: "view" | "download" = "view",
 ): Promise<void> {
   const parseJson = (v: string | null | undefined) => {
     try { return v ? JSON.parse(v) : null; } catch { return null; }
@@ -1834,11 +1835,26 @@ table.mt tr.alt td{background-color:#f9f9f9 !important;}
 </body></html>`;
 
   if (Platform.OS === "web") {
-    // On web, open a new tab and write the prescription HTML directly into it
-    const win = window.open("", "_blank");
-    if (win) {
-      win.document.write(html);
-      win.document.close();
+    if (mode === "download") {
+      // Trigger a file download of the prescription HTML
+      const blob = new Blob([html], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const rxYear = new Date(rxItem.createdAt).getFullYear();
+      const rxNo = `IMP-${rxYear}-${String(rxItem.id).padStart(4, "0")}`;
+      a.href = url;
+      a.download = `prescription-${rxNo}.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } else {
+      // View mode: open a new tab with the prescription HTML
+      const win = window.open("", "_blank");
+      if (win) {
+        win.document.write(html);
+        win.document.close();
+      }
     }
   } else {
     // On native, generate a real PDF file and open it in the system viewer (Quick Look on iOS)
@@ -2016,9 +2032,21 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
     if (generatingPdfId) return;
     setGeneratingPdfId(item.id);
     try {
-      await generateAndSharePrescriptionPdf(item, patient, expertProfile);
+      await generateAndSharePrescriptionPdf(item, patient, expertProfile, "view");
     } catch (e: any) {
       if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not generate PDF. Please try again.");
+    } finally {
+      setGeneratingPdfId(null);
+    }
+  };
+
+  const handleDownloadPdf = async (item: RxItem) => {
+    if (generatingPdfId) return;
+    setGeneratingPdfId(item.id);
+    try {
+      await generateAndSharePrescriptionPdf(item, patient, expertProfile, "download");
+    } catch (e: any) {
+      if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not download PDF. Please try again.");
     } finally {
       setGeneratingPdfId(null);
     }
@@ -2062,14 +2090,14 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
               {item.status === "submitted" ? (
                 <TouchableOpacity
                   style={rx.rxViewPdfBtn}
-                  onPress={(e) => { e.stopPropagation(); handleViewPdf(item); }}
+                  onPress={(e) => { e.stopPropagation(); handleDownloadPdf(item); }}
                   activeOpacity={0.75}
                   disabled={generatingPdfId === item.id}
                 >
                   {generatingPdfId === item.id
                     ? <ActivityIndicator size={14} color={Colors.primary} />
-                    : <Ionicons name="document-text-outline" size={14} color={Colors.primary} />}
-                  <Text style={rx.rxViewPdfBtnText}>{generatingPdfId === item.id ? "Generating…" : "View PDF"}</Text>
+                    : <Ionicons name="download-outline" size={14} color={Colors.primary} />}
+                  <Text style={rx.rxViewPdfBtnText}>{generatingPdfId === item.id ? "Generating…" : "Download"}</Text>
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity
