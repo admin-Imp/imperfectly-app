@@ -423,6 +423,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       } catch (e: any) {
         console.error("[register] welcome bonus failed for user", user.id, e?.message || e);
       }
+      // Auto-link any expert private patient records that share this email
+      // (fire-and-forget — registration succeeds even if this fails).
+      storage.linkPrivatePatientsByEmail(String(user.id), user.email).catch((e: any) =>
+        console.error("[register] auto-link private patients failed:", e?.message ?? e)
+      );
+
       // Fire-and-forget welcome + admin notice
       notifyWelcome({
         fullName: user.fullName,

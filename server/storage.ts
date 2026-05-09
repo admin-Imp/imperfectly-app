@@ -2687,6 +2687,18 @@ export const storage = {
       .orderBy(desc(prescriptions.createdAt));
   },
 
+  async linkPrivatePatientsByEmail(userId: string, email: string) {
+    await db
+      .update(expertPrivatePatients)
+      .set({ linkedUserId: userId })
+      .where(
+        and(
+          eq(expertPrivatePatients.email, email),
+          isNull(expertPrivatePatients.linkedUserId),
+        ),
+      );
+  },
+
   async getPatientPrescriptionsByUserId(userId: string) {
     const privatePatients = await db
       .select({ id: expertPrivatePatients.id })
