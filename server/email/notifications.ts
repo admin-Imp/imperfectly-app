@@ -1,5 +1,6 @@
 import { storage } from "../storage";
 import { sendMail, fireAndForget, type IcalEventAttachment } from "./mailer";
+import { sendExpoPushMessages } from "../push/notifications";
 import {
   welcomePatient,
   welcomeAdminNotice,
@@ -303,13 +304,38 @@ export function notifyPortalToolRefund(args: {
         amountRefunded: args.amountRefunded,
         newBalance: args.newBalance,
       });
-      const result = await sendMail({
+      const emailResult = await sendMail({
         to: u.email,
         subject: tpl.subject,
         html: tpl.html,
         text: tpl.text,
       });
-      return result;
+
+      const pushTokens = await storage.getUserPushTokens(args.buyerUserId);
+      if (pushTokens.length > 0) {
+        const pushResult = await sendExpoPushMessages(
+          pushTokens.map((to) => ({
+            to,
+            title: "Purchase Refunded",
+            body: `Your purchase of '${args.toolName}' has been refunded. The amount has been credited back to your wallet.`,
+            data: {
+              type: "portal-tool-refund",
+              toolName: args.toolName,
+              deepLink: "/(tabs)/profile?view=wallet",
+            },
+            sound: "default" as const,
+            priority: "high" as const,
+            channelId: "wallet",
+          })),
+        );
+        if (!pushResult.ok) {
+          console.error(`[push:portal-tool-refund] send failed for user ${args.buyerUserId}: ${pushResult.error}`);
+        } else {
+          console.log(`[push:portal-tool-refund] sent ${pushResult.delivered}/${pushTokens.length} for user ${args.buyerUserId}`);
+        }
+      }
+
+      return emailResult;
     })(),
     "email:portal-tool-refund",
   );

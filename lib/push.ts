@@ -70,11 +70,17 @@ export async function getExpoPushTokenSafe(): Promise<string | null> {
     if (status !== "granted") return null;
 
     // Android needs a notification channel before any notification will be
-    // surfaced — we set one up matching the `channelId` the server sends
-    // ("appointments") so the OS knows how to display reminders.
+    // surfaced — we set one up for each channelId the server may send so
+    // the OS knows how to display each notification category.
     if (Platform.OS === "android") {
       await Notifications.setNotificationChannelAsync("appointments", {
         name: "Appointment reminders",
+        importance: Notifications.AndroidImportance.HIGH,
+        sound: "default",
+        vibrationPattern: [0, 250, 250, 250],
+      });
+      await Notifications.setNotificationChannelAsync("wallet", {
+        name: "Wallet & purchases",
         importance: Notifications.AndroidImportance.HIGH,
         sound: "default",
         vibrationPattern: [0, 250, 250, 250],

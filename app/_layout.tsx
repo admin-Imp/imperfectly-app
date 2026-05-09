@@ -27,6 +27,13 @@ SplashScreen.preventAutoHideAsync();
 function handleNotificationData(data: unknown): void {
   if (!data || typeof data !== "object") return;
   const d = data as Record<string, unknown>;
+
+  if (d.type === "portal-tool-refund") {
+    const deepLink = typeof d.deepLink === "string" ? d.deepLink : "/(tabs)/profile?view=wallet";
+    router.push(deepLink as Href);
+    return;
+  }
+
   if (d.type !== "appointment-starting-soon") return;
 
   const meetingLink = typeof d.meetingLink === "string" ? d.meetingLink : "";
