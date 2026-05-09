@@ -3219,17 +3219,18 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
           {/* ── Recommendations & Follow-up ── */}
           <Text style={cr.sectionHeading}>Recommendations & Follow-up</Text>
           <View style={cr.rfCard}>
-            <Text style={cr.rfSubHeading}>Psychotherapy Plan</Text>
-            <Text style={cr.rfLabel}>Include</Text>
-            <View style={cr.rfToggleRow}>
-              {(["Yes", "No"] as const).map(opt => {
-                const active = psychoInclude === opt;
-                return (
-                  <TouchableOpacity key={opt} style={[cr.rfToggleChip, active && cr.rfToggleChipActive]} onPress={() => setPsychoInclude(opt)} activeOpacity={0.8}>
-                    <Text style={[cr.rfToggleChipText, active && cr.rfToggleChipTextActive]}>{opt}</Text>
-                  </TouchableOpacity>
-                );
-              })}
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+              <Text style={[cr.rfSubHeading, { marginBottom: 0 }]}>Psychotherapy Plan</Text>
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                {(["Yes", "No"] as const).map(opt => {
+                  const active = psychoInclude === opt;
+                  return (
+                    <TouchableOpacity key={opt} style={[cr.rfToggleChip, active && cr.rfToggleChipActive, { paddingHorizontal: 12, paddingVertical: 5 }]} onPress={() => setPsychoInclude(opt)} activeOpacity={0.8}>
+                      <Text style={[cr.rfToggleChipText, active && cr.rfToggleChipTextActive, { fontSize: 11 }]}>{opt}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
             </View>
             {psychoInclude === "Yes" ? (
               <>
