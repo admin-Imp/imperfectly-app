@@ -1529,15 +1529,83 @@ async function generateAndShareCaseReportPdf(
   const safe = (v: string | null | undefined) =>
     (v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-  const formatJson = (raw: string | null | undefined): string => {
+  const TOOL_NAMES: Record<string, string> = {
+    hama: "Hamilton Anxiety Rating Scale (HAM-A)",
+    bdiii: "Beck Depression Inventory – II (BDI-II)",
+    ybocs: "Yale–Brown Obsessive–Compulsive Scale (Y-BOCS)",
+    cybocs: "Children's Y-BOCS (CY-BOCS)",
+  };
+
+  const renderClinicalImpression = (raw: string | null | undefined): string => {
     if (!raw) return "";
     try {
-      const obj = JSON.parse(raw);
-      if (typeof obj !== "object" || Array.isArray(obj)) return raw;
-      return Object.entries(obj)
+      const ci = JSON.parse(raw);
+      const severity = ci.ciSeverity || "";
+      const duration = ci.ciDuration || "";
+      const area = ci.ciFunctioningArea || "";
+      const diag = ci.ciDiagnosis || "";
+      const lines: string[] = [];
+      if (severity || duration || area)
+        lines.push(
+          `The patient presents with <strong>${safe(severity)}</strong> severity of symptoms` +
+          (duration ? `, <strong>${safe(duration)}</strong> in duration` : "") +
+          (area ? `. Primary area of functioning affected: <strong>${safe(area)}</strong>` : "") +
+          "."
+        );
+      if (diag) lines.push(`Clinical impression: <strong>${safe(diag)}</strong>.`);
+      return lines.join(" ");
+    } catch { return safe(raw); }
+  };
+
+  const renderRiskScreening = (raw: string | null | undefined): string => {
+    if (!raw) return "";
+    try {
+      const rs = JSON.parse(raw);
+      const rows: string[] = [];
+      if (rs.suicidalIdeation) rows.push(`<span class="sec-lbl">Suicidal Ideation:</span> ${safe(rs.suicidalIdeation)}`);
+      if (rs.selfHarmRisk) rows.push(`<span class="sec-lbl">Self-Harm Risk:</span> ${safe(rs.selfHarmRisk)}`);
+      if (rs.immediateConcerns) rows.push(`<span class="sec-lbl">Immediate Concerns:</span> ${safe(rs.immediateConcerns)}`);
+      return rows.join("<br/>");
+    } catch { return safe(raw); }
+  };
+
+  const renderRecommendations = (raw: string | null | undefined): string => {
+    if (!raw) return "";
+    try {
+      const pp = JSON.parse(raw);
+      const sentences: string[] = [];
+      if (pp.include) {
+        const incl = pp.include === "Yes" ? "included" : "not included";
+        sentences.push(`Psychotherapy is <strong>${incl}</strong> in the treatment plan.`);
+        if (pp.include === "Yes" && pp.sessionPlan)
+          sentences.push(`Session plan: <strong>${safe(pp.sessionPlan)}</strong>.`);
+      }
+      if (pp.furtherEvaluation)
+        sentences.push(`Further evaluation required: <strong>${safe(pp.furtherEvaluation)}</strong>.`);
+      if (pp.psychiatricConsult)
+        sentences.push(`Psychiatric consultation <strong>${safe(pp.psychiatricConsult)}</strong>.`);
+      if (pp.familyInvolvement)
+        sentences.push(`Family involvement recommended: <strong>${safe(pp.familyInvolvement)}</strong>.`);
+      if (pp.riskSupport)
+        sentences.push(`Risk support required: <strong>${safe(pp.riskSupport)}</strong>.`);
+      if (pp.progressReview)
+        sentences.push(`Progress review scheduled: <strong>${safe(pp.progressReview)}</strong>.`);
+      return sentences.join("<br/>");
+    } catch { return safe(raw); }
+  };
+
+  const renderAssessmentScores = (raw: string | null | undefined): string => {
+    if (!raw) return "";
+    try {
+      const scores = JSON.parse(raw);
+      if (typeof scores !== "object" || Array.isArray(scores)) return safe(raw);
+      const rows = Object.entries(scores)
         .filter(([, v]) => v !== null && v !== undefined && v !== "")
-        .map(([k, v]) => `<span class="sec-lbl">${safe(k)}:</span> ${safe(String(v))}`)
-        .join("<br/>");
+        .map(([k, v]) => {
+          const name = TOOL_NAMES[k] || k;
+          return `<span class="sec-lbl">${safe(name)}:</span> ${safe(String(v))}`;
+        });
+      return rows.join("<br/>");
     } catch { return safe(raw); }
   };
 
@@ -1713,15 +1781,15 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
 
     ${r.diagnosis ? sec("Diagnosis", safe(r.diagnosis)) : ""}
 
-    ${r.clinicalImpression ? sec("Clinical Impression", formatJson(r.clinicalImpression) || safe(r.clinicalImpression)) : ""}
+    ${r.clinicalImpression ? sec("Clinical Impression", renderClinicalImpression(r.clinicalImpression)) : ""}
 
-    ${r.assessmentScores ? sec("Assessment Scores", formatJson(r.assessmentScores) || safe(r.assessmentScores)) : ""}
+    ${r.assessmentScores ? sec("Assessment Scores", renderAssessmentScores(r.assessmentScores)) : ""}
 
     ${r.behavioralObservations ? sec("Behavioral Observations", safe(r.behavioralObservations)) : ""}
 
-    ${r.riskScreening ? sec("Risk Screening", formatJson(r.riskScreening) || safe(r.riskScreening)) : ""}
+    ${r.riskScreening ? sec("Risk Screening", renderRiskScreening(r.riskScreening)) : ""}
 
-    ${r.psychotherapyPlan ? sec("Recommendations &amp; Plan", formatJson(r.psychotherapyPlan) || safe(r.psychotherapyPlan)) : ""}
+    ${r.psychotherapyPlan ? sec("Recommendations &amp; Plan", renderRecommendations(r.psychotherapyPlan)) : ""}
 
     ${r.treatmentPlan ? sec("Treatment Plan", safe(r.treatmentPlan)) : ""}
 
