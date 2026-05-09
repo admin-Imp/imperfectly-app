@@ -2717,13 +2717,20 @@ export const storage = {
         updatedAt: prescriptions.updatedAt,
         doctorName: doctors.name,
         doctorExpertType: doctors.expertType,
+        doctorQualifications: doctors.qualifications,
+        doctorRegistrationNumber: doctors.registrationNumber,
+        doctorStampUrl: doctors.stampUrl,
+        patientName: expertPrivatePatients.name,
+        patientAge: expertPrivatePatients.age,
+        patientGender: expertPrivatePatients.gender,
       })
       .from(prescriptions)
       .leftJoin(doctors, eq(prescriptions.doctorId, doctors.id))
+      .leftJoin(expertPrivatePatients, eq(prescriptions.privatePatientId, expertPrivatePatients.id))
       .where(
         and(
           inArray(prescriptions.privatePatientId, patientIds),
-          eq(prescriptions.status, "submitted"),
+          inArray(prescriptions.status, ["submitted", "approved"]),
         ),
       )
       .orderBy(desc(prescriptions.createdAt));
