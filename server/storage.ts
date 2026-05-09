@@ -2710,11 +2710,22 @@ export const storage = {
   },
 
   async createCaseReport(data: {
-    privatePatientId: number; doctorId: number; title: string; reportDate: string;
+    privatePatientId: number; doctorId: number; status?: string; title: string; reportDate: string;
     chiefComplaint?: string; diagnosis?: string; treatmentPlan?: string;
     observations?: string; followUpDate?: string; assessmentScores?: string | null; behavioralObservations?: string | null; riskScreening?: string | null; clinicalImpression?: string | null; psychotherapyPlan?: string | null;
   }) {
     const [row] = await db.insert(caseReports).values(data).returning();
     return row;
+  },
+
+  async updateCaseReport(id: number, doctorId: number, data: Partial<{
+    status: string; title: string; reportDate: string;
+    assessmentScores: string | null; behavioralObservations: string | null;
+    riskScreening: string | null; clinicalImpression: string | null; psychotherapyPlan: string | null;
+  }>) {
+    const [row] = await db.update(caseReports).set(data)
+      .where(and(eq(caseReports.id, id), eq(caseReports.doctorId, doctorId)))
+      .returning();
+    return row ?? null;
   },
 };

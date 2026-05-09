@@ -1462,12 +1462,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doctorId = (req as any).doctorId as number;
       const privatePatientId = parseInt(req.params.id, 10);
       if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid id" });
-      const { title, reportDate, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate, assessmentScores, behavioralObservations, riskScreening, clinicalImpression, psychotherapyPlan } = req.body;
-      if (!title?.trim()) return res.status(400).json({ error: "Title is required" });
+      const { title, reportDate, status, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate, assessmentScores, behavioralObservations, riskScreening, clinicalImpression, psychotherapyPlan } = req.body;
       if (!reportDate?.trim()) return res.status(400).json({ error: "Report date is required" });
       const report = await storage.createCaseReport({
         privatePatientId, doctorId,
-        title: title.trim(), reportDate: reportDate.trim(),
+        status: status || "draft",
+        title: (title || "").trim() || reportDate?.trim() || "Report",
+        reportDate: reportDate.trim(),
         chiefComplaint: chiefComplaint?.trim() || null,
         diagnosis: diagnosis?.trim() || null,
         treatmentPlan: treatmentPlan?.trim() || null,
@@ -1480,6 +1481,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
         psychotherapyPlan: psychotherapyPlan || null,
       });
       res.status(201).json(report);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.patch("/api/expert/private-patients/:patientId/case-reports/:reportId", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const reportId = parseInt(req.params.reportId, 10);
+      if (isNaN(reportId)) return res.status(400).json({ error: "Invalid id" });
+      const { title, reportDate, status, assessmentScores, behavioralObservations, riskScreening, clinicalImpression, psychotherapyPlan } = req.body;
+      const report = await storage.updateCaseReport(reportId, doctorId, {
+        ...(title !== undefined && { title: title.trim() || "Report" }),
+        ...(reportDate !== undefined && { reportDate: reportDate.trim() }),
+        ...(status !== undefined && { status }),
+        ...(assessmentScores !== undefined && { assessmentScores }),
+        ...(behavioralObservations !== undefined && { behavioralObservations }),
+        ...(riskScreening !== undefined && { riskScreening }),
+        ...(clinicalImpression !== undefined && { clinicalImpression }),
+        ...(psychotherapyPlan !== undefined && { psychotherapyPlan }),
+      });
+      if (!report) return res.status(404).json({ error: "Not found" });
+      res.json(report);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

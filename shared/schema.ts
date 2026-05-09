@@ -425,6 +425,7 @@ export const caseReports = pgTable("case_reports", {
   id: serial("id").primaryKey(),
   privatePatientId: integer("private_patient_id").notNull().references(() => expertPrivatePatients.id, { onDelete: "cascade" }),
   doctorId: integer("doctor_id").notNull().references(() => doctors.id, { onDelete: "cascade" }),
+  status: text("status").default("draft").notNull(),
   title: text("title").notNull(),
   reportDate: text("report_date").notNull(),
   chiefComplaint: text("chief_complaint"),

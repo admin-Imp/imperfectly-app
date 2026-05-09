@@ -1273,10 +1273,13 @@ function EmptyState({ icon, title, desc }: { icon: any; title: string; desc: str
 }
 
 type CaseReport = {
-  id: number; title: string; reportDate: string;
+  id: number; status: string; title: string; reportDate: string;
   chiefComplaint?: string | null; diagnosis?: string | null;
   treatmentPlan?: string | null; observations?: string | null;
-  followUpDate?: string | null; createdAt: string;
+  followUpDate?: string | null; assessmentScores?: string | null;
+  behavioralObservations?: string | null; riskScreening?: string | null;
+  clinicalImpression?: string | null; psychotherapyPlan?: string | null;
+  createdAt: string;
 };
 
 function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
@@ -1287,10 +1290,29 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
 }) {
   const [loading, setLoading] = useState(false);
   const [formVisible, setFormVisible] = useState(false);
+  const [editReport, setEditReport] = useState<CaseReport | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [walletBalance, setWalletBalance] = useState(0);
   const [unlockError, setUnlockError] = useState("");
   const unlocked = !!patient?.caseReportsUnlocked;
+
+  const handleEdit = (r: CaseReport) => { setEditReport(r); setFormVisible(true); };
+  const handleDownload = async (r: CaseReport) => {
+    if (Platform.OS === "web") {
+      const html = buildCaseReportHtml(r, patient);
+      const blob = new Blob([html], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = `CaseReport_${r.reportDate || r.id}.html`; a.click();
+      URL.revokeObjectURL(url);
+    } else {
+      const { printToFileAsync } = await import("expo-print");
+      const { shareAsync } = await import("expo-sharing");
+      const html = buildCaseReportHtml(r, patient);
+      const { uri } = await printToFileAsync({ html });
+      await shareAsync(uri, { mimeType: "application/pdf", dialogTitle: "Download Case Report" });
+    }
+  };
 
   const handleUnlock = async () => {
     if (!patient) return;
@@ -1424,21 +1446,46 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
             <TouchableOpacity
               style={s.createReportBtn}
               activeOpacity={0.8}
-              onPress={() => setFormVisible(true)}
+              onPress={() => { setEditReport(null); setFormVisible(true); }}
             >
               <Ionicons name="add-circle-outline" size={16} color={Colors.primary} />
               <Text style={s.createReportBtnText}>Create New Report</Text>
             </TouchableOpacity>
 
-            {/* Past reports list */}
+            {/* Reports list — eRx style cards */}
             {reports.length > 0 && (
               <View style={{ marginTop: 12, gap: 8 }}>
                 {reports.map(r => (
-                  <View key={r.id} style={s.reportRow}>
-                    <Ionicons name="document-outline" size={15} color={Colors.primary} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.reportRowTitle}>{r.title}</Text>
-                      <Text style={s.reportRowDate}>{r.reportDate}</Text>
+                  <View key={r.id} style={rx.rxCard}>
+                    <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
+                      <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                          <Ionicons name="document-text-outline" size={14} color={Colors.primary} />
+                          <Text style={rx.rxCardType}>{r.title || "Case Report"}</Text>
+                        </View>
+                        <Text style={rx.rxCardDate}>{r.reportDate}</Text>
+                        {r.status === "draft" && (
+                          <View style={[rx.rxBadge, rx.rxBadgeDraft, { marginTop: 4 }]}>
+                            <Text style={[rx.rxBadgeText, rx.rxBadgeTextDraft]}>Draft</Text>
+                          </View>
+                        )}
+                        {r.status === "submitted" && (
+                          <View style={[rx.rxBadge, rx.rxBadgeSubmitted, { marginTop: 4 }]}>
+                            <Text style={[rx.rxBadgeText, rx.rxBadgeTextSubmitted]}>Submitted</Text>
+                          </View>
+                        )}
+                      </View>
+                      {r.status === "submitted" ? (
+                        <TouchableOpacity style={rx.rxViewPdfBtn} onPress={() => handleDownload(r)} activeOpacity={0.8}>
+                          <Ionicons name="download-outline" size={13} color={Colors.primary} />
+                          <Text style={rx.rxViewPdfBtnText}>Download</Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <TouchableOpacity style={rx.rxEditBtn} onPress={() => handleEdit(r)} activeOpacity={0.8}>
+                          <Ionicons name="create-outline" size={13} color={Colors.primary} />
+                          <Text style={rx.rxViewPdfBtnText}>Edit</Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
                   </View>
                 ))}
@@ -1454,12 +1501,58 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
           visible={formVisible}
           patientId={patient.id}
           patient={patient}
-          onClose={() => setFormVisible(false)}
-          onSaved={() => { setFormVisible(false); onReportSaved(); }}
+          editReport={editReport}
+          onClose={() => { setFormVisible(false); setEditReport(null); }}
+          onSaved={() => { setFormVisible(false); setEditReport(null); onReportSaved(); }}
         />
       )}
     </>
   );
+}
+
+// ── Case Report PDF Builder ───────────────────────────────────────────────────
+
+function buildCaseReportHtml(r: CaseReport, patient: PrivatePatient | null): string {
+  const safe = (v: string | null | undefined) => (v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const formatJson = (raw: string | null | undefined, fallback = "—") => {
+    if (!raw) return fallback;
+    try {
+      const obj = JSON.parse(raw);
+      return Object.entries(obj).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join(", ");
+    } catch { return raw; }
+  };
+  const row = (label: string, value: string) =>
+    value && value !== "—"
+      ? `<tr><td style="padding:5px 10px 5px 0;color:#666;font-size:13px;white-space:nowrap">${safe(label)}</td><td style="padding:5px 0;font-size:13px">${safe(value)}</td></tr>`
+      : "";
+  const section = (title: string, content: string) =>
+    `<div style="margin-bottom:20px"><div style="font-size:13px;font-weight:700;color:#FF6B22;text-transform:uppercase;letter-spacing:0.5px;border-bottom:1px solid #FFE0CC;padding-bottom:4px;margin-bottom:10px">${title}</div>${content}</div>`;
+
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    body{font-family:Arial,sans-serif;margin:0;padding:32px;color:#333;background:#fff}
+    h1{color:#FF6B22;font-size:22px;margin:0 0 4px}
+    .sub{color:#888;font-size:12px;margin-bottom:24px}
+    table{border-collapse:collapse;width:100%}
+  </style></head><body>
+    <h1>Case Report</h1>
+    <div class="sub">Date: ${safe(r.reportDate)} &nbsp;·&nbsp; Generated: ${new Date().toLocaleDateString()}</div>
+
+    ${section("Patient Details", `<table>
+      ${row("Name", patient?.name || "")}
+      ${row("Age", patient?.age ? `${patient.age} years` : "")}
+      ${row("Gender", patient?.gender || "")}
+      ${row("Phone", patient?.phone || "")}
+      ${row("Email", patient?.email || "")}
+    </table>`)}
+
+    ${r.clinicalImpression ? section("Clinical Impression", `<p style="font-size:13px;margin:0">${safe(formatJson(r.clinicalImpression))}</p>`) : ""}
+    ${r.assessmentScores ? section("Assessment Scores", `<p style="font-size:13px;margin:0">${safe(formatJson(r.assessmentScores))}</p>`) : ""}
+    ${r.behavioralObservations ? section("Behavioral Observations", `<p style="font-size:13px;margin:0">${safe(r.behavioralObservations)}</p>`) : ""}
+    ${r.riskScreening ? section("Risk Screening", `<p style="font-size:13px;margin:0">${safe(formatJson(r.riskScreening))}</p>`) : ""}
+    ${r.psychotherapyPlan ? section("Recommendations & Plan", `<p style="font-size:13px;margin:0">${safe(formatJson(r.psychotherapyPlan))}</p>`) : ""}
+    ${r.observations ? section("Observations", `<p style="font-size:13px;margin:0">${safe(r.observations)}</p>`) : ""}
+    ${r.followUpDate ? section("Follow-up Date", `<p style="font-size:13px;margin:0">${safe(r.followUpDate)}</p>`) : ""}
+  </body></html>`;
 }
 
 // ── eRx Types & Helpers ───────────────────────────────────────────────────────
@@ -1528,7 +1621,7 @@ async function generateAndSharePrescriptionPdf(
       const asset = Asset.fromModule(require("../../assets/imperfectly-logo.jpg"));
       await asset.downloadAsync();
       if (asset.localUri) {
-        const b64 = await FileSystem.readAsStringAsync(asset.localUri, { encoding: FileSystem.EncodingType.Base64 });
+        const b64 = await FileSystem.readAsStringAsync(asset.localUri, { encoding: "base64" });
         logoSrc = `data:image/jpeg;base64,${b64}`;
       }
     }
@@ -1555,10 +1648,10 @@ async function generateAndSharePrescriptionPdf(
         }
       } else {
         // On native, use expo-file-system
-        const tmpPath = FileSystem.cacheDirectory + "stamp_tmp.jpg";
+        const tmpPath = (FileSystem as any).cacheDirectory + "stamp_tmp.jpg";
         const dl = await FileSystem.downloadAsync(stampUrl, tmpPath);
         if (dl.status === 200) {
-          const b64 = await FileSystem.readAsStringAsync(dl.uri, { encoding: FileSystem.EncodingType.Base64 });
+          const b64 = await FileSystem.readAsStringAsync(dl.uri, { encoding: "base64" });
           stampSrc = `data:${mime};base64,${b64}`;
         }
       }
@@ -2920,8 +3013,8 @@ function genderPronoun(gender?: string | null): string {
   return "He";
 }
 
-function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
-  visible: boolean; patientId: number; patient: PrivatePatient; onClose: () => void; onSaved: () => void;
+function CaseReportModal({ visible, patientId, patient, editReport, onClose, onSaved }: {
+  visible: boolean; patientId: number; patient: PrivatePatient; editReport: CaseReport | null; onClose: () => void; onSaved: () => void;
 }) {
   const today = format(new Date(), "yyyy-MM-dd");
   const defaultPronoun = genderPronoun(patient.gender);
@@ -2970,6 +3063,54 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
     setFamilyInvolvement("No"); setRiskSupport("No"); setProgressReview("No");
   };
 
+  // Pre-fill form when opening an existing draft for editing
+  useEffect(() => {
+    if (!visible) return;
+    if (!editReport) { reset(); return; }
+    setTitle(editReport.title || "");
+    setReportDate(editReport.reportDate || today);
+    setObservations(editReport.observations || "");
+    setFollowUpDate(editReport.followUpDate || "");
+    setError("");
+    // Restore assessment scores
+    try {
+      const scores = editReport.assessmentScores ? JSON.parse(editReport.assessmentScores) : {};
+      setToolScores(scores);
+    } catch { setToolScores({}); }
+    // Restore behavioral observations pronoun/affect (first word heuristic)
+    if (editReport.behavioralObservations) {
+      const match = editReport.behavioralObservations.match(/Affect: (\w+)\./);
+      if (match) setObs(prev => ({ ...prev, affect: match[1] }));
+    }
+    // Restore risk screening
+    try {
+      const rs = editReport.riskScreening ? JSON.parse(editReport.riskScreening) : {};
+      if (rs.suicidalIdeation) setSuicidalIdeation(rs.suicidalIdeation);
+      if (rs.selfHarmRisk) setSelfHarmRisk(rs.selfHarmRisk);
+      if (rs.immediateConcerns) setImmediateConcerns(rs.immediateConcerns);
+    } catch {}
+    // Restore clinical impression
+    try {
+      const ci = editReport.clinicalImpression ? JSON.parse(editReport.clinicalImpression) : {};
+      if (ci.ciSeverity) setCiSeverity(ci.ciSeverity);
+      if (ci.ciDuration) setCiDuration(ci.ciDuration);
+      if (ci.ciFunctioningArea) setCiFunctioningArea(ci.ciFunctioningArea);
+      if (ci.ciDiagnosis) setCiDiagnosis(ci.ciDiagnosis);
+    } catch {}
+    // Restore psychotherapy plan
+    try {
+      const pp = editReport.psychotherapyPlan ? JSON.parse(editReport.psychotherapyPlan) : {};
+      if (pp.include) setPsychoInclude(pp.include);
+      if (pp.sessionPlan) setPsychoSession(pp.sessionPlan);
+      if (pp.furtherEvaluation) setFurtherEvaluation(pp.furtherEvaluation);
+      if (pp.psychiatricConsult) { setPsychiatricConsult("Yes"); setPsychiatricOption(pp.psychiatricConsult); }
+      if (pp.familyInvolvement) setFamilyInvolvement(pp.familyInvolvement);
+      if (pp.riskSupport) setRiskSupport(pp.riskSupport);
+      if (pp.progressReview) setProgressReview(pp.progressReview);
+    } catch {}
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, editReport]);
+
   const handleClose = () => { reset(); onClose(); };
 
   const toggleTool = (id: string) => setExpandedTool(prev => prev === id ? null : id);
@@ -2998,11 +3139,19 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
     const riskScreening = JSON.stringify({ suicidalIdeation, selfHarmRisk, immediateConcerns: immediateConcerns.trim() || null });
     const clinicalImpression = JSON.stringify({ ciSeverity, ciDuration, ciFunctioningArea, ciDiagnosis });
     const psychotherapyPlan = JSON.stringify({ include: psychoInclude, sessionPlan: psychoInclude === "Yes" ? psychoSession : null, furtherEvaluation, psychiatricConsult: psychiatricConsult === "Yes" ? psychiatricOption : null, familyInvolvement, riskSupport, progressReview });
+    const payload = {
+      title: title.trim() || reportDate,
+      reportDate, status, assessmentScores, behavioralObservations, riskScreening, clinicalImpression, psychotherapyPlan,
+    };
     try {
-      const res = await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
-        title, reportDate, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate,
-        assessmentScores, behavioralObservations, riskScreening, clinicalImpression, psychotherapyPlan,
-      });
+      let res: Response;
+      if (editReport) {
+        res = await apiRequest("PATCH", `/api/expert/private-patients/${patientId}/case-reports/${editReport.id}`, payload);
+      } else {
+        res = await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
+          ...payload, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate,
+        });
+      }
       if (res.ok) { reset(); onSaved(); }
       else { const d = await res.json(); setError(d?.error || "Failed to save report."); }
     } catch { setError("Could not save report."); }
