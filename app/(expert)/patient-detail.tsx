@@ -1464,11 +1464,6 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
                           <Text style={rx.rxCardType}>{r.title || "Case Report"}</Text>
                         </View>
                         <Text style={rx.rxCardDate}>{r.reportDate}</Text>
-                        {r.status === "draft" && (
-                          <View style={[rx.rxBadge, rx.rxBadgeDraft, { marginTop: 4 }]}>
-                            <Text style={[rx.rxBadgeText, rx.rxBadgeTextDraft]}>Draft</Text>
-                          </View>
-                        )}
                         {r.status === "submitted" && (
                           <View style={[rx.rxBadge, rx.rxBadgeSubmitted, { marginTop: 4 }]}>
                             <Text style={[rx.rxBadgeText, rx.rxBadgeTextSubmitted]}>Submitted</Text>
