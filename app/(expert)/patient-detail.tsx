@@ -2983,7 +2983,6 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
 
   const insets = useSafeAreaInsets();
   const handleSave = async (status: "draft" | "submitted" = "submitted") => {
-    if (!title.trim()) { setError("Report title is required."); return; }
     if (!reportDate.trim()) { setError("Report date is required."); return; }
     setSaving(true); setError("");
     const assessmentScores = Object.keys(toolScores).length
