@@ -2941,6 +2941,7 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
   const [psychoInclude, setPsychoInclude] = useState<"Yes" | "No">("Yes");
   const [psychoSession, setPsychoSession] = useState("4–6 Sessions");
   const [psychoDropOpen, setPsychoDropOpen] = useState<string | null>(null);
+  const [furtherEvaluation, setFurtherEvaluation] = useState<"Yes" | "No">("No");
 
   const reset = () => {
     setTitle(""); setReportDate(today); setChiefComplaint("");
@@ -2950,6 +2951,7 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
     setSuicidalIdeation("Absent"); setSelfHarmRisk("Absent"); setImmediateConcerns(""); setRiskDropOpen(null);
     setCiSeverity("mild"); setCiDuration("continuous"); setCiFunctioningArea("work"); setCiDiagnosis("Mood Disorder"); setCiDropOpen(null);
     setPsychoInclude("Yes"); setPsychoSession("4–6 Sessions"); setPsychoDropOpen(null);
+    setFurtherEvaluation("No");
   };
 
   const handleClose = () => { reset(); onClose(); };
@@ -2979,7 +2981,7 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
     ].join(" ");
     const riskScreening = JSON.stringify({ suicidalIdeation, selfHarmRisk, immediateConcerns: immediateConcerns.trim() || null });
     const clinicalImpression = JSON.stringify({ ciSeverity, ciDuration, ciFunctioningArea, ciDiagnosis });
-    const psychotherapyPlan = JSON.stringify({ include: psychoInclude, sessionPlan: psychoInclude === "Yes" ? psychoSession : null });
+    const psychotherapyPlan = JSON.stringify({ include: psychoInclude, sessionPlan: psychoInclude === "Yes" ? psychoSession : null, furtherEvaluation });
     try {
       const res = await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
         title, reportDate, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate,
@@ -3245,6 +3247,30 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
                   </Text>
                 </View>
               </>
+            ) : null}
+          </View>
+
+          {/* Further Evaluation card */}
+          <View style={[cr.rfCard, { marginTop: 8 }]}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: furtherEvaluation === "Yes" ? 10 : 0 }}>
+              <Text style={[cr.rfSubHeading, { marginBottom: 0 }]}>Further Evaluation</Text>
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                {(["Yes", "No"] as const).map(opt => {
+                  const active = furtherEvaluation === opt;
+                  return (
+                    <TouchableOpacity key={opt} style={[cr.rfToggleChip, active && cr.rfToggleChipActive, { paddingHorizontal: 12, paddingVertical: 5 }]} onPress={() => setFurtherEvaluation(opt)} activeOpacity={0.8}>
+                      <Text style={[cr.rfToggleChipText, active && cr.rfToggleChipTextActive, { fontSize: 11 }]}>{opt}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+            {furtherEvaluation === "Yes" ? (
+              <View style={cr.rfSentenceBox}>
+                <Text style={cr.ciSentence}>
+                  {"Based on the current screening, a more detailed psychological assessment may be helpful to better understand the client's concerns and guide intervention more specifically."}
+                </Text>
+              </View>
             ) : null}
           </View>
 
