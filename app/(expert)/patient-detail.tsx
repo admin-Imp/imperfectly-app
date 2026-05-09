@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Platform, ActivityIndicator, Alert, Modal,
+  Platform, ActivityIndicator, Alert, Modal, Share,
   KeyboardAvoidingView, TextInput, Animated, Image,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -1218,7 +1218,7 @@ export default function PatientDetail() {
 
         {/* eRx */}
         {activeTab === "eRx" && (
-          <EmptyState icon="receipt-outline" title="No prescriptions yet" desc="Electronic prescriptions for this patient will appear here." />
+          <PrescriptionsTab patient={patient} />
         )}
 
         {/* Documents */}
@@ -1455,6 +1455,678 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
         />
       )}
     </>
+  );
+}
+
+// ── eRx Types & Helpers ───────────────────────────────────────────────────────
+
+type RxItem = {
+  id: number; status: string; consultationType?: string | null;
+  chiefComplaint?: string | null; medications?: string | null;
+  nextFollowUp?: string | null; createdAt: string;
+  vitals?: string | null; comorbidities?: string | null;
+  pastTreatmentHistory?: string | null; provisionalDiagnosis?: string | null;
+  investigationsAdvised?: string | null; therapyAdvised?: string | null;
+};
+
+type MedRow = { id: string; name: string; strength: string; dose: string; frequency: string; duration: string; instructions: string };
+
+function newMedRow(): MedRow {
+  return { id: Date.now().toString() + Math.random().toString(36).substr(2, 5), name: "", strength: "", dose: "", frequency: "", duration: "", instructions: "" };
+}
+
+// rx StyleSheet must be declared before the components that use it (React Compiler constraint)
+const rx = StyleSheet.create({
+  // Tab header row
+  tabHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
+  tabTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  addBtn: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: Colors.primary, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
+  addBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
+
+  // Prescription cards in list
+  rxCard: { backgroundColor: "#fff", borderRadius: 14, padding: 14, marginBottom: 12, borderWidth: 1.5, borderColor: Colors.primary + "30", shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
+  rxCardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 },
+  rxCardLeft: { flexDirection: "row", alignItems: "center", gap: 7 },
+  rxCardType: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  rxCardDate: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginBottom: 2 },
+  rxCardCC: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  rxCardFollowUp: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 4 },
+  rxBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20 },
+  rxBadgeDraft: { backgroundColor: "#F5F5F5", borderWidth: 1, borderColor: "#E0E0E0" },
+  rxBadgeSubmitted: { backgroundColor: "#E8F5E9", borderWidth: 1, borderColor: "#A5D6A7" },
+  rxBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  rxBadgeTextDraft: { color: "#757575" },
+  rxBadgeTextSubmitted: { color: "#2E7D32" },
+
+  // Full-screen modal
+  modalContainer: { flex: 1, backgroundColor: "#F6F2EF" },
+  modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 14, backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
+  modalTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  modalBody: { padding: 14 },
+
+  // Section cards
+  sectionCard: { backgroundColor: "#fff", borderRadius: 14, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: Colors.borderLight },
+  sectionCardTitle: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 10 },
+  sectionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
+
+  // Patient details inline grid
+  detailsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 14 },
+  detailItem: { minWidth: 72 },
+  detailItemLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textLight, marginBottom: 2, textTransform: "uppercase" },
+  detailItemValue: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+
+  // Consultation type pills
+  toggleRow: { flexDirection: "row", gap: 8 },
+  consultChip: { flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.primary + "50", alignItems: "center", backgroundColor: "#fff" },
+  consultChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  consultChipText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  consultChipTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
+
+  // Yes/No pills
+  ynChip: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, borderWidth: 1.5, borderColor: Colors.borderLight, backgroundColor: "#fff" },
+  ynChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  ynText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  ynTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
+
+  // Vitals grid
+  vitalsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  vitalItem: { width: "47%" },
+  vitalLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginBottom: 4, textTransform: "uppercase" },
+  vitalInput: { borderWidth: 1.5, borderColor: Colors.primary + "50", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, backgroundColor: "#fff" },
+
+  // Generic inputs
+  textInput: { borderWidth: 1.5, borderColor: Colors.primary + "50", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, backgroundColor: "#fff" },
+  textArea: { borderWidth: 1.5, borderColor: Colors.primary + "50", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, backgroundColor: "#fff", minHeight: 80, textAlignVertical: "top" },
+
+  // Multi-select chips
+  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, borderWidth: 1.5, borderColor: Colors.primary + "50", backgroundColor: "#fff" },
+  chipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  chipText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  chipTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
+
+  // Medication rows
+  addMedBtn: { flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1.5, borderColor: Colors.primary, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
+  addMedBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  medCard: { backgroundColor: "#FFF8F4", borderRadius: 10, padding: 12, marginTop: 10, borderWidth: 1, borderColor: Colors.primary + "30" },
+  medCardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
+  medCardNum: { fontSize: 12, fontFamily: "Inter_700Bold", color: Colors.primary },
+  medInput: { borderWidth: 1.5, borderColor: Colors.primary + "40", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, backgroundColor: "#fff", marginBottom: 8 },
+  medRow2: { flexDirection: "row" },
+
+  // Follow-up chips
+  followUpChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  followUpChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1.5, borderColor: Colors.primary + "50", backgroundColor: "#fff" },
+  followUpChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  followUpChipText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  followUpChipTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
+
+  // Error
+  errorBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#FFEBEE", borderRadius: 10, padding: 12, marginBottom: 8 },
+  errorText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#C62828", flex: 1 },
+
+  // Bottom action bar
+  actionBar: { flexDirection: "row", gap: 8, paddingHorizontal: 14, paddingTop: 10, backgroundColor: "#fff", borderTopWidth: 1, borderTopColor: Colors.borderLight },
+  draftBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: "#F0F0F0", alignItems: "center" },
+  draftBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
+  pdfBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: "#fff" },
+  pdfBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  submitBtn: { flex: 1.5, paddingVertical: 12, borderRadius: 10, backgroundColor: Colors.primary, alignItems: "center" },
+  submitBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
+
+  // Detail (read-only) view
+  detailText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, marginBottom: 4, lineHeight: 20 },
+  detailTextLight: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2, lineHeight: 18 },
+  medDetailCard: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#F0F0F0" },
+  medDetailName: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 2 },
+});
+
+function YNToggle({ value, onChange }: { value: "Yes" | "No"; onChange: (v: "Yes" | "No") => void }) {
+  return (
+    <View style={{ flexDirection: "row", gap: 6 }}>
+      {(["No", "Yes"] as const).map(opt => (
+        <TouchableOpacity key={opt} style={[rx.ynChip, value === opt && rx.ynChipActive]} onPress={() => onChange(opt)} activeOpacity={0.8}>
+          <Text style={[rx.ynText, value === opt && rx.ynTextActive]}>{opt}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+}
+
+function RxChips({ options, selected, onToggle }: { options: readonly string[]; selected: string[]; onToggle: (v: string) => void }) {
+  return (
+    <View style={rx.chipWrap}>
+      {(options as string[]).map(opt => {
+        const active = selected.includes(opt);
+        return (
+          <TouchableOpacity key={opt} style={[rx.chip, active && rx.chipActive]} onPress={() => onToggle(opt)} activeOpacity={0.75}>
+            <Text style={[rx.chipText, active && rx.chipTextActive]}>{opt}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+// ── PrescriptionsTab ──────────────────────────────────────────────────────────
+
+function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
+  const qc = useQueryClient();
+  const [modalVisible, setModalVisible] = useState(false);
+  const [detailRx, setDetailRx] = useState<RxItem | null>(null);
+
+  const { data: rxList = [], isLoading } = useQuery<RxItem[]>({
+    queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"],
+    enabled: !!patient?.id,
+  });
+
+  const handleSaved = () => {
+    setModalVisible(false);
+    qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"] });
+  };
+
+  return (
+    <>
+      <View style={rx.tabHeader}>
+        <Text style={rx.tabTitle}>Prescriptions</Text>
+        <TouchableOpacity style={rx.addBtn} onPress={() => setModalVisible(true)} activeOpacity={0.8}>
+          <Ionicons name="add" size={16} color="#fff" />
+          <Text style={rx.addBtnText}>Add New</Text>
+        </TouchableOpacity>
+      </View>
+
+      {isLoading ? (
+        <ActivityIndicator color={Colors.primary} style={{ marginTop: 32 }} />
+      ) : rxList.length === 0 ? (
+        <EmptyState icon="receipt-outline" title="No prescriptions yet" desc="Tap 'Add New' to create the first prescription for this patient." />
+      ) : (
+        rxList.map(item => (
+          <TouchableOpacity key={item.id} style={rx.rxCard} onPress={() => setDetailRx(item)} activeOpacity={0.85}>
+            <View style={rx.rxCardTop}>
+              <View style={rx.rxCardLeft}>
+                <Ionicons name="receipt-outline" size={16} color={Colors.primary} />
+                <Text style={rx.rxCardType}>{item.consultationType || "Prescription"}</Text>
+              </View>
+              <View style={[rx.rxBadge, item.status === "submitted" ? rx.rxBadgeSubmitted : rx.rxBadgeDraft]}>
+                <Text style={[rx.rxBadgeText, item.status === "submitted" ? rx.rxBadgeTextSubmitted : rx.rxBadgeTextDraft]}>
+                  {item.status === "submitted" ? "Submitted" : "Draft"}
+                </Text>
+              </View>
+            </View>
+            <Text style={rx.rxCardDate}>{format(new Date(item.createdAt), "dd MMM yyyy, hh:mm a")}</Text>
+            {item.chiefComplaint ? <Text style={rx.rxCardCC} numberOfLines={1}>C/O: {item.chiefComplaint}</Text> : null}
+            {item.nextFollowUp ? <Text style={rx.rxCardFollowUp}>Follow-up: {item.nextFollowUp}</Text> : null}
+          </TouchableOpacity>
+        ))
+      )}
+
+      <PrescriptionModal
+        visible={modalVisible}
+        patient={patient}
+        onClose={() => setModalVisible(false)}
+        onSaved={handleSaved}
+      />
+      {detailRx ? (
+        <PrescriptionDetailModal
+          visible={!!detailRx}
+          prescription={detailRx}
+          patient={patient}
+          onClose={() => setDetailRx(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+// ── PrescriptionModal ─────────────────────────────────────────────────────────
+
+const COMORBIDITY_OPTIONS = ["Diabetes", "Hypertension", "Thyroid Disorder", "Asthma", "Epilepsy", "Cardiac Issues", "Other"] as const;
+const INVESTIGATION_OPTIONS = ["Blood Test", "Thyroid Profile", "Vitamin D", "Vitamin B12", "MRI", "CT Scan", "ECG", "Other"] as const;
+const THERAPY_OPTIONS = ["CBT", "DBT", "Family Therapy", "Speech Therapy", "Occupational Therapy", "Behaviour Therapy", "Other"] as const;
+const FOLLOWUP_PRESETS = ["+3 Days", "+7 Days", "+15 Days", "+1 Month"] as const;
+
+function PrescriptionModal({ visible, patient, onClose, onSaved }: {
+  visible: boolean; patient: PrivatePatient | null; onClose: () => void; onSaved: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const [consultationType, setConsultationType] = useState<"In-Clinic Consultation" | "Tele Consultation">("In-Clinic Consultation");
+  const [showVitals, setShowVitals] = useState<"Yes" | "No">("No");
+  const [vitals, setVitals] = useState({ height: "", weight: "", temperature: "", pulse: "", spo2: "", bp: "" });
+  const [showCC, setShowCC] = useState<"Yes" | "No">("No");
+  const [chiefComplaint, setChiefComplaint] = useState("");
+  const [showCo, setShowCo] = useState<"Yes" | "No">("No");
+  const [comorbidities, setComorbidities] = useState<string[]>([]);
+  const [coOther, setCoOther] = useState("");
+  const [showPastTx, setShowPastTx] = useState<"Yes" | "No">("No");
+  const [pastTreatment, setPastTreatment] = useState("");
+  const [showDx, setShowDx] = useState<"Yes" | "No">("No");
+  const [provDiagnosis, setProvDiagnosis] = useState("");
+  const [meds, setMeds] = useState<MedRow[]>([newMedRow()]);
+  const [showInv, setShowInv] = useState<"Yes" | "No">("No");
+  const [investigations, setInvestigations] = useState<string[]>([]);
+  const [invOther, setInvOther] = useState("");
+  const [showTherapy, setShowTherapy] = useState<"Yes" | "No">("No");
+  const [therapies, setTherapies] = useState<string[]>([]);
+  const [therapyOther, setTherapyOther] = useState("");
+  const [followUpPreset, setFollowUpPreset] = useState<string | null>(null);
+  const [followUpCustom, setFollowUpCustom] = useState("");
+
+  const toggleChip = (list: string[], setList: (v: string[]) => void, opt: string) => {
+    setList(list.includes(opt) ? list.filter(x => x !== opt) : [...list, opt]);
+  };
+  const addMed = () => setMeds(prev => [...prev, newMedRow()]);
+  const removeMed = (id: string) => setMeds(prev => prev.filter(m => m.id !== id));
+  const updateMed = (id: string, field: keyof MedRow, val: string) =>
+    setMeds(prev => prev.map(m => m.id === id ? { ...m, [field]: val } : m));
+
+  const reset = () => {
+    setSaving(false); setError("");
+    setConsultationType("In-Clinic Consultation");
+    setShowVitals("No"); setVitals({ height: "", weight: "", temperature: "", pulse: "", spo2: "", bp: "" });
+    setShowCC("No"); setChiefComplaint("");
+    setShowCo("No"); setComorbidities([]); setCoOther("");
+    setShowPastTx("No"); setPastTreatment("");
+    setShowDx("No"); setProvDiagnosis("");
+    setMeds([newMedRow()]);
+    setShowInv("No"); setInvestigations([]); setInvOther("");
+    setShowTherapy("No"); setTherapies([]); setTherapyOther("");
+    setFollowUpPreset(null); setFollowUpCustom("");
+  };
+
+  useEffect(() => {
+    if (visible && patient?.chiefComplaint) {
+      setChiefComplaint(patient.chiefComplaint);
+    }
+  }, [visible, patient?.id]);
+
+  const buildPayload = (status: "draft" | "submitted") => ({
+    status,
+    consultationType,
+    vitals: showVitals === "Yes" ? JSON.stringify(vitals) : null,
+    chiefComplaint: showCC === "Yes" ? chiefComplaint.trim() || null : null,
+    comorbidities: showCo === "Yes" ? JSON.stringify({ selected: comorbidities, other: coOther.trim() || null }) : null,
+    pastTreatmentHistory: showPastTx === "Yes" ? pastTreatment.trim() || null : null,
+    provisionalDiagnosis: showDx === "Yes" ? provDiagnosis.trim() || null : null,
+    medications: JSON.stringify(meds.filter(m => m.name.trim())),
+    investigationsAdvised: showInv === "Yes" ? JSON.stringify({ selected: investigations, other: invOther.trim() || null }) : null,
+    therapyAdvised: showTherapy === "Yes" ? JSON.stringify({ selected: therapies, other: therapyOther.trim() || null }) : null,
+    nextFollowUp: followUpPreset === "Custom" ? followUpCustom.trim() || null : followUpPreset,
+  });
+
+  const handleSave = async (status: "draft" | "submitted") => {
+    if (!patient) return;
+    setSaving(true); setError("");
+    try {
+      const res = await apiRequest("POST", `/api/expert/private-patients/${patient.id}/prescriptions`, buildPayload(status));
+      if (res.ok) { reset(); onSaved(); }
+      else { const d = await res.json(); setError(d?.error || "Failed to save."); }
+    } catch { setError("Could not save. Please try again."); }
+    finally { setSaving(false); }
+  };
+
+  const handleShare = () => {
+    const lines: string[] = [
+      "══════════════════════════",
+      "   IMPERFECTLY — ePrescription",
+      "══════════════════════════",
+      `Patient : ${patient?.name || "—"}`,
+      `Age     : ${patient?.age ?? "—"}   Gender: ${patient?.gender || "—"}`,
+      `Type    : ${consultationType}`,
+      `Date    : ${format(new Date(), "dd MMM yyyy")}`,
+      "──────────────────────────",
+    ];
+    if (showCC === "Yes" && chiefComplaint.trim()) lines.push(`C/O: ${chiefComplaint.trim()}`);
+    if (showDx === "Yes" && provDiagnosis.trim()) lines.push(`Dx : ${provDiagnosis.trim()}`);
+    const validMeds = meds.filter(m => m.name.trim());
+    if (validMeds.length > 0) {
+      lines.push("", "Rx:");
+      validMeds.forEach((m, i) => {
+        lines.push(`${i + 1}. ${m.name}  ${m.strength}  ${m.dose}  ${m.frequency}  ${m.duration}`);
+        if (m.instructions.trim()) lines.push(`   ↳ ${m.instructions}`);
+      });
+    }
+    if (showInv === "Yes" && investigations.length > 0)
+      lines.push("", `Investigations: ${[...investigations, invOther.trim()].filter(Boolean).join(", ")}`);
+    if (showTherapy === "Yes" && therapies.length > 0)
+      lines.push("", `Therapy: ${[...therapies, therapyOther.trim()].filter(Boolean).join(", ")}`);
+    if (followUpPreset)
+      lines.push("", `Follow-up: ${followUpPreset === "Custom" ? followUpCustom || "—" : followUpPreset}`);
+    lines.push("", "══════════════════════════");
+    Share.share({ message: lines.join("\n") });
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => { reset(); onClose(); }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <View style={[rx.modalContainer, { paddingTop: insets.top }]}>
+          <View style={rx.modalHeader}>
+            <TouchableOpacity onPress={() => { reset(); onClose(); }} activeOpacity={0.7}>
+              <Ionicons name="close" size={24} color={Colors.textPrimary} />
+            </TouchableOpacity>
+            <Text style={rx.modalTitle}>New Prescription</Text>
+            <View style={{ width: 24 }} />
+          </View>
+
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={rx.modalBody} keyboardShouldPersistTaps="handled">
+
+            {/* §1 Patient Details */}
+            <View style={rx.sectionCard}>
+              <Text style={rx.sectionCardTitle}>1. Patient Details</Text>
+              <View style={rx.detailsGrid}>
+                <View style={rx.detailItem}><Text style={rx.detailItemLabel}>Name</Text><Text style={rx.detailItemValue}>{patient?.name || "—"}</Text></View>
+                <View style={rx.detailItem}><Text style={rx.detailItemLabel}>Age</Text><Text style={rx.detailItemValue}>{patient?.age ?? "—"}</Text></View>
+                <View style={rx.detailItem}><Text style={rx.detailItemLabel}>Gender</Text><Text style={rx.detailItemValue}>{patient?.gender || "—"}</Text></View>
+              </View>
+            </View>
+
+            {/* §2 Consultation Type */}
+            <View style={rx.sectionCard}>
+              <Text style={rx.sectionCardTitle}>2. Consultation Type</Text>
+              <View style={rx.toggleRow}>
+                {(["In-Clinic Consultation", "Tele Consultation"] as const).map(opt => (
+                  <TouchableOpacity key={opt} style={[rx.consultChip, consultationType === opt && rx.consultChipActive]} onPress={() => setConsultationType(opt)} activeOpacity={0.8}>
+                    <Text style={[rx.consultChipText, consultationType === opt && rx.consultChipTextActive]}>{opt}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+
+            {/* §3 Patient Vitals */}
+            <View style={rx.sectionCard}>
+              <View style={rx.sectionRow}>
+                <Text style={rx.sectionCardTitle}>3. Patient Vitals</Text>
+                <YNToggle value={showVitals} onChange={setShowVitals} />
+              </View>
+              {showVitals === "Yes" ? (
+                <View style={rx.vitalsGrid}>
+                  {(["height", "weight", "temperature", "pulse", "spo2", "bp"] as const).map(field => (
+                    <View key={field} style={rx.vitalItem}>
+                      <Text style={rx.vitalLabel}>{field === "spo2" ? "SpO2" : field === "bp" ? "BP" : field.charAt(0).toUpperCase() + field.slice(1)}</Text>
+                      <TextInput style={rx.vitalInput} value={vitals[field]} onChangeText={v => setVitals(prev => ({ ...prev, [field]: v }))} placeholder="—" placeholderTextColor={Colors.textLight} />
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+
+            {/* §4 Chief Complaint */}
+            <View style={rx.sectionCard}>
+              <View style={rx.sectionRow}>
+                <Text style={rx.sectionCardTitle}>4. C/O Chief Complaint</Text>
+                <YNToggle value={showCC} onChange={setShowCC} />
+              </View>
+              {showCC === "Yes" ? (
+                <TextInput style={rx.textArea} value={chiefComplaint} onChangeText={setChiefComplaint} placeholder="Chief complaint…" placeholderTextColor={Colors.textLight} multiline numberOfLines={3} textAlignVertical="top" />
+              ) : null}
+            </View>
+
+            {/* §5 Physical Comorbidities */}
+            <View style={rx.sectionCard}>
+              <View style={rx.sectionRow}>
+                <Text style={rx.sectionCardTitle}>5. Physical Comorbidities</Text>
+                <YNToggle value={showCo} onChange={setShowCo} />
+              </View>
+              {showCo === "Yes" ? (
+                <>
+                  <RxChips options={COMORBIDITY_OPTIONS} selected={comorbidities} onToggle={opt => toggleChip(comorbidities, setComorbidities, opt)} />
+                  {comorbidities.includes("Other") ? (
+                    <TextInput style={[rx.textInput, { marginTop: 10 }]} value={coOther} onChangeText={setCoOther} placeholder="Specify other…" placeholderTextColor={Colors.textLight} />
+                  ) : null}
+                </>
+              ) : null}
+            </View>
+
+            {/* §6 Past Treatment History */}
+            <View style={rx.sectionCard}>
+              <View style={rx.sectionRow}>
+                <Text style={rx.sectionCardTitle}>6. Past Treatment History</Text>
+                <YNToggle value={showPastTx} onChange={setShowPastTx} />
+              </View>
+              {showPastTx === "Yes" ? (
+                <TextInput style={rx.textArea} value={pastTreatment} onChangeText={setPastTreatment} placeholder="Previous treatments…" placeholderTextColor={Colors.textLight} multiline numberOfLines={3} textAlignVertical="top" />
+              ) : null}
+            </View>
+
+            {/* §7 Provisional Diagnosis */}
+            <View style={rx.sectionCard}>
+              <View style={rx.sectionRow}>
+                <Text style={rx.sectionCardTitle}>7. Provisional Diagnosis</Text>
+                <YNToggle value={showDx} onChange={setShowDx} />
+              </View>
+              {showDx === "Yes" ? (
+                <TextInput style={rx.textArea} value={provDiagnosis} onChangeText={setProvDiagnosis} placeholder="Provisional diagnosis…" placeholderTextColor={Colors.textLight} multiline numberOfLines={3} textAlignVertical="top" />
+              ) : null}
+            </View>
+
+            {/* §8 Medications */}
+            <View style={rx.sectionCard}>
+              <View style={rx.sectionRow}>
+                <Text style={rx.sectionCardTitle}>8. Medications</Text>
+                <TouchableOpacity style={rx.addMedBtn} onPress={addMed} activeOpacity={0.8}>
+                  <Ionicons name="add" size={14} color={Colors.primary} />
+                  <Text style={rx.addMedBtnText}>Add</Text>
+                </TouchableOpacity>
+              </View>
+              {meds.map((med, i) => (
+                <View key={med.id} style={rx.medCard}>
+                  <View style={rx.medCardHeader}>
+                    <Text style={rx.medCardNum}>Medicine {i + 1}</Text>
+                    {meds.length > 1 ? (
+                      <TouchableOpacity onPress={() => removeMed(med.id)} activeOpacity={0.7}>
+                        <Ionicons name="close-circle" size={18} color="#E53935" />
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                  <TextInput style={rx.medInput} value={med.name} onChangeText={v => updateMed(med.id, "name", v)} placeholder="Medicine name" placeholderTextColor={Colors.textLight} />
+                  <View style={rx.medRow2}>
+                    <TextInput style={[rx.medInput, { flex: 1, marginRight: 8 }]} value={med.strength} onChangeText={v => updateMed(med.id, "strength", v)} placeholder="Strength" placeholderTextColor={Colors.textLight} />
+                    <TextInput style={[rx.medInput, { flex: 1 }]} value={med.dose} onChangeText={v => updateMed(med.id, "dose", v)} placeholder="Dose" placeholderTextColor={Colors.textLight} />
+                  </View>
+                  <View style={rx.medRow2}>
+                    <TextInput style={[rx.medInput, { flex: 1, marginRight: 8 }]} value={med.frequency} onChangeText={v => updateMed(med.id, "frequency", v)} placeholder="Frequency" placeholderTextColor={Colors.textLight} />
+                    <TextInput style={[rx.medInput, { flex: 1 }]} value={med.duration} onChangeText={v => updateMed(med.id, "duration", v)} placeholder="Duration" placeholderTextColor={Colors.textLight} />
+                  </View>
+                  <TextInput style={rx.medInput} value={med.instructions} onChangeText={v => updateMed(med.id, "instructions", v)} placeholder="Instructions (optional)" placeholderTextColor={Colors.textLight} />
+                </View>
+              ))}
+            </View>
+
+            {/* §9 Investigations */}
+            <View style={rx.sectionCard}>
+              <View style={rx.sectionRow}>
+                <Text style={rx.sectionCardTitle}>9. Investigations Advised</Text>
+                <YNToggle value={showInv} onChange={setShowInv} />
+              </View>
+              {showInv === "Yes" ? (
+                <>
+                  <RxChips options={INVESTIGATION_OPTIONS} selected={investigations} onToggle={opt => toggleChip(investigations, setInvestigations, opt)} />
+                  {investigations.includes("Other") ? (
+                    <TextInput style={[rx.textInput, { marginTop: 10 }]} value={invOther} onChangeText={setInvOther} placeholder="Specify investigation…" placeholderTextColor={Colors.textLight} />
+                  ) : null}
+                </>
+              ) : null}
+            </View>
+
+            {/* §10 Therapy Advised */}
+            <View style={rx.sectionCard}>
+              <View style={rx.sectionRow}>
+                <Text style={rx.sectionCardTitle}>10. Therapy Advised</Text>
+                <YNToggle value={showTherapy} onChange={setShowTherapy} />
+              </View>
+              {showTherapy === "Yes" ? (
+                <>
+                  <RxChips options={THERAPY_OPTIONS} selected={therapies} onToggle={opt => toggleChip(therapies, setTherapies, opt)} />
+                  {therapies.includes("Other") ? (
+                    <TextInput style={[rx.textInput, { marginTop: 10 }]} value={therapyOther} onChangeText={setTherapyOther} placeholder="Specify therapy…" placeholderTextColor={Colors.textLight} />
+                  ) : null}
+                </>
+              ) : null}
+            </View>
+
+            {/* §11 Next Follow-up */}
+            <View style={rx.sectionCard}>
+              <Text style={rx.sectionCardTitle}>11. Next Follow-up</Text>
+              <View style={rx.followUpChips}>
+                {([...FOLLOWUP_PRESETS, "Custom"] as string[]).map(opt => (
+                  <TouchableOpacity key={opt} style={[rx.followUpChip, followUpPreset === opt && rx.followUpChipActive]} onPress={() => setFollowUpPreset(prev => prev === opt ? null : opt)} activeOpacity={0.8}>
+                    <Text style={[rx.followUpChipText, followUpPreset === opt && rx.followUpChipTextActive]}>{opt}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              {followUpPreset === "Custom" ? (
+                <TextInput style={[rx.textInput, { marginTop: 10 }]} value={followUpCustom} onChangeText={setFollowUpCustom} placeholder="YYYY-MM-DD" placeholderTextColor={Colors.textLight} />
+              ) : null}
+            </View>
+
+            {error ? (
+              <View style={rx.errorBox}>
+                <Ionicons name="alert-circle-outline" size={16} color="#C62828" />
+                <Text style={rx.errorText}>{error}</Text>
+              </View>
+            ) : null}
+
+            <View style={{ height: 100 }} />
+          </ScrollView>
+
+          <View style={[rx.actionBar, { paddingBottom: insets.bottom + 8 }]}>
+            <TouchableOpacity style={rx.draftBtn} onPress={() => handleSave("draft")} disabled={saving} activeOpacity={0.8}>
+              <Text style={rx.draftBtnText}>{saving ? "Saving…" : "Save Draft"}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={rx.pdfBtn} onPress={handleShare} activeOpacity={0.8}>
+              <Ionicons name="share-outline" size={15} color={Colors.primary} />
+              <Text style={rx.pdfBtnText}>Share</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={rx.submitBtn} onPress={() => handleSave("submitted")} disabled={saving} activeOpacity={0.8}>
+              <Text style={rx.submitBtnText}>Submit</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+// ── PrescriptionDetailModal ───────────────────────────────────────────────────
+
+function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClose }: {
+  visible: boolean; prescription: RxItem | null; patient: PrivatePatient | null; onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  if (!rxItem) return null;
+
+  const parseJson = (v: string | null | undefined) => {
+    try { return v ? JSON.parse(v) : null; } catch { return null; }
+  };
+  const vitals = parseJson(rxItem.vitals);
+  const comorbData = parseJson(rxItem.comorbidities);
+  const medsData: MedRow[] = parseJson(rxItem.medications) ?? [];
+  const invData = parseJson(rxItem.investigationsAdvised);
+  const therapyData = parseJson(rxItem.therapyAdvised);
+
+  const vitalsLabels: Record<string, string> = { height: "Height", weight: "Weight", temperature: "Temperature", pulse: "Pulse", spo2: "SpO2", bp: "BP" };
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+      <View style={[rx.modalContainer, { paddingTop: insets.top }]}>
+        <View style={rx.modalHeader}>
+          <TouchableOpacity onPress={onClose} activeOpacity={0.7}>
+            <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+          </TouchableOpacity>
+          <Text style={rx.modalTitle}>Prescription</Text>
+          <View style={[rx.rxBadge, rxItem.status === "submitted" ? rx.rxBadgeSubmitted : rx.rxBadgeDraft]}>
+            <Text style={[rx.rxBadgeText, rxItem.status === "submitted" ? rx.rxBadgeTextSubmitted : rx.rxBadgeTextDraft]}>
+              {rxItem.status === "submitted" ? "Submitted" : "Draft"}
+            </Text>
+          </View>
+        </View>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={rx.modalBody}>
+
+          <View style={rx.sectionCard}>
+            <Text style={rx.sectionCardTitle}>Patient Details</Text>
+            <Text style={rx.detailText}>Name: {patient?.name || "—"}</Text>
+            <Text style={rx.detailText}>Age: {patient?.age ?? "—"}  ·  Gender: {patient?.gender || "—"}</Text>
+            <Text style={rx.detailText}>Consultation: {rxItem.consultationType || "—"}</Text>
+            <Text style={rx.detailText}>Date: {format(new Date(rxItem.createdAt), "dd MMM yyyy, hh:mm a")}</Text>
+          </View>
+
+          {vitals ? (
+            <View style={rx.sectionCard}>
+              <Text style={rx.sectionCardTitle}>Vitals</Text>
+              {Object.entries(vitals).filter(([, v]) => v).map(([k, v]) => (
+                <Text key={k} style={rx.detailText}>{vitalsLabels[k] || k}: {v as string}</Text>
+              ))}
+            </View>
+          ) : null}
+
+          {rxItem.chiefComplaint ? (
+            <View style={rx.sectionCard}>
+              <Text style={rx.sectionCardTitle}>Chief Complaint</Text>
+              <Text style={rx.detailText}>{rxItem.chiefComplaint}</Text>
+            </View>
+          ) : null}
+
+          {comorbData ? (
+            <View style={rx.sectionCard}>
+              <Text style={rx.sectionCardTitle}>Physical Comorbidities</Text>
+              <Text style={rx.detailText}>{[...(comorbData.selected || []), comorbData.other].filter(Boolean).join(", ") || "—"}</Text>
+            </View>
+          ) : null}
+
+          {rxItem.pastTreatmentHistory ? (
+            <View style={rx.sectionCard}>
+              <Text style={rx.sectionCardTitle}>Past Treatment History</Text>
+              <Text style={rx.detailText}>{rxItem.pastTreatmentHistory}</Text>
+            </View>
+          ) : null}
+
+          {rxItem.provisionalDiagnosis ? (
+            <View style={rx.sectionCard}>
+              <Text style={rx.sectionCardTitle}>Provisional Diagnosis</Text>
+              <Text style={rx.detailText}>{rxItem.provisionalDiagnosis}</Text>
+            </View>
+          ) : null}
+
+          {medsData.length > 0 ? (
+            <View style={rx.sectionCard}>
+              <Text style={rx.sectionCardTitle}>Medications</Text>
+              {medsData.map((med, i) => (
+                <View key={med.id || String(i)} style={rx.medDetailCard}>
+                  <Text style={rx.medDetailName}>{i + 1}. {med.name}</Text>
+                  <Text style={rx.detailText}>{[med.strength, med.dose, med.frequency, med.duration].filter(Boolean).join(" · ")}</Text>
+                  {med.instructions ? <Text style={rx.detailTextLight}>{med.instructions}</Text> : null}
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          {invData ? (
+            <View style={rx.sectionCard}>
+              <Text style={rx.sectionCardTitle}>Investigations Advised</Text>
+              <Text style={rx.detailText}>{[...(invData.selected || []), invData.other].filter(Boolean).join(", ") || "—"}</Text>
+            </View>
+          ) : null}
+
+          {therapyData ? (
+            <View style={rx.sectionCard}>
+              <Text style={rx.sectionCardTitle}>Therapy Advised</Text>
+              <Text style={rx.detailText}>{[...(therapyData.selected || []), therapyData.other].filter(Boolean).join(", ") || "—"}</Text>
+            </View>
+          ) : null}
+
+          {rxItem.nextFollowUp ? (
+            <View style={rx.sectionCard}>
+              <Text style={rx.sectionCardTitle}>Next Follow-up</Text>
+              <Text style={rx.detailText}>{rxItem.nextFollowUp}</Text>
+            </View>
+          ) : null}
+
+          <View style={{ height: 40 }} />
+        </ScrollView>
+      </View>
+    </Modal>
   );
 }
 
@@ -2260,3 +2932,4 @@ const bk = StyleSheet.create({
   modeText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   modeTextActive: { color: "#fff" },
 });
+

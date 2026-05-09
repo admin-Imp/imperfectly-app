@@ -1354,6 +1354,72 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // ── Case Reports ─────────────────────────────────────────────────────────────
+  // ── Prescriptions ─────────────────────────────────────────────────────────
+  app.get("/api/expert/private-patients/:id/prescriptions", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const list = await storage.getPrescriptions(id, doctorId);
+      res.json(list);
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  app.post("/api/expert/private-patients/:id/prescriptions", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const privatePatientId = parseInt(req.params.id, 10);
+      if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid id" });
+      const { status, consultationType, vitals, chiefComplaint, comorbidities, pastTreatmentHistory,
+        provisionalDiagnosis, medications, investigationsAdvised, therapyAdvised, nextFollowUp } = req.body;
+      const rx = await storage.createPrescription({
+        privatePatientId, doctorId, status: status || "draft",
+        consultationType: consultationType || null, vitals: vitals || null,
+        chiefComplaint: chiefComplaint || null, comorbidities: comorbidities || null,
+        pastTreatmentHistory: pastTreatmentHistory || null, provisionalDiagnosis: provisionalDiagnosis || null,
+        medications: medications || null, investigationsAdvised: investigationsAdvised || null,
+        therapyAdvised: therapyAdvised || null, nextFollowUp: nextFollowUp || null,
+      });
+      res.status(201).json(rx);
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  app.get("/api/expert/prescriptions/:rxId", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.rxId, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const rx = await storage.getPrescription(id, doctorId);
+      if (!rx) return res.status(404).json({ error: "Not found" });
+      res.json(rx);
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  app.patch("/api/expert/prescriptions/:rxId", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.rxId, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const { status, consultationType, vitals, chiefComplaint, comorbidities, pastTreatmentHistory,
+        provisionalDiagnosis, medications, investigationsAdvised, therapyAdvised, nextFollowUp } = req.body;
+      const updated = await storage.updatePrescription(id, doctorId, {
+        ...(status !== undefined && { status }),
+        ...(consultationType !== undefined && { consultationType }),
+        ...(vitals !== undefined && { vitals }),
+        ...(chiefComplaint !== undefined && { chiefComplaint }),
+        ...(comorbidities !== undefined && { comorbidities }),
+        ...(pastTreatmentHistory !== undefined && { pastTreatmentHistory }),
+        ...(provisionalDiagnosis !== undefined && { provisionalDiagnosis }),
+        ...(medications !== undefined && { medications }),
+        ...(investigationsAdvised !== undefined && { investigationsAdvised }),
+        ...(therapyAdvised !== undefined && { therapyAdvised }),
+        ...(nextFollowUp !== undefined && { nextFollowUp }),
+      });
+      if (!updated) return res.status(404).json({ error: "Not found" });
+      res.json(updated);
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
   app.get("/api/expert/private-patients/:id/case-reports", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;

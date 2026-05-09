@@ -438,6 +438,25 @@ export const caseReports = pgTable("case_reports", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+export const prescriptions = pgTable("prescriptions", {
+  id: serial("id").primaryKey(),
+  privatePatientId: integer("private_patient_id").notNull().references(() => expertPrivatePatients.id, { onDelete: "cascade" }),
+  doctorId: integer("doctor_id").notNull().references(() => doctors.id, { onDelete: "cascade" }),
+  status: text("status").default("draft").notNull(),
+  consultationType: text("consultation_type"),
+  vitals: text("vitals"),
+  chiefComplaint: text("chief_complaint"),
+  comorbidities: text("comorbidities"),
+  pastTreatmentHistory: text("past_treatment_history"),
+  provisionalDiagnosis: text("provisional_diagnosis"),
+  medications: text("medications"),
+  investigationsAdvised: text("investigations_advised"),
+  therapyAdvised: text("therapy_advised"),
+  nextFollowUp: text("next_follow_up"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export const corporateCompanies = pgTable("corporate_companies", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),

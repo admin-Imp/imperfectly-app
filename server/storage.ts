@@ -7,7 +7,7 @@ import {
   doctorServices, doctorPackages,
   serviceCategories, serviceSubcategories,
   userPushTokens, corporateCompanies, corporateWellnessResults,
-  portalSsoTokens, portalTools, portalToolPurchases, caseReports,
+  portalSsoTokens, portalTools, portalToolPurchases, caseReports, prescriptions,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
@@ -2666,6 +2666,41 @@ export const storage = {
     return db.select().from(caseReports)
       .where(and(eq(caseReports.privatePatientId, privatePatientId), eq(caseReports.doctorId, doctorId)))
       .orderBy(desc(caseReports.createdAt));
+  },
+
+  async getPrescriptions(privatePatientId: number, doctorId: number) {
+    return db.select().from(prescriptions)
+      .where(and(eq(prescriptions.privatePatientId, privatePatientId), eq(prescriptions.doctorId, doctorId)))
+      .orderBy(desc(prescriptions.createdAt));
+  },
+
+  async getPrescription(id: number, doctorId: number) {
+    const [row] = await db.select().from(prescriptions)
+      .where(and(eq(prescriptions.id, id), eq(prescriptions.doctorId, doctorId)));
+    return row ?? null;
+  },
+
+  async createPrescription(data: {
+    privatePatientId: number; doctorId: number; status?: string;
+    consultationType?: string | null; vitals?: string | null; chiefComplaint?: string | null;
+    comorbidities?: string | null; pastTreatmentHistory?: string | null; provisionalDiagnosis?: string | null;
+    medications?: string | null; investigationsAdvised?: string | null; therapyAdvised?: string | null;
+    nextFollowUp?: string | null;
+  }) {
+    const [row] = await db.insert(prescriptions).values(data).returning();
+    return row;
+  },
+
+  async updatePrescription(id: number, doctorId: number, data: Partial<{
+    status: string; consultationType: string | null; vitals: string | null;
+    chiefComplaint: string | null; comorbidities: string | null; pastTreatmentHistory: string | null;
+    provisionalDiagnosis: string | null; medications: string | null;
+    investigationsAdvised: string | null; therapyAdvised: string | null; nextFollowUp: string | null;
+  }>) {
+    const [row] = await db.update(prescriptions).set(data)
+      .where(and(eq(prescriptions.id, id), eq(prescriptions.doctorId, doctorId)))
+      .returning();
+    return row ?? null;
   },
 
   async createCaseReport(data: {
