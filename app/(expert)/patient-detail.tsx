@@ -1815,12 +1815,18 @@ table.mt tr.alt td{background-color:#FFF3EE !important;}
 </div>
 </body></html>`;
 
-  const { uri } = await Print.printToFileAsync({ html, base64: false });
-  await Sharing.shareAsync(uri, {
-    mimeType: "application/pdf",
-    dialogTitle: "View Prescription",
-    UTI: "com.adobe.pdf",
-  });
+  if (Platform.OS === "web") {
+    // On web, printAsync renders our HTML in a hidden iframe then triggers browser print
+    await Print.printAsync({ html });
+  } else {
+    // On native, generate a real PDF file and open it in the system viewer (Quick Look on iOS)
+    const { uri } = await Print.printToFileAsync({ html, base64: false });
+    await Sharing.shareAsync(uri, {
+      mimeType: "application/pdf",
+      dialogTitle: "View Prescription",
+      UTI: "com.adobe.pdf",
+    });
+  }
 }
 
 // rx StyleSheet must be declared before the components that use it (React Compiler constraint)
