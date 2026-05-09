@@ -2657,6 +2657,7 @@ const CI_SEVERITY   = ["mild", "moderate", "severe"] as const;
 const CI_DURATION   = ["continuous", "episodic", "intermittent"] as const;
 const CI_FUNCTIONING = ["work", "school", "family", "social", "daily activities"] as const;
 const PSYCHO_SESSIONS = ["4–6 Sessions", "6–8 Sessions", "8–10 Sessions", "10–12 Sessions", "12–16 Sessions", "Long-term Therapy"] as const;
+const PSYCH_CONSULT_OPTIONS = ["is recommended (for medication assessment)", "may be considered", "is strongly recommended", "is optional at this stage"] as const;
 
 const CI_DIAGNOSIS  = [
   "Mood Disorder", "Anxiety Disorder", "OCD", "Depression", "ADHD",
@@ -2942,6 +2943,9 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
   const [psychoSession, setPsychoSession] = useState("4–6 Sessions");
   const [psychoDropOpen, setPsychoDropOpen] = useState<string | null>(null);
   const [furtherEvaluation, setFurtherEvaluation] = useState<"Yes" | "No">("No");
+  const [psychiatricConsult, setPsychiatricConsult] = useState<"Yes" | "No">("No");
+  const [psychiatricOption, setPsychiatricOption] = useState<string>("is recommended (for medication assessment)");
+  const [psychiatricDropOpen, setPsychiatricDropOpen] = useState<string | null>(null);
 
   const reset = () => {
     setTitle(""); setReportDate(today); setChiefComplaint("");
@@ -2952,6 +2956,7 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
     setCiSeverity("mild"); setCiDuration("continuous"); setCiFunctioningArea("work"); setCiDiagnosis("Mood Disorder"); setCiDropOpen(null);
     setPsychoInclude("Yes"); setPsychoSession("4–6 Sessions"); setPsychoDropOpen(null);
     setFurtherEvaluation("No");
+    setPsychiatricConsult("No"); setPsychiatricOption("is recommended (for medication assessment)"); setPsychiatricDropOpen(null);
   };
 
   const handleClose = () => { reset(); onClose(); };
@@ -2981,7 +2986,7 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
     ].join(" ");
     const riskScreening = JSON.stringify({ suicidalIdeation, selfHarmRisk, immediateConcerns: immediateConcerns.trim() || null });
     const clinicalImpression = JSON.stringify({ ciSeverity, ciDuration, ciFunctioningArea, ciDiagnosis });
-    const psychotherapyPlan = JSON.stringify({ include: psychoInclude, sessionPlan: psychoInclude === "Yes" ? psychoSession : null, furtherEvaluation });
+    const psychotherapyPlan = JSON.stringify({ include: psychoInclude, sessionPlan: psychoInclude === "Yes" ? psychoSession : null, furtherEvaluation, psychiatricConsult: psychiatricConsult === "Yes" ? psychiatricOption : null });
     try {
       const res = await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
         title, reportDate, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate,
@@ -3271,6 +3276,37 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
                   {"Based on the current screening, a more detailed psychological assessment may be helpful to better understand the client's concerns and guide intervention more specifically."}
                 </Text>
               </View>
+            ) : null}
+          </View>
+
+          {/* Psychiatric Consultation card */}
+          <View style={[cr.rfCard, { marginTop: 8 }]}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: psychiatricConsult === "Yes" ? 10 : 0 }}>
+              <Text style={[cr.rfSubHeading, { marginBottom: 0 }]}>Psychiatric Consultation</Text>
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                {(["Yes", "No"] as const).map(opt => {
+                  const active = psychiatricConsult === opt;
+                  return (
+                    <TouchableOpacity key={opt} style={[cr.rfToggleChip, active && cr.rfToggleChipActive, { paddingHorizontal: 12, paddingVertical: 5 }]} onPress={() => setPsychiatricConsult(opt)} activeOpacity={0.8}>
+                      <Text style={[cr.rfToggleChipText, active && cr.rfToggleChipTextActive, { fontSize: 11 }]}>{opt}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+            {psychiatricConsult === "Yes" ? (
+              <>
+                <View style={cr.rfDropSection}>
+                  <CiDropdown label="Recommendation" value={psychiatricOption} field="psych_consult" open={psychiatricDropOpen} onOpen={setPsychiatricDropOpen} onSelect={setPsychiatricOption} options={PSYCH_CONSULT_OPTIONS} flex={1} />
+                </View>
+                <View style={cr.rfSentenceBox}>
+                  <Text style={cr.ciSentence}>
+                    {"A psychiatric consultation "}
+                    <Text style={cr.ciSentenceVal}>{psychiatricOption}</Text>
+                    {". This is advised given the current severity and impact of symptoms on functioning."}
+                  </Text>
+                </View>
+              </>
             ) : null}
           </View>
 
