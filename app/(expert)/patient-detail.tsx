@@ -2283,6 +2283,9 @@ const rx = StyleSheet.create({
   rxCardFooter: { flexDirection: "row", justifyContent: "flex-end", marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.borderLight },
   rxViewPdfBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primary + "10" },
   rxEditBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primary + "10" },
+  rxApproveBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: Colors.primary },
+  rxApproveBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  rxDraftActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   rxViewPdfBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   rxBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20 },
   rxBadgeDraft: { backgroundColor: "#F5F5F5", borderWidth: 1, borderColor: "#E0E0E0" },
@@ -2417,6 +2420,7 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
   const [editRx, setEditRx] = useState<RxItem | null>(null);
   const [detailRx, setDetailRx] = useState<RxItem | null>(null);
   const [generatingPdfId, setGeneratingPdfId] = useState<number | null>(null);
+  const [approvingId, setApprovingId] = useState<number | null>(null);
 
   const { data: rxList = [], isLoading } = useQuery<RxItem[]>({
     queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"],
@@ -2446,6 +2450,20 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
       if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not download PDF. Please try again.");
     } finally {
       setGeneratingPdfId(null);
+    }
+  };
+
+  const handleApprove = async (item: RxItem) => {
+    if (approvingId) return;
+    setApprovingId(item.id);
+    try {
+      await apiRequest("PATCH", `/api/expert/prescriptions/${item.id}`, { status: "submitted" });
+      qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"] });
+      setDetailRx(null);
+    } catch (e: any) {
+      Alert.alert("Error", e?.message || "Could not approve prescription.");
+    } finally {
+      setApprovingId(null);
     }
   };
 
@@ -2497,14 +2515,27 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
                   <Text style={rx.rxViewPdfBtnText}>{generatingPdfId === item.id ? "Generating…" : "Download"}</Text>
                 </TouchableOpacity>
               ) : (
-                <TouchableOpacity
-                  style={rx.rxEditBtn}
-                  onPress={(e) => { e.stopPropagation(); setEditRx(item); setModalVisible(true); }}
-                  activeOpacity={0.75}
-                >
-                  <Ionicons name="create-outline" size={14} color={Colors.primary} />
-                  <Text style={rx.rxViewPdfBtnText}>Edit</Text>
-                </TouchableOpacity>
+                <View style={rx.rxDraftActions}>
+                  <TouchableOpacity
+                    style={rx.rxEditBtn}
+                    onPress={(e) => { e.stopPropagation(); setEditRx(item); setModalVisible(true); }}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="create-outline" size={14} color={Colors.primary} />
+                    <Text style={rx.rxViewPdfBtnText}>Edit</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={rx.rxApproveBtn}
+                    onPress={(e) => { e.stopPropagation(); handleApprove(item); }}
+                    activeOpacity={0.75}
+                    disabled={approvingId === item.id}
+                  >
+                    {approvingId === item.id
+                      ? <ActivityIndicator size={14} color="#fff" />
+                      : <Ionicons name="checkmark-circle-outline" size={14} color="#fff" />}
+                    <Text style={rx.rxApproveBtnText}>{approvingId === item.id ? "Approving…" : "Approve"}</Text>
+                  </TouchableOpacity>
+                </View>
               )}
             </View>
             <Text style={rx.rxCardDate}>{format(new Date(item.createdAt), "dd MMM yyyy, hh:mm a")}</Text>
@@ -2528,6 +2559,8 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
           patient={patient}
           onClose={() => setDetailRx(null)}
           onEdit={handleEditFromDetail}
+          onApprove={() => handleApprove(detailRx)}
+          approving={approvingId === detailRx.id}
         />
       ) : null}
     </>
@@ -2894,8 +2927,8 @@ function PrescriptionModal({ visible, patient, editRx, onClose, onSaved }: {
 
 // ── PrescriptionDetailModal ───────────────────────────────────────────────────
 
-function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClose, onEdit }: {
-  visible: boolean; prescription: RxItem | null; patient: PrivatePatient | null; onClose: () => void; onEdit: () => void;
+function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClose, onEdit, onApprove, approving }: {
+  visible: boolean; prescription: RxItem | null; patient: PrivatePatient | null; onClose: () => void; onEdit: () => void; onApprove?: () => void; approving?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const [generatingPdf, setGeneratingPdf] = useState(false);
@@ -3028,11 +3061,11 @@ function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClo
             </View>
           ) : null}
 
-          <View style={{ height: rxItem.status === "submitted" ? 100 : 40 }} />
+          <View style={{ height: 100 }} />
         </ScrollView>
 
-        {rxItem.status === "submitted" ? (
-          <View style={[rx.actionBar, { paddingBottom: insets.bottom + 8 }]}>
+        <View style={[rx.actionBar, { paddingBottom: insets.bottom + 8 }]}>
+          {rxItem.status === "submitted" ? (
             <TouchableOpacity style={rx.pdfDownloadBtn} onPress={handleDownloadPdf} disabled={generatingPdf} activeOpacity={0.8}>
               {generatingPdf ? (
                 <ActivityIndicator size="small" color="#fff" />
@@ -3041,8 +3074,17 @@ function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClo
               )}
               <Text style={rx.pdfDownloadBtnText}>{generatingPdf ? "Generating…" : "Download PDF"}</Text>
             </TouchableOpacity>
-          </View>
-        ) : null}
+          ) : (
+            <TouchableOpacity style={rx.pdfDownloadBtn} onPress={onApprove} disabled={approving} activeOpacity={0.8}>
+              {approving ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Ionicons name="checkmark-circle-outline" size={18} color="#fff" />
+              )}
+              <Text style={rx.pdfDownloadBtnText}>{approving ? "Approving…" : "Approve"}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
     </Modal>
   );
