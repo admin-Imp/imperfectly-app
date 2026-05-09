@@ -1574,6 +1574,10 @@ const rx = StyleSheet.create({
   submitBtn: { flex: 1.5, paddingVertical: 12, borderRadius: 10, backgroundColor: Colors.primary, alignItems: "center" },
   submitBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
+  // Edit draft button (in detail modal header)
+  editDraftBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: Colors.primary },
+  editDraftBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#fff" },
+
   // Detail (read-only) view
   detailText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, marginBottom: 4, lineHeight: 20 },
   detailTextLight: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2, lineHeight: 18 },
@@ -1613,6 +1617,7 @@ function RxChips({ options, selected, onToggle }: { options: readonly string[]; 
 function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
   const qc = useQueryClient();
   const [modalVisible, setModalVisible] = useState(false);
+  const [editRx, setEditRx] = useState<RxItem | null>(null);
   const [detailRx, setDetailRx] = useState<RxItem | null>(null);
 
   const { data: rxList = [], isLoading } = useQuery<RxItem[]>({
@@ -1622,14 +1627,22 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
 
   const handleSaved = () => {
     setModalVisible(false);
+    setEditRx(null);
     qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"] });
+  };
+
+  const handleEditFromDetail = () => {
+    const rx = detailRx;
+    setDetailRx(null);
+    setEditRx(rx);
+    setModalVisible(true);
   };
 
   return (
     <>
       <View style={rx.tabHeader}>
         <Text style={rx.tabTitle}>Prescriptions</Text>
-        <TouchableOpacity style={rx.addBtn} onPress={() => setModalVisible(true)} activeOpacity={0.8}>
+        <TouchableOpacity style={rx.addBtn} onPress={() => { setEditRx(null); setModalVisible(true); }} activeOpacity={0.8}>
           <Ionicons name="add" size={16} color="#fff" />
           <Text style={rx.addBtnText}>Add New</Text>
         </TouchableOpacity>
@@ -1663,7 +1676,8 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
       <PrescriptionModal
         visible={modalVisible}
         patient={patient}
-        onClose={() => setModalVisible(false)}
+        editRx={editRx}
+        onClose={() => { setModalVisible(false); setEditRx(null); }}
         onSaved={handleSaved}
       />
       {detailRx ? (
@@ -1672,6 +1686,7 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
           prescription={detailRx}
           patient={patient}
           onClose={() => setDetailRx(null)}
+          onEdit={handleEditFromDetail}
         />
       ) : null}
     </>
@@ -1685,8 +1700,8 @@ const INVESTIGATION_OPTIONS = ["Blood Test", "Thyroid Profile", "Vitamin D", "Vi
 const THERAPY_OPTIONS = ["CBT", "DBT", "Family Therapy", "Speech Therapy", "Occupational Therapy", "Behaviour Therapy", "Other"] as const;
 const FOLLOWUP_PRESETS = ["+3 Days", "+7 Days", "+15 Days", "+1 Month"] as const;
 
-function PrescriptionModal({ visible, patient, onClose, onSaved }: {
-  visible: boolean; patient: PrivatePatient | null; onClose: () => void; onSaved: () => void;
+function PrescriptionModal({ visible, patient, editRx, onClose, onSaved }: {
+  visible: boolean; patient: PrivatePatient | null; editRx?: RxItem | null; onClose: () => void; onSaved: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const [saving, setSaving] = useState(false);
@@ -1736,11 +1751,36 @@ function PrescriptionModal({ visible, patient, onClose, onSaved }: {
     setFollowUpPreset(null); setFollowUpCustom("");
   };
 
+  const parseJsonField = (v: string | null | undefined) => {
+    try { return v ? JSON.parse(v) : null; } catch { return null; }
+  };
+
   useEffect(() => {
-    if (visible && patient?.chiefComplaint) {
+    if (!visible) return;
+    if (editRx) {
+      setConsultationType((editRx.consultationType as any) || "In-Clinic Consultation");
+      const vd = parseJsonField(editRx.vitals);
+      if (vd) { setShowVitals("Yes"); setVitals({ height: vd.height || "", weight: vd.weight || "", temperature: vd.temperature || "", pulse: vd.pulse || "", spo2: vd.spo2 || "", bp: vd.bp || "" }); }
+      if (editRx.chiefComplaint) { setShowCC("Yes"); setChiefComplaint(editRx.chiefComplaint); }
+      const cd = parseJsonField(editRx.comorbidities);
+      if (cd) { setShowCo("Yes"); setComorbidities(cd.selected || []); setCoOther(cd.other || ""); }
+      if (editRx.pastTreatmentHistory) { setShowPastTx("Yes"); setPastTreatment(editRx.pastTreatmentHistory); }
+      if (editRx.provisionalDiagnosis) { setShowDx("Yes"); setProvDiagnosis(editRx.provisionalDiagnosis); }
+      const md: MedRow[] = parseJsonField(editRx.medications) ?? [];
+      if (md.length > 0) setMeds(md);
+      const id = parseJsonField(editRx.investigationsAdvised);
+      if (id) { setShowInv("Yes"); setInvestigations(id.selected || []); setInvOther(id.other || ""); }
+      const td = parseJsonField(editRx.therapyAdvised);
+      if (td) { setShowTherapy("Yes"); setTherapies(td.selected || []); setTherapyOther(td.other || ""); }
+      if (editRx.nextFollowUp) {
+        const presets = ["+3 Days", "+7 Days", "+15 Days", "+1 Month"];
+        if (presets.includes(editRx.nextFollowUp)) { setFollowUpPreset(editRx.nextFollowUp); }
+        else { setFollowUpPreset("Custom"); setFollowUpCustom(editRx.nextFollowUp); }
+      }
+    } else if (patient?.chiefComplaint) {
       setChiefComplaint(patient.chiefComplaint);
     }
-  }, [visible, patient?.id]);
+  }, [visible, patient?.id, editRx?.id]);
 
   const buildPayload = (status: "draft" | "submitted") => ({
     status,
@@ -1760,7 +1800,12 @@ function PrescriptionModal({ visible, patient, onClose, onSaved }: {
     if (!patient) return;
     setSaving(true); setError("");
     try {
-      const res = await apiRequest("POST", `/api/expert/private-patients/${patient.id}/prescriptions`, buildPayload(status));
+      let res;
+      if (editRx) {
+        res = await apiRequest("PATCH", `/api/expert/prescriptions/${editRx.id}`, buildPayload(status));
+      } else {
+        res = await apiRequest("POST", `/api/expert/private-patients/${patient.id}/prescriptions`, buildPayload(status));
+      }
       if (res.ok) { reset(); onSaved(); }
       else { const d = await res.json(); setError(d?.error || "Failed to save."); }
     } catch { setError("Could not save. Please try again."); }
@@ -1806,7 +1851,7 @@ function PrescriptionModal({ visible, patient, onClose, onSaved }: {
             <TouchableOpacity onPress={() => { reset(); onClose(); }} activeOpacity={0.7}>
               <Ionicons name="close" size={24} color={Colors.textPrimary} />
             </TouchableOpacity>
-            <Text style={rx.modalTitle}>New Prescription</Text>
+            <Text style={rx.modalTitle}>{editRx ? "Edit Prescription" : "New Prescription"}</Text>
             <View style={{ width: 24 }} />
           </View>
 
@@ -1907,7 +1952,7 @@ function PrescriptionModal({ visible, patient, onClose, onSaved }: {
                 <Text style={rx.sectionCardTitle}>8. Medications</Text>
                 <TouchableOpacity style={rx.addMedBtn} onPress={addMed} activeOpacity={0.8}>
                   <Ionicons name="add" size={14} color={Colors.primary} />
-                  <Text style={rx.addMedBtnText}>Add</Text>
+                  <Text style={rx.addMedBtnText}>+ Add Medicine</Text>
                 </TouchableOpacity>
               </View>
               {meds.map((med, i) => (
@@ -1993,14 +2038,14 @@ function PrescriptionModal({ visible, patient, onClose, onSaved }: {
 
           <View style={[rx.actionBar, { paddingBottom: insets.bottom + 8 }]}>
             <TouchableOpacity style={rx.draftBtn} onPress={() => handleSave("draft")} disabled={saving} activeOpacity={0.8}>
-              <Text style={rx.draftBtnText}>{saving ? "Saving…" : "Save Draft"}</Text>
+              <Text style={rx.draftBtnText}>{saving ? "Saving…" : "Save as Draft"}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={rx.pdfBtn} onPress={handleShare} activeOpacity={0.8}>
               <Ionicons name="share-outline" size={15} color={Colors.primary} />
-              <Text style={rx.pdfBtnText}>Share</Text>
+              <Text style={rx.pdfBtnText}>Generate PDF</Text>
             </TouchableOpacity>
             <TouchableOpacity style={rx.submitBtn} onPress={() => handleSave("submitted")} disabled={saving} activeOpacity={0.8}>
-              <Text style={rx.submitBtnText}>Submit</Text>
+              <Text style={rx.submitBtnText}>Save & Submit</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -2011,8 +2056,8 @@ function PrescriptionModal({ visible, patient, onClose, onSaved }: {
 
 // ── PrescriptionDetailModal ───────────────────────────────────────────────────
 
-function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClose }: {
-  visible: boolean; prescription: RxItem | null; patient: PrivatePatient | null; onClose: () => void;
+function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClose, onEdit }: {
+  visible: boolean; prescription: RxItem | null; patient: PrivatePatient | null; onClose: () => void; onEdit: () => void;
 }) {
   const insets = useSafeAreaInsets();
   if (!rxItem) return null;
@@ -2036,11 +2081,16 @@ function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClo
             <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
           </TouchableOpacity>
           <Text style={rx.modalTitle}>Prescription</Text>
-          <View style={[rx.rxBadge, rxItem.status === "submitted" ? rx.rxBadgeSubmitted : rx.rxBadgeDraft]}>
-            <Text style={[rx.rxBadgeText, rxItem.status === "submitted" ? rx.rxBadgeTextSubmitted : rx.rxBadgeTextDraft]}>
-              {rxItem.status === "submitted" ? "Submitted" : "Draft"}
-            </Text>
-          </View>
+          {rxItem.status === "draft" ? (
+            <TouchableOpacity style={rx.editDraftBtn} onPress={onEdit} activeOpacity={0.8}>
+              <Ionicons name="create-outline" size={14} color="#fff" />
+              <Text style={rx.editDraftBtnText}>Edit</Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={[rx.rxBadge, rx.rxBadgeSubmitted]}>
+              <Text style={[rx.rxBadgeText, rx.rxBadgeTextSubmitted]}>Submitted</Text>
+            </View>
+          )}
         </View>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={rx.modalBody}>
 

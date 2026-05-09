@@ -2697,7 +2697,7 @@ export const storage = {
     provisionalDiagnosis: string | null; medications: string | null;
     investigationsAdvised: string | null; therapyAdvised: string | null; nextFollowUp: string | null;
   }>) {
-    const [row] = await db.update(prescriptions).set(data)
+    const [row] = await db.update(prescriptions).set({ ...data, updatedAt: new Date() })
       .where(and(eq(prescriptions.id, id), eq(prescriptions.doctorId, doctorId)))
       .returning();
     return row ?? null;
