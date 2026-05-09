@@ -2419,7 +2419,7 @@ function PrescriptionModal({ visible, patient, editRx, onClose, onSaved }: {
               ))}
               <TouchableOpacity style={rx.addMedBtn} onPress={addMed} activeOpacity={0.8}>
                 <Ionicons name="add" size={15} color={Colors.primary} />
-                <Text style={rx.addMedBtnText}>+ Add Medicine</Text>
+                <Text style={rx.addMedBtnText}>Add Medicine</Text>
               </TouchableOpacity>
             </View>
 
