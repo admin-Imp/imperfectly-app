@@ -3047,17 +3047,17 @@ function CaseReportModal({ visible, patientId, patient, onClose, onSaved }: {
             </View>
             {/* Detail grid */}
             <View style={cr.patientGrid}>
-              {patient.phone         ? <CrDetail label="Phone"           value={patient.phone} /> : null}
-              {patient.email         ? <CrDetail label="Email"           value={patient.email} full /> : null}
-              {patient.age           ? <CrDetail label="Age"             value={`${patient.age} years`} /> : null}
-              {patient.gender        ? <CrDetail label="Gender"          value={patient.gender} /> : null}
-              {patient.maritalStatus ? <CrDetail label="Marital Status"  value={patient.maritalStatus} /> : null}
-              {patient.occupation    ? <CrDetail label="Occupation"      value={patient.occupation} /> : null}
-              {patient.preferredLanguage ? <CrDetail label="Language"    value={patient.preferredLanguage} /> : null}
-              {patient.city          ? <CrDetail label="City"            value={patient.city} /> : null}
-              {patient.pinCode       ? <CrDetail label="PIN Code"        value={patient.pinCode} /> : null}
-              {patient.country       ? <CrDetail label="Country"         value={patient.country} /> : null}
-              {patient.address       ? <CrDetail label="Address"         value={patient.address} full /> : null}
+              <CrDetail label="Phone"          value={patient.phone || "—"} />
+              <CrDetail label="Email"          value={patient.email || "—"} full />
+              <CrDetail label="Age"            value={patient.age ? `${patient.age} years` : "—"} />
+              <CrDetail label="Gender"         value={patient.gender || "—"} />
+              <CrDetail label="Marital Status" value={patient.maritalStatus || "—"} />
+              <CrDetail label="Occupation"     value={patient.occupation || "—"} />
+              <CrDetail label="Language"       value={patient.preferredLanguage || "—"} />
+              <CrDetail label="City"           value={patient.city || "—"} />
+              <CrDetail label="PIN Code"       value={patient.pinCode || "—"} />
+              <CrDetail label="Country"        value={patient.country || "—"} />
+              <CrDetail label="Address"        value={patient.address || "—"} full />
             </View>
 
             {/* Emergency Contact */}
