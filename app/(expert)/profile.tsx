@@ -181,6 +181,7 @@ function SectionEditModal({
 }) {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
+  const { updateExpert } = useAuth();
   const [error, setError] = useState("");
 
   // Profile fields
@@ -251,7 +252,9 @@ function SectionEditModal({
       });
       if (res.ok) {
         const data = await res.json();
-        setStampUri(resolveUrl(data.url));
+        const resolved = resolveUrl(data.url);
+        setStampUri(resolved);
+        updateExpert({ stampUrl: data.url });
         qc.invalidateQueries({ queryKey: ["/api/expert/me"] });
       } else {
         Alert.alert("Upload failed", "Could not upload stamp. Try again.");
