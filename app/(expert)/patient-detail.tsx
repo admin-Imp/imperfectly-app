@@ -1671,11 +1671,11 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
                 <Ionicons name="receipt-outline" size={16} color={Colors.primary} />
                 <Text style={rx.rxCardType}>{item.consultationType || "Prescription"}</Text>
               </View>
-              <View style={[rx.rxBadge, item.status === "submitted" ? rx.rxBadgeSubmitted : rx.rxBadgeDraft]}>
-                <Text style={[rx.rxBadgeText, item.status === "submitted" ? rx.rxBadgeTextSubmitted : rx.rxBadgeTextDraft]}>
-                  {item.status === "submitted" ? "Submitted" : "Draft"}
-                </Text>
-              </View>
+              {item.status !== "submitted" && (
+                <View style={[rx.rxBadge, rx.rxBadgeDraft]}>
+                  <Text style={[rx.rxBadgeText, rx.rxBadgeTextDraft]}>Draft</Text>
+                </View>
+              )}
             </View>
             <Text style={rx.rxCardDate}>{format(new Date(item.createdAt), "dd MMM yyyy, hh:mm a")}</Text>
             {item.chiefComplaint ? <Text style={rx.rxCardCC} numberOfLines={1}>C/O: {item.chiefComplaint}</Text> : null}
