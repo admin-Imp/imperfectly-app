@@ -229,6 +229,7 @@ function SectionEditModal({
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: "images", quality: 0.8, allowsEditing: false });
     if (result.canceled || !result.assets?.[0]) return;
     const asset = result.assets[0];
+    setError("");
     setStampUri(asset.uri);
     setStampUploading(true);
     try {
@@ -277,7 +278,9 @@ function SectionEditModal({
       } else if (section === "modes") {
         payload = { consultationModes: modes };
       } else if (section === "medical") {
-        payload = { registrationNumber: registrationNumber.trim() || null };
+        const regNum = registrationNumber.trim();
+        if (regNum) payload.registrationNumber = regNum;
+        else payload.registrationNumber = null;
       }
       const res = await apiRequest("PUT", "/api/expert/profile", payload);
       if (!res.ok) {
