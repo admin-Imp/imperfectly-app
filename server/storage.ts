@@ -2525,6 +2525,7 @@ export const storage = {
       currency: portalTools.currency,
       forPatientId: portalToolPurchases.forPatientId,
       contentUrl: portalTools.contentUrl,
+      status: portalToolPurchases.status,
       createdAt: portalToolPurchases.createdAt,
     })
     .from(portalToolPurchases)

@@ -4881,7 +4881,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // button for each purchased item.
   //
   // Headers: X-Bridge-Secret, X-User-Email
-  // Returns: [{ id, toolId, toolName, toolDescription, amountCharged, currency, contentUrl, forPatientId, createdAt }]
+  // Returns: [{ id, toolId, toolName, toolDescription, amountCharged, currency, contentUrl, status, forPatientId, createdAt }]
+  //   status: 'completed' | 'refunded'
   app.get("/api/bridge/my-purchases", async (req: Request, res: Response) => {
     try {
       const secret = req.headers["x-bridge-secret"];

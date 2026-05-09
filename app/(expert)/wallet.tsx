@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  TextInput, Alert, Platform, Modal, ActivityIndicator, KeyboardAvoidingView,
+  TextInput, Alert, Platform, Modal, ActivityIndicator, KeyboardAvoidingView, Linking,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -70,7 +70,7 @@ export default function ExpertWalletScreen() {
   const topPad  = Platform.OS === "web" ? 67 : insets.top;
   const qc      = useQueryClient();
 
-  const [activeTab, setActiveTab]               = useState<"transactions" | "invoices">("transactions");
+  const [activeTab, setActiveTab]               = useState<"transactions" | "purchases" | "invoices">("transactions");
   const [txFilter, setTxFilter]                 = useState<"all" | "portal">("all");
   const [showAddMoney, setShowAddMoney]         = useState(false);
   const [customAmount, setCustomAmount]         = useState("");
@@ -91,6 +91,10 @@ export default function ExpertWalletScreen() {
 
   const { data: invoiceList = [] } = useQuery<any[]>({
     queryKey: ["/api/expert/invoices"],
+  });
+
+  const { data: portalPurchases = [] } = useQuery<any[]>({
+    queryKey: ["/api/expert/wallet/portal-purchases"],
   });
 
   const createOrderMutation = useMutation({
@@ -270,20 +274,18 @@ export default function ExpertWalletScreen() {
 
         {/* Tab switcher */}
         <View style={styles.tabRow}>
-          <TouchableOpacity
-            style={[styles.tabBtn, activeTab === "transactions" && styles.tabBtnActive]}
-            onPress={() => setActiveTab("transactions")}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.tabBtnText, activeTab === "transactions" && styles.tabBtnTextActive]}>Transactions</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tabBtn, activeTab === "invoices" && styles.tabBtnActive]}
-            onPress={() => setActiveTab("invoices")}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.tabBtnText, activeTab === "invoices" && styles.tabBtnTextActive]}>Invoices</Text>
-          </TouchableOpacity>
+          {(["transactions", "purchases", "invoices"] as const).map((t) => (
+            <TouchableOpacity
+              key={t}
+              style={[styles.tabBtn, activeTab === t && styles.tabBtnActive]}
+              onPress={() => setActiveTab(t)}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.tabBtnText, activeTab === t && styles.tabBtnTextActive]}>
+                {t.charAt(0).toUpperCase() + t.slice(1)}
+              </Text>
+            </TouchableOpacity>
+          ))}
         </View>
 
         {/* Transactions */}
@@ -348,6 +350,64 @@ export default function ExpertWalletScreen() {
                 </View>
               )}
             </>
+          )
+        )}
+
+        {/* Purchases */}
+        {activeTab === "purchases" && (
+          portalPurchases.length === 0 ? (
+            <View style={styles.emptyWrap}>
+              <Ionicons name="bag-outline" size={36} color={Colors.textLight} />
+              <Text style={styles.emptyText}>No purchases yet</Text>
+              <Text style={styles.emptySubText}>Portal tools you buy will appear here</Text>
+            </View>
+          ) : (
+            <View style={styles.listCard}>
+              {portalPurchases.map((p: any, i: number) => {
+                const isRefunded = p.status === "refunded";
+                return (
+                  <View key={p.id} style={[styles.txRow, i === portalPurchases.length - 1 && { borderBottomWidth: 0 }]}>
+                    <View style={[styles.txIcon, { backgroundColor: isRefunded ? "#1565C018" : Colors.primary + "18" }]}>
+                      <Ionicons
+                        name={isRefunded ? "refresh-circle-outline" : "bag-check-outline"}
+                        size={22}
+                        color={isRefunded ? "#1565C0" : Colors.primary}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <Text style={styles.txDesc} numberOfLines={1}>{p.toolName}</Text>
+                        {isRefunded ? (
+                          <View style={styles.refundedBadge}>
+                            <Text style={styles.refundedBadgeText}>Refunded</Text>
+                          </View>
+                        ) : (
+                          <View style={styles.portalBadge}>
+                            <Text style={styles.portalBadgeText}>Portal</Text>
+                          </View>
+                        )}
+                      </View>
+                      <Text style={styles.txDate}>{format(new Date(p.createdAt), "MMM d, yyyy · h:mm a")}</Text>
+                    </View>
+                    <View style={{ alignItems: "flex-end", gap: 6 }}>
+                      <Text style={[styles.txAmount, { color: isRefunded ? Colors.textSecondary : Colors.textPrimary }]}>
+                        {fmt(p.amountCharged)}
+                      </Text>
+                      {!isRefunded && !!p.contentUrl && (
+                        <TouchableOpacity
+                          onPress={() => Linking.openURL(p.contentUrl)}
+                          style={styles.openBtn}
+                          activeOpacity={0.75}
+                        >
+                          <Ionicons name="open-outline" size={13} color={Colors.primary} />
+                          <Text style={styles.openBtnText}>Open</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
           )
         )}
 
@@ -614,6 +674,10 @@ const styles = StyleSheet.create({
   filterPillTextActive: { color: "#fff" },
   portalBadge:      { backgroundColor: Colors.primary + "18", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
   portalBadgeText:  { fontSize: 10, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  refundedBadge:    { backgroundColor: "#E3F2FD", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
+  refundedBadgeText:{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#1565C0" },
+  openBtn:          { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: Colors.primary + "12", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
+  openBtnText:      { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.primary },
 
   tabRow:           { flexDirection: "row", backgroundColor: "#F0EBE8", borderRadius: 12, padding: 3, marginBottom: 14 },
   tabBtn:           { flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: "center" },
