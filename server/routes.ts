@@ -19,6 +19,7 @@ import {
   notifyBookingCreated,
   notifyBookingRescheduled,
   notifyWalletRecharge,
+  notifyPortalToolRefund,
   notifyPasswordReset,
   notifyExpertPatientWelcome,
 } from "./email/notifications";
@@ -4675,6 +4676,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const id = parseInt(req.params.id);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid purchase id" });
       const result = await storage.refundPortalToolPurchase(id);
+      notifyPortalToolRefund({
+        buyerUserId: result.buyerUserId,
+        toolName: result.toolName,
+        amountRefunded: result.amountRefunded,
+        newBalance: result.newBalance,
+      });
       res.json({ success: true, newBalance: result.newBalance });
     } catch (error: any) {
       if (error.message === "Purchase not found") return res.status(404).json({ error: error.message });

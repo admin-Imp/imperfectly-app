@@ -2558,7 +2558,7 @@ export const storage = {
   // status='completed', so a concurrent request that also reaches this point will
   // get 0 rows back and be rejected before any wallet credit occurs.
   // Throws if the purchase doesn't exist or has already been refunded.
-  async refundPortalToolPurchase(purchaseId: number): Promise<{ newBalance: number }> {
+  async refundPortalToolPurchase(purchaseId: number): Promise<{ newBalance: number; buyerUserId: string; toolName: string; amountRefunded: number }> {
     return db.transaction(async (tx) => {
       // Atomically claim the refund by transitioning status from 'completed' → 'refunded'.
       // RETURNING gives us the purchase data we need for the subsequent wallet writes.
@@ -2605,7 +2605,12 @@ export const storage = {
         status: "completed",
       });
 
-      return { newBalance: newBal ?? 0 };
+      return {
+        newBalance: newBal ?? 0,
+        buyerUserId: claimed.buyerUserId,
+        toolName,
+        amountRefunded: claimed.amountCharged,
+      };
     });
   },
 

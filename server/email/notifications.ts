@@ -11,6 +11,7 @@ import {
   bookingRescheduledExpert,
   walletRechargePatient,
   walletRechargeAdmin,
+  portalToolRefundPatient,
   reminderPatient,
   reminderExpert,
   reminderStartingSoonPatient,
@@ -281,6 +282,35 @@ export function notifyExpertPatientWelcome(p: {
       return result;
     })(),
     "email:expert-patient-welcome",
+  );
+}
+
+export function notifyPortalToolRefund(args: {
+  buyerUserId: string;
+  toolName: string;
+  amountRefunded: number;
+  newBalance: number;
+}): void {
+  fireAndForget(
+    (async () => {
+      const u = await storage.getUserById(args.buyerUserId);
+      if (!u) return { ok: false } as const;
+      const tpl = portalToolRefundPatient({
+        patientName: u.fullName,
+        patientEmail: u.email,
+        toolName: args.toolName,
+        amountRefunded: args.amountRefunded,
+        newBalance: args.newBalance,
+      });
+      const result = await sendMail({
+        to: u.email,
+        subject: tpl.subject,
+        html: tpl.html,
+        text: tpl.text,
+      });
+      return result;
+    })(),
+    "email:portal-tool-refund",
   );
 }
 
