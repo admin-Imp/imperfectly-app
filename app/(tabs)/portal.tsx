@@ -697,23 +697,202 @@ const erx = StyleSheet.create({
   pdfClose:      { width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" },
 });
 
-// ── Placeholder tab content ──────────────────────────────────────────────────
-function ComingSoonTab({ label }: { label: string }) {
+// ── Shared helpers ────────────────────────────────────────────────────────────
+function TabEmptyState({ icon, title, sub }: { icon: any; title: string; sub: string }) {
   return (
     <View style={ph.wrap}>
-      <View style={ph.iconCircle}>
-        <Ionicons name="time-outline" size={32} color={Colors.primary} />
-      </View>
-      <Text style={ph.title}>{label}</Text>
-      <Text style={ph.sub}>This section is coming soon.</Text>
+      <View style={ph.iconCircle}><Ionicons name={icon} size={32} color={Colors.primary} /></View>
+      <Text style={ph.title}>{title}</Text>
+      <Text style={ph.sub}>{sub}</Text>
     </View>
   );
 }
+
+function TabLoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <View style={ph.wrap}>
+      <Ionicons name="cloud-offline-outline" size={40} color={Colors.textLight} />
+      <Text style={[ph.title, { marginTop: 14 }]}>Couldn't load data</Text>
+      <TouchableOpacity style={ph.retryBtn} onPress={onRetry} activeOpacity={0.8}>
+        <Ionicons name="refresh-outline" size={14} color={Colors.primary} />
+        <Text style={ph.retryText}>Try Again</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 const ph = StyleSheet.create({
-  wrap:       { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 60, paddingHorizontal: 32 },
-  iconCircle: { width: 72, height: 72, borderRadius: 36, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center", marginBottom: 18 },
-  title:      { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 8, textAlign: "center" },
-  sub:        { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 20 },
+  wrap:      { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 60, paddingHorizontal: 32 },
+  iconCircle:{ width: 72, height: 72, borderRadius: 36, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center", marginBottom: 18 },
+  title:     { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 8, textAlign: "center" },
+  sub:       { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 20 },
+  retryBtn:  { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 18, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "08" },
+  retryText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+});
+
+// ── Shared read-only info card ─────────────────────────────────────────────
+function InfoCard({ icon, label, value }: { icon: any; label: string; value: string | null | undefined }) {
+  if (!value) return null;
+  return (
+    <View style={ic.card}>
+      <View style={ic.hdr}>
+        <View style={ic.iconWrap}><Ionicons name={icon} size={15} color={Colors.primary} /></View>
+        <Text style={ic.label}>{label}</Text>
+      </View>
+      <Text style={ic.body}>{value}</Text>
+    </View>
+  );
+}
+const ic = StyleSheet.create({
+  card:    { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
+  hdr:     { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
+  iconWrap:{ width: 28, height: 28, borderRadius: 14, backgroundColor: Colors.primary + "12", alignItems: "center", justifyContent: "center" },
+  label:   { fontSize: 12, fontFamily: "Inter_700Bold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.8 },
+  body:    { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 21 },
+});
+
+// ── MH History tab ────────────────────────────────────────────────────────────
+function MHHistoryTab() {
+  const { data: profile, isLoading, isError, refetch } = useQuery<any>({
+    queryKey: ["/api/patient/profile"],
+    refetchInterval: 20_000,
+  });
+
+  if (isLoading) return <View style={ph.wrap}><ActivityIndicator color={Colors.primary} /></View>;
+  if (isError) return <TabLoadError onRetry={refetch} />;
+  if (!profile) return <TabEmptyState icon="document-text-outline" title="No history yet" sub="Your doctor hasn't added mental health history yet." />;
+
+  const hasAny = profile.chiefComplaint || profile.historyOfIllness || profile.treatmentPlan || profile.currentDiagnosis;
+  if (!hasAny) return <TabEmptyState icon="document-text-outline" title="No history yet" sub="Your doctor hasn't added mental health history yet." />;
+
+  return (
+    <ScrollView
+      contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+      showsVerticalScrollIndicator={false}
+      refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} tintColor={Colors.primary} colors={[Colors.primary]} />}
+    >
+      <InfoCard icon="document-text-outline" label="Chief Complaint" value={profile.chiefComplaint} />
+      <InfoCard icon="time-outline" label="Previous Diagnoses" value={profile.historyOfIllness} />
+      <InfoCard icon="medkit-outline" label="Previous Therapy" value={profile.treatmentPlan} />
+      <InfoCard icon="pulse-outline" label="Current Diagnosis" value={profile.currentDiagnosis} />
+    </ScrollView>
+  );
+}
+
+// ── Medical History tab ────────────────────────────────────────────────────────
+function MedicalHistoryTab() {
+  const { data: profile, isLoading, isError, refetch } = useQuery<any>({
+    queryKey: ["/api/patient/profile"],
+    refetchInterval: 20_000,
+  });
+
+  if (isLoading) return <View style={ph.wrap}><ActivityIndicator color={Colors.primary} /></View>;
+  if (isError) return <TabLoadError onRetry={refetch} />;
+  if (!profile) return <TabEmptyState icon="clipboard-outline" title="No records yet" sub="Your doctor hasn't added medical history yet." />;
+
+  const hasAny = profile.pastPsychiatricHistory || profile.medicalConditions || profile.allergies
+    || profile.currentMedications || profile.familyHistory || profile.substanceUseHistory;
+  if (!hasAny) return <TabEmptyState icon="clipboard-outline" title="No records yet" sub="Your doctor hasn't added medical history yet." />;
+
+  return (
+    <ScrollView
+      contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+      showsVerticalScrollIndicator={false}
+      refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} tintColor={Colors.primary} colors={[Colors.primary]} />}
+    >
+      <InfoCard icon="clipboard-outline" label="Past Psychiatric History" value={profile.pastPsychiatricHistory} />
+      <InfoCard icon="fitness-outline" label="Medical Conditions" value={profile.medicalConditions} />
+      <InfoCard icon="alert-circle-outline" label="Allergies" value={profile.allergies} />
+      <InfoCard icon="medkit-outline" label="Current Medications" value={profile.currentMedications} />
+      <InfoCard icon="people-outline" label="Family History" value={profile.familyHistory} />
+      <InfoCard icon="leaf-outline" label="Substance Use History" value={profile.substanceUseHistory} />
+    </ScrollView>
+  );
+}
+
+// ── Assessment (Case Reports) tab ─────────────────────────────────────────────
+function AssessmentTab() {
+  const [expanded, setExpanded] = useState<number | null>(null);
+
+  const { data: reports = [], isLoading, isError, refetch } = useQuery<any[]>({
+    queryKey: ["/api/patient/case-reports"],
+    refetchInterval: 20_000,
+  });
+
+  if (isLoading) return <View style={ph.wrap}><ActivityIndicator color={Colors.primary} /></View>;
+  if (isError) return <TabLoadError onRetry={refetch} />;
+  if (reports.length === 0) {
+    return <TabEmptyState icon="document-outline" title="No reports yet" sub="Assessment reports from your doctor will appear here once submitted." />;
+  }
+
+  return (
+    <ScrollView
+      contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+      showsVerticalScrollIndicator={false}
+      refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} tintColor={Colors.primary} colors={[Colors.primary]} />}
+    >
+      {reports.map((r: any) => {
+        const isOpen = expanded === r.id;
+        return (
+          <TouchableOpacity
+            key={r.id}
+            style={ca.card}
+            onPress={() => setExpanded(isOpen ? null : r.id)}
+            activeOpacity={0.85}
+          >
+            <View style={ca.cardTop}>
+              <View style={ca.iconWrap}>
+                <Ionicons name="document-text-outline" size={17} color={Colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={ca.cardTitle} numberOfLines={1}>{r.title}</Text>
+                <Text style={ca.cardSub}>{r.reportDate}{r.doctorName ? ` · ${r.doctorName}` : ""}</Text>
+              </View>
+              <View style={[ca.badge, r.status === "finalized" ? ca.badgeFinal : ca.badgeSub]}>
+                <Text style={[ca.badgeText, r.status === "finalized" ? ca.badgeTextFinal : ca.badgeTextSub]}>
+                  {r.status === "finalized" ? "Finalized" : "Submitted"}
+                </Text>
+              </View>
+            </View>
+            {isOpen && (
+              <View style={ca.detail}>
+                <View style={ca.divider} />
+                {r.chiefComplaint ? <View style={ca.field}><Text style={ca.fieldLabel}>Chief Complaint</Text><Text style={ca.fieldVal}>{r.chiefComplaint}</Text></View> : null}
+                {r.diagnosis ? <View style={ca.field}><Text style={ca.fieldLabel}>Diagnosis</Text><Text style={ca.fieldVal}>{r.diagnosis}</Text></View> : null}
+                {r.clinicalImpression ? <View style={ca.field}><Text style={ca.fieldLabel}>Clinical Impression</Text><Text style={ca.fieldVal}>{r.clinicalImpression}</Text></View> : null}
+                {r.treatmentPlan ? <View style={ca.field}><Text style={ca.fieldLabel}>Treatment Plan</Text><Text style={ca.fieldVal}>{r.treatmentPlan}</Text></View> : null}
+                {r.psychotherapyPlan ? <View style={ca.field}><Text style={ca.fieldLabel}>Psychotherapy Plan</Text><Text style={ca.fieldVal}>{r.psychotherapyPlan}</Text></View> : null}
+                {r.observations ? <View style={ca.field}><Text style={ca.fieldLabel}>Observations</Text><Text style={ca.fieldVal}>{r.observations}</Text></View> : null}
+                {r.followUpDate ? <View style={ca.field}><Text style={ca.fieldLabel}>Follow-Up</Text><Text style={ca.fieldVal}>{r.followUpDate}</Text></View> : null}
+              </View>
+            )}
+            <View style={ca.chevronRow}>
+              <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={15} color={Colors.textSecondary} />
+            </View>
+          </TouchableOpacity>
+        );
+      })}
+    </ScrollView>
+  );
+}
+const ca = StyleSheet.create({
+  card:       { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
+  cardTop:    { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  iconWrap:   { width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.primary + "12", alignItems: "center", justifyContent: "center", marginTop: 2 },
+  cardTitle:  { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 3 },
+  cardSub:    { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  badge:      { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20 },
+  badgeSub:   { backgroundColor: "#FFF8E1" },
+  badgeFinal: { backgroundColor: "#E8F5E9" },
+  badgeText:  { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  badgeTextSub:   { color: "#F57F17" },
+  badgeTextFinal: { color: "#2E7D32" },
+  detail:     { marginTop: 12 },
+  divider:    { height: 1, backgroundColor: "#F0F0F0", marginBottom: 12 },
+  field:      { marginBottom: 10 },
+  fieldLabel: { fontSize: 11, fontFamily: "Inter_700Bold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.7, marginBottom: 4 },
+  fieldVal:   { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 20 },
+  chevronRow: { alignItems: "center", marginTop: 8 },
 });
 
 // ── Main component ───────────────────────────────────────────────────────────
@@ -1101,11 +1280,15 @@ export default function PortalScreen() {
 
       {/* Tab content */}
       <View style={{ flex: 1 }}>
-        {activeTab === "Appointments"
-          ? <AppointmentsTab user={user} />
-          : activeTab === "eRx"
-          ? <ERxTab />
-          : <ComingSoonTab label={activeTab} />}
+        {activeTab === "Appointments"    ? <AppointmentsTab user={user} />
+        : activeTab === "MH History"    ? <MHHistoryTab />
+        : activeTab === "Medical History" ? <MedicalHistoryTab />
+        : activeTab === "Assessment"    ? <AssessmentTab />
+        : activeTab === "Home Work"     ? <TabEmptyState icon="home-outline" title="No homework yet" sub="Homework assigned by your doctor will appear here." />
+        : activeTab === "eRx"           ? <ERxTab />
+        : activeTab === "Documents"     ? <TabEmptyState icon="document-attach-outline" title="No documents yet" sub="Documents shared by your doctor will appear here." />
+        : activeTab === "Package"       ? <TabEmptyState icon="cube-outline" title="No packages yet" sub="Packages assigned to you will appear here." />
+        : null}
       </View>
     </View>
   );

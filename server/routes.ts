@@ -1397,6 +1397,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ── Patient profile (linked private patient record) ───────────────────────
+  app.get("/api/patient/profile", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const profile = await storage.getPatientProfileByUserId(userId);
+      res.json(profile ?? null);
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  // ── Patient case reports (non-draft) ─────────────────────────────────────
+  app.get("/api/patient/case-reports", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const reports = await storage.getPatientCaseReportsByUserId(userId);
+      res.json(reports);
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
   // ── Case Reports ─────────────────────────────────────────────────────────────
   // ── Prescriptions ─────────────────────────────────────────────────────────
   app.get("/api/prescriptions", userAuth, async (req: Request, res: Response) => {

@@ -12,7 +12,7 @@ import {
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
 } from "@shared/schema";
-import { eq, desc, and, gte, lte, lt, sql, count, ilike, or, isNotNull, isNull, inArray } from "drizzle-orm";
+import { eq, desc, and, gte, lte, lt, sql, count, ilike, or, isNotNull, isNull, inArray, not } from "drizzle-orm";
 import { createHash } from "crypto";
 
 export function hashPassword(password: string): string {
@@ -2685,6 +2685,52 @@ export const storage = {
     return db.select().from(prescriptions)
       .where(and(eq(prescriptions.privatePatientId, privatePatientId), eq(prescriptions.doctorId, doctorId)))
       .orderBy(desc(prescriptions.createdAt));
+  },
+
+  async getPatientProfileByUserId(userId: string) {
+    const [row] = await db
+      .select()
+      .from(expertPrivatePatients)
+      .where(eq(expertPrivatePatients.linkedUserId, userId))
+      .limit(1);
+    return row ?? null;
+  },
+
+  async getPatientCaseReportsByUserId(userId: string) {
+    const privatePatients = await db
+      .select({ id: expertPrivatePatients.id })
+      .from(expertPrivatePatients)
+      .where(eq(expertPrivatePatients.linkedUserId, userId));
+    if (privatePatients.length === 0) return [];
+    const patientIds = privatePatients.map((p) => p.id);
+    return db
+      .select({
+        id: caseReports.id,
+        privatePatientId: caseReports.privatePatientId,
+        doctorId: caseReports.doctorId,
+        status: caseReports.status,
+        title: caseReports.title,
+        reportDate: caseReports.reportDate,
+        chiefComplaint: caseReports.chiefComplaint,
+        diagnosis: caseReports.diagnosis,
+        treatmentPlan: caseReports.treatmentPlan,
+        observations: caseReports.observations,
+        followUpDate: caseReports.followUpDate,
+        clinicalImpression: caseReports.clinicalImpression,
+        psychotherapyPlan: caseReports.psychotherapyPlan,
+        createdAt: caseReports.createdAt,
+        doctorName: doctors.name,
+        doctorExpertType: doctors.expertType,
+      })
+      .from(caseReports)
+      .leftJoin(doctors, eq(caseReports.doctorId, doctors.id))
+      .where(
+        and(
+          inArray(caseReports.privatePatientId, patientIds),
+          not(eq(caseReports.status, "draft")),
+        ),
+      )
+      .orderBy(desc(caseReports.createdAt));
   },
 
   async linkPrivatePatientsByEmail(userId: string, email: string) {
