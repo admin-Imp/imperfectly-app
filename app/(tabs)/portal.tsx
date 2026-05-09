@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, Alert, Platform,
   TextInput, KeyboardAvoidingView, ScrollView, ActivityIndicator, Image, Linking,
+  RefreshControl, Modal,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -10,9 +11,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, isPast, parseISO } from "date-fns";
 import { router } from "expo-router";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
+import * as FileSystem from "expo-file-system";
+import { Asset } from "expo-asset";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest, queryClient } from "@/lib/query-client";
+import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
 import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
 
 const LOCK_KEY = "portal_lock_password_v1";
@@ -237,6 +242,459 @@ const ap = StyleSheet.create({
   emptyText:    { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   countBadge:   { backgroundColor: Colors.primary + "18", borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
   countText:    { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+});
+
+// ── eRx Tab ──────────────────────────────────────────────────────────────────
+
+type RxMedRow = { id?: number; name: string; strength?: string; dose?: string; frequency?: string; duration?: string; instructions?: string };
+type RxItem = {
+  id: number; privatePatientId: number; doctorId: number; status: string;
+  consultationType: string | null; vitals: string | null; chiefComplaint: string | null;
+  comorbidities: string | null; pastTreatmentHistory: string | null; provisionalDiagnosis: string | null;
+  medications: string | null; investigationsAdvised: string | null; therapyAdvised: string | null;
+  nextFollowUp: string | null; createdAt: string; updatedAt: string;
+  doctorName: string | null; doctorExpertType: string | null;
+  doctorQualifications: string[] | null; doctorRegistrationNumber: string | null; doctorStampUrl: string | null;
+  patientName: string | null; patientAge: number | null; patientGender: string | null;
+};
+
+function parseRxJson(v: string | null | undefined): any {
+  try { return v ? JSON.parse(v) : null; } catch { return null; }
+}
+
+async function generatePortalPrescriptionPdf(
+  item: RxItem,
+  mode: "view" | "download",
+  onHtml?: (html: string) => void,
+): Promise<void> {
+  const parseJ = (v: string | null | undefined) => { try { return v ? JSON.parse(v) : null; } catch { return null; } };
+  const vitals = parseJ(item.vitals);
+  const comorbData = parseJ(item.comorbidities);
+  const medsData: RxMedRow[] = parseJ(item.medications) ?? [];
+  const invData = parseJ(item.investigationsAdvised);
+  const therapyData = parseJ(item.therapyAdvised);
+  const vitalsLabels: Record<string, string> = { height: "Height", weight: "Weight", temperature: "Temp.", pulse: "Pulse", spo2: "SpO2", bp: "B.P." };
+
+  let logoSrc = "";
+  try {
+    const logoAsset = Asset.fromModule(require("../../assets/imperfectly-logo.jpg"));
+    await logoAsset.downloadAsync();
+    if (Platform.OS === "web") {
+      const resp = await fetch(logoAsset.uri);
+      if (resp.ok) { const blob = await resp.blob(); logoSrc = await new Promise<string>((res) => { const r = new FileReader(); r.onloadend = () => res(r.result as string); r.readAsDataURL(blob); }); }
+    } else if (logoAsset.localUri) {
+      const b64 = await FileSystem.readAsStringAsync(logoAsset.localUri, { encoding: "base64" });
+      logoSrc = `data:image/jpeg;base64,${b64}`;
+    }
+  } catch { /* omit */ }
+
+  let stampSrc = "";
+  if (item.doctorStampUrl) {
+    try {
+      const stampUrl = item.doctorStampUrl.startsWith("http") ? item.doctorStampUrl : new URL(item.doctorStampUrl, getApiUrl()).toString();
+      const mime = stampUrl.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
+      if (Platform.OS === "web") {
+        const resp = await fetch(stampUrl);
+        if (resp.ok) { const blob = await resp.blob(); stampSrc = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onloadend = () => res(r.result as string); r.onerror = rej; r.readAsDataURL(blob); }); }
+      } else {
+        const tmpPath = (FileSystem as any).cacheDirectory + "portal_stamp_tmp.jpg";
+        const dl = await FileSystem.downloadAsync(stampUrl, tmpPath);
+        if (dl.status === 200) { const b64 = await FileSystem.readAsStringAsync(dl.uri, { encoding: "base64" }); stampSrc = `data:${mime};base64,${b64}`; }
+      }
+    } catch { /* omit */ }
+  }
+
+  const rxYear = new Date(item.createdAt).getFullYear();
+  const rxNo = `IMP-${rxYear}-${String(item.id).padStart(4, "0")}`;
+  const doctorName = item.doctorName || "—";
+  const quals = Array.isArray(item.doctorQualifications) && item.doctorQualifications.length > 0 ? item.doctorQualifications.join(", ") : "";
+  const specialty = item.doctorExpertType || "Consultant";
+  const regNo = item.doctorRegistrationNumber || "";
+  const rxDate = new Date(item.createdAt);
+  const rxDateStr = format(rxDate, "dd MMMM yyyy");
+  const rxTimeStr = format(rxDate, "hh:mm a");
+
+  const vitalsHtml = vitals
+    ? (["height", "weight", "temperature", "pulse", "spo2", "bp"] as const).filter(k => vitals[k])
+        .map(k => `<div class="vital-chip"><span class="vk">${vitalsLabels[k]}</span><span class="vv">${vitals[k]}</span></div>`).join("")
+    : "";
+
+  const medsRows = medsData.length > 0
+    ? medsData.map((m, i) => `<tr class="${i % 2 === 1 ? "alt" : ""}"><td class="med-name">${m.name || "—"}</td><td>${m.strength || "—"}</td><td>${m.dose || "—"}</td><td>${m.frequency || "—"}</td><td>${m.duration || "—"}</td><td>${m.instructions || "—"}</td></tr>`).join("")
+    : `<tr><td colspan="6" class="no-data">No medications recorded</td></tr>`;
+
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}
+body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;font-size:10px;color:#1a1a1a;background:#fff;}
+.page{width:100%;max-width:794px;margin:0 auto;}
+.top-bar{height:3px;background-color:#1a1a1a !important;width:100%;}
+.hdr{display:flex;justify-content:center;align-items:center;padding:20px 36px 16px;}
+.logo-img{width:80px;height:auto;display:block;}
+.logo-fallback{font-size:17px;font-weight:bold;color:#1a1a1a !important;letter-spacing:1px;line-height:1.2;}
+.hdr-divider{height:1px;background-color:#ccc !important;margin:0 36px;}
+.patient-strip{background-color:#f5f5f5 !important;padding:14px 36px;border-top:1.5px solid #1a1a1a !important;border-bottom:1.5px solid #1a1a1a !important;}
+.strip-inner{display:flex;justify-content:space-between;align-items:flex-start;}
+.strip-section-lbl{font-size:7px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#1a1a1a !important;margin-bottom:8px;}
+.patient-cols{display:flex;gap:36px;}
+.pr{display:flex;margin-bottom:4px;}
+.pk{width:86px;font-size:9px;color:#666;flex-shrink:0;}
+.pv{font-size:9px;font-weight:700;color:#1a1a1a;}
+.rx-badge-wrap{text-align:right;flex-shrink:0;}
+.rx-num{font-size:14px;font-weight:bold;color:#1a1a1a !important;line-height:1.2;}
+.rx-date-line{font-size:9.5px;color:#444;margin-top:4px;font-weight:600;}
+.rx-time-line{font-size:8.5px;color:#777;margin-top:2px;}
+.body{padding:14px 36px 4px;}
+.sec-hdr{display:flex;align-items:center;gap:8px;margin:16px 0 8px;}
+.sec-title{font-size:7.5px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#1a1a1a !important;white-space:nowrap;}
+.sec-line{flex:1;height:1px;background-color:#ccc !important;}
+.sec-body{font-size:10px;line-height:1.7;color:#333;margin-bottom:4px;}
+.sec-lbl{font-weight:700;color:#1a1a1a;}
+.vitals-grid{display:flex;flex-wrap:wrap;gap:6px 16px;}
+.vital-chip{display:flex;align-items:center;gap:6px;border:1px solid #bbb !important;border-radius:5px;padding:4px 10px;background-color:#fff !important;}
+.vk{font-size:8.5px;color:#777;min-width:46px;}.vv{font-size:9.5px;font-weight:700;color:#1a1a1a;}
+.two-col{display:flex;gap:28px;}.col{flex:1;}
+.rx-sym{font-size:28px;font-style:italic;font-family:Georgia,serif;color:#1a1a1a !important;line-height:1;margin:16px 0 8px;}
+table.mt{width:100%;border-collapse:collapse;font-size:9px;margin-top:0;border:1px solid #ccc !important;}
+table.mt thead tr{background-color:#1a1a1a !important;}
+table.mt th{font-size:8px;font-weight:bold;text-transform:uppercase;letter-spacing:0.6px;padding:8px 9px;color:#fff !important;text-align:left;background-color:#1a1a1a !important;}
+table.mt td{padding:7px 9px;border-bottom:1px solid #eee !important;vertical-align:top;}
+table.mt tr.alt td{background-color:#f9f9f9 !important;}
+.med-name{font-weight:700;color:#1a1a1a;}.no-data{text-align:center;color:#bbb;padding:16px 0 !important;}
+.footer-bar{height:3px;background-color:#1a1a1a !important;margin-top:22px;}
+.footer{padding:16px 36px 10px;display:flex;justify-content:flex-end;}
+.sig-box{text-align:center;min-width:185px;}
+.sig-img{max-width:155px;height:68px;object-fit:contain;display:block;margin:0 auto 6px;}
+.sig-underline{border-top:1.5px solid #1a1a1a !important;padding-top:6px;margin-top:2px;}
+.sig-name{font-size:11.5px;font-weight:bold;color:#1a1a1a;}
+.sig-qual{font-size:8.5px;color:#555;margin-top:3px;line-height:1.6;}
+.sig-reg{font-size:8px;color:#888;margin-top:3px;}
+.disclaimer{padding:10px 36px;border-top:1px solid #ddd !important;}
+.disc-title{font-size:7.5px;font-weight:bold;color:#1a1a1a !important;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;}
+.disc-body{font-size:7.5px;color:#888;line-height:1.75;}
+.co-foot{text-align:center;padding:8px 36px 16px;border-top:1px solid #ddd !important;}
+.co-name{font-size:10px;font-weight:bold;color:#1a1a1a !important;}
+.co-sub{font-size:8px;color:#aaa;margin-top:3px;}
+@media print{html,body{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}@page{margin:10mm;size:A4;}}
+</style></head><body><div class="page">
+<div class="top-bar"></div>
+<div class="hdr">${logoSrc ? `<img src="${logoSrc}" class="logo-img" alt="Imperfectly"/>` : `<div class="logo-fallback">IMPERFECTLY</div>`}</div>
+<div class="hdr-divider"></div>
+<div class="patient-strip"><div class="strip-inner">
+  <div>
+    <div class="strip-section-lbl">Patient &amp; Consultation Details</div>
+    <div class="patient-cols">
+      <div><div class="pr"><span class="pk">Patient Name</span><span class="pv">${item.patientName || "—"}</span></div><div class="pr"><span class="pk">Age</span><span class="pv">${item.patientAge ? item.patientAge + " yrs" : "—"}</span></div><div class="pr"><span class="pk">Gender</span><span class="pv">${item.patientGender || "—"}</span></div></div>
+      <div><div class="pr"><span class="pk">Prescriber</span><span class="pv">${doctorName}</span></div><div class="pr"><span class="pk">Speciality</span><span class="pv">${specialty}</span></div><div class="pr"><span class="pk">Consultation</span><span class="pv">${item.consultationType || "Tele-Consultation"}</span></div></div>
+    </div>
+  </div>
+  <div class="rx-badge-wrap"><div class="rx-num">${rxNo}</div><div class="rx-date-line">${rxDateStr}</div><div class="rx-time-line">${rxTimeStr}</div></div>
+</div></div>
+<div class="body">
+  ${vitalsHtml ? `<div class="sec-hdr"><div class="sec-title">Vitals</div><div class="sec-line"></div></div><div class="vitals-grid">${vitalsHtml}</div>` : ""}
+  ${item.chiefComplaint ? `<div class="sec-hdr"><div class="sec-title">Chief Complaint</div><div class="sec-line"></div></div><div class="sec-body">${item.chiefComplaint}</div>` : ""}
+  ${(comorbData || item.pastTreatmentHistory || item.provisionalDiagnosis) ? `<div class="sec-hdr"><div class="sec-title">Clinical Assessment</div><div class="sec-line"></div></div><div class="two-col"><div class="col">${comorbData ? `<div class="sec-body"><span class="sec-lbl">Physical Comorbidities:</span> ${[...(comorbData.selected || []).filter((s: string) => s !== "Other"), comorbData.other].filter(Boolean).join(", ") || "—"}</div>` : ""}${item.pastTreatmentHistory ? `<div class="sec-body" style="margin-top:5px;"><span class="sec-lbl">Past Treatment History:</span> ${item.pastTreatmentHistory}</div>` : ""}</div><div class="col">${item.provisionalDiagnosis ? `<div class="sec-body"><span class="sec-lbl">Provisional Diagnosis:</span> ${item.provisionalDiagnosis}</div>` : ""}</div></div>` : ""}
+  <div class="rx-sym">&#x211E;</div>
+  <table class="mt"><thead><tr><th>Medicine</th><th>Strength</th><th>Dose</th><th>Frequency</th><th>Duration</th><th>Instructions</th></tr></thead><tbody>${medsRows}</tbody></table>
+  ${(invData || therapyData) ? `<div class="sec-hdr" style="margin-top:16px;"><div class="sec-title">Advice &amp; Investigations</div><div class="sec-line"></div></div><div class="two-col">${invData ? `<div class="col"><div class="sec-body"><span class="sec-lbl">Investigations Advised:</span> ${[...(invData.selected || []).filter((s: string) => s !== "Other"), invData.other].filter(Boolean).join(", ") || "—"}</div></div>` : "<div class='col'></div>"}${therapyData ? `<div class="col"><div class="sec-body"><span class="sec-lbl">Therapy Advised:</span> ${[...(therapyData.selected || []).filter((s: string) => s !== "Other"), therapyData.other].filter(Boolean).join(", ") || "—"}</div></div>` : "<div class='col'></div>"}</div>` : ""}
+  ${item.nextFollowUp ? `<div class="sec-hdr" style="margin-top:16px;"><div class="sec-title">Follow-Up</div><div class="sec-line"></div></div><div class="sec-body">Next follow-up: <strong>${item.nextFollowUp}</strong></div>` : ""}
+</div>
+<div class="footer-bar"></div>
+<div class="footer"><div class="sig-box">${stampSrc ? `<img src="${stampSrc}" class="sig-img" alt="Signature"/>` : `<div style="height:64px;"></div>`}<div class="sig-underline"><div class="sig-name">${doctorName}</div>${quals ? `<div class="sig-qual">${quals}</div>` : ""}<div class="sig-qual">${specialty}</div>${regNo ? `<div class="sig-reg">Reg. No.: ${regNo}</div>` : ""}</div></div></div>
+<div class="disclaimer"><div class="disc-title">Important Notice &mdash; Not Valid for Medico-Legal Cases (Identity Not Verified)</div><div class="disc-body">Psycho education has been provided regarding the nature of the illness and its outcome. The patient has been counselled on possible side effects of medicines and necessary precautions. Attendants are advised to closely observe the patient at all times and not leave them alone due to the risk of self-harm or aggression. Medicines are prescribed only for the mentioned period or until the next visit, whichever is earlier, and should be kept away from the patient and given under proper supervision. In case of any side effects, deterioration or adverse reactions, the patient should be taken to the nearest hospital immediately. Kindly inform your doctor if pregnant, breastfeeding or having any known illness or allergies. Do not drive or operate heavy machinery.</div></div>
+<div class="co-foot"><div class="co-name">Imperfectly Tech Pvt. Ltd.</div><div class="co-sub">C-140, Sector 2, Palam Vihar, Gurugram, Haryana 122017 &nbsp;&middot;&nbsp; +91 8448073838 &nbsp;&middot;&nbsp; hello@imperfectly.co &nbsp;&middot;&nbsp; www.imperfectly.co</div></div>
+</div></body></html>`;
+
+  if (Platform.OS === "web") {
+    if (mode === "download") {
+      const blob = new Blob([html], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = `prescription-${rxNo}.html`;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+    } else if (onHtml) {
+      onHtml(html);
+    }
+  } else {
+    const { uri } = await Print.printToFileAsync({ html, base64: false });
+    await Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: "Prescription", UTI: "com.adobe.pdf" });
+  }
+}
+
+function ERxTab() {
+  const insets = useSafeAreaInsets();
+  const [viewingId, setViewingId] = useState<number | null>(null);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+  const [detailRx, setDetailRx] = useState<RxItem | null>(null);
+
+  const { data: rxList = [], isLoading, isError, refetch } = useQuery<RxItem[]>({
+    queryKey: ["/api/prescriptions"],
+  });
+
+  const handleView = async (item: RxItem) => {
+    if (viewingId) return;
+    setViewingId(item.id);
+    try {
+      if (Platform.OS === "web") {
+        await generatePortalPrescriptionPdf(item, "view", (html) => {
+          const viewerHtml = html.replace("</head>", `<style>html,body{background:#525659 !important;margin:0 !important;padding:28px 16px 60px !important;overflow-x:auto !important;min-width:794px !important;}.page{background:#fff !important;box-shadow:0 6px 32px rgba(0,0,0,0.5) !important;border-radius:2px !important;width:794px !important;max-width:794px !important;margin:0 auto !important;}</style></head>`);
+          const blob = new Blob([viewerHtml], { type: "text/html" });
+          setPdfPreviewUrl(URL.createObjectURL(blob));
+        });
+      } else {
+        await generatePortalPrescriptionPdf(item, "view");
+      }
+    } catch (e: any) {
+      if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not open prescription.");
+    } finally { setViewingId(null); }
+  };
+
+  const handleDownload = async (item: RxItem) => {
+    if (downloadingId) return;
+    setDownloadingId(item.id);
+    try { await generatePortalPrescriptionPdf(item, "download"); }
+    catch (e: any) { if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not download prescription."); }
+    finally { setDownloadingId(null); }
+  };
+
+  const closePdf = () => {
+    if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
+    setPdfPreviewUrl(null);
+  };
+
+  if (isLoading) {
+    return <View style={erx.center}><ActivityIndicator size="large" color={Colors.primary} /></View>;
+  }
+  if (isError) {
+    return (
+      <View style={erx.center}>
+        <Ionicons name="alert-circle-outline" size={44} color={Colors.textLight} />
+        <Text style={erx.emptyTitle}>Could not load prescriptions</Text>
+        <TouchableOpacity style={erx.retryBtn} onPress={() => refetch()} activeOpacity={0.8}>
+          <Text style={erx.retryText}>Try Again</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+  if (rxList.length === 0) {
+    return (
+      <View style={erx.center}>
+        <View style={erx.emptyIcon}><Ionicons name="receipt-outline" size={38} color={Colors.primary} /></View>
+        <Text style={erx.emptyTitle}>No prescriptions yet</Text>
+        <Text style={erx.emptySub}>Approved prescriptions from your expert will appear here.</Text>
+      </View>
+    );
+  }
+
+  return (
+    <>
+      <ScrollView
+        contentContainerStyle={erx.scroll}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={isLoading} onRefresh={() => refetch()} tintColor={Colors.primary} colors={[Colors.primary]} />}
+      >
+        {rxList.map((item) => {
+          const isApproved = item.status === "approved";
+          const meds: RxMedRow[] = parseRxJson(item.medications) ?? [];
+          const medPreview = meds.length > 0
+            ? meds.slice(0, 2).map(m => m.name).filter(Boolean).join(", ") + (meds.length > 2 ? ` +${meds.length - 2} more` : "")
+            : "No medications listed";
+
+          return (
+            <TouchableOpacity
+              key={item.id}
+              style={erx.card}
+              onPress={() => !isApproved ? setDetailRx(item) : undefined}
+              activeOpacity={isApproved ? 1 : 0.85}
+              testID={`portal-rx-card-${item.id}`}
+            >
+              {/* Top row */}
+              <View style={erx.cardTop}>
+                <View style={erx.cardLeft}>
+                  <View style={erx.iconWrap}>
+                    <Ionicons name="receipt-outline" size={17} color={Colors.primary} />
+                  </View>
+                  <View>
+                    <Text style={erx.cardType}>{item.consultationType || "Prescription"}</Text>
+                    <Text style={erx.cardDate}>{format(new Date(item.createdAt), "dd MMM yyyy")}</Text>
+                  </View>
+                </View>
+                <View style={[erx.badge, isApproved ? erx.badgeApproved : erx.badgeSubmitted]}>
+                  <Text style={[erx.badgeText, isApproved ? erx.badgeTextApproved : erx.badgeTextSubmitted]}>
+                    {isApproved ? "Approved" : "Submitted"}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Doctor */}
+              {item.doctorName ? (
+                <View style={erx.doctorRow}>
+                  <Ionicons name="person-circle-outline" size={13} color={Colors.textSecondary} />
+                  <Text style={erx.doctorText}>{item.doctorName}</Text>
+                </View>
+              ) : null}
+
+              {/* Chief complaint */}
+              {item.chiefComplaint ? <Text style={erx.cc} numberOfLines={1}>C/O: {item.chiefComplaint}</Text> : null}
+
+              {/* Meds preview */}
+              <View style={erx.medsRow}>
+                <Ionicons name="medkit-outline" size={12} color={Colors.textSecondary} />
+                <Text style={erx.medsText} numberOfLines={1}>{medPreview}</Text>
+              </View>
+
+              {/* Footer */}
+              {isApproved ? (
+                <View style={erx.footerActions}>
+                  <TouchableOpacity
+                    style={erx.btnOutline}
+                    onPress={() => handleView(item)}
+                    disabled={viewingId === item.id}
+                    activeOpacity={0.75}
+                  >
+                    {viewingId === item.id
+                      ? <ActivityIndicator size={12} color={Colors.primary} />
+                      : <Ionicons name="eye-outline" size={13} color={Colors.primary} />}
+                    <Text style={erx.btnOutlineText}>{viewingId === item.id ? "Loading…" : "View"}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={erx.btnSolid}
+                    onPress={() => handleDownload(item)}
+                    disabled={downloadingId === item.id}
+                    activeOpacity={0.75}
+                  >
+                    {downloadingId === item.id
+                      ? <ActivityIndicator size={12} color="#fff" />
+                      : <Ionicons name="download-outline" size={13} color="#fff" />}
+                    <Text style={erx.btnSolidText}>{downloadingId === item.id ? "Saving…" : "Download"}</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View style={erx.footerLink}>
+                  <Text style={erx.footerLinkText}>View details</Text>
+                  <Ionicons name="chevron-forward" size={13} color={Colors.primary} />
+                </View>
+              )}
+            </TouchableOpacity>
+          );
+        })}
+        <View style={{ height: 40 }} />
+      </ScrollView>
+
+      {/* Detail modal for submitted prescriptions */}
+      {detailRx ? (
+        <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setDetailRx(null)}>
+          <View style={[erx.detailContainer, { paddingTop: Platform.OS === "web" ? 67 : insets.top }]}>
+            <View style={erx.detailHeader}>
+              <TouchableOpacity onPress={() => setDetailRx(null)} activeOpacity={0.7}>
+                <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+              </TouchableOpacity>
+              <Text style={erx.detailTitle}>Prescription</Text>
+              <View style={erx.badgeSubmitted}><Text style={erx.badgeTextSubmitted}>Submitted</Text></View>
+            </View>
+            <ScrollView contentContainerStyle={erx.detailBody}>
+              {[
+                { label: "Date", value: format(new Date(detailRx.createdAt), "dd MMM yyyy, hh:mm a") },
+                { label: "Type", value: detailRx.consultationType },
+                { label: "Doctor", value: detailRx.doctorName },
+                { label: "Specialty", value: detailRx.doctorExpertType },
+              ].filter(r => r.value).map(r => (
+                <View key={r.label} style={erx.detailRow}>
+                  <Text style={erx.detailLabel}>{r.label}</Text>
+                  <Text style={erx.detailValue}>{r.value}</Text>
+                </View>
+              ))}
+              {detailRx.chiefComplaint ? <View style={erx.detailSection}><Text style={erx.detailSectionTitle}>Chief Complaint</Text><Text style={erx.detailSectionBody}>{detailRx.chiefComplaint}</Text></View> : null}
+              {detailRx.provisionalDiagnosis ? <View style={erx.detailSection}><Text style={erx.detailSectionTitle}>Provisional Diagnosis</Text><Text style={erx.detailSectionBody}>{detailRx.provisionalDiagnosis}</Text></View> : null}
+              {(parseRxJson(detailRx.medications) ?? []).length > 0 ? (
+                <View style={erx.detailSection}>
+                  <Text style={erx.detailSectionTitle}>Medications</Text>
+                  {(parseRxJson(detailRx.medications) as RxMedRow[]).map((m, i) => (
+                    <View key={i} style={[erx.medRow, i > 0 && erx.medRowBorder]}>
+                      <Text style={erx.medName}>{i + 1}. {m.name}</Text>
+                      <Text style={erx.medDetail}>{[m.strength, m.dose, m.frequency, m.duration].filter(Boolean).join(" · ")}</Text>
+                      {m.instructions ? <Text style={erx.medInstr}>{m.instructions}</Text> : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {detailRx.nextFollowUp ? <View style={erx.detailSection}><Text style={erx.detailSectionTitle}>Next Follow-Up</Text><Text style={erx.detailSectionBody}>{detailRx.nextFollowUp}</Text></View> : null}
+              <View style={{ height: 40 }} />
+            </ScrollView>
+          </View>
+        </Modal>
+      ) : null}
+
+      {/* PDF preview modal (web) */}
+      <Modal visible={!!pdfPreviewUrl} animationType="slide" transparent={false} onRequestClose={closePdf} statusBarTranslucent>
+        <View style={erx.pdfContainer}>
+          <View style={[erx.pdfHeader, { paddingTop: Platform.OS === "web" ? 67 : insets.top + 14 }]}>
+            <Text style={erx.pdfTitle}>Prescription Preview</Text>
+            <TouchableOpacity style={erx.pdfClose} onPress={closePdf} activeOpacity={0.75}>
+              <Ionicons name="close" size={20} color="#fff" />
+            </TouchableOpacity>
+          </View>
+          {pdfPreviewUrl && Platform.OS === "web" ? (
+            // @ts-ignore
+            <iframe src={pdfPreviewUrl} style={{ flex: 1, border: "none", width: "100%", height: "100%" }} title="Prescription Preview" />
+          ) : null}
+        </View>
+      </Modal>
+    </>
+  );
+}
+
+const erx = StyleSheet.create({
+  center:        { flex: 1, alignItems: "center", justifyContent: "center", padding: 32 },
+  scroll:        { padding: 16, paddingBottom: 40 },
+  emptyIcon:     { width: 72, height: 72, borderRadius: 22, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center", marginBottom: 14 },
+  emptyTitle:    { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 6, textAlign: "center" },
+  emptySub:      { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 19 },
+  retryBtn:      { marginTop: 16, backgroundColor: Colors.primary, borderRadius: 12, paddingHorizontal: 22, paddingVertical: 11 },
+  retryText:     { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  card:          { backgroundColor: "#fff", borderRadius: 18, padding: 15, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 8, elevation: 2, gap: 7, borderWidth: 1.5, borderColor: Colors.primary + "20" },
+  cardTop:       { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  cardLeft:      { flexDirection: "row", alignItems: "center", gap: 10 },
+  iconWrap:      { width: 36, height: 36, borderRadius: 11, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
+  cardType:      { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  cardDate:      { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 1 },
+  badge:         { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 20, borderWidth: 1 },
+  badgeApproved: { backgroundColor: "#FFF0E6", borderColor: Colors.primary + "70" },
+  badgeSubmitted:{ backgroundColor: "#E8F5E9", borderColor: "#A5D6A7" },
+  badgeText:     { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  badgeTextApproved:  { color: Colors.primary },
+  badgeTextSubmitted: { color: "#2E7D32" },
+  doctorRow:     { flexDirection: "row", alignItems: "center", gap: 5 },
+  doctorText:    { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  cc:            { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  medsRow:       { flexDirection: "row", alignItems: "center", gap: 6 },
+  medsText:      { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, flex: 1 },
+  footerActions: { flexDirection: "row", gap: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: "#F0EBE8", marginTop: 3 },
+  btnOutline:    { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 9, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primary + "10" },
+  btnOutlineText:{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  btnSolid:      { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 9, borderRadius: 10, backgroundColor: Colors.primary },
+  btnSolidText:  { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  footerLink:    { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 3, paddingTop: 8, borderTopWidth: 1, borderTopColor: "#F0EBE8", marginTop: 3 },
+  footerLinkText:{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  detailContainer: { flex: 1, backgroundColor: "#FBF7F4" },
+  detailHeader:  { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 14, backgroundColor: "#FBF7F4", borderBottomWidth: 1, borderBottomColor: "#EDE8E4" },
+  detailTitle:   { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  detailBody:    { padding: 20, gap: 12 },
+  detailRow:     { flexDirection: "row", gap: 8, paddingVertical: 3 },
+  detailLabel:   { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, width: 78 },
+  detailValue:   { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, flex: 1, lineHeight: 18 },
+  detailSection: { backgroundColor: "#fff", borderRadius: 14, padding: 14, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 5, elevation: 1, gap: 6 },
+  detailSectionTitle: { fontSize: 12, fontFamily: "Inter_700Bold", color: Colors.primary, textTransform: "uppercase", letterSpacing: 0.5 },
+  detailSectionBody:  { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 19 },
+  medRow:        { paddingVertical: 7, gap: 2 },
+  medRowBorder:  { borderTopWidth: 1, borderTopColor: "#F2EEE9" },
+  medName:       { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  medDetail:     { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 17 },
+  medInstr:      { fontSize: 11, fontFamily: "Inter_400Regular", color: "#aaa", lineHeight: 16, fontStyle: "italic" },
+  pdfContainer:  { flex: 1, backgroundColor: "#fff" },
+  pdfHeader:     { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: Colors.primary, paddingHorizontal: 16, paddingBottom: 14 },
+  pdfTitle:      { fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" },
+  pdfClose:      { width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" },
 });
 
 // ── Placeholder tab content ──────────────────────────────────────────────────
@@ -645,6 +1103,8 @@ export default function PortalScreen() {
       <View style={{ flex: 1 }}>
         {activeTab === "Appointments"
           ? <AppointmentsTab user={user} />
+          : activeTab === "eRx"
+          ? <ERxTab />
           : <ComingSoonTab label={activeTab} />}
       </View>
     </View>
