@@ -1815,7 +1815,12 @@ table.mt tr.alt td{background-color:#FFF3EE !important;}
 </div>
 </body></html>`;
 
-  await Print.printAsync({ html });
+  const { uri } = await Print.printToFileAsync({ html, base64: false });
+  await Sharing.shareAsync(uri, {
+    mimeType: "application/pdf",
+    dialogTitle: "View Prescription",
+    UTI: "com.adobe.pdf",
+  });
 }
 
 // rx StyleSheet must be declared before the components that use it (React Compiler constraint)
