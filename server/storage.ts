@@ -2394,7 +2394,14 @@ export const storage = {
     name: string; phone?: string; email?: string;
     age?: number; gender?: string; notes?: string;
   }) {
-    const [row] = await db.insert(expertPrivatePatients).values({ doctorId, ...data }).returning();
+    // linkedUserId is intentionally NOT set here — it is only established by the
+    // fire-and-forget in routes.ts when the system creates a fresh user account for
+    // this patient (expert-vouched path). Pre-existing user accounts are not
+    // auto-linked because their email ownership has not been independently verified.
+    const [row] = await db
+      .insert(expertPrivatePatients)
+      .values({ doctorId, ...data })
+      .returning();
     return row;
   },
 
@@ -2677,6 +2684,48 @@ export const storage = {
   async getPrescriptions(privatePatientId: number, doctorId: number) {
     return db.select().from(prescriptions)
       .where(and(eq(prescriptions.privatePatientId, privatePatientId), eq(prescriptions.doctorId, doctorId)))
+      .orderBy(desc(prescriptions.createdAt));
+  },
+
+  async getPatientPrescriptionsByUserId(userId: string) {
+    const privatePatients = await db
+      .select({ id: expertPrivatePatients.id })
+      .from(expertPrivatePatients)
+      .where(eq(expertPrivatePatients.linkedUserId, userId));
+
+    if (privatePatients.length === 0) return [];
+
+    const patientIds = privatePatients.map((p) => p.id);
+
+    return db
+      .select({
+        id: prescriptions.id,
+        privatePatientId: prescriptions.privatePatientId,
+        doctorId: prescriptions.doctorId,
+        status: prescriptions.status,
+        consultationType: prescriptions.consultationType,
+        vitals: prescriptions.vitals,
+        chiefComplaint: prescriptions.chiefComplaint,
+        comorbidities: prescriptions.comorbidities,
+        pastTreatmentHistory: prescriptions.pastTreatmentHistory,
+        provisionalDiagnosis: prescriptions.provisionalDiagnosis,
+        medications: prescriptions.medications,
+        investigationsAdvised: prescriptions.investigationsAdvised,
+        therapyAdvised: prescriptions.therapyAdvised,
+        nextFollowUp: prescriptions.nextFollowUp,
+        createdAt: prescriptions.createdAt,
+        updatedAt: prescriptions.updatedAt,
+        doctorName: doctors.name,
+        doctorExpertType: doctors.expertType,
+      })
+      .from(prescriptions)
+      .leftJoin(doctors, eq(prescriptions.doctorId, doctors.id))
+      .where(
+        and(
+          inArray(prescriptions.privatePatientId, patientIds),
+          eq(prescriptions.status, "submitted"),
+        ),
+      )
       .orderBy(desc(prescriptions.createdAt));
   },
 

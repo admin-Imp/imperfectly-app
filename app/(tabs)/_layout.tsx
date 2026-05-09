@@ -90,6 +90,16 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="prescriptions"
+        options={{
+          href: null,
+          title: "Prescriptions",
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="receipt-outline" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="search"
         options={{
           href: null,

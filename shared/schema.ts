@@ -390,6 +390,7 @@ export const patientNotes = pgTable("patient_notes", {
 export const expertPrivatePatients = pgTable("expert_private_patients", {
   id: serial("id").primaryKey(),
   doctorId: integer("doctor_id").notNull().references(() => doctors.id, { onDelete: "cascade" }),
+  linkedUserId: varchar("linked_user_id").references(() => users.id, { onDelete: "set null" }),
   name: text("name").notNull(),
   phone: text("phone"),
   email: text("email"),

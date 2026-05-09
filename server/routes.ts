@@ -2,6 +2,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "node:http";
 import { storage, hashPassword, isSyntheticDoctorEmail } from "./storage";
 import { db } from "./db";
+import { sql as drizzleSql } from "drizzle-orm";
 import { users } from "@shared/schema";
 import { createHash, createHmac, randomBytes } from "crypto";
 import {
@@ -1102,7 +1103,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               charset[Math.floor(Math.random() * charset.length)]
             ).join("");
 
-            await storage.createUser({
+            const newUser = await storage.createUser({
               fullName: patient.name,
               email:    normalizedEmail,
               phone:    patient.phone  ?? "",
@@ -1110,6 +1111,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
               age:      patient.age    ?? undefined,
               portalActivated: true,
             });
+
+            // Link the private patient record to this new user for durable authz
+            await db.execute(drizzleSql`
+              UPDATE expert_private_patients
+              SET linked_user_id = ${newUser.id}
+              WHERE id = ${patient.id} AND linked_user_id IS NULL
+            `);
 
             // Resolve expert name for the email
             const docForEmail = await storage.getDoctorById(doctorId);
@@ -1122,7 +1130,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
               expertName: docForEmail?.name ?? undefined,
             });
           } else {
-            // Account already exists — just activate portal
+            // Account already exists — just activate portal.
+            // We do NOT auto-link linked_user_id here because the pre-existing account's
+            // email ownership has not been independently verified (the user may have
+            // self-registered with this email before the expert added this patient).
+            // Linkage must go through the expert-creates-user path only.
             await storage.updateUser(existingUser.id, { portalActivated: true });
           }
         } catch (err: any) {
@@ -1380,6 +1392,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // ── Case Reports ─────────────────────────────────────────────────────────────
   // ── Prescriptions ─────────────────────────────────────────────────────────
+  app.get("/api/prescriptions", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const rxList = await storage.getPatientPrescriptionsByUserId(userId);
+      res.json(rxList);
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
   app.get("/api/expert/private-patients/:id/prescriptions", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;

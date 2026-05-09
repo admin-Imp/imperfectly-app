@@ -323,6 +323,21 @@ function setupErrorHandler(app: express.Application) {
       } catch (e: any) {
         log("[sync] outbound_events table bootstrap error:", e?.message ?? e);
       }
+      // Add linked_user_id column to expert_private_patients for durable authz linkage.
+      // Intentionally NO email-based backfill here — the link is only established
+      // via the expert-vouched creation path (expert creates patient → system creates
+      // a fresh user account for that email → link is set). This avoids linking
+      // pre-existing user accounts whose email ownership has not been verified.
+      try {
+        await db.execute(sql`
+          ALTER TABLE expert_private_patients
+            ADD COLUMN IF NOT EXISTS linked_user_id VARCHAR
+              REFERENCES users(id) ON DELETE SET NULL
+        `);
+        log("[system] expert_private_patients.linked_user_id ready");
+      } catch (e: any) {
+        log("[system] expert_private_patients.linked_user_id bootstrap error:", e?.message ?? e);
+      }
       // In production the app MUST refuse to start when PORTAL_SYNC_SECRET is
       // absent (unless the operator explicitly opts out with PORTAL_SYNC_ENABLED=false).
       // Silently running unsynced in production would create an invisible data gap
