@@ -1869,6 +1869,7 @@ const rx = StyleSheet.create({
   rxCardFollowUp: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 4 },
   rxCardFooter: { flexDirection: "row", justifyContent: "flex-end", marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.borderLight },
   rxViewPdfBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primary + "10" },
+  rxEditBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primary + "10" },
   rxViewPdfBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   rxBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20 },
   rxBadgeDraft: { backgroundColor: "#F5F5F5", borderWidth: 1, borderColor: "#E0E0E0" },
@@ -2071,9 +2072,14 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
                   <Text style={rx.rxViewPdfBtnText}>{generatingPdfId === item.id ? "Generating…" : "View PDF"}</Text>
                 </TouchableOpacity>
               ) : (
-                <View style={[rx.rxBadge, rx.rxBadgeDraft]}>
-                  <Text style={[rx.rxBadgeText, rx.rxBadgeTextDraft]}>Draft</Text>
-                </View>
+                <TouchableOpacity
+                  style={rx.rxEditBtn}
+                  onPress={(e) => { e.stopPropagation(); setEditRx(item); setModalVisible(true); }}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="create-outline" size={14} color={Colors.primary} />
+                  <Text style={rx.rxViewPdfBtnText}>Edit</Text>
+                </TouchableOpacity>
               )}
             </View>
             <Text style={rx.rxCardDate}>{format(new Date(item.createdAt), "dd MMM yyyy, hh:mm a")}</Text>
