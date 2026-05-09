@@ -1773,7 +1773,7 @@ table.mt tr.alt td{background-color:#f9f9f9 !important;}
     <div class="sec-hdr"><div class="sec-title">Clinical Assessment</div><div class="sec-line"></div></div>
     <div class="two-col">
       <div class="col">
-        ${comorbData ? `<div class="sec-body"><span class="sec-lbl">Physical Comorbidities:</span> ${[...(comorbData.selected || []), comorbData.other].filter(Boolean).join(", ") || "—"}</div>` : ""}
+        ${comorbData ? `<div class="sec-body"><span class="sec-lbl">Physical Comorbidities:</span> ${[...(comorbData.selected || []).filter((s: string) => s !== "Other"), comorbData.other].filter(Boolean).join(", ") || "—"}</div>` : ""}
         ${rxItem.pastTreatmentHistory ? `<div class="sec-body" style="margin-top:5px;"><span class="sec-lbl">Past Treatment History:</span> ${rxItem.pastTreatmentHistory}</div>` : ""}
       </div>
       <div class="col">
@@ -1793,8 +1793,8 @@ table.mt tr.alt td{background-color:#f9f9f9 !important;}
     ${(invData || therapyData) ? `
     <div class="sec-hdr" style="margin-top:16px;"><div class="sec-title">Advice &amp; Investigations</div><div class="sec-line"></div></div>
     <div class="two-col">
-      ${invData ? `<div class="col"><div class="sec-body"><span class="sec-lbl">Investigations Advised:</span> ${[...(invData.selected || []), invData.other].filter(Boolean).join(", ") || "—"}</div></div>` : "<div class='col'></div>"}
-      ${therapyData ? `<div class="col"><div class="sec-body"><span class="sec-lbl">Therapy Advised:</span> ${[...(therapyData.selected || []), therapyData.other].filter(Boolean).join(", ") || "—"}</div></div>` : "<div class='col'></div>"}
+      ${invData ? `<div class="col"><div class="sec-body"><span class="sec-lbl">Investigations Advised:</span> ${[...(invData.selected || []).filter((s: string) => s !== "Other"), invData.other].filter(Boolean).join(", ") || "—"}</div></div>` : "<div class='col'></div>"}
+      ${therapyData ? `<div class="col"><div class="sec-body"><span class="sec-lbl">Therapy Advised:</span> ${[...(therapyData.selected || []).filter((s: string) => s !== "Other"), therapyData.other].filter(Boolean).join(", ") || "—"}</div></div>` : "<div class='col'></div>"}
     </div>
     ` : ""}
 
@@ -2278,9 +2278,9 @@ function PrescriptionModal({ visible, patient, editRx, onClose, onSaved }: {
       });
     }
     if (showInv === "Yes" && investigations.length > 0)
-      lines.push("", `Investigations: ${[...investigations, invOther.trim()].filter(Boolean).join(", ")}`);
+      lines.push("", `Investigations: ${[...investigations.filter(s => s !== "Other"), invOther.trim()].filter(Boolean).join(", ")}`);
     if (showTherapy === "Yes" && therapies.length > 0)
-      lines.push("", `Therapy: ${[...therapies, therapyOther.trim()].filter(Boolean).join(", ")}`);
+      lines.push("", `Therapy: ${[...therapies.filter(s => s !== "Other"), therapyOther.trim()].filter(Boolean).join(", ")}`);
     if (followUpPreset)
       lines.push("", `Follow-up: ${followUpPreset === "Custom" ? followUpCustom || "—" : followUpPreset}`);
     lines.push("", "══════════════════════════");
@@ -2579,7 +2579,7 @@ function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClo
           {comorbData ? (
             <View style={rx.sectionCard}>
               <Text style={rx.sectionCardTitle}>Physical Comorbidities</Text>
-              <Text style={rx.detailText}>{[...(comorbData.selected || []), comorbData.other].filter(Boolean).join(", ") || "—"}</Text>
+              <Text style={rx.detailText}>{[...(comorbData.selected || []).filter((s: string) => s !== "Other"), comorbData.other].filter(Boolean).join(", ") || "—"}</Text>
             </View>
           ) : null}
 
@@ -2613,14 +2613,14 @@ function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClo
           {invData ? (
             <View style={rx.sectionCard}>
               <Text style={rx.sectionCardTitle}>Investigations Advised</Text>
-              <Text style={rx.detailText}>{[...(invData.selected || []), invData.other].filter(Boolean).join(", ") || "—"}</Text>
+              <Text style={rx.detailText}>{[...(invData.selected || []).filter((s: string) => s !== "Other"), invData.other].filter(Boolean).join(", ") || "—"}</Text>
             </View>
           ) : null}
 
           {therapyData ? (
             <View style={rx.sectionCard}>
               <Text style={rx.sectionCardTitle}>Therapy Advised</Text>
-              <Text style={rx.detailText}>{[...(therapyData.selected || []), therapyData.other].filter(Boolean).join(", ") || "—"}</Text>
+              <Text style={rx.detailText}>{[...(therapyData.selected || []).filter((s: string) => s !== "Other"), therapyData.other].filter(Boolean).join(", ") || "—"}</Text>
             </View>
           ) : null}
 
