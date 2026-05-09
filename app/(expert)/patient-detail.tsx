@@ -1948,7 +1948,7 @@ const rx = StyleSheet.create({
   medCardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   medCardNum: { fontSize: 12, fontFamily: "Inter_700Bold", color: Colors.primary },
   medInput: { borderWidth: 1.5, borderColor: Colors.primary + "40", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, backgroundColor: "#fff", marginBottom: 8 },
-  medRow2: { flexDirection: "row" },
+  medRow2: { flexDirection: "row", overflow: "hidden" },
 
   // Follow-up chips
   followUpChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
