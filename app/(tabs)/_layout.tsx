@@ -82,12 +82,7 @@ export default function TabLayout() {
       />
       <Tabs.Screen
         name="homework"
-        options={{
-          title: "Homework",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="book-outline" size={size} color={color} />
-          ),
-        }}
+        options={{ href: null }}
       />
       <Tabs.Screen
         name="tools"
