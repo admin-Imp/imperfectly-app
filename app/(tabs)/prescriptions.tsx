@@ -356,9 +356,10 @@ export default function PrescriptionsScreen() {
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
 
-  const { data: rxList = [], isLoading, isError, refetch } = useQuery<RxItem[]>({
+  const { data: rawRxList = [], isLoading, isError, refetch } = useQuery<RxItem[]>({
     queryKey: ["/api/prescriptions"],
   });
+  const rxList = rawRxList.filter(item => item.status === "approved");
 
   const handleView = async (item: RxItem) => {
     if (viewingId) return;

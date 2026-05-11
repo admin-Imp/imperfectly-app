@@ -427,9 +427,10 @@ function ERxTab() {
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
   const [detailRx, setDetailRx] = useState<RxItem | null>(null);
 
-  const { data: rxList = [], isLoading, isError, refetch } = useQuery<RxItem[]>({
+  const { data: rawRxList = [], isLoading, isError, refetch } = useQuery<RxItem[]>({
     queryKey: ["/api/prescriptions"],
   });
+  const rxList = rawRxList.filter(item => item.status === "approved");
 
   const handleView = async (item: RxItem) => {
     if (viewingId) return;
