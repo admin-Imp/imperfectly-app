@@ -495,8 +495,8 @@ async function loadUsers() {
   if (!data) return;
   document.getElementById('section-users').innerHTML = `
     <div class="header"><h2>Users (${data.length})</h2></div>
-    <div class="card"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>City</th><th>Joined</th><th>Actions</th></tr></thead>
-    <tbody>${data.length ? data.map(u=>`<tr><td><strong>${u.fullName}</strong></td><td>${u.email}</td><td>${u.phone||'-'}</td><td>${u.city||'-'}</td><td>${new Date(u.createdAt).toLocaleDateString()}</td><td><button class="btn btn-danger btn-sm" onclick="deleteUser('${u.id}')">Delete</button></td></tr>`).join('') : '<tr><td colspan="6" class="empty-state">No users yet</td></tr>'}</tbody></table></div>`;
+    <div class="card"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>City</th><th>Push</th><th>Joined</th><th>Actions</th></tr></thead>
+    <tbody>${data.length ? data.map(u=>`<tr><td><strong>${u.fullName}</strong></td><td>${u.email}</td><td>${u.phone||'-'}</td><td>${u.city||'-'}</td><td>${u.hasPushToken ? '<span style="display:inline-block;background:#E8F5E9;color:#2E7D32;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">✓ Push</span>' : '<span style="display:inline-block;background:#F5F5F5;color:#9E9E9E;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">No push</span>'}</td><td>${new Date(u.createdAt).toLocaleDateString()}</td><td><button class="btn btn-danger btn-sm" onclick="deleteUser('${u.id}')">Delete</button></td></tr>`).join('') : '<tr><td colspan="7" class="empty-state">No users yet</td></tr>'}</tbody></table></div>`;
 }
 
 async function deleteUser(id) {

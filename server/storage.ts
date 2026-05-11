@@ -8,9 +8,11 @@ import {
   serviceCategories, serviceSubcategories,
   userPushTokens, corporateCompanies, corporateWellnessResults,
   portalSsoTokens, portalTools, portalToolPurchases, caseReports, prescriptions,
+  patientDocuments,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
-  type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment
+  type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment,
+  type PatientDocument,
 } from "@shared/schema";
 import { eq, desc, and, gte, lte, lt, sql, count, ilike, or, isNotNull, isNull, inArray, not } from "drizzle-orm";
 import { createHash } from "crypto";
@@ -2841,5 +2843,88 @@ export const storage = {
       .where(and(eq(caseReports.id, id), eq(caseReports.doctorId, doctorId)))
       .returning();
     return row ?? null;
+  },
+
+  async createPatientDocument(data: {
+    privatePatientId: number;
+    doctorId: number;
+    title: string;
+    fileName: string;
+    fileType: string;
+    fileData: string;
+  }): Promise<PatientDocument> {
+    const [doc] = await db.insert(patientDocuments).values(data).returning();
+    return doc;
+  },
+
+  async getPatientDocumentsByPrivatePatient(
+    privatePatientId: number,
+    doctorId: number
+  ): Promise<Omit<PatientDocument, "fileData">[]> {
+    return db
+      .select({
+        id: patientDocuments.id,
+        privatePatientId: patientDocuments.privatePatientId,
+        doctorId: patientDocuments.doctorId,
+        title: patientDocuments.title,
+        fileName: patientDocuments.fileName,
+        fileType: patientDocuments.fileType,
+        createdAt: patientDocuments.createdAt,
+      })
+      .from(patientDocuments)
+      .where(
+        and(
+          eq(patientDocuments.privatePatientId, privatePatientId),
+          eq(patientDocuments.doctorId, doctorId)
+        )
+      )
+      .orderBy(desc(patientDocuments.createdAt));
+  },
+
+  async deletePatientDocument(id: number, doctorId: number): Promise<void> {
+    await db
+      .delete(patientDocuments)
+      .where(and(eq(patientDocuments.id, id), eq(patientDocuments.doctorId, doctorId)));
+  },
+
+  async getPatientDocumentsByUserId(userId: string): Promise<Omit<PatientDocument, "fileData">[]> {
+    const linked = await db
+      .select({ id: expertPrivatePatients.id })
+      .from(expertPrivatePatients)
+      .where(eq(expertPrivatePatients.linkedUserId, userId));
+    if (linked.length === 0) return [];
+    const privatePatientIds = linked.map(p => p.id);
+    return db
+      .select({
+        id: patientDocuments.id,
+        privatePatientId: patientDocuments.privatePatientId,
+        doctorId: patientDocuments.doctorId,
+        title: patientDocuments.title,
+        fileName: patientDocuments.fileName,
+        fileType: patientDocuments.fileType,
+        createdAt: patientDocuments.createdAt,
+      })
+      .from(patientDocuments)
+      .where(inArray(patientDocuments.privatePatientId, privatePatientIds))
+      .orderBy(desc(patientDocuments.createdAt));
+  },
+
+  async getPatientDocumentByIdForUser(docId: number, userId: string): Promise<PatientDocument | null> {
+    const linked = await db
+      .select({ id: expertPrivatePatients.id })
+      .from(expertPrivatePatients)
+      .where(eq(expertPrivatePatients.linkedUserId, userId));
+    if (linked.length === 0) return null;
+    const privatePatientIds = linked.map(p => p.id);
+    const [doc] = await db
+      .select()
+      .from(patientDocuments)
+      .where(
+        and(
+          eq(patientDocuments.id, docId),
+          inArray(patientDocuments.privatePatientId, privatePatientIds)
+        )
+      );
+    return doc ?? null;
   },
 };

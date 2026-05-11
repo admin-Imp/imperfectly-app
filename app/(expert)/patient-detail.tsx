@@ -10,6 +10,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { format, addDays, parseISO, subDays, isAfter, startOfDay } from "date-fns";
 import * as ImagePicker from "expo-image-picker";
+import * as DocumentPicker from "expo-document-picker";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system";
@@ -1227,7 +1228,7 @@ export default function PatientDetail() {
 
         {/* Documents */}
         {activeTab === "Documents" && (
-          <EmptyState icon="document-outline" title="No documents yet" desc="Documents uploaded for this patient will appear here." />
+          <DocumentsTab patient={patient} />
         )}
 
         {/* Package */}
@@ -1257,6 +1258,204 @@ function DetailRow({ icon, label, value }: { icon: any; label: string; value: st
         <Text style={s.detailValue}>{value}</Text>
       </View>
     </View>
+  );
+}
+
+type PatientDocItem = {
+  id: number;
+  title: string;
+  fileName: string;
+  fileType: string;
+  createdAt: string;
+};
+
+function docFileIcon(fileType: string): any {
+  if (fileType === "application/pdf") return "document-text-outline";
+  if (fileType.startsWith("image/")) return "image-outline";
+  return "document-outline";
+}
+
+function docFileLabel(fileType: string): string {
+  if (fileType === "application/pdf") return "PDF";
+  if (fileType === "image/png") return "PNG";
+  if (fileType.includes("jpeg") || fileType.includes("jpg")) return "JPEG";
+  return (fileType.split("/")[1] ?? "FILE").toUpperCase();
+}
+
+function DocumentsTab({ patient }: { patient: PrivatePatient }) {
+  const qc = useQueryClient();
+  const [uploadVisible, setUploadVisible] = useState(false);
+  const [docTitle, setDocTitle] = useState("");
+  const [pickedFile, setPickedFile] = useState<{ name: string; type: string; base64: string } | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const { data: docs = [], isLoading } = useQuery<PatientDocItem[]>({
+    queryKey: [`/api/expert/private-patients/${patient.id}/documents`],
+  });
+
+  const deleteMut = useMutation({
+    mutationFn: (docId: number) =>
+      apiRequest("DELETE", new URL(`/api/expert/private-patients/${patient.id}/documents/${docId}`, getApiUrl()).toString()),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: [`/api/expert/private-patients/${patient.id}/documents`] }),
+  });
+
+  async function pickFile() {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ["application/pdf", "image/png", "image/jpeg", "image/jpg"],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      let base64 = "";
+      if (Platform.OS !== "web") {
+        base64 = await FileSystem.readAsStringAsync(asset.uri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+      } else {
+        const resp = await fetch(asset.uri);
+        const blob = await resp.blob();
+        base64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve((reader.result as string).split(",")[1]);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+      }
+      setPickedFile({ name: asset.name, type: asset.mimeType ?? "application/octet-stream", base64 });
+      if (!docTitle) setDocTitle(asset.name.replace(/\.[^.]+$/, ""));
+    } catch (e: any) {
+      Alert.alert("Error", e.message);
+    }
+  }
+
+  async function uploadDoc() {
+    if (!pickedFile || !docTitle.trim()) return;
+    setUploading(true);
+    try {
+      await apiRequest("POST", new URL(`/api/expert/private-patients/${patient.id}/documents`, getApiUrl()).toString(), {
+        title: docTitle.trim(),
+        fileName: pickedFile.name,
+        fileType: pickedFile.type,
+        fileData: pickedFile.base64,
+      });
+      qc.invalidateQueries({ queryKey: [`/api/expert/private-patients/${patient.id}/documents`] });
+      setUploadVisible(false);
+      setDocTitle("");
+      setPickedFile(null);
+    } catch (e: any) {
+      Alert.alert("Upload failed", e.message);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+        <Text style={{ fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary }}>Documents</Text>
+        <TouchableOpacity
+          onPress={() => { setUploadVisible(true); setDocTitle(""); setPickedFile(null); }}
+          style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: Colors.primary, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 }}
+        >
+          <Ionicons name="cloud-upload-outline" size={16} color="#fff" />
+          <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Upload</Text>
+        </TouchableOpacity>
+      </View>
+
+      {isLoading ? (
+        <ActivityIndicator color={Colors.primary} style={{ marginTop: 40 }} />
+      ) : docs.length === 0 ? (
+        <View style={s.emptyCard}>
+          <View style={s.emptyIconWrap}>
+            <Ionicons name="document-outline" size={28} color={Colors.primary} />
+          </View>
+          <Text style={s.emptyTitle}>No documents yet</Text>
+          <Text style={s.emptyDesc}>Upload a document to share with this patient.</Text>
+        </View>
+      ) : (
+        docs.map(doc => (
+          <View key={doc.id} style={[s.card, { marginBottom: 10 }]}>
+            <View style={{ flexDirection: "row", alignItems: "center", padding: 14, gap: 12 }}>
+              <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center" }}>
+                <Ionicons name={docFileIcon(doc.fileType)} size={22} color={Colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary }} numberOfLines={1}>{doc.title}</Text>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 }}>
+                  {docFileLabel(doc.fileType)} · {format(new Date(doc.createdAt), "d MMM yyyy")}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() =>
+                  Alert.alert("Delete document", "Remove this document from the patient's portal?", [
+                    { text: "Cancel", style: "cancel" },
+                    { text: "Delete", style: "destructive", onPress: () => deleteMut.mutate(doc.id) },
+                  ])
+                }
+                hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+              >
+                <Ionicons name="trash-outline" size={18} color="#EF4444" />
+              </TouchableOpacity>
+            </View>
+          </View>
+        ))
+      )}
+
+      <Modal visible={uploadVisible} transparent animationType="slide">
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-end" }}>
+          <View style={{ backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 40 }}>
+            <Text style={{ fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 20 }}>Upload Document</Text>
+            <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginBottom: 6 }}>Title</Text>
+            <TextInput
+              value={docTitle}
+              onChangeText={setDocTitle}
+              placeholder="e.g. Lab Report, Prescription"
+              placeholderTextColor={Colors.textLight}
+              style={{ borderWidth: 1.5, borderColor: "#E5E7EB", borderRadius: 12, padding: 12, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, marginBottom: 16 }}
+            />
+
+            <TouchableOpacity
+              onPress={pickFile}
+              style={{ borderWidth: 1.5, borderColor: Colors.primary, borderRadius: 12, padding: 14, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8, marginBottom: 12 }}
+            >
+              <Ionicons name="attach-outline" size={20} color={Colors.primary} />
+              <Text style={{ fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.primary }}>
+                {pickedFile ? pickedFile.name : "Choose PDF, PNG or JPEG"}
+              </Text>
+            </TouchableOpacity>
+
+            {pickedFile && (
+              <View style={{ backgroundColor: Colors.primary + "10", borderRadius: 10, padding: 10, flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 16 }}>
+                <Ionicons name={docFileIcon(pickedFile.type)} size={18} color={Colors.primary} />
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.primary, flex: 1 }} numberOfLines={1}>{pickedFile.name}</Text>
+              </View>
+            )}
+
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <TouchableOpacity
+                onPress={() => { setUploadVisible(false); setDocTitle(""); setPickedFile(null); }}
+                style={{ flex: 1, borderWidth: 1.5, borderColor: "#E5E7EB", borderRadius: 12, padding: 14, alignItems: "center" }}
+              >
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={uploadDoc}
+                disabled={!pickedFile || !docTitle.trim() || uploading}
+                style={{ flex: 1, backgroundColor: !pickedFile || !docTitle.trim() || uploading ? "#D1D5DB" : Colors.primary, borderRadius: 12, padding: 14, alignItems: "center" }}
+              >
+                {uploading ? (
+                  <ActivityIndicator color="#fff" size="small" />
+                ) : (
+                  <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Upload</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </>
   );
 }
 

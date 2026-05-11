@@ -1415,6 +1415,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 
+  // ── Patient documents (uploaded by expert) ────────────────────────────────
+  app.get("/api/patient/documents", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const docs = await storage.getPatientDocumentsByUserId(userId);
+      res.json(docs);
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  app.get("/api/patient/documents/:id/download", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const docId = parseInt(req.params.id, 10);
+      if (isNaN(docId)) return res.status(400).json({ error: "Invalid id" });
+      const doc = await storage.getPatientDocumentByIdForUser(docId, userId);
+      if (!doc) return res.status(404).json({ error: "Document not found" });
+      res.json({ title: doc.title, fileName: doc.fileName, fileType: doc.fileType, fileData: doc.fileData });
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
   // ── Case Reports ─────────────────────────────────────────────────────────────
   // ── Prescriptions ─────────────────────────────────────────────────────────
   app.get("/api/prescriptions", userAuth, async (req: Request, res: Response) => {
@@ -1423,6 +1443,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const rxList = await storage.getPatientPrescriptionsByUserId(userId);
       res.json(rxList);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  // ── Expert: patient documents ─────────────────────────────────────────────
+  app.get("/api/expert/private-patients/:id/documents", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const privatePatientId = parseInt(req.params.id, 10);
+      if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid id" });
+      const docs = await storage.getPatientDocumentsByPrivatePatient(privatePatientId, doctorId);
+      res.json(docs);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.post("/api/expert/private-patients/:id/documents", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const privatePatientId = parseInt(req.params.id, 10);
+      if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid id" });
+      const { title, fileName, fileType, fileData } = req.body;
+      if (!title || !fileName || !fileType || !fileData) {
+        return res.status(400).json({ error: "title, fileName, fileType, fileData required" });
+      }
+      if (fileData.length > 15 * 1024 * 1024) {
+        return res.status(400).json({ error: "File too large (max ~10 MB)" });
+      }
+      const allowed = ["application/pdf", "image/png", "image/jpeg", "image/jpg"];
+      if (!allowed.includes(fileType)) {
+        return res.status(400).json({ error: "Only PDF, PNG and JPEG are allowed" });
+      }
+      const doc = await storage.createPatientDocument({ privatePatientId, doctorId, title, fileName, fileType, fileData });
+      res.status(201).json({
+        id: doc.id, title: doc.title, fileName: doc.fileName, fileType: doc.fileType, createdAt: doc.createdAt,
+      });
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.delete("/api/expert/private-patients/:id/documents/:docId", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const docId = parseInt(req.params.docId, 10);
+      if (isNaN(docId)) return res.status(400).json({ error: "Invalid docId" });
+      await storage.deletePatientDocument(docId, doctorId);
+      res.status(204).send();
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
   app.get("/api/expert/private-patients/:id/prescriptions", expertAuth, async (req: Request, res: Response) => {
@@ -2726,7 +2790,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const offset = req.query.offset ? parseInt(req.query.offset as string) : undefined;
       const allUsers = await storage.getAllUsers(limit != null ? { limit, offset } : undefined);
       const safeUsers = allUsers.map(({ password, ...u }) => u);
-      res.json(safeUsers);
+      const pushRows = await db.execute(drizzleSql`SELECT DISTINCT user_id FROM user_push_tokens`);
+      const pushSet = new Set((pushRows.rows as any[]).map((r: any) => r.user_id));
+      res.json(safeUsers.map(u => ({ ...u, hasPushToken: pushSet.has(u.id) })));
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

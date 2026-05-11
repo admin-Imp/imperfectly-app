@@ -896,6 +896,119 @@ const ca = StyleSheet.create({
 });
 
 // ── Main component ───────────────────────────────────────────────────────────
+type PatientDocItem = {
+  id: number;
+  title: string;
+  fileName: string;
+  fileType: string;
+  createdAt: string;
+};
+
+function PatientDocumentsTab() {
+  const [downloading, setDownloading] = useState<number | null>(null);
+  const { data: docs = [], isLoading } = useQuery<PatientDocItem[]>({
+    queryKey: ["/api/patient/documents"],
+  });
+
+  async function openDoc(doc: PatientDocItem) {
+    setDownloading(doc.id);
+    try {
+      const url = new URL(`/api/patient/documents/${doc.id}/download`, getApiUrl()).toString();
+      const result = (await apiRequest("GET", url)) as {
+        title: string; fileName: string; fileType: string; fileData: string;
+      };
+      if (Platform.OS === "web") {
+        const link = document.createElement("a");
+        link.href = `data:${result.fileType};base64,${result.fileData}`;
+        link.download = result.fileName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } else {
+        const localUri = (FileSystem.cacheDirectory ?? "") + result.fileName;
+        await FileSystem.writeAsStringAsync(localUri, result.fileData, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        await Sharing.shareAsync(localUri, { mimeType: result.fileType, dialogTitle: doc.title });
+      }
+    } catch (e: any) {
+      Alert.alert("Error", e.message);
+    } finally {
+      setDownloading(null);
+    }
+  }
+
+  function docIcon(fileType: string): any {
+    if (fileType === "application/pdf") return "document-text-outline";
+    if (fileType.startsWith("image/")) return "image-outline";
+    return "document-outline";
+  }
+
+  function docLabel(fileType: string): string {
+    if (fileType === "application/pdf") return "PDF";
+    if (fileType === "image/png") return "PNG";
+    if (fileType.includes("jpeg") || fileType.includes("jpg")) return "JPEG";
+    return (fileType.split("/")[1] ?? "FILE").toUpperCase();
+  }
+
+  if (isLoading) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+        <ActivityIndicator color={Colors.primary} />
+      </View>
+    );
+  }
+
+  if (docs.length === 0) {
+    return (
+      <TabEmptyState
+        icon="document-attach-outline"
+        title="No documents yet"
+        sub="Documents shared by your doctor will appear here."
+      />
+    );
+  }
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
+      {docs.map(doc => (
+        <TouchableOpacity
+          key={doc.id}
+          onPress={() => openDoc(doc)}
+          activeOpacity={0.8}
+          style={{
+            backgroundColor: "#fff", borderRadius: 16, marginBottom: 12,
+            flexDirection: "row", alignItems: "center", padding: 14,
+            shadowColor: "#000", shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
+          }}
+        >
+          <View style={{
+            width: 44, height: 44, borderRadius: 12,
+            backgroundColor: Colors.primary + "15",
+            alignItems: "center", justifyContent: "center", marginRight: 12,
+          }}>
+            <Ionicons name={docIcon(doc.fileType)} size={22} color={Colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary }} numberOfLines={1}>
+              {doc.title}
+            </Text>
+            <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 }}>
+              {docLabel(doc.fileType)} · {format(parseISO(doc.createdAt), "d MMM yyyy")}
+            </Text>
+          </View>
+          {downloading === doc.id ? (
+            <ActivityIndicator color={Colors.primary} size="small" />
+          ) : (
+            <Ionicons name="download-outline" size={20} color={Colors.primary} />
+          )}
+        </TouchableOpacity>
+      ))}
+    </ScrollView>
+  );
+}
+
 export default function PortalScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -1286,7 +1399,7 @@ export default function PortalScreen() {
         : activeTab === "Assessment"    ? <AssessmentTab />
         : activeTab === "Home Work"     ? <TabEmptyState icon="home-outline" title="No homework yet" sub="Homework assigned by your doctor will appear here." />
         : activeTab === "eRx"           ? <ERxTab />
-        : activeTab === "Documents"     ? <TabEmptyState icon="document-attach-outline" title="No documents yet" sub="Documents shared by your doctor will appear here." />
+        : activeTab === "Documents"     ? <PatientDocumentsTab />
         : activeTab === "Package"       ? <TabEmptyState icon="cube-outline" title="No packages yet" sub="Packages assigned to you will appear here." />
         : null}
       </View>
