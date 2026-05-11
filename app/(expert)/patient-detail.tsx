@@ -1269,6 +1269,16 @@ type PatientDocItem = {
   createdAt: string;
 };
 
+type SharedWorksheetItem = {
+  shareId: number;
+  worksheetId: number;
+  title: string;
+  description: string;
+  fileName: string;
+  fileType: string;
+  sharedAt: string;
+};
+
 function docFileIcon(fileType: string): any {
   if (fileType === "application/pdf") return "document-text-outline";
   if (fileType.startsWith("image/")) return "image-outline";
@@ -1292,6 +1302,32 @@ function DocumentsTab({ patient }: { patient: PrivatePatient }) {
   const { data: docs = [], isLoading } = useQuery<PatientDocItem[]>({
     queryKey: [`/api/expert/private-patients/${patient.id}/documents`],
   });
+
+  const { data: sharedWorksheets = [] } = useQuery<SharedWorksheetItem[]>({
+    queryKey: [`/api/expert/private-patients/${patient.id}/worksheet-shares`],
+  });
+
+  async function openWorksheet(ws: SharedWorksheetItem) {
+    try {
+      const url = new URL(`/api/worksheets/${ws.worksheetId}/download`, getApiUrl()).toString();
+      if (Platform.OS === "web") {
+        const a = document.createElement("a");
+        a.href = url; a.download = ws.fileName; a.target = "_blank";
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        return;
+      }
+      const ext = ws.fileName.split(".").pop() ?? "pdf";
+      const localPath = `${FileSystem.cacheDirectory}ws_${ws.worksheetId}.${ext}`;
+      const { uri } = await FileSystem.downloadAsync(url, localPath);
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: ws.fileType, UTI: ws.fileType });
+      } else {
+        Alert.alert("Saved", uri);
+      }
+    } catch {
+      Alert.alert("Error", "Could not open worksheet.");
+    }
+  }
 
   const deleteMut = useMutation({
     mutationFn: (docId: number) =>
@@ -1401,6 +1437,40 @@ function DocumentsTab({ patient }: { patient: PrivatePatient }) {
             </View>
           </View>
         ))
+      )}
+
+      {sharedWorksheets.length > 0 && (
+        <>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 20, marginBottom: 12 }}>
+            <View style={{ flex: 1, height: 1, backgroundColor: "#E5E7EB" }} />
+            <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.6 }}>Shared Worksheets</Text>
+            <View style={{ flex: 1, height: 1, backgroundColor: "#E5E7EB" }} />
+          </View>
+          {sharedWorksheets.map(ws => (
+            <View key={ws.shareId} style={[s.card, { marginBottom: 10 }]}>
+              <View style={{ flexDirection: "row", alignItems: "center", padding: 14, gap: 12 }}>
+                <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: "#F59E0B20", alignItems: "center", justifyContent: "center" }}>
+                  <Ionicons name="layers-outline" size={22} color="#F59E0B" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary }} numberOfLines={1}>{ws.title}</Text>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 }}>
+                    Worksheet · {format(new Date(ws.sharedAt), "d MMM yyyy")}
+                  </Text>
+                  {!!ws.description && (
+                    <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 2 }} numberOfLines={1}>{ws.description}</Text>
+                  )}
+                </View>
+                <TouchableOpacity
+                  onPress={() => openWorksheet(ws)}
+                  style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1.5, borderColor: Colors.primary }}
+                >
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary }}>View</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
+        </>
       )}
 
       <Modal visible={uploadVisible} transparent animationType="slide">

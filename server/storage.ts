@@ -2920,6 +2920,31 @@ export const storage = {
     return { sharedCount };
   },
 
+  async getWorksheetSharesByPrivatePatient(privatePatientId: number, doctorId: number): Promise<Array<{
+    shareId: number; worksheetId: number; title: string; description: string;
+    fileName: string; fileType: string; sharedAt: Date;
+  }>> {
+    return db
+      .select({
+        shareId: worksheetShares.id,
+        worksheetId: worksheets.id,
+        title: worksheets.title,
+        description: worksheets.description,
+        fileName: worksheets.fileName,
+        fileType: worksheets.fileType,
+        sharedAt: worksheetShares.sharedAt,
+      })
+      .from(worksheetShares)
+      .innerJoin(worksheets, eq(worksheetShares.worksheetId, worksheets.id))
+      .where(
+        and(
+          eq(worksheetShares.privatePatientId, privatePatientId),
+          eq(worksheetShares.doctorId, doctorId),
+        ),
+      )
+      .orderBy(desc(worksheetShares.sharedAt));
+  },
+
   async getSharedWorksheetsByUserId(userId: string): Promise<Array<{
     id: number; title: string; description: string; fileName: string;
     fileType: string; sharedAt: Date; expertName: string;

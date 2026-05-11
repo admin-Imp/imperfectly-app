@@ -1481,6 +1481,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
+  app.get("/api/expert/private-patients/:id/worksheet-shares", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const privatePatientId = parseInt(req.params.id, 10);
+      if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid patient id" });
+      const rows = await storage.getWorksheetSharesByPrivatePatient(privatePatientId, doctorId);
+      res.json(rows);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
   app.delete("/api/expert/private-patients/:id/documents/:docId", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;
