@@ -249,7 +249,7 @@ export default function ToolsScreen() {
                   The worksheet has been shared with {selected.size} patient{selected.size !== 1 ? "s" : ""}.
                   {"\n"}They'll see it in their Tools tab.
                 </Text>
-                <TouchableOpacity style={styles.actionBtnFill} onPress={closeShare}>
+                <TouchableOpacity style={styles.successDoneBtn} onPress={closeShare}>
                   <Text style={styles.actionBtnFillText}>Done</Text>
                 </TouchableOpacity>
               </View>
@@ -472,4 +472,8 @@ const styles = StyleSheet.create({
   },
   successTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   successSub: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 22 },
+  successDoneBtn: {
+    alignSelf: "stretch", alignItems: "center", justifyContent: "center",
+    paddingVertical: 14, borderRadius: 12, backgroundColor: Colors.primary, marginTop: 8,
+  },
 });
