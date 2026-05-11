@@ -2853,6 +2853,14 @@ export const storage = {
     return row ?? null;
   },
 
+  async isPrivatePatientOwnedByDoctor(privatePatientId: number, doctorId: number): Promise<boolean> {
+    const [row] = await db
+      .select({ id: expertPrivatePatients.id })
+      .from(expertPrivatePatients)
+      .where(and(eq(expertPrivatePatients.id, privatePatientId), eq(expertPrivatePatients.doctorId, doctorId)));
+    return !!row;
+  },
+
   async createPatientDocument(data: {
     privatePatientId: number;
     doctorId: number;

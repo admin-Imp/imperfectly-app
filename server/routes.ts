@@ -1461,6 +1461,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doctorId = (req as any).doctorId as number;
       const privatePatientId = parseInt(req.params.id, 10);
       if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid id" });
+      const owned = await storage.isPrivatePatientOwnedByDoctor(privatePatientId, doctorId);
+      if (!owned) return res.status(403).json({ error: "Patient not found" });
       const { title, fileName, fileType, fileData } = req.body;
       if (!title || !fileName || !fileType || !fileData) {
         return res.status(400).json({ error: "title, fileName, fileType, fileData required" });
