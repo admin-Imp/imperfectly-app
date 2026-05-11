@@ -1510,6 +1510,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
+  app.get("/api/expert/private-patients/:id/documents/:docId/download", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const privatePatientId = parseInt(req.params.id, 10);
+      const docId = parseInt(req.params.docId, 10);
+      if (isNaN(privatePatientId) || isNaN(docId)) return res.status(400).json({ error: "Invalid id" });
+      const owned = await storage.isPrivatePatientOwnedByDoctor(privatePatientId, doctorId);
+      if (!owned) return res.status(403).json({ error: "Patient not found" });
+      const doc = await storage.getPatientDocumentByIdForDoctor(docId, privatePatientId, doctorId);
+      if (!doc) return res.status(404).json({ error: "Document not found" });
+      res.json({ title: doc.title, fileName: doc.fileName, fileType: doc.fileType, fileData: doc.fileData });
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
   app.delete("/api/expert/private-patients/:id/documents/:docId", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;

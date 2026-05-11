@@ -3023,6 +3023,20 @@ export const storage = {
       .where(and(eq(patientDocuments.id, id), eq(patientDocuments.doctorId, doctorId)));
   },
 
+  async getPatientDocumentByIdForDoctor(docId: number, privatePatientId: number, doctorId: number): Promise<PatientDocument | null> {
+    const [doc] = await db
+      .select()
+      .from(patientDocuments)
+      .where(
+        and(
+          eq(patientDocuments.id, docId),
+          eq(patientDocuments.privatePatientId, privatePatientId),
+          eq(patientDocuments.doctorId, doctorId)
+        )
+      );
+    return doc ?? null;
+  },
+
   async getPatientDocumentsByUserId(userId: string): Promise<Omit<PatientDocument, "fileData">[]> {
     const linked = await db
       .select({ id: expertPrivatePatients.id })

@@ -1616,6 +1616,49 @@ function DocumentsTab({ patient }: { patient: PrivatePatient }) {
     }
   }
 
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+
+  async function openDocument(doc: PatientDocItem) {
+    if (downloadingId !== null) return;
+    setDownloadingId(doc.id);
+    try {
+      const url = new URL(
+        `/api/expert/private-patients/${patient.id}/documents/${doc.id}/download`,
+        getApiUrl()
+      ).toString();
+      const data = await apiRequest<{ title: string; fileName: string; fileType: string; fileData: string }>("GET", url);
+
+      if (Platform.OS === "web") {
+        const byteChars = atob(data.fileData);
+        const byteNums = new Array(byteChars.length);
+        for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
+        const blob = new Blob([new Uint8Array(byteNums)], { type: data.fileType });
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl; a.download = data.fileName; a.target = "_blank";
+        document.body.appendChild(a); a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(blobUrl);
+        return;
+      }
+
+      const ext = data.fileName.split(".").pop() ?? "bin";
+      const localPath = `${FileSystem.cacheDirectory}doc_${doc.id}.${ext}`;
+      await FileSystem.writeAsStringAsync(localPath, data.fileData, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(localPath, { mimeType: data.fileType, UTI: data.fileType });
+      } else {
+        Alert.alert("Saved", localPath);
+      }
+    } catch (e: any) {
+      Alert.alert("Error", e.message ?? "Could not open document.");
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
   const deleteMut = useMutation({
     mutationFn: (docId: number) =>
       apiRequest("DELETE", new URL(`/api/expert/private-patients/${patient.id}/documents/${docId}`, getApiUrl()).toString()),
@@ -1710,17 +1753,30 @@ function DocumentsTab({ patient }: { patient: PrivatePatient }) {
                   {docFileLabel(doc.fileType)} · {format(new Date(doc.createdAt), "d MMM yyyy")}
                 </Text>
               </View>
-              <TouchableOpacity
-                onPress={() =>
-                  Alert.alert("Delete document", "Remove this document from the patient's portal?", [
-                    { text: "Cancel", style: "cancel" },
-                    { text: "Delete", style: "destructive", onPress: () => deleteMut.mutate(doc.id) },
-                  ])
-                }
-                hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-              >
-                <Ionicons name="trash-outline" size={18} color="#EF4444" />
-              </TouchableOpacity>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+                <TouchableOpacity
+                  onPress={() => openDocument(doc)}
+                  hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                  disabled={downloadingId === doc.id}
+                >
+                  {downloadingId === doc.id ? (
+                    <ActivityIndicator size="small" color={Colors.primary} />
+                  ) : (
+                    <Ionicons name="download-outline" size={20} color={Colors.primary} />
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() =>
+                    Alert.alert("Delete document", "Remove this document from the patient's portal?", [
+                      { text: "Cancel", style: "cancel" },
+                      { text: "Delete", style: "destructive", onPress: () => deleteMut.mutate(doc.id) },
+                    ])
+                  }
+                  hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                >
+                  <Ionicons name="trash-outline" size={18} color="#EF4444" />
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         ))
