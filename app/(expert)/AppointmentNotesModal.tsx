@@ -62,16 +62,24 @@ interface DateTimeFieldProps {
 
 function DateTimeField({ label, dateValue, timeValue, onDateChange, onTimeChange, minimumDate }: DateTimeFieldProps) {
   const [phase, setPhase] = useState<PickerPhase>(null);
+  // Staging value — only committed when user taps Done
+  const [staged, setStaged] = useState<Date>(new Date());
 
-  const handlePickerChange = (_: DateTimePickerEvent, selected?: Date) => {
+  const openPicker = (p: "date" | "time") => {
+    setStaged(p === "date" ? dateValue : timeValue);
+    setPhase(p);
+  };
+
+  const confirmPicker = () => {
+    if (phase === "date") onDateChange(staged);
+    else if (phase === "time") onTimeChange(staged);
+    setPhase(null);
+  };
+
+  const handleAndroidChange = (_: DateTimePickerEvent, selected?: Date) => {
     if (!selected) { setPhase(null); return; }
-    if (phase === "date") {
-      onDateChange(selected);
-      if (Platform.OS === "android") setPhase("time");
-    } else if (phase === "time") {
-      onTimeChange(selected);
-      setPhase(null);
-    }
+    if (phase === "date") { onDateChange(selected); setPhase("time"); }
+    else { onTimeChange(selected); setPhase(null); }
   };
 
   // ── Web: invisible HTML input overlaid on the styled button ─────────────────
@@ -80,7 +88,6 @@ function DateTimeField({ label, dateValue, timeValue, onDateChange, onTimeChange
       <View style={{ marginBottom: 16 }}>
         <Text style={s.label}>{label}</Text>
         <View style={s.dtRow}>
-          {/* Date – web */}
           <View style={[s.dtBtn, { position: "relative" } as any]}>
             <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
             <Text style={s.dtBtnText}>{fmtDateDisplay(dateValue)}</Text>
@@ -88,18 +95,10 @@ function DateTimeField({ label, dateValue, timeValue, onDateChange, onTimeChange
               type="date"
               value={fmtDateStore(dateValue)}
               min={minimumDate ? fmtDateStore(minimumDate) : undefined}
-              onChange={(e: any) => {
-                if (e.target.value) onDateChange(parseDateStr(e.target.value));
-              }}
-              style={{
-                position: "absolute", top: 0, left: 0,
-                width: "100%", height: "100%",
-                opacity: 0, cursor: "pointer", border: "none",
-              } as any}
+              onChange={(e: any) => { if (e.target.value) onDateChange(parseDateStr(e.target.value)); }}
+              style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer", border: "none" } as any}
             />
           </View>
-
-          {/* Time – web */}
           <View style={[s.dtBtn, s.dtBtnTime, { position: "relative" } as any]}>
             <Ionicons name="time-outline" size={16} color={Colors.primary} />
             <Text style={s.dtBtnText}>{fmtTimeDisplay(timeValue)}</Text>
@@ -109,16 +108,10 @@ function DateTimeField({ label, dateValue, timeValue, onDateChange, onTimeChange
               onChange={(e: any) => {
                 if (e.target.value) {
                   const [h, m] = e.target.value.split(":").map(Number);
-                  const d = new Date(timeValue);
-                  d.setHours(h, m, 0, 0);
-                  onTimeChange(d);
+                  const d = new Date(timeValue); d.setHours(h, m, 0, 0); onTimeChange(d);
                 }
               }}
-              style={{
-                position: "absolute", top: 0, left: 0,
-                width: "100%", height: "100%",
-                opacity: 0, cursor: "pointer", border: "none",
-              } as any}
+              style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer", border: "none" } as any}
             />
           </View>
         </View>
@@ -126,61 +119,69 @@ function DateTimeField({ label, dateValue, timeValue, onDateChange, onTimeChange
     );
   }
 
-  // ── Native (iOS / Android) ───────────────────────────────────────────────────
+  // ── iOS / Android: bottom-sheet Modal picker ─────────────────────────────────
   return (
     <View style={{ marginBottom: 16 }}>
       <Text style={s.label}>{label}</Text>
       <View style={s.dtRow}>
-        <TouchableOpacity style={s.dtBtn} onPress={() => setPhase("date")} activeOpacity={0.85}>
+        <TouchableOpacity style={s.dtBtn} onPress={() => openPicker("date")} activeOpacity={0.85}>
           <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
           <Text style={s.dtBtnText}>{fmtDateDisplay(dateValue)}</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[s.dtBtn, s.dtBtnTime]} onPress={() => setPhase("time")} activeOpacity={0.85}>
+        <TouchableOpacity style={[s.dtBtn, s.dtBtnTime]} onPress={() => openPicker("time")} activeOpacity={0.85}>
           <Ionicons name="time-outline" size={16} color={Colors.primary} />
           <Text style={s.dtBtnText}>{fmtTimeDisplay(timeValue)}</Text>
         </TouchableOpacity>
       </View>
 
-      {/* iOS inline pickers */}
-      {Platform.OS === "ios" && phase === "date" && (
-        <View style={s.iosPickerWrap}>
-          <View style={s.iosPickerHeader}>
-            <Text style={s.iosPickerTitle}>Select Date</Text>
-            <TouchableOpacity onPress={() => setPhase(null)}>
-              <Text style={s.iosPickerDone}>Done</Text>
-            </TouchableOpacity>
+      {/* iOS bottom-sheet picker */}
+      {Platform.OS === "ios" && (
+        <Modal visible={phase !== null} transparent animationType="slide" onRequestClose={() => setPhase(null)}>
+          <View style={ps.overlay}>
+            <View style={ps.sheet}>
+              <View style={ps.sheetHeader}>
+                <TouchableOpacity onPress={() => setPhase(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Text style={ps.cancel}>Cancel</Text>
+                </TouchableOpacity>
+                <Text style={ps.sheetTitle}>{phase === "date" ? "Select Date" : "Select Time"}</Text>
+                <TouchableOpacity onPress={confirmPicker} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Text style={ps.done}>Done</Text>
+                </TouchableOpacity>
+              </View>
+              {phase === "date" && (
+                <DateTimePicker
+                  value={staged}
+                  mode="date"
+                  display="inline"
+                  minimumDate={minimumDate}
+                  onChange={(_, d) => { if (d) setStaged(d); }}
+                  themeVariant="light"
+                  accentColor={Colors.primary}
+                  style={{ alignSelf: "center" }}
+                />
+              )}
+              {phase === "time" && (
+                <DateTimePicker
+                  value={staged}
+                  mode="time"
+                  display="spinner"
+                  onChange={(_, d) => { if (d) setStaged(d); }}
+                  themeVariant="light"
+                />
+              )}
+            </View>
           </View>
-          <DateTimePicker
-            value={dateValue} mode="date" display="inline"
-            minimumDate={minimumDate}
-            onChange={(e, d) => { if (d) onDateChange(d); }}
-            themeVariant="light" accentColor={Colors.primary}
-          />
-        </View>
-      )}
-      {Platform.OS === "ios" && phase === "time" && (
-        <View style={s.iosPickerWrap}>
-          <View style={s.iosPickerHeader}>
-            <Text style={s.iosPickerTitle}>Select Time</Text>
-            <TouchableOpacity onPress={() => setPhase(null)}>
-              <Text style={s.iosPickerDone}>Done</Text>
-            </TouchableOpacity>
-          </View>
-          <DateTimePicker
-            value={timeValue} mode="time" display="spinner"
-            onChange={(e, d) => { if (d) onTimeChange(d); }}
-            themeVariant="light"
-          />
-        </View>
+        </Modal>
       )}
 
-      {/* Android modal pickers */}
+      {/* Android native dialog */}
       {Platform.OS === "android" && phase !== null && (
         <DateTimePicker
           value={phase === "date" ? dateValue : timeValue}
-          mode={phase} display="default"
+          mode={phase}
+          display="default"
           minimumDate={phase === "date" ? minimumDate : undefined}
-          onChange={handlePickerChange}
+          onChange={handleAndroidChange}
         />
       )}
     </View>
@@ -419,7 +420,29 @@ function NoteField({ label, value, onChange, placeholder }: {
   );
 }
 
-// ── Styles ────────────────────────────────────────────────────────────────────
+// ── Picker sheet styles ───────────────────────────────────────────────────────
+
+const ps = StyleSheet.create({
+  overlay: {
+    flex: 1, justifyContent: "flex-end",
+    backgroundColor: "rgba(0,0,0,0.35)",
+  },
+  sheet: {
+    backgroundColor: "#fff",
+    borderTopLeftRadius: 20, borderTopRightRadius: 20,
+    paddingBottom: 36, overflow: "hidden",
+  },
+  sheetHeader: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: 20, paddingVertical: 14,
+    borderBottomWidth: 1, borderBottomColor: "#F0EDE8",
+  },
+  sheetTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#111" },
+  cancel: { fontSize: 15, fontFamily: "Inter_400Regular", color: "#888" },
+  done: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+});
+
+// ── Main styles ────────────────────────────────────────────────────────────────
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#fff" },
