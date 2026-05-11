@@ -1284,6 +1284,7 @@ export default function PortalScreen() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [activeTab, setActiveTab]     = useState<Tab>("Appointments");
   const [portalLoading, setPortalLoading] = useState(false);
+  const [portalError, setPortalError]     = useState<string | null>(null);
 
   const {
     data: activationData,
@@ -1360,6 +1361,7 @@ export default function PortalScreen() {
   const handleOpenPortal = async () => {
     if (portalLoading) return;
     setPortalLoading(true);
+    setPortalError(null);
     try {
       const res  = await apiRequestWithTimeout("GET", "/api/portal/sso-token");
       const body = await res.json() as { token: string | null };
@@ -1376,14 +1378,9 @@ export default function PortalScreen() {
       if (Platform.OS === "web") {
         window.open(PORTAL_URL, "_blank", "noopener,noreferrer");
       } else if (isTimeout) {
-        Alert.alert(
-          "Connection Timeout",
-          "Could not reach the portal in time. Opening the portal directly.",
-          [{ text: "Open", onPress: () => Linking.openURL(PORTAL_URL).catch(() => {}) },
-           { text: "Cancel", style: "cancel" }],
-        );
+        setPortalError("Connection timed out. Check your network and try again, or open the portal directly.");
       } else {
-        Linking.openURL(PORTAL_URL).catch(() => {});
+        setPortalError("Couldn't connect to the portal. Please try again.");
       }
     } finally {
       setPortalLoading(false);
@@ -1592,6 +1589,12 @@ export default function PortalScreen() {
         <View style={styles.heroTopRow}>
           <Text style={styles.heroPageTitle}>Patient Profile</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, position: "absolute", right: 0 }}>
+            <TouchableOpacity onPress={handleOpenPortal} style={styles.portalBtn} activeOpacity={0.7} disabled={portalLoading}>
+              {portalLoading
+                ? <ActivityIndicator size="small" color="#fff" />
+                : <><Ionicons name="open-outline" size={14} color="#fff" /><Text style={styles.lockBtnText}>Portal</Text></>
+              }
+            </TouchableOpacity>
             <TouchableOpacity onPress={handleLock} style={styles.lockBtn} activeOpacity={0.7}>
               <Ionicons name="lock-closed-outline" size={15} color="#fff" />
               <Text style={styles.lockBtnText}>Lock</Text>
@@ -1619,6 +1622,32 @@ export default function PortalScreen() {
           </View>
         </View>
       </View>
+
+      {/* Portal error card */}
+      {!!portalError && (
+        <View style={styles.portalErrorCard}>
+          <View style={styles.portalErrorIconWrap}>
+            <Ionicons name="cloud-offline-outline" size={22} color={Colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.portalErrorTitle}>Portal Unavailable</Text>
+            <Text style={styles.portalErrorMsg}>{portalError}</Text>
+          </View>
+          <View style={{ gap: 6 }}>
+            <TouchableOpacity style={[styles.portalErrorRetryBtn, portalLoading && { opacity: 0.5 }]} onPress={handleOpenPortal} activeOpacity={0.8} disabled={portalLoading}>
+              {portalLoading
+                ? <ActivityIndicator size="small" color={Colors.primary} style={{ width: 13, height: 13 }} />
+                : <Ionicons name="refresh-outline" size={13} color={Colors.primary} />
+              }
+              <Text style={styles.portalErrorRetryText}>{portalLoading ? "Connecting…" : "Try again"}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.portalErrorDirectBtn} onPress={() => { setPortalError(null); Linking.openURL(PORTAL_URL).catch(() => {}); }} activeOpacity={0.8}>
+              <Ionicons name="open-outline" size={13} color="#6B7280" />
+              <Text style={styles.portalErrorDirectText}>Open directly</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       {/* Sliding tab bar */}
       <View style={styles.tabBarWrap}>
@@ -1705,6 +1734,38 @@ const styles = StyleSheet.create({
   inactiveSub:        { fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 22, marginBottom: 32 },
   inactiveBtn:        { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 28 },
   inactiveBtnText:    { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
+
+  // Portal error card
+  portalErrorCard: {
+    flexDirection: "row", alignItems: "center", gap: 12,
+    backgroundColor: "#fff", marginHorizontal: 16, marginTop: 12,
+    borderRadius: 16, padding: 14,
+    borderLeftWidth: 3, borderLeftColor: Colors.primary,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.07, shadowRadius: 8, elevation: 2,
+  },
+  portalErrorIconWrap: {
+    width: 40, height: 40, borderRadius: 20,
+    backgroundColor: Colors.primary + "14",
+    alignItems: "center", justifyContent: "center",
+    flexShrink: 0,
+  },
+  portalErrorTitle: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 2 },
+  portalErrorMsg:   { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 16 },
+  portalErrorRetryBtn: {
+    flexDirection: "row", alignItems: "center", gap: 4,
+    paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10,
+    borderWidth: 1, borderColor: Colors.primary + "50",
+    backgroundColor: Colors.primary + "0C",
+  },
+  portalErrorRetryText:  { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  portalErrorDirectBtn: {
+    flexDirection: "row", alignItems: "center", gap: 4,
+    paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10,
+    borderWidth: 1, borderColor: "#E5E7EB",
+    backgroundColor: "#F9FAFB",
+  },
+  portalErrorDirectText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#6B7280" },
 
   // Tab bar
   tabBarWrap:   { backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: "#EBEBEB" },
