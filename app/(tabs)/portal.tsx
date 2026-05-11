@@ -437,7 +437,12 @@ function ERxTab() {
     try {
       if (Platform.OS === "web") {
         await generatePortalPrescriptionPdf(item, "view", (html) => {
-          const viewerHtml = html.replace("</head>", `<style>html,body{background:#525659 !important;margin:0 !important;padding:28px 16px 60px !important;overflow-x:auto !important;min-width:794px !important;}.page{background:#fff !important;box-shadow:0 6px 32px rgba(0,0,0,0.5) !important;border-radius:2px !important;width:794px !important;max-width:794px !important;margin:0 auto !important;}</style></head>`);
+          const viewerHtml = html
+            .replace('<meta charset="utf-8"/>', '<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>')
+            .replace("</head>", `<style>
+html,body{margin:0!important;padding:0!important;background:#525659!important;overflow-x:hidden!important;overflow-y:auto!important;}
+.page{width:794px!important;max-width:794px!important;background:#fff!important;box-shadow:0 6px 32px rgba(0,0,0,.5)!important;border-radius:2px!important;}
+</style><script>(function(){function fit(){var p=document.querySelector('.page');if(!p)return;var vw=window.innerWidth;var s=Math.min(1,(vw-16)/794);p.style.transform='scale('+s+')';p.style.transformOrigin='top left';p.style.marginLeft=Math.round((vw-794*s)/2)+'px';p.style.marginBottom=Math.round(p.scrollHeight*(s-1))+'px';p.style.marginTop='20px';}window.addEventListener('DOMContentLoaded',fit);window.addEventListener('load',fit);window.addEventListener('resize',fit);})();</script></head>`);
           const blob = new Blob([viewerHtml], { type: "text/html" });
           setPdfPreviewUrl(URL.createObjectURL(blob));
         });
