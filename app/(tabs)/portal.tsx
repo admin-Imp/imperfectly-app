@@ -771,7 +771,8 @@ function MHHistoryTab() {
   const hasAny = profile.chiefComplaint || profile.historyOfIllness || profile.treatmentPlan || profile.currentDiagnosis
     || profile.previousHospitalizations || profile.traumaHistory || profile.sleepPatterns
     || profile.appetiteChanges || profile.substanceAbuseHistory || profile.copingMechanisms
-    || profile.supportSystem || profile.currentStressors || profile.treatmentGoals;
+    || profile.supportSystem || profile.currentStressors || profile.treatmentGoals
+    || profile.suicidalIdeation || profile.selfHarmHistory;
   if (!hasAny) return <TabEmptyState icon="document-text-outline" title="No history yet" sub="Your doctor hasn't added mental health history yet." />;
 
   return (
@@ -793,6 +794,8 @@ function MHHistoryTab() {
       <InfoCard icon="people-outline"        label="Support System"                value={profile.supportSystem} />
       <InfoCard icon="alert-outline"         label="Current Stressors"             value={profile.currentStressors} />
       <InfoCard icon="trophy-outline"        label="Treatment Goals"               value={profile.treatmentGoals} />
+      <InfoCard icon="warning-outline"       label="Suicidal Ideation"             value={profile.suicidalIdeation} />
+      <InfoCard icon="bandage-outline"       label="Self-Harm History"             value={profile.selfHarmHistory} />
     </ScrollView>
   );
 }

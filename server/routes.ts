@@ -1310,6 +1310,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (req.body.supportSystem !== undefined) updates.supportSystem = req.body.supportSystem?.trim() || null;
       if (req.body.currentStressors !== undefined) updates.currentStressors = req.body.currentStressors?.trim() || null;
       if (req.body.treatmentGoals !== undefined) updates.treatmentGoals = req.body.treatmentGoals?.trim() || null;
+      if (req.body.suicidalIdeation !== undefined) updates.suicidalIdeation = req.body.suicidalIdeation?.trim() || null;
+      if (req.body.selfHarmHistory !== undefined) updates.selfHarmHistory = req.body.selfHarmHistory?.trim() || null;
       if (emergencyContactName !== undefined) updates.emergencyContactName = emergencyContactName?.trim() || null;
       if (emergencyContactPhone !== undefined) updates.emergencyContactPhone = emergencyContactPhone?.trim() || null;
       if (emergencyContactRelation !== undefined) updates.emergencyContactRelation = emergencyContactRelation?.trim() || null;

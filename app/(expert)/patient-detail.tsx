@@ -48,6 +48,8 @@ type PrivatePatient = {
   supportSystem?: string | null;
   currentStressors?: string | null;
   treatmentGoals?: string | null;
+  suicidalIdeation?: string | null;
+  selfHarmHistory?: string | null;
   emergencyContactName?: string | null;
   emergencyContactPhone?: string | null;
   emergencyContactRelation?: string | null;
@@ -706,6 +708,12 @@ export default function PatientDetail() {
   const [mhExtraEditField, setMhExtraEditField] = useState<string | null>(null);
   const [mhExtraSavedField, setMhExtraSavedField] = useState<string | null>(null);
 
+  // Select-based MH fields
+  const [suicidalIdeation, setSuicidalIdeation] = useState("");
+  const [suicidalIdeationSaved, setSuicidalIdeationSaved] = useState(false);
+  const [selfHarmHistory, setSelfHarmHistory] = useState("");
+  const [selfHarmHistorySaved, setSelfHarmHistorySaved] = useState(false);
+
   const qc = useQueryClient();
 
   const { data: patients = [], isLoading } = useQuery<PrivatePatient[]>({
@@ -753,6 +761,10 @@ export default function PatientDetail() {
       });
       setMhExtraEditField(null);
       setMhExtraSavedField(null);
+      setSuicidalIdeation(patient.suicidalIdeation ?? "");
+      setSuicidalIdeationSaved(false);
+      setSelfHarmHistory(patient.selfHarmHistory ?? "");
+      setSelfHarmHistorySaved(false);
     }
   }, [patient?.id]);
 
@@ -832,6 +844,32 @@ export default function PatientDetail() {
         qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
         setMhExtraSavedField(field);
         setTimeout(() => setMhExtraSavedField(null), 2000);
+      }
+    } catch {}
+  };
+
+  const saveSuicidalIdeation = async (value: string) => {
+    if (!patient) return;
+    setSuicidalIdeation(value);
+    try {
+      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { suicidalIdeation: value });
+      if (res.ok) {
+        qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
+        setSuicidalIdeationSaved(true);
+        setTimeout(() => setSuicidalIdeationSaved(false), 2000);
+      }
+    } catch {}
+  };
+
+  const saveSelfHarmHistory = async (value: string) => {
+    if (!patient) return;
+    setSelfHarmHistory(value);
+    try {
+      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { selfHarmHistory: value });
+      if (res.ok) {
+        qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
+        setSelfHarmHistorySaved(true);
+        setTimeout(() => setSelfHarmHistorySaved(false), 2000);
       }
     } catch {}
   };
@@ -1236,6 +1274,66 @@ export default function PatientDetail() {
                     <Text style={s.complaintSavedText}>Saved</Text>
                   </View>
                 )}
+              </View>
+            ))}
+
+            {/* Suicidal Ideation – pill selector */}
+            {([
+              {
+                field: "suicidalIdeation" as const,
+                label: "Suicidal Ideation",
+                icon: "warning-outline",
+                color: "#C62828",
+                options: ["None", "Passive", "Active – No Plan", "Active – With Plan", "Active – With Intent"],
+                value: suicidalIdeation,
+                saved: suicidalIdeationSaved,
+                onSelect: saveSuicidalIdeation,
+              },
+              {
+                field: "selfHarmHistory" as const,
+                label: "Self-Harm History",
+                icon: "bandage-outline",
+                color: "#AD1457",
+                options: ["None", "Past History", "Occasional", "Frequent", "Current"],
+                value: selfHarmHistory,
+                saved: selfHarmHistorySaved,
+                onSelect: saveSelfHarmHistory,
+              },
+            ]).map(({ label, icon, color, options, value, saved, onSelect }) => (
+              <View key={label} style={s.card}>
+                <View style={s.complaintHeader}>
+                  <Ionicons name={icon as any} size={16} color={color} />
+                  <Text style={[s.complaintTitle, { color }]}>{label}</Text>
+                  {saved && (
+                    <View style={[s.complaintSavedBadge, { marginLeft: "auto" as any }]}>
+                      <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
+                      <Text style={s.complaintSavedText}>Saved</Text>
+                    </View>
+                  )}
+                </View>
+                <View style={s.divider} />
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingTop: 4 }}>
+                  {options.map((opt) => {
+                    const selected = value === opt;
+                    return (
+                      <TouchableOpacity
+                        key={opt}
+                        activeOpacity={0.75}
+                        onPress={() => onSelect(selected ? "" : opt)}
+                        style={{
+                          paddingHorizontal: 12, paddingVertical: 6,
+                          borderRadius: 20, borderWidth: 1.5,
+                          borderColor: selected ? color : Colors.border,
+                          backgroundColor: selected ? color + "18" : "transparent",
+                        }}
+                      >
+                        <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: selected ? color : Colors.textSecondary }}>
+                          {opt}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               </View>
             ))}
           </>

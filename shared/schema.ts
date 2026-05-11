@@ -418,6 +418,8 @@ export const expertPrivatePatients = pgTable("expert_private_patients", {
   supportSystem: text("support_system"),
   currentStressors: text("current_stressors"),
   treatmentGoals: text("treatment_goals"),
+  suicidalIdeation: text("suicidal_ideation"),
+  selfHarmHistory: text("self_harm_history"),
   emergencyContactName: text("emergency_contact_name"),
   emergencyContactPhone: text("emergency_contact_phone"),
   emergencyContactRelation: text("emergency_contact_relation"),

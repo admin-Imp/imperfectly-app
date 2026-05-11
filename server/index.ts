@@ -356,6 +356,17 @@ function setupErrorHandler(app: express.Application) {
       } catch (e: any) {
         log("[system] expert_private_patients MH History extended fields bootstrap error:", e?.message ?? e);
       }
+      // Add suicidal_ideation and self_harm_history select fields
+      try {
+        await db.execute(sql`
+          ALTER TABLE expert_private_patients
+            ADD COLUMN IF NOT EXISTS suicidal_ideation TEXT,
+            ADD COLUMN IF NOT EXISTS self_harm_history TEXT
+        `);
+        log("[system] expert_private_patients suicidal_ideation/self_harm_history ready");
+      } catch (e: any) {
+        log("[system] expert_private_patients suicidal/self-harm bootstrap error:", e?.message ?? e);
+      }
       // In production the app MUST refuse to start when PORTAL_SYNC_SECRET is
       // absent (unless the operator explicitly opts out with PORTAL_SYNC_ENABLED=false).
       // Silently running unsynced in production would create an invisible data gap

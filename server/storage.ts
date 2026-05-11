@@ -2428,7 +2428,8 @@ export const storage = {
     sleepPatterns?: string | null; appetiteChanges?: string | null;
     substanceAbuseHistory?: string | null; copingMechanisms?: string | null;
     supportSystem?: string | null; currentStressors?: string | null;
-    treatmentGoals?: string | null;
+    treatmentGoals?: string | null; suicidalIdeation?: string | null;
+    selfHarmHistory?: string | null;
     emergencyContactName?: string | null; emergencyContactPhone?: string | null;
     emergencyContactRelation?: string | null;
     city?: string | null; country?: string | null; pinCode?: string | null;
