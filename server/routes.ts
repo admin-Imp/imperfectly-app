@@ -4763,7 +4763,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // ── Worksheets (public list + download, admin CRUD) ───────────────────────
+  // ── Worksheets (admin CRUD + public download) ─────────────────────────────
+  // All admin routes use /api/admin/ prefix so they are never shadowed by
+  // the Expo web-build static-file middleware (which only intercepts non-/api paths).
+  app.get("/api/admin/worksheets", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      res.json(await storage.getWorksheets());
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  // Public alias — used by the mobile apps (no auth required).
   app.get("/api/worksheets", async (_req: Request, res: Response) => {
     try {
       res.json(await storage.getWorksheets());
@@ -4793,11 +4802,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (fileData.length > 15 * 1024 * 1024) {
         return res.status(400).json({ error: "File too large (max ~11 MB)" });
       }
-      const allowed = ["application/pdf", "image/png", "image/jpeg", "image/jpg"];
+      const allowed = ["application/pdf", "image/png", "image/jpeg", "image/jpg", "image/x-png"];
       if (!allowed.includes(fileType)) {
         return res.status(400).json({ error: "Only PDF, PNG and JPEG are allowed" });
       }
-      const ws = await storage.createWorksheet({ title, description: description || "", fileName, fileType, fileData });
+      const ws = await storage.createWorksheet({ title, description: description || "", fileName, fileType: fileType === "image/x-png" ? "image/png" : fileType, fileData });
       res.status(201).json({ id: ws.id, title: ws.title, description: ws.description, fileName: ws.fileName, fileType: ws.fileType, createdAt: ws.createdAt });
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });

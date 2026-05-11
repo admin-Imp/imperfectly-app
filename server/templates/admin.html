@@ -2636,7 +2636,7 @@ async function adminRefund(userId, amount, appointmentId) {
 async function loadWorksheets() {
   const el = document.getElementById('section-worksheets');
   el.innerHTML = `<div class="header"><h2>Worksheets</h2><button class="btn btn-primary" style="width:auto" onclick="openAddWorksheet()">+ Add Worksheet</button></div><p style="color:#6b6b6b">Loading…</p>`;
-  const list = await apiFetch('/api/worksheets');
+  const list = await apiFetch(API+'/worksheets');
   if (!list) return;
   if (!list.length) {
     el.innerHTML = `<div class="header"><h2>Worksheets</h2><button class="btn btn-primary" style="width:auto" onclick="openAddWorksheet()">+ Add Worksheet</button></div>
@@ -2687,8 +2687,8 @@ function openAddWorksheet() {
       <input type="text" id="ws-desc" placeholder="Brief description for patients" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px">
     </div>
     <div class="form-group">
-      <label>File (PDF, PNG or JPEG – max 11 MB) *</label>
-      <input type="file" id="ws-file" accept=".pdf,.png,.jpg,.jpeg" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px">
+      <label>File (PDF, PNG, JPG or JPEG – max 11 MB) *</label>
+      <input type="file" id="ws-file" accept=".pdf,.png,.jpg,.jpeg,.webp" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px">
     </div>
     <div id="ws-error" style="color:#E53935;font-size:13px;margin-bottom:12px;display:none"></div>
     <div style="display:flex;gap:12px">
@@ -2708,8 +2708,9 @@ async function submitWorksheet() {
   if (!title) { errEl.textContent = 'Title is required.'; errEl.style.display = 'block'; return; }
   if (!fileInput.files || !fileInput.files[0]) { errEl.textContent = 'Please select a file.'; errEl.style.display = 'block'; return; }
   const file = fileInput.files[0];
-  const allowed = ['application/pdf','image/png','image/jpeg'];
-  if (!allowed.includes(file.type)) { errEl.textContent = 'Only PDF, PNG and JPEG files are allowed.'; errEl.style.display = 'block'; return; }
+  const allowed = ['application/pdf','image/png','image/jpeg','image/jpg','image/webp','image/x-png'];
+  const fileType = file.type || (file.name.endsWith('.pdf') ? 'application/pdf' : file.name.match(/\.(png)$/i) ? 'image/png' : file.name.match(/\.(jpe?g)$/i) ? 'image/jpeg' : '');
+  if (!fileType || !allowed.includes(fileType)) { errEl.textContent = 'Only PDF, PNG and JPEG files are allowed.'; errEl.style.display = 'block'; return; }
   btn.disabled = true; btn.textContent = 'Uploading…';
   try {
     const fileData = await new Promise((resolve, reject) => {
@@ -2718,12 +2719,11 @@ async function submitWorksheet() {
       reader.onerror = reject;
       reader.readAsDataURL(file);
     });
-    const res = await fetch(API+'/worksheets', {
+    const result = await apiFetch(API+'/worksheets', {
       method: 'POST',
-      headers: { 'Authorization': 'Bearer '+token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, description: desc, fileName: file.name, fileType: file.type, fileData }),
+      body: JSON.stringify({ title, description: desc, fileName: file.name, fileType, fileData }),
     });
-    if (!res.ok) { const j = await res.json(); throw new Error(j.error || 'Upload failed'); }
+    if (!result || result.error) { throw new Error((result && result.error) || 'Upload failed'); }
     closeModal();
     await loadWorksheets();
   } catch(e) {
@@ -2735,9 +2735,8 @@ async function submitWorksheet() {
 
 async function deleteWorksheet(id, title) {
   if (!confirm(`Delete worksheet "${title}"?\n\nThis will remove it from the patient and expert apps immediately.`)) return;
-  const res = await fetch(API+'/worksheets/'+id, { method:'DELETE', headers:{'Authorization':'Bearer '+token} });
-  if (res.ok || res.status === 204) { await loadWorksheets(); }
-  else { alert('Delete failed. Please try again.'); }
+  await apiFetch(API+'/worksheets/'+id, { method:'DELETE' });
+  await loadWorksheets();
 }
 
 function closeModal() { document.getElementById('modal').classList.remove('show'); }
