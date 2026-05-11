@@ -88,6 +88,9 @@ export default function ProfileScreen() {
     enabled: !!user?.id,
   });
 
+  // Personal Information collapse
+  const [piExpanded, setPiExpanded] = useState(true);
+
   // Emergency Contact
   const [ecExpanded, setEcExpanded] = useState(false);
   const [ecEditing, setEcEditing] = useState(false);
@@ -310,8 +313,11 @@ export default function ProfileScreen() {
         )}
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Personal Information</Text>
-          {editing ? (
+          <TouchableOpacity style={styles.detailHeader} onPress={() => setPiExpanded(v => !v)} activeOpacity={0.7}>
+            <Text style={styles.detailTitle}>Personal Information</Text>
+            <Ionicons name={piExpanded ? "chevron-up" : "chevron-down"} size={18} color={Colors.textSecondary} />
+          </TouchableOpacity>
+          {piExpanded && (editing ? (
             <View style={styles.formSection}>
               {[
                 { key: "fullName", label: "Full Name" },
@@ -351,7 +357,7 @@ export default function ProfileScreen() {
                 </View>
               ))}
             </View>
-          )}
+          ))}
         </View>
 
         {/* ── Emergency Contact ──────────────────────────────────── */}
