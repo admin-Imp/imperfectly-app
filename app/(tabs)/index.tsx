@@ -12,6 +12,7 @@ import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-time
 import { expertDisplayLabel } from "@/lib/expert";
 import TopBar from "@/components/TopBar";
 import { usePrescriptionBadge } from "@/hooks/usePrescriptionBadge";
+import { QueryError } from "@/components/QueryError";
 
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -109,7 +110,7 @@ export default function HomeScreen() {
   }, [serviceCatalogue]);
   const previewPackages = useMemo(() => (catalogue?.packages ?? []).slice(0, 6), [catalogue]);
 
-  const { data: appointments = [] } = useQuery<any[]>({
+  const { data: appointments = [], isError: apptError, error: apptErrorObj, refetch: refetchAppts } = useQuery<any[]>({
     queryKey: ["/api/appointments/user", user?.id],
     enabled: !!user?.id,
     queryFn: async ({ signal }) => {
@@ -185,7 +186,14 @@ export default function HomeScreen() {
           )}
         </View>
 
-        {upcomingAppts.length === 0 ? (
+        {apptError ? (
+          <QueryError
+            error={apptErrorObj}
+            onRetry={refetchAppts}
+            title="Couldn't load appointments"
+            style={styles.apptErrorWrap}
+          />
+        ) : upcomingAppts.length === 0 ? (
           <TouchableOpacity
             style={styles.emptyApptCard}
             onPress={() => router.push("/(tabs)/experts")}
@@ -755,4 +763,5 @@ const styles = StyleSheet.create({
   docRatingRow: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: 4 },
   docRating: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#F59E0B" },
   docFee: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#43A047", marginTop: 2 },
+  apptErrorWrap: { paddingTop: 0, marginBottom: 24 },
 });

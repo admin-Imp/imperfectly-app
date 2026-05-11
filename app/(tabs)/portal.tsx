@@ -21,6 +21,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
 import { getAuthToken } from "@/lib/auth-token";
 import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
+import { QueryError } from "@/components/QueryError";
 
 const LOCK_KEY = "portal_lock_password_v1";
 
@@ -63,7 +64,7 @@ function initials(name: string) {
 function AppointmentsTab({ user }: { user: any }) {
   const [showHistory, setShowHistory] = useState(false);
 
-  const { data: appointments = [], isLoading, isError, refetch } = useQuery<any[]>({
+  const { data: appointments = [], isLoading, isError, error, refetch } = useQuery<any[]>({
     queryKey: ["/api/appointments/user", user?.id],
     queryFn: async ({ signal }) => {
       if (!user?.id) return [];
@@ -115,14 +116,12 @@ function AppointmentsTab({ user }: { user: any }) {
 
   if (isError) {
     return (
-      <View style={ap.center}>
-        <Ionicons name="cloud-offline-outline" size={40} color={Colors.textLight} />
-        <Text style={ap.errorText}>Couldn't load appointments</Text>
-        <TouchableOpacity style={ap.retryBtn} onPress={() => refetch()} activeOpacity={0.8}>
-          <Ionicons name="refresh-outline" size={14} color={Colors.primary} />
-          <Text style={ap.retryBtnText}>Try Again</Text>
-        </TouchableOpacity>
-      </View>
+      <QueryError
+        error={error}
+        onRetry={refetch}
+        title="Couldn't load appointments"
+        style={ap.center}
+      />
     );
   }
 
@@ -445,7 +444,7 @@ function ERxTab() {
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
   const [detailRx, setDetailRx] = useState<RxItem | null>(null);
 
-  const { data: rawRxList = [], isLoading, isError, refetch } = useQuery<RxItem[]>({
+  const { data: rawRxList = [], isLoading, isError, error, refetch } = useQuery<RxItem[]>({
     queryKey: ["/api/prescriptions"],
   });
   const rxList = rawRxList.filter(item => item.status === "approved");
@@ -490,15 +489,7 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
     return <View style={erx.center}><ActivityIndicator size="large" color={Colors.primary} /></View>;
   }
   if (isError) {
-    return (
-      <View style={erx.center}>
-        <Ionicons name="alert-circle-outline" size={44} color={Colors.textLight} />
-        <Text style={erx.emptyTitle}>Could not load prescriptions</Text>
-        <TouchableOpacity style={erx.retryBtn} onPress={() => refetch()} activeOpacity={0.8}>
-          <Text style={erx.retryText}>Try Again</Text>
-        </TouchableOpacity>
-      </View>
-    );
+    return <QueryError error={error} onRetry={refetch} title="Could not load prescriptions" style={erx.center} />;
   }
   if (rxList.length === 0) {
     return (
@@ -732,17 +723,8 @@ function TabEmptyState({ icon, title, sub }: { icon: any; title: string; sub: st
   );
 }
 
-function TabLoadError({ onRetry }: { onRetry: () => void }) {
-  return (
-    <View style={ph.wrap}>
-      <Ionicons name="cloud-offline-outline" size={40} color={Colors.textLight} />
-      <Text style={[ph.title, { marginTop: 14 }]}>Couldn't load data</Text>
-      <TouchableOpacity style={ph.retryBtn} onPress={onRetry} activeOpacity={0.8}>
-        <Ionicons name="refresh-outline" size={14} color={Colors.primary} />
-        <Text style={ph.retryText}>Try Again</Text>
-      </TouchableOpacity>
-    </View>
-  );
+function TabLoadError({ onRetry, error }: { onRetry: () => void; error?: unknown }) {
+  return <QueryError error={error} onRetry={onRetry} style={ph.wrap} />;
 }
 
 const ph = StyleSheet.create({
@@ -777,13 +759,13 @@ const ic = StyleSheet.create({
 
 // ── MH History tab ────────────────────────────────────────────────────────────
 function MHHistoryTab() {
-  const { data: profile, isLoading, isError, refetch } = useQuery<any>({
+  const { data: profile, isLoading, isError, error, refetch } = useQuery<any>({
     queryKey: ["/api/patient/profile"],
     refetchInterval: 20_000,
   });
 
   if (isLoading) return <View style={ph.wrap}><ActivityIndicator color={Colors.primary} /></View>;
-  if (isError) return <TabLoadError onRetry={refetch} />;
+  if (isError) return <TabLoadError onRetry={refetch} error={error} />;
   if (!profile) return <TabEmptyState icon="document-text-outline" title="No history yet" sub="Your doctor hasn't added mental health history yet." />;
 
   const hasAny = profile.chiefComplaint || profile.historyOfIllness || profile.treatmentPlan || profile.currentDiagnosis
@@ -820,13 +802,13 @@ function MHHistoryTab() {
 
 // ── Medical History tab ────────────────────────────────────────────────────────
 function MedicalHistoryTab() {
-  const { data: profile, isLoading, isError, refetch } = useQuery<any>({
+  const { data: profile, isLoading, isError, error, refetch } = useQuery<any>({
     queryKey: ["/api/patient/profile"],
     refetchInterval: 20_000,
   });
 
   if (isLoading) return <View style={ph.wrap}><ActivityIndicator color={Colors.primary} /></View>;
-  if (isError) return <TabLoadError onRetry={refetch} />;
+  if (isError) return <TabLoadError onRetry={refetch} error={error} />;
   if (!profile) return <TabEmptyState icon="clipboard-outline" title="No records yet" sub="Your doctor hasn't added medical history yet." />;
 
   const hasAny = profile.pastPsychiatricHistory || profile.medicalConditions || profile.allergies
@@ -853,13 +835,13 @@ function MedicalHistoryTab() {
 function AssessmentTab() {
   const [expanded, setExpanded] = useState<number | null>(null);
 
-  const { data: reports = [], isLoading, isError, refetch } = useQuery<any[]>({
+  const { data: reports = [], isLoading, isError, error, refetch } = useQuery<any[]>({
     queryKey: ["/api/patient/case-reports"],
     refetchInterval: 20_000,
   });
 
   if (isLoading) return <View style={ph.wrap}><ActivityIndicator color={Colors.primary} /></View>;
-  if (isError) return <TabLoadError onRetry={refetch} />;
+  if (isError) return <TabLoadError onRetry={refetch} error={error} />;
   if (reports.length === 0) {
     return <TabEmptyState icon="document-outline" title="No reports yet" sub="Assessment reports from your doctor will appear here once submitted." />;
   }

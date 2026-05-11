@@ -13,6 +13,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient } from "@/lib/query-client";
 import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { openInvoiceDownload } from "@/lib/invoice-download";
+import { QueryError } from "@/components/QueryError";
 
 const TOPUP_AMOUNTS = [100, 200, 500, 1000, 2000];
 
@@ -87,7 +88,7 @@ export default function WalletScreen() {
   const [cardCvv, setCardCvv]     = useState("");
   const [cardName, setCardName]   = useState("");
 
-  const { data: walletData, isLoading } = useQuery<{ balance: number; transactions: any[] }>({
+  const { data: walletData, isLoading, isError: walletError, error: walletErrorObj, refetch: refetchWallet } = useQuery<{ balance: number; transactions: any[] }>({
     queryKey: ["/api/wallet", user?.id],
     queryFn: async ({ signal }) => {
       const res = await apiRequestWithTimeout("GET", `/api/wallet/${user?.id}`, undefined, DEFAULT_TIMEOUT_MS, signal);
@@ -309,6 +310,13 @@ export default function WalletScreen() {
               <Text style={styles.balanceLabel}>Available Balance</Text>
               {isLoading ? (
                 <ActivityIndicator color="#fff" style={{ marginTop: 6 }} />
+              ) : walletError ? (
+                <QueryError
+                  error={walletErrorObj}
+                  onRetry={refetchWallet}
+                  title="Couldn't load balance"
+                  style={styles.balanceErrorWrap}
+                />
               ) : (
                 <Text style={styles.balanceAmount}>{fmt(balance)}</Text>
               )}
@@ -702,6 +710,7 @@ const styles = StyleSheet.create({
   content:          { padding: 20 },
 
   balanceCard:      { borderRadius: 22, backgroundColor: Colors.primary, padding: 24, marginBottom: 20, shadowColor: Colors.primary, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 14, elevation: 8 },
+  balanceErrorWrap: { paddingTop: 0, marginTop: 4 },
   balanceTop:       { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 20 },
   walletIconWrap:   { width: 48, height: 48, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" },
   balanceLabel:     { fontSize: 13, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.8)", marginBottom: 4 },

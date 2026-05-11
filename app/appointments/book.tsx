@@ -14,6 +14,7 @@ import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
 import { mergeSignals, apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { expertDisplayLabel } from "@/lib/expert";
 import { openInvoiceDownload } from "@/lib/invoice-download";
+import { QueryError } from "@/components/QueryError";
 
 const RZP_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
 let rzpScriptPromise: Promise<void> | null = null;
@@ -126,7 +127,7 @@ export default function BookAppointmentScreen() {
   });
   const doctor = doctors.find((d: any) => d.id?.toString() === doctorId);
 
-  const { data: serviceData } = useQuery<any>({
+  const { data: serviceData, isError: serviceError, error: serviceErrorObj, refetch: refetchService } = useQuery<any>({
     queryKey: ["/api/services", serviceId],
     queryFn: async ({ signal }) => {
       const url = new URL(`/api/services/${serviceId}`, getApiUrl());
@@ -138,7 +139,7 @@ export default function BookAppointmentScreen() {
   });
   const service = serviceData?.service;
 
-  const { data: packageData } = useQuery<any>({
+  const { data: packageData, isError: packageError, error: packageErrorObj, refetch: refetchPackage } = useQuery<any>({
     queryKey: ["/api/packages", packageId],
     queryFn: async ({ signal }) => {
       const url = new URL(`/api/packages/${packageId}`, getApiUrl());
@@ -150,7 +151,7 @@ export default function BookAppointmentScreen() {
   });
   const pkg = packageData?.pkg;
 
-  const { data: subcategoryData } = useQuery<any>({
+  const { data: subcategoryData, isError: subcategoryError, error: subcategoryErrorObj, refetch: refetchSubcategory } = useQuery<any>({
     queryKey: ["/api/service-subcategories", subcategoryId],
     queryFn: async ({ signal }) => {
       const url = new URL(`/api/service-subcategories/${subcategoryId}`, getApiUrl());
@@ -162,6 +163,18 @@ export default function BookAppointmentScreen() {
   });
   const subcategory = subcategoryData?.subcategory;
   const subcategoryCategory = subcategoryData?.category;
+
+  const primaryDataError =
+    (bookingTarget === "service" && serviceError) ||
+    (bookingTarget === "package" && packageError) ||
+    (bookingTarget === "subcategory" && subcategoryError);
+  const primaryDataErrorObj = primaryDataError
+    ? (bookingTarget === "service" ? serviceErrorObj : bookingTarget === "package" ? packageErrorObj : subcategoryErrorObj)
+    : undefined;
+  const refetchPrimary =
+    bookingTarget === "service" ? refetchService
+    : bookingTarget === "package" ? refetchPackage
+    : refetchSubcategory;
 
   useEffect(() => {
     if (bookingTarget === "subcategory" && subcategory?.consultationMode && !selectedMode) {
@@ -498,6 +511,14 @@ export default function BookAppointmentScreen() {
           </View>
         ))}
       </View>
+
+      {primaryDataError && (
+        <QueryError
+          error={primaryDataErrorObj}
+          onRetry={refetchPrimary}
+          title="Couldn't load booking details"
+        />
+      )}
 
       {(bookingTarget === "doctor" ? !!doctor : bookingTarget === "service" ? !!service : bookingTarget === "subcategory" ? !!subcategory : !!pkg) && (
         <View style={styles.doctorCard}>

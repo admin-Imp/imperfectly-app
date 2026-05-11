@@ -11,6 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient } from "@/lib/query-client";
 import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import TopBar from "@/components/TopBar";
+import { QueryError } from "@/components/QueryError";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { SwitchHintBanner } from "@/components/SwitchHintBanner";
 
@@ -79,7 +80,7 @@ export default function ProfileScreen() {
     enabled: !!user,
   });
 
-  const { data: walletData } = useQuery<{ balance: number }>({
+  const { data: walletData, isError: walletError, error: walletErrorObj, refetch: refetchWallet } = useQuery<{ balance: number }>({
     queryKey: ["/api/wallet", user?.id],
     queryFn: async ({ signal }) => {
       if (!user?.id) return { balance: 0 };
@@ -196,27 +197,36 @@ export default function ProfileScreen() {
             own data. No-op for solo patients and after first dismissal. */}
         <SwitchHintBanner forRole="user" />
 
-        <TouchableOpacity
-          style={styles.walletCard}
-          onPress={() => router.push("/wallet")}
-          activeOpacity={0.85}
-        >
-          <View style={styles.walletCardLeft}>
-            <View style={styles.walletIconWrap}>
-              <Ionicons name="wallet" size={20} color="#fff" />
+        {walletError ? (
+          <QueryError
+            error={walletErrorObj}
+            onRetry={refetchWallet}
+            title="Couldn't load wallet"
+            style={styles.walletErrorWrap}
+          />
+        ) : (
+          <TouchableOpacity
+            style={styles.walletCard}
+            onPress={() => router.push("/wallet")}
+            activeOpacity={0.85}
+          >
+            <View style={styles.walletCardLeft}>
+              <View style={styles.walletIconWrap}>
+                <Ionicons name="wallet" size={20} color="#fff" />
+              </View>
+              <View>
+                <Text style={styles.walletLabel}>My Wallet</Text>
+                <Text style={styles.walletBalance}>
+                  ₹{((walletData?.balance ?? 0) / 100).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                </Text>
+              </View>
             </View>
-            <View>
-              <Text style={styles.walletLabel}>My Wallet</Text>
-              <Text style={styles.walletBalance}>
-                ₹{((walletData?.balance ?? 0) / 100).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
-              </Text>
+            <View style={styles.walletCardRight}>
+              <Text style={styles.walletTopUpText}>View Payments</Text>
+              <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
             </View>
-          </View>
-          <View style={styles.walletCardRight}>
-            <Text style={styles.walletTopUpText}>View Payments</Text>
-            <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
-          </View>
-        </TouchableOpacity>
+          </TouchableOpacity>
+        )}
 
         {detailView && (
           <View style={styles.detailSection}>
@@ -544,6 +554,7 @@ const styles = StyleSheet.create({
   apptBtns:            { gap: 6, alignItems: "flex-end" },
   apptActionBtn:       { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderColor: Colors.error + "40", backgroundColor: Colors.error + "08" },
   apptActionText:      { fontSize: 12, fontFamily: "Inter_500Medium" },
+  walletErrorWrap:     { paddingTop: 0, marginBottom: 16 },
   walletCard:          { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#fff", borderRadius: 18, padding: 16, marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2, borderWidth: 1.5, borderColor: Colors.primary + "20" },
   walletCardLeft:      { flexDirection: "row", alignItems: "center", gap: 12 },
   walletIconWrap:      { width: 40, height: 40, borderRadius: 12, backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center" },
