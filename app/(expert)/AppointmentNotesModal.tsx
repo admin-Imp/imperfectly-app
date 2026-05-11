@@ -3,36 +3,12 @@ import {
   Modal, View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput, Platform, ActivityIndicator, KeyboardAvoidingView,
 } from "react-native";
+import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { format, addDays } from "date-fns";
+import { format, parse, isValid } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
-
-// ── Date / time / mode helpers ────────────────────────────────────────────────
-
-function generateTimeSlots() {
-  const slots: string[] = [];
-  let cur = 9 * 60, end = 19 * 60;
-  while (cur < end) {
-    const h = Math.floor(cur / 60), mn = cur % 60;
-    const ampm = h >= 12 ? "PM" : "AM", hh = h % 12 === 0 ? 12 : h % 12;
-    slots.push(`${hh}:${mn.toString().padStart(2, "0")} ${ampm}`);
-    cur += 30;
-  }
-  return slots;
-}
-export const APPT_NOTE_TIME_SLOTS = generateTimeSlots();
-
-function getNextDates(days = 14) {
-  const out = [];
-  for (let i = 0; i < days; i++) {
-    const d = addDays(new Date(), i + 1);
-    out.push({ label: format(d, "EEE"), sub: format(d, "d MMM"), value: format(d, "yyyy-MM-dd") });
-  }
-  return out;
-}
-export const APPT_NOTE_DATES = getNextDates();
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -43,8 +19,138 @@ export interface AppointmentNotesModalProps {
   appt: { id: number; appointmentDate: string; appointmentTime: string } | null;
   mode: ApptNoteMode;
   onClose: () => void;
-  /** Called after notes are saved (± status change). */
   onSaved: (didComplete: boolean) => void;
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/** Parse stored "yyyy-MM-dd" → Date (fallback: today) */
+function parseDateStr(s: string | null | undefined): Date {
+  if (!s) return new Date();
+  const d = parse(s, "yyyy-MM-dd", new Date());
+  return isValid(d) ? d : new Date();
+}
+
+/** Parse stored "h:mm a" → Date (fallback: 9 AM today) */
+function parseTimeStr(s: string | null | undefined): Date {
+  const base = new Date();
+  base.setSeconds(0, 0);
+  if (!s) { base.setHours(9, 0); return base; }
+  const d = parse(s, "h:mm a", base);
+  if (isValid(d)) return d;
+  const d2 = parse(s, "hh:mm a", base);
+  return isValid(d2) ? d2 : (() => { base.setHours(9, 0); return base; })();
+}
+
+function fmtDateDisplay(d: Date) { return format(d, "EEE, d MMM yyyy"); }
+function fmtTimeDisplay(d: Date) { return format(d, "h:mm a"); }
+function fmtDateStore(d: Date)   { return format(d, "yyyy-MM-dd"); }
+function fmtTimeStore(d: Date)   { return format(d, "h:mm a"); }
+
+// ── DateTimePickerField ────────────────────────────────────────────────────────
+
+type PickerPhase = "date" | "time" | null;
+
+interface DateTimeFieldProps {
+  label: string;
+  dateValue: Date;
+  timeValue: Date;
+  onDateChange: (d: Date) => void;
+  onTimeChange: (d: Date) => void;
+  minimumDate?: Date;
+}
+
+function DateTimeField({ label, dateValue, timeValue, onDateChange, onTimeChange, minimumDate }: DateTimeFieldProps) {
+  const [phase, setPhase] = useState<PickerPhase>(null);
+
+  const handlePickerChange = (_: DateTimePickerEvent, selected?: Date) => {
+    if (!selected) { setPhase(null); return; }
+    if (phase === "date") {
+      onDateChange(selected);
+      if (Platform.OS === "android") {
+        setPhase("time");
+      }
+    } else if (phase === "time") {
+      onTimeChange(selected);
+      setPhase(null);
+    }
+  };
+
+  return (
+    <View style={{ marginBottom: 16 }}>
+      <Text style={s.label}>{label}</Text>
+      <View style={s.dtRow}>
+        {/* Date button */}
+        <TouchableOpacity
+          style={s.dtBtn}
+          onPress={() => setPhase("date")}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
+          <Text style={s.dtBtnText}>{fmtDateDisplay(dateValue)}</Text>
+        </TouchableOpacity>
+
+        {/* Time button */}
+        <TouchableOpacity
+          style={[s.dtBtn, s.dtBtnTime]}
+          onPress={() => setPhase("time")}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="time-outline" size={16} color={Colors.primary} />
+          <Text style={s.dtBtnText}>{fmtTimeDisplay(timeValue)}</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* iOS inline pickers */}
+      {Platform.OS === "ios" && phase === "date" && (
+        <View style={s.iosPickerWrap}>
+          <View style={s.iosPickerHeader}>
+            <Text style={s.iosPickerTitle}>Select Date</Text>
+            <TouchableOpacity onPress={() => setPhase(null)}>
+              <Text style={s.iosPickerDone}>Done</Text>
+            </TouchableOpacity>
+          </View>
+          <DateTimePicker
+            value={dateValue}
+            mode="date"
+            display="inline"
+            minimumDate={minimumDate}
+            onChange={(e, d) => { if (d) { onDateChange(d); } }}
+            themeVariant="light"
+            accentColor={Colors.primary}
+          />
+        </View>
+      )}
+      {Platform.OS === "ios" && phase === "time" && (
+        <View style={s.iosPickerWrap}>
+          <View style={s.iosPickerHeader}>
+            <Text style={s.iosPickerTitle}>Select Time</Text>
+            <TouchableOpacity onPress={() => setPhase(null)}>
+              <Text style={s.iosPickerDone}>Done</Text>
+            </TouchableOpacity>
+          </View>
+          <DateTimePicker
+            value={timeValue}
+            mode="time"
+            display="spinner"
+            onChange={(e, d) => { if (d) { onTimeChange(d); } }}
+            themeVariant="light"
+          />
+        </View>
+      )}
+
+      {/* Android modal pickers */}
+      {Platform.OS === "android" && phase !== null && (
+        <DateTimePicker
+          value={phase === "date" ? dateValue : timeValue}
+          mode={phase}
+          display="default"
+          minimumDate={phase === "date" ? minimumDate : undefined}
+          onChange={handlePickerChange}
+        />
+      )}
+    </View>
+  );
 }
 
 // ── Main modal ────────────────────────────────────────────────────────────────
@@ -54,49 +160,52 @@ export default function AppointmentNotesModal({
 }: AppointmentNotesModalProps) {
   const qc = useQueryClient();
 
-  // Form fields
-  const [sessionDate, setSessionDate] = useState("");
-  const [sessionTime, setSessionTime] = useState("");
+  // Session date/time as Date objects
+  const [sessionDate, setSessionDate] = useState<Date>(new Date());
+  const [sessionTime, setSessionTime] = useState<Date>(() => { const d = new Date(); d.setHours(9, 0, 0, 0); return d; });
+
+  // Text fields
   const [concernTargeted, setConcernTargeted] = useState("");
   const [subjectiveAccount, setSubjectiveAccount] = useState("");
   const [objectiveAccount, setObjectiveAccount] = useState("");
   const [interventionUtilised, setInterventionUtilised] = useState("");
   const [homework, setHomework] = useState("");
-  const [nextDate, setNextDate] = useState("");
-  const [nextTime, setNextTime] = useState("");
+
+  // Next appt date/time
+  const [nextDate, setNextDate] = useState<Date>(new Date());
+  const [nextTime, setNextTime] = useState<Date>(() => { const d = new Date(); d.setHours(9, 0, 0, 0); return d; });
+
   const [error, setError] = useState("");
 
-  // Fetch existing notes whenever the modal opens for a specific appointment
   const { data: existingNote, isLoading: noteLoading } = useQuery<any>({
     queryKey: [`/api/expert/appointments/${appt?.id}/notes`],
     enabled: visible && !!appt?.id,
   });
 
-  // Pre-fill form from fetched note or from the appointment itself
   useEffect(() => {
     if (!visible) return;
     if (noteLoading) return;
     setError("");
     if (existingNote) {
-      setSessionDate(existingNote.sessionDate ?? appt?.appointmentDate ?? "");
-      setSessionTime(existingNote.sessionTime ?? appt?.appointmentTime ?? "");
+      setSessionDate(parseDateStr(existingNote.sessionDate ?? appt?.appointmentDate));
+      setSessionTime(parseTimeStr(existingNote.sessionTime ?? appt?.appointmentTime));
       setConcernTargeted(existingNote.concernTargeted ?? "");
       setSubjectiveAccount(existingNote.subjectiveAccount ?? "");
       setObjectiveAccount(existingNote.objectiveAccount ?? "");
       setInterventionUtilised(existingNote.interventionUtilised ?? "");
       setHomework(existingNote.homework ?? "");
-      setNextDate(existingNote.nextAppointmentDate ?? "");
-      setNextTime(existingNote.nextAppointmentTime ?? "");
+      setNextDate(parseDateStr(existingNote.nextAppointmentDate));
+      setNextTime(parseTimeStr(existingNote.nextAppointmentTime));
     } else {
-      setSessionDate(appt?.appointmentDate ?? "");
-      setSessionTime(appt?.appointmentTime ?? "");
+      setSessionDate(parseDateStr(appt?.appointmentDate));
+      setSessionTime(parseTimeStr(appt?.appointmentTime));
       setConcernTargeted("");
       setSubjectiveAccount("");
       setObjectiveAccount("");
       setInterventionUtilised("");
       setHomework("");
-      setNextDate("");
-      setNextTime("");
+      setNextDate(new Date());
+      setNextTime(() => { const d = new Date(); d.setHours(9, 0, 0, 0); return d; });
     }
   }, [visible, noteLoading, existingNote, appt]);
 
@@ -104,15 +213,15 @@ export default function AppointmentNotesModal({
     mutationFn: async () => {
       if (!appt) throw new Error("No appointment");
       const res = await apiRequest("POST", `/api/expert/appointments/${appt.id}/notes`, {
-        sessionDate: sessionDate || null,
-        sessionTime: sessionTime || null,
+        sessionDate: fmtDateStore(sessionDate),
+        sessionTime: fmtTimeStore(sessionTime),
         concernTargeted: concernTargeted.trim() || null,
         subjectiveAccount: subjectiveAccount.trim() || null,
         objectiveAccount: objectiveAccount.trim() || null,
         interventionUtilised: interventionUtilised.trim() || null,
         homework: homework.trim() || null,
-        nextAppointmentDate: nextDate || null,
-        nextAppointmentTime: nextTime || null,
+        nextAppointmentDate: fmtDateStore(nextDate),
+        nextAppointmentTime: fmtTimeStore(nextTime),
       });
       if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error((b as any).error || "Failed to save notes"); }
       return res.json();
@@ -161,7 +270,12 @@ export default function AppointmentNotesModal({
               <ActivityIndicator color={Colors.primary} />
             </View>
           ) : (
-            <ScrollView style={{ flex: 1 }} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <ScrollView
+              style={{ flex: 1 }}
+              contentContainerStyle={s.body}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
               {error ? (
                 <View style={s.errorBox}>
                   <Ionicons name="alert-circle-outline" size={14} color="#C62828" />
@@ -169,26 +283,14 @@ export default function AppointmentNotesModal({
                 </View>
               ) : null}
 
-              {/* Session Date */}
-              <Text style={s.label}>Appointment Date</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipRow}>
-                {APPT_NOTE_DATES.map(d => (
-                  <TouchableOpacity key={d.value} onPress={() => setSessionDate(d.value)} style={[s.dateChip, sessionDate === d.value && s.dateChipActive]} activeOpacity={0.85}>
-                    <Text style={[s.dateDay, sessionDate === d.value && s.chipTextActive]}>{d.label}</Text>
-                    <Text style={[s.dateSub, sessionDate === d.value && s.chipTextActive]}>{d.sub}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              {/* Session Time */}
-              <Text style={[s.label, { marginTop: 14 }]}>Appointment Time</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipRow}>
-                {APPT_NOTE_TIME_SLOTS.map(t => (
-                  <TouchableOpacity key={t} onPress={() => setSessionTime(t)} style={[s.timeChip, sessionTime === t && s.timeChipActive]} activeOpacity={0.85}>
-                    <Text style={[s.timeText, sessionTime === t && s.chipTextActive]}>{t}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
+              {/* Appointment Date & Time */}
+              <DateTimeField
+                label="Appointment Date & Time"
+                dateValue={sessionDate}
+                timeValue={sessionTime}
+                onDateChange={setSessionDate}
+                onTimeChange={setSessionTime}
+              />
 
               <View style={s.divider} />
 
@@ -201,27 +303,16 @@ export default function AppointmentNotesModal({
 
               <View style={s.divider} />
 
-              {/* Next appointment */}
+              {/* Next Appointment Date & Time */}
               <Text style={s.sectionTitle}>Next Appointment</Text>
-
-              <Text style={s.label}>Date</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipRow}>
-                {APPT_NOTE_DATES.map(d => (
-                  <TouchableOpacity key={d.value} onPress={() => setNextDate(d.value)} style={[s.dateChip, nextDate === d.value && s.dateChipActive]} activeOpacity={0.85}>
-                    <Text style={[s.dateDay, nextDate === d.value && s.chipTextActive]}>{d.label}</Text>
-                    <Text style={[s.dateSub, nextDate === d.value && s.chipTextActive]}>{d.sub}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              <Text style={[s.label, { marginTop: 14 }]}>Time</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipRow}>
-                {APPT_NOTE_TIME_SLOTS.map(t => (
-                  <TouchableOpacity key={t} onPress={() => setNextTime(t)} style={[s.timeChip, nextTime === t && s.timeChipActive]} activeOpacity={0.85}>
-                    <Text style={[s.timeText, nextTime === t && s.chipTextActive]}>{t}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
+              <DateTimeField
+                label="Next Appointment Date & Time"
+                dateValue={nextDate}
+                timeValue={nextTime}
+                onDateChange={setNextDate}
+                onTimeChange={setNextTime}
+                minimumDate={new Date()}
+              />
 
               <View style={{ height: 20 }} />
             </ScrollView>
@@ -309,15 +400,30 @@ const s = StyleSheet.create({
   errorText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#C62828", flex: 1 },
   sectionTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 12 },
   label: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 8 },
-  chipRow: { gap: 8, paddingBottom: 4 },
-  dateChip: { width: 54, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: "#fff", alignItems: "center" },
-  dateChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  dateDay: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
-  dateSub: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginTop: 2 },
-  chipTextActive: { color: "#fff" },
-  timeChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: "#fff" },
-  timeChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  timeText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+
+  // Date-time picker buttons
+  dtRow: { flexDirection: "row", gap: 10 },
+  dtBtn: {
+    flex: 3, flexDirection: "row", alignItems: "center", gap: 8,
+    borderWidth: 1, borderColor: Colors.border, borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 12, backgroundColor: "#FAFAF9",
+  },
+  dtBtnTime: { flex: 2 },
+  dtBtnText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textPrimary, flexShrink: 1 },
+
+  // iOS inline picker card
+  iosPickerWrap: {
+    marginTop: 10, borderRadius: 14, overflow: "hidden",
+    borderWidth: 1, borderColor: Colors.border, backgroundColor: "#FAFAF9",
+  },
+  iosPickerHeader: {
+    flexDirection: "row", justifyContent: "space-between", alignItems: "center",
+    paddingHorizontal: 16, paddingVertical: 10,
+    borderBottomWidth: 1, borderBottomColor: Colors.border,
+  },
+  iosPickerTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  iosPickerDone: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+
   textArea: {
     borderWidth: 1, borderColor: Colors.border, borderRadius: 10, padding: 12,
     fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary,
