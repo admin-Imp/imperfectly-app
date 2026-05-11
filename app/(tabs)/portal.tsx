@@ -1576,17 +1576,6 @@ export default function PortalScreen() {
         <View style={styles.heroTopRow}>
           <Text style={styles.heroPageTitle}>Patient Profile</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, position: "absolute", right: 0 }}>
-            <TouchableOpacity
-              onPress={handleOpenPortal}
-              style={styles.portalBtn}
-              activeOpacity={0.7}
-              disabled={portalLoading}
-            >
-              {portalLoading
-                ? <ActivityIndicator size="small" color="#fff" style={{ width: 13, height: 13 }} />
-                : <Ionicons name="open-outline" size={13} color="#fff" />}
-              <Text style={styles.lockBtnText}>Portal</Text>
-            </TouchableOpacity>
             <TouchableOpacity onPress={handleLock} style={styles.lockBtn} activeOpacity={0.7}>
               <Ionicons name="lock-closed-outline" size={15} color="#fff" />
               <Text style={styles.lockBtnText}>Lock</Text>
