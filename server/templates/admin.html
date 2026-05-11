@@ -82,6 +82,7 @@ table tr:hover{background:#fafafa}
 .mood-dist{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
 .mood-item{display:flex;align-items:center;gap:6px;padding:8px 14px;background:#f8f8f8;border-radius:10px;font-size:13px;font-weight:500}
 @media(max-width:768px){.sidebar{width:60px}.sidebar .logo span,.sidebar nav a span{display:none}.main{margin-left:60px}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
 </style>
 </head>
 <body>
@@ -2232,14 +2233,32 @@ async function loadSyncEvents() {
   </div>`;
 }
 
+function showSyncToast(msg, isError) {
+  const existing = document.getElementById('sync-toast');
+  if (existing) existing.remove();
+  const toast = document.createElement('div');
+  toast.id = 'sync-toast';
+  toast.style.cssText = `display:flex;align-items:center;gap:8px;background:${isError?'#FFEBEE':'#E8F5E9'};border:1.5px solid ${isError?'#E53935':'#2E7D32'};border-radius:8px;padding:10px 16px;margin-bottom:12px;font-size:13px;color:${isError?'#B71C1C':'#1B5E20'};font-weight:600;animation:fadeIn .2s ease`;
+  toast.innerHTML = `<span>${isError?'❌':'✅'}</span><span>${msg}</span>`;
+  const statsEl = document.getElementById('portal-sync-stats');
+  if (statsEl) statsEl.insertAdjacentElement('beforebegin', toast);
+  setTimeout(() => { if (toast.parentNode) toast.remove(); }, 4000);
+}
+
 async function retryAllSyncEvents() {
   const r = await apiFetch(API+'/sync/retry-all', {method:'POST'});
-  if (r) { alert(`Queued ${r.queued} failed event(s) for retry`); await loadPortalSync(); }
+  if (r) {
+    showSyncToast(`Queued ${r.queued} failed event${r.queued===1?'':'s'} for retry`);
+    await Promise.all([loadSyncStats(), loadSyncEvents()]);
+  }
 }
 
 async function retrySyncEvent(id) {
   const r = await apiFetch(API+'/sync/retry/'+id, {method:'POST'});
-  if (r) await loadPortalSync();
+  if (r) {
+    showSyncToast('Event queued for retry');
+    await Promise.all([loadSyncStats(), loadSyncEvents()]);
+  }
 }
 
 async function loadPortalTools() {
