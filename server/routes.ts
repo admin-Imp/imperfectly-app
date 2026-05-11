@@ -5646,17 +5646,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
     },
   });
 
+  // Trusted MIME → extension map (never derived from client-supplied filename)
+  const HW_MIME_EXT: Record<string, string> = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "application/pdf": "pdf",
+  };
+
   app.patch("/api/homework/:id/submit", userAuth, uploadHomeworkFile.single("file"), async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId as string;
       const id = parseInt(req.params.id, 10);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
-      const response = req.body.response ?? "";
+      const response = (req.body.response ?? "").trim();
+      if (!response) return res.status(400).json({ error: "response is required" });
       let fileUrl: string | null = null;
       if (req.file) {
+        const ext = HW_MIME_EXT[req.file.mimetype];
+        if (!ext) return res.status(400).json({ error: "Unsupported file type" });
+        // Filename built entirely from server-controlled values — no client path components
+        const safeId = String(parseInt(String(id), 10));
+        const filename = `hw_${safeId}_${Date.now()}.${ext}`;
         const { mkdirSync, writeFileSync } = await import("fs");
-        const ext = req.file.originalname.split(".").pop() ?? "bin";
-        const filename = `hw_${id}_${Date.now()}.${ext}`;
         const dir = path.join(process.cwd(), "uploads", "homework");
         mkdirSync(dir, { recursive: true });
         writeFileSync(path.join(dir, filename), req.file.buffer);
