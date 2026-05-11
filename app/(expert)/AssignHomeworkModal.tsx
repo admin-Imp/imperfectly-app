@@ -69,7 +69,6 @@ export default function AssignHomeworkModal({ visible, patientId, onClose, onAss
         repetition: repetition ? parseInt(repetition, 10) : null,
         quantity: quantity ? parseInt(quantity, 10) : null,
         frequency: frequency || null,
-        linkedUserId: linkedUserId ?? null,
       });
       qc.invalidateQueries({ queryKey: [`/api/expert/private-patients/${patientId}/homework`] });
       reset();

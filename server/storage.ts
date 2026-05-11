@@ -3031,7 +3031,11 @@ export const storage = {
   async markHomeworkReviewed(id: number, doctorId: number): Promise<HomeworkAssignment | null> {
     const [hw] = await db.update(homeworkAssignments)
       .set({ status: "reviewed", updatedAt: new Date() })
-      .where(and(eq(homeworkAssignments.id, id), eq(homeworkAssignments.doctorId, doctorId)))
+      .where(and(
+        eq(homeworkAssignments.id, id),
+        eq(homeworkAssignments.doctorId, doctorId),
+        eq(homeworkAssignments.status, "submitted"),
+      ))
       .returning();
     return hw ?? null;
   },
@@ -3045,7 +3049,11 @@ export const storage = {
         submittedAt: new Date(),
         updatedAt: new Date(),
       })
-      .where(and(eq(homeworkAssignments.id, id), eq(homeworkAssignments.linkedUserId, userId)))
+      .where(and(
+        eq(homeworkAssignments.id, id),
+        eq(homeworkAssignments.linkedUserId, userId),
+        eq(homeworkAssignments.status, "pending"),
+      ))
       .returning();
     return hw ?? null;
   },

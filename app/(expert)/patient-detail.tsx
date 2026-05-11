@@ -1881,7 +1881,6 @@ function HomeworkTab({ patient }: { patient: PrivatePatient }) {
       <AssignHomeworkModal
         visible={assignVisible}
         patientId={patient.id}
-        linkedUserId={patient.linkedUserId}
         onClose={() => setAssignVisible(false)}
         onAssigned={() => setAssignVisible(false)}
       />
