@@ -1007,11 +1007,13 @@ function HomeworkTab({ user }: { user: any }) {
           const blob = await fetchResp.blob();
           fd.append("file", blob, pickedFile.name);
         } else {
-          fd.append("file", { uri: pickedFile.uri, name: pickedFile.name, type: pickedFile.type } as any);
+          type RNFile = { uri: string; name: string; type: string };
+          const rnFile: RNFile = { uri: pickedFile.uri, name: pickedFile.name, type: pickedFile.type };
+          fd.append("file", rnFile as unknown as Blob);
         }
       }
       const res = await fetch(new URL(`/api/homework/${submitting.id}/submit`, getApiUrl()).toString(), {
-        method: "POST",
+        method: "PATCH",
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: fd,
       });

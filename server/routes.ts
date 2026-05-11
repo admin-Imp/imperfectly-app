@@ -5607,7 +5607,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
-  app.patch("/api/expert/homework/:id/review", expertAuth, async (req: Request, res: Response) => {
+  app.patch("/api/expert/homework/:id", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;
       const id = parseInt(req.params.id, 10);
@@ -5646,7 +5646,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     },
   });
 
-  app.post("/api/homework/:id/submit", userAuth, uploadHomeworkFile.single("file"), async (req: Request, res: Response) => {
+  app.patch("/api/homework/:id/submit", userAuth, uploadHomeworkFile.single("file"), async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId as string;
       const id = parseInt(req.params.id, 10);

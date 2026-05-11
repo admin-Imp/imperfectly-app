@@ -1737,7 +1737,7 @@ function HomeworkTab({ patient }: { patient: PrivatePatient }) {
   async function markReviewed(id: number) {
     setReviewingId(id);
     try {
-      await apiRequest("PATCH", `/api/expert/homework/${id}/review`, {});
+      await apiRequest("PATCH", `/api/expert/homework/${id}`, {});
       qc.invalidateQueries({ queryKey: [`/api/expert/private-patients/${patient.id}/homework`] });
     } catch (e: any) {
       Alert.alert("Error", e.message ?? "Could not mark as reviewed.");
