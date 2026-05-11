@@ -5568,6 +5568,105 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
+  // ── Homework Assignments (Expert) ──────────────────────────────────────────
+  app.get("/api/expert/private-patients/:patientId/homework", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const patientId = parseInt(req.params.patientId, 10);
+      if (isNaN(patientId)) return res.status(400).json({ error: "Invalid patient id" });
+      const owned = await storage.isPrivatePatientOwnedByDoctor(patientId, doctorId);
+      if (!owned) return res.status(403).json({ error: "Access denied" });
+      const rows = await storage.getHomeworkByPrivatePatient(patientId, doctorId);
+      res.json(rows);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.post("/api/expert/private-patients/:patientId/homework", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const patientId = parseInt(req.params.patientId, 10);
+      if (isNaN(patientId)) return res.status(400).json({ error: "Invalid patient id" });
+      const owned = await storage.isPrivatePatientOwnedByDoctor(patientId, doctorId);
+      if (!owned) return res.status(403).json({ error: "Access denied" });
+      const { type, title, description, worksheetId, repetition, quantity, frequency, linkedUserId } = req.body;
+      if (!type || !["activity", "worksheet"].includes(type)) return res.status(400).json({ error: "type must be 'activity' or 'worksheet'" });
+      const hw = await storage.createHomeworkAssignment({
+        expertPrivatePatientId: patientId,
+        doctorId,
+        linkedUserId: linkedUserId ?? null,
+        type,
+        title: title ?? null,
+        description: description ?? null,
+        worksheetId: worksheetId ? parseInt(worksheetId, 10) : null,
+        repetition: repetition != null ? parseInt(repetition, 10) : null,
+        quantity: quantity != null ? parseInt(quantity, 10) : null,
+        frequency: frequency ?? null,
+      });
+      res.status(201).json(hw);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.patch("/api/expert/homework/:id/review", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const hw = await storage.markHomeworkReviewed(id, doctorId);
+      if (!hw) return res.status(404).json({ error: "Not found" });
+      res.json(hw);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.delete("/api/expert/homework/:id", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      await storage.deleteHomeworkAssignment(id, doctorId);
+      res.json({ ok: true });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // ── Homework Assignments (Patient) ─────────────────────────────────────────
+  app.get("/api/homework", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const rows = await storage.getHomeworkByUser(userId);
+      res.json(rows);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  const uploadHomeworkFile = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const allowed = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+      cb(null, allowed.includes(file.mimetype));
+    },
+  });
+
+  app.post("/api/homework/:id/submit", userAuth, uploadHomeworkFile.single("file"), async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const response = req.body.response ?? "";
+      let fileUrl: string | null = null;
+      if (req.file) {
+        const { mkdirSync, writeFileSync } = await import("fs");
+        const ext = req.file.originalname.split(".").pop() ?? "bin";
+        const filename = `hw_${id}_${Date.now()}.${ext}`;
+        const dir = path.join(process.cwd(), "uploads", "homework");
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(path.join(dir, filename), req.file.buffer);
+        fileUrl = `/uploads/homework/${filename}`;
+      }
+      const hw = await storage.submitHomework(id, userId, response, fileUrl);
+      if (!hw) return res.status(404).json({ error: "Assignment not found or not yours" });
+      res.json(hw);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
   const adminTemplatePath = path.resolve(process.cwd(), "server", "templates", "admin.html");
   if (fs.existsSync(adminTemplatePath)) {
     app.get("/admin", (_req: Request, res: Response) => {

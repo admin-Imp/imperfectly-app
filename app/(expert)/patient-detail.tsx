@@ -18,6 +18,7 @@ import { Asset } from "expo-asset";
 import Colors from "@/constants/colors";
 import { apiRequest, getApiUrl } from "@/lib/query-client";
 import AppointmentNotesModal, { type ApptNoteMode } from "./AppointmentNotesModal";
+import AssignHomeworkModal from "./AssignHomeworkModal";
 import { getAuthToken } from "@/lib/auth-token";
 
 const TABS = ["Personal Details", "Appointments", "MH History", "Medical History", "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents", "Package"] as const;
@@ -1635,7 +1636,7 @@ export default function PatientDetail() {
 
         {/* Home Work */}
         {activeTab === "Home Work" && (
-          <EmptyState icon="home-outline" title="No homework yet" desc="Homework assigned to this patient will appear here." />
+          <HomeworkTab patient={patient} />
         )}
 
         {/* Moods/Journal */}
@@ -1721,6 +1722,185 @@ function docFileLabel(fileType: string): string {
   if (fileType.includes("jpeg") || fileType.includes("jpg")) return "JPEG";
   return (fileType.split("/")[1] ?? "FILE").toUpperCase();
 }
+
+// ── HomeworkTab ───────────────────────────────────────────────────────────────
+function HomeworkTab({ patient }: { patient: PrivatePatient }) {
+  const qc = useQueryClient();
+  const [assignVisible, setAssignVisible] = useState(false);
+  const [reviewingId, setReviewingId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  const { data: homework = [], isLoading } = useQuery<any[]>({
+    queryKey: [`/api/expert/private-patients/${patient.id}/homework`],
+  });
+
+  async function markReviewed(id: number) {
+    setReviewingId(id);
+    try {
+      await apiRequest("PATCH", `/api/expert/homework/${id}/review`, {});
+      qc.invalidateQueries({ queryKey: [`/api/expert/private-patients/${patient.id}/homework`] });
+    } catch (e: any) {
+      Alert.alert("Error", e.message ?? "Could not mark as reviewed.");
+    } finally {
+      setReviewingId(null);
+    }
+  }
+
+  function confirmDelete(id: number) {
+    Alert.alert("Delete Assignment", "Remove this homework assignment?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete", style: "destructive",
+        onPress: async () => {
+          setDeletingId(id);
+          try {
+            await apiRequest("DELETE", `/api/expert/homework/${id}`);
+            qc.invalidateQueries({ queryKey: [`/api/expert/private-patients/${patient.id}/homework`] });
+          } catch (e: any) {
+            Alert.alert("Error", e.message ?? "Could not delete.");
+          } finally {
+            setDeletingId(null);
+          }
+        },
+      },
+    ]);
+  }
+
+  const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
+    pending:   { bg: "#FFF3CD", text: "#856404" },
+    submitted: { bg: "#D1ECF1", text: "#0C5460" },
+    reviewed:  { bg: "#D4EDDA", text: "#155724" },
+  };
+
+  return (
+    <>
+      <TouchableOpacity
+        style={hwS.assignBtn}
+        onPress={() => setAssignVisible(true)}
+        activeOpacity={0.8}
+      >
+        <Ionicons name="add" size={18} color="#fff" />
+        <Text style={hwS.assignBtnText}>Assign Homework</Text>
+      </TouchableOpacity>
+
+      {isLoading ? (
+        <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />
+      ) : homework.length === 0 ? (
+        <EmptyState icon="home-outline" title="No homework yet" desc="Tap 'Assign Homework' to assign an activity or worksheet." />
+      ) : (
+        homework.map((hw: any) => {
+          const sc = STATUS_COLORS[hw.status] ?? STATUS_COLORS.pending;
+          return (
+            <View key={hw.id} style={hwS.card}>
+              <View style={hwS.cardTop}>
+                <View style={[hwS.typeIcon, { backgroundColor: hw.type === "activity" ? Colors.primary + "15" : "#F59E0B20" }]}>
+                  <Ionicons
+                    name={hw.type === "activity" ? "flash-outline" : "layers-outline"}
+                    size={18}
+                    color={hw.type === "activity" ? Colors.primary : "#F59E0B"}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={hwS.cardTitle} numberOfLines={1}>
+                    {hw.title || (hw.type === "worksheet" ? "Worksheet" : "Activity")}
+                  </Text>
+                  <Text style={hwS.cardMeta}>
+                    {hw.type === "activity" ? "Activity" : "Worksheet"}
+                    {hw.frequency ? ` · ${hw.frequency}` : ""}
+                    {hw.repetition ? ` · ${hw.repetition}×` : ""}
+                  </Text>
+                </View>
+                <View style={{ backgroundColor: sc.bg, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20 }}>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: sc.text, textTransform: "capitalize" }}>
+                    {hw.status}
+                  </Text>
+                </View>
+              </View>
+
+              {!!hw.description && (
+                <Text style={hwS.cardDesc} numberOfLines={2}>{hw.description}</Text>
+              )}
+
+              {hw.status === "submitted" && !!hw.patientResponse && (
+                <View style={hwS.responseBox}>
+                  <Text style={hwS.responseLabel}>Patient Response</Text>
+                  <Text style={hwS.responseText}>{hw.patientResponse}</Text>
+                </View>
+              )}
+
+              <View style={hwS.cardActions}>
+                {hw.status === "submitted" && (
+                  <TouchableOpacity
+                    style={hwS.reviewBtn}
+                    onPress={() => markReviewed(hw.id)}
+                    disabled={reviewingId === hw.id}
+                    activeOpacity={0.8}
+                  >
+                    {reviewingId === hw.id
+                      ? <ActivityIndicator size="small" color="#155724" />
+                      : <><Ionicons name="checkmark-circle-outline" size={14} color="#155724" /><Text style={hwS.reviewBtnText}>Mark Reviewed</Text></>
+                    }
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity
+                  style={hwS.deleteBtn}
+                  onPress={() => confirmDelete(hw.id)}
+                  disabled={deletingId === hw.id}
+                  activeOpacity={0.8}
+                >
+                  {deletingId === hw.id
+                    ? <ActivityIndicator size="small" color="#C62828" />
+                    : <Ionicons name="trash-outline" size={15} color="#C62828" />
+                  }
+                </TouchableOpacity>
+              </View>
+            </View>
+          );
+        })
+      )}
+
+      <AssignHomeworkModal
+        visible={assignVisible}
+        patientId={patient.id}
+        linkedUserId={patient.linkedUserId}
+        onClose={() => setAssignVisible(false)}
+        onAssigned={() => setAssignVisible(false)}
+      />
+    </>
+  );
+}
+
+const hwS = StyleSheet.create({
+  assignBtn: {
+    flexDirection: "row", alignItems: "center", gap: 6,
+    backgroundColor: Colors.primary, borderRadius: 12,
+    paddingHorizontal: 16, paddingVertical: 11,
+    alignSelf: "flex-start", marginBottom: 16,
+  },
+  assignBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  card: {
+    backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2,
+  },
+  cardTop: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 6 },
+  typeIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  cardTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  cardMeta: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 2 },
+  cardDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 8, lineHeight: 19 },
+  responseBox: { backgroundColor: "#F0FDF4", borderRadius: 10, padding: 12, marginBottom: 10 },
+  responseLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#155724", marginBottom: 4 },
+  responseText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#155724", lineHeight: 18 },
+  cardActions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 },
+  reviewBtn: {
+    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5,
+    backgroundColor: "#D4EDDA", paddingVertical: 8, borderRadius: 10,
+  },
+  reviewBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#155724" },
+  deleteBtn: {
+    width: 36, height: 36, borderRadius: 10,
+    backgroundColor: "#FFEBEE", alignItems: "center", justifyContent: "center",
+  },
+});
 
 function DocumentsTab({ patient }: { patient: PrivatePatient }) {
   const qc = useQueryClient();

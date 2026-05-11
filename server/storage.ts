@@ -8,11 +8,11 @@ import {
   serviceCategories, serviceSubcategories,
   userPushTokens, corporateCompanies, corporateWellnessResults,
   portalSsoTokens, portalTools, portalToolPurchases, caseReports, prescriptions,
-  patientDocuments, worksheets, worksheetShares, appointmentNotes,
+  patientDocuments, worksheets, worksheetShares, appointmentNotes, homeworkAssignments,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment,
-  type PatientDocument, type Worksheet, type WorksheetShare, type AppointmentNote,
+  type PatientDocument, type Worksheet, type WorksheetShare, type AppointmentNote, type HomeworkAssignment,
 } from "@shared/schema";
 import { eq, desc, and, gte, lte, lt, sql, count, ilike, or, isNotNull, isNull, inArray, not } from "drizzle-orm";
 import { createHash } from "crypto";
@@ -2995,6 +2995,64 @@ export const storage = {
       .where(eq(worksheetShares.linkedUserId, userId))
       .orderBy(desc(worksheetShares.sharedAt));
     return rows;
+  },
+
+  async createHomeworkAssignment(data: {
+    expertPrivatePatientId: number;
+    doctorId: number;
+    linkedUserId?: string | null;
+    type: string;
+    title?: string | null;
+    description?: string | null;
+    worksheetId?: number | null;
+    repetition?: number | null;
+    quantity?: number | null;
+    frequency?: string | null;
+  }): Promise<HomeworkAssignment> {
+    const [hw] = await db.insert(homeworkAssignments).values(data).returning();
+    return hw;
+  },
+
+  async getHomeworkByPrivatePatient(expertPrivatePatientId: number, doctorId: number): Promise<HomeworkAssignment[]> {
+    return db.select().from(homeworkAssignments)
+      .where(and(
+        eq(homeworkAssignments.expertPrivatePatientId, expertPrivatePatientId),
+        eq(homeworkAssignments.doctorId, doctorId),
+      ))
+      .orderBy(desc(homeworkAssignments.createdAt));
+  },
+
+  async getHomeworkByUser(userId: string): Promise<HomeworkAssignment[]> {
+    return db.select().from(homeworkAssignments)
+      .where(eq(homeworkAssignments.linkedUserId, userId))
+      .orderBy(desc(homeworkAssignments.createdAt));
+  },
+
+  async markHomeworkReviewed(id: number, doctorId: number): Promise<HomeworkAssignment | null> {
+    const [hw] = await db.update(homeworkAssignments)
+      .set({ status: "reviewed", updatedAt: new Date() })
+      .where(and(eq(homeworkAssignments.id, id), eq(homeworkAssignments.doctorId, doctorId)))
+      .returning();
+    return hw ?? null;
+  },
+
+  async submitHomework(id: number, userId: string, response: string, fileUrl?: string | null): Promise<HomeworkAssignment | null> {
+    const [hw] = await db.update(homeworkAssignments)
+      .set({
+        status: "submitted",
+        patientResponse: response,
+        patientFileUrl: fileUrl ?? null,
+        submittedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(homeworkAssignments.id, id), eq(homeworkAssignments.linkedUserId, userId)))
+      .returning();
+    return hw ?? null;
+  },
+
+  async deleteHomeworkAssignment(id: number, doctorId: number): Promise<void> {
+    await db.delete(homeworkAssignments)
+      .where(and(eq(homeworkAssignments.id, id), eq(homeworkAssignments.doctorId, doctorId)));
   },
 
   async isPrivatePatientOwnedByDoctor(privatePatientId: number, doctorId: number): Promise<boolean> {

@@ -645,3 +645,25 @@ export const appointmentNotes = pgTable("appointment_notes", {
 export type Worksheet = typeof worksheets.$inferSelect;
 export type WorksheetShare = typeof worksheetShares.$inferSelect;
 export type AppointmentNote = typeof appointmentNotes.$inferSelect;
+
+export const homeworkAssignments = pgTable("homework_assignments", {
+  id: serial("id").primaryKey(),
+  expertPrivatePatientId: integer("expert_private_patient_id").notNull().references(() => expertPrivatePatients.id, { onDelete: "cascade" }),
+  doctorId: integer("doctor_id").notNull().references(() => doctors.id, { onDelete: "cascade" }),
+  linkedUserId: varchar("linked_user_id").references(() => users.id, { onDelete: "set null" }),
+  type: text("type").notNull(),
+  title: text("title"),
+  description: text("description"),
+  worksheetId: integer("worksheet_id").references(() => worksheets.id, { onDelete: "set null" }),
+  repetition: integer("repetition"),
+  quantity: integer("quantity"),
+  frequency: text("frequency"),
+  status: text("status").notNull().default("pending"),
+  patientResponse: text("patient_response"),
+  patientFileUrl: text("patient_file_url"),
+  submittedAt: timestamp("submitted_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export type HomeworkAssignment = typeof homeworkAssignments.$inferSelect;

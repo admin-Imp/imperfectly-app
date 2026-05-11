@@ -954,6 +954,228 @@ type SharedWorksheetItem = {
 
 type DocViewer = { title: string; url: string; isImage: boolean } | null;
 
+// ── HomeworkTab (patient portal) ─────────────────────────────────────────────
+function HomeworkTab({ user }: { user: any }) {
+  const [submitting, setSubmitting] = useState<any | null>(null);
+  const [response, setResponse] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const { data: homework = [], isLoading, refetch } = useQuery<any[]>({
+    queryKey: ["/api/homework"],
+    queryFn: async () => {
+      const token = await AsyncStorage.getItem("userToken");
+      const res = await fetch(new URL("/api/homework", getApiUrl()).toString(), {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error("Failed to load homework");
+      return res.json();
+    },
+    enabled: !!user?.id,
+  });
+
+  async function submitResponse() {
+    if (!submitting) return;
+    if (!response.trim()) { Alert.alert("Missing", "Please write a response before submitting."); return; }
+    setSaving(true);
+    try {
+      const token = await AsyncStorage.getItem("userToken");
+      const fd = new FormData();
+      fd.append("response", response.trim());
+      const res = await fetch(new URL(`/api/homework/${submitting.id}/submit`, getApiUrl()).toString(), {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: fd,
+      });
+      if (!res.ok) throw new Error("Submission failed");
+      setSubmitting(null);
+      setResponse("");
+      refetch();
+    } catch (e: any) {
+      Alert.alert("Error", e.message ?? "Could not submit response.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const HW_STATUS: Record<string, { bg: string; text: string }> = {
+    pending:   { bg: "#FFF3CD", text: "#856404" },
+    submitted: { bg: "#D1ECF1", text: "#0C5460" },
+    reviewed:  { bg: "#D4EDDA", text: "#155724" },
+  };
+
+  if (isLoading) {
+    return <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={Colors.primary} /></View>;
+  }
+
+  if (homework.length === 0) {
+    return <TabEmptyState icon="home-outline" title="No homework yet" sub="Homework assigned by your doctor will appear here." />;
+  }
+
+  return (
+    <>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
+        {homework.map((hw: any) => {
+          const sc = HW_STATUS[hw.status] ?? HW_STATUS.pending;
+          return (
+            <View key={hw.id} style={hwPortalS.card}>
+              <View style={hwPortalS.cardTop}>
+                <View style={[hwPortalS.typeIcon, { backgroundColor: hw.type === "activity" ? Colors.primary + "15" : "#F59E0B20" }]}>
+                  <Ionicons
+                    name={hw.type === "activity" ? "flash-outline" : "layers-outline"}
+                    size={18}
+                    color={hw.type === "activity" ? Colors.primary : "#F59E0B"}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={hwPortalS.cardTitle} numberOfLines={1}>
+                    {hw.title || (hw.type === "worksheet" ? "Worksheet" : "Activity")}
+                  </Text>
+                  <Text style={hwPortalS.cardMeta}>
+                    {hw.type === "activity" ? "Activity" : "Worksheet"}
+                    {hw.frequency ? ` · ${hw.frequency}` : ""}
+                    {hw.createdAt ? ` · ${format(parseISO(hw.createdAt), "d MMM")}` : ""}
+                  </Text>
+                </View>
+                <View style={{ backgroundColor: sc.bg, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20 }}>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: sc.text, textTransform: "capitalize" }}>
+                    {hw.status}
+                  </Text>
+                </View>
+              </View>
+
+              {!!hw.description && (
+                <Text style={hwPortalS.cardDesc} numberOfLines={3}>{hw.description}</Text>
+              )}
+
+              {hw.status === "submitted" && !!hw.patientResponse && (
+                <View style={hwPortalS.responseBox}>
+                  <Text style={hwPortalS.responseLabel}>Your Response</Text>
+                  <Text style={hwPortalS.responseText}>{hw.patientResponse}</Text>
+                </View>
+              )}
+
+              {hw.status === "reviewed" && (
+                <View style={hwPortalS.reviewedBadge}>
+                  <Ionicons name="checkmark-circle" size={14} color="#155724" />
+                  <Text style={hwPortalS.reviewedText}>Reviewed by your doctor</Text>
+                </View>
+              )}
+
+              {hw.status === "pending" && (
+                <TouchableOpacity
+                  style={hwPortalS.submitBtn}
+                  onPress={() => { setSubmitting(hw); setResponse(""); }}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="send-outline" size={14} color={Colors.primary} />
+                  <Text style={hwPortalS.submitBtnText}>Submit Response</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          );
+        })}
+      </ScrollView>
+
+      <Modal visible={!!submitting} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSubmitting(null)}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          <View style={{ flex: 1, backgroundColor: "#fff", paddingTop: Platform.OS === "web" ? 60 : 0 }}>
+            <View style={hwPortalS.modalHeader}>
+              <TouchableOpacity onPress={() => setSubmitting(null)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <Ionicons name="close" size={24} color="#1a1a1a" />
+              </TouchableOpacity>
+              <Text style={hwPortalS.modalTitle}>Submit Response</Text>
+              <View style={{ width: 24 }} />
+            </View>
+            <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+              {!!submitting?.title && (
+                <Text style={hwPortalS.modalHWTitle}>{submitting.title}</Text>
+              )}
+              {!!submitting?.description && (
+                <Text style={hwPortalS.modalHWDesc}>{submitting.description}</Text>
+              )}
+              <Text style={hwPortalS.modalLabel}>Your Response *</Text>
+              <TextInput
+                style={hwPortalS.modalInput}
+                placeholder="Write your response here…"
+                placeholderTextColor="#9CA3AF"
+                value={response}
+                onChangeText={setResponse}
+                multiline
+                numberOfLines={6}
+                textAlignVertical="top"
+              />
+            </ScrollView>
+            <View style={hwPortalS.modalFooter}>
+              <TouchableOpacity style={hwPortalS.modalCancelBtn} onPress={() => setSubmitting(null)} activeOpacity={0.8}>
+                <Text style={hwPortalS.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[hwPortalS.modalSubmitBtn, (saving || !response.trim()) && { opacity: 0.5 }]}
+                onPress={submitResponse}
+                disabled={saving || !response.trim()}
+                activeOpacity={0.8}
+              >
+                {saving
+                  ? <ActivityIndicator size="small" color="#fff" />
+                  : <Text style={hwPortalS.modalSubmitText}>Submit</Text>
+                }
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+    </>
+  );
+}
+
+const hwPortalS = StyleSheet.create({
+  card: {
+    backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2,
+  },
+  cardTop: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 6 },
+  typeIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  cardTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#1a1a1a" },
+  cardMeta: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#9CA3AF", marginTop: 2 },
+  cardDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#374151", marginBottom: 10, lineHeight: 19 },
+  responseBox: { backgroundColor: "#F0FDF4", borderRadius: 10, padding: 12, marginBottom: 8 },
+  responseLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#155724", marginBottom: 4 },
+  responseText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#155724", lineHeight: 18 },
+  reviewedBadge: { flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 6 },
+  reviewedText: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#155724" },
+  submitBtn: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+    borderWidth: 1, borderColor: Colors.primary + "50", backgroundColor: Colors.primary + "0C",
+    paddingVertical: 9, borderRadius: 10, marginTop: 6,
+  },
+  submitBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  modalHeader: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    padding: 20, borderBottomWidth: 1, borderBottomColor: "#F0F0F0",
+  },
+  modalTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#1a1a1a" },
+  modalHWTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: "#1a1a1a", marginBottom: 6 },
+  modalHWDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#374151", marginBottom: 16, lineHeight: 20 },
+  modalLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#374151", marginBottom: 8, marginTop: 4 },
+  modalInput: {
+    borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 12,
+    paddingHorizontal: 14, paddingVertical: 12,
+    fontSize: 15, fontFamily: "Inter_400Regular", color: "#1a1a1a",
+    backgroundColor: "#FAFAFA", minHeight: 150,
+  },
+  modalFooter: {
+    flexDirection: "row", gap: 12, padding: 20, paddingTop: 12,
+    borderTopWidth: 1, borderTopColor: "#F0F0F0",
+  },
+  modalCancelBtn: {
+    flex: 1, paddingVertical: 13, borderRadius: 12,
+    borderWidth: 1, borderColor: "#E5E7EB", alignItems: "center",
+  },
+  modalCancelText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#6B7280" },
+  modalSubmitBtn: { flex: 2, paddingVertical: 13, borderRadius: 12, backgroundColor: Colors.primary, alignItems: "center" },
+  modalSubmitText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
+});
+
 function PatientDocumentsTab() {
   const insets = useSafeAreaInsets();
   const [downloading, setDownloading] = useState<number | null>(null);
@@ -1691,7 +1913,7 @@ export default function PortalScreen() {
         : activeTab === "MH History"    ? <MHHistoryTab />
         : activeTab === "Medical History" ? <MedicalHistoryTab />
         : activeTab === "Assessment"    ? <AssessmentTab />
-        : activeTab === "Home Work"     ? <TabEmptyState icon="home-outline" title="No homework yet" sub="Homework assigned by your doctor will appear here." />
+        : activeTab === "Home Work"     ? <HomeworkTab user={user} />
         : activeTab === "eRx"           ? <ERxTab />
         : activeTab === "Documents"     ? <PatientDocumentsTab />
         : activeTab === "Package"       ? <TabEmptyState icon="cube-outline" title="No packages yet" sub="Packages assigned to you will appear here." />
