@@ -1105,7 +1105,7 @@ function HomeworkTab({ user }: { user: any }) {
               {hw.status === "pending" && (
                 <TouchableOpacity
                   style={hwPortalS.submitBtn}
-                  onPress={() => { setSubmitting(hw); setResponse(""); }}
+                  onPress={() => { setSubmitting(hw); setResponse(""); setPickedFile(null); }}
                   activeOpacity={0.8}
                 >
                   <Ionicons name="send-outline" size={14} color={Colors.primary} />
@@ -1117,7 +1117,7 @@ function HomeworkTab({ user }: { user: any }) {
         })}
       </ScrollView>
 
-      <Modal visible={!!submitting} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSubmitting(null)}>
+      <Modal visible={!!submitting} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { setSubmitting(null); setPickedFile(null); }}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <View style={{ flex: 1, backgroundColor: "#fff", paddingTop: Platform.OS === "web" ? 60 : 0 }}>
             <View style={hwPortalS.modalHeader}>
@@ -1162,7 +1162,7 @@ function HomeworkTab({ user }: { user: any }) {
               )}
             </ScrollView>
             <View style={hwPortalS.modalFooter}>
-              <TouchableOpacity style={hwPortalS.modalCancelBtn} onPress={() => setSubmitting(null)} activeOpacity={0.8}>
+              <TouchableOpacity style={hwPortalS.modalCancelBtn} onPress={() => { setSubmitting(null); setPickedFile(null); }} activeOpacity={0.8}>
                 <Text style={hwPortalS.modalCancelText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
