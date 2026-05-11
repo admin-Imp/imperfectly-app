@@ -8,7 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { format, addDays, parseISO, subDays, isAfter, startOfDay } from "date-fns";
+import { format, addDays, parseISO, subDays, isAfter, startOfDay, isToday, isTomorrow } from "date-fns";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import * as Print from "expo-print";
@@ -70,6 +70,7 @@ type Appointment = {
   patientName?: string;
   userName?: string;
   userId?: string;
+  userPhone?: string | null;
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -883,6 +884,19 @@ export default function PatientDetail() {
     return (a.userName ?? a.patientName ?? "").toLowerCase() === patient.name.toLowerCase();
   }).sort((a, b) => b.appointmentDate.localeCompare(a.appointmentDate));
 
+  const apptUpdateMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: number; status: string }) => {
+      const res = await apiRequest("PUT", `/api/expert/appointments/${id}`, { status });
+      return res.json();
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["/api/expert/appointments"] }); },
+    onError: (e: any) => {
+      const msg = e?.message || "Failed to update";
+      if (Platform.OS === "web") window.alert(msg);
+      else Alert.alert("Error", msg);
+    },
+  });
+
   const deleteMutation = useMutation({
     mutationFn: async () => {
       const res = await apiRequest("DELETE", `/api/expert/private-patients/${patientId}`);
@@ -926,7 +940,33 @@ export default function PatientDetail() {
   }
 
   const color = avatarColor(`priv-${patient.id}`);
-  const statusColor = (st: string) => st === "confirmed" ? "#22C55E" : st === "cancelled" ? "#EF4444" : Colors.primary;
+  const apptStatusStyle = (st: string) => {
+    switch (st) {
+      case "Confirmed": return { bg: "#E3F2FD", text: "#1565C0" };
+      case "Completed": return { bg: "#E8F5E9", text: "#2E7D32" };
+      case "Cancelled": return { bg: "#FFEBEE", text: "#C62828" };
+      default:          return { bg: "#FFF8E1", text: "#F57F17" };
+    }
+  };
+  const apptFormatDate = (iso: string) => {
+    try {
+      const d = parseISO(iso);
+      if (isToday(d)) return "Today";
+      if (isTomorrow(d)) return "Tomorrow";
+      return format(d, "EEE, MMM d");
+    } catch { return iso; }
+  };
+  const apptModeIcon = (mode: string): keyof typeof Ionicons.glyphMap => {
+    if (mode?.includes("Video")) return "videocam-outline";
+    if (mode?.includes("Audio")) return "call-outline";
+    if (mode?.includes("Chat")) return "chatbubble-outline";
+    if (mode?.includes("Home")) return "home-outline";
+    return "medical-outline";
+  };
+  const apptConfirmAction = (title: string, message: string, onYes: () => void) => {
+    if (Platform.OS === "web") { if (window.confirm(`${title}\n\n${message}`)) onYes(); }
+    else Alert.alert(title, message, [{ text: "Cancel", style: "cancel" }, { text: "Yes", onPress: onYes }]);
+  };
 
   return (
     <View style={[s.container, { paddingTop: topPad }]}>
@@ -1049,23 +1089,71 @@ export default function PatientDetail() {
           patientAppts.length === 0 ? (
             <EmptyState icon="calendar-outline" title="No appointments yet" desc="Book an appointment using the button above." />
           ) : (
-            <View style={s.card}>
-              {patientAppts.map((a, i) => (
-                <View key={a.id}>
-                  {i > 0 && <View style={s.divider} />}
-                  <View style={s.apptRow}>
-                    <View style={[s.statusDot, { backgroundColor: statusColor(a.status) }]} />
-                    <View style={s.apptInfo}>
-                      <Text style={s.apptDate}>{format(parseISO(a.appointmentDate), "d MMM yyyy")}</Text>
-                      <Text style={s.apptMeta}>{a.appointmentTime} · {a.mode}</Text>
-                      {a.notes ? <Text style={s.apptNotes} numberOfLines={1}>{a.notes}</Text> : null}
+            <View style={{ gap: 10 }}>
+              {patientAppts.map(a => {
+                const st = apptStatusStyle(a.status);
+                const notes = (a.notes ?? "").replace(/^\[For:\s*.+?\]\s*/, "").trim();
+                return (
+                  <View key={a.id} style={s.apptCard}>
+                    <View style={s.apptCardHeader}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.apptCardName} numberOfLines={1}>{patient?.name ?? a.userName ?? "Patient"}</Text>
+                        {patient?.phone ? <Text style={s.apptCardPhone}>{patient.phone}</Text> : null}
+                      </View>
+                      <View style={[s.apptStatusPill, { backgroundColor: st.bg }]}>
+                        <Text style={[s.apptStatusText, { color: st.text }]}>{a.status}</Text>
+                      </View>
                     </View>
-                    <View style={[s.badge, { backgroundColor: statusColor(a.status) + "1A" }]}>
-                      <Text style={[s.badgeText, { color: statusColor(a.status) }]}>{a.status}</Text>
+
+                    <View style={s.apptCardRow}>
+                      <Ionicons name="calendar-outline" size={14} color={Colors.textSecondary} />
+                      <Text style={s.apptCardRowText}>{apptFormatDate(a.appointmentDate)} · {a.appointmentTime}</Text>
+                      <Text style={s.apptCardDivider}>·</Text>
+                      <Ionicons name={apptModeIcon(a.mode)} size={14} color={Colors.textSecondary} />
+                      <Text style={s.apptCardRowText}>{a.mode}</Text>
+                    </View>
+
+                    {notes ? (
+                      <View style={s.apptNotesBox}>
+                        <Text style={s.apptNotesText}>{notes}</Text>
+                      </View>
+                    ) : null}
+
+                    <View style={s.apptActionsRow}>
+                      {a.status === "Pending" && (
+                        <TouchableOpacity
+                          style={[s.apptActionBtn, s.apptActionConfirm]}
+                          onPress={() => apptConfirmAction("Confirm appointment", "Mark this appointment as confirmed?", () => apptUpdateMutation.mutate({ id: a.id, status: "Confirmed" }))}
+                          activeOpacity={0.85}
+                        >
+                          <Ionicons name="checkmark-outline" size={14} color="#fff" />
+                          <Text style={s.apptActionConfirmText}>Confirm</Text>
+                        </TouchableOpacity>
+                      )}
+                      {(a.status === "Pending" || a.status === "Confirmed") && (
+                        <>
+                          <TouchableOpacity
+                            style={[s.apptActionBtn, s.apptActionDone]}
+                            onPress={() => apptConfirmAction("Mark complete", "Mark this appointment as completed?", () => apptUpdateMutation.mutate({ id: a.id, status: "Completed" }))}
+                            activeOpacity={0.85}
+                          >
+                            <Ionicons name="checkmark-done-outline" size={14} color="#2E7D32" />
+                            <Text style={s.apptActionDoneText}>Complete</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[s.apptActionBtn, s.apptActionCancel]}
+                            onPress={() => apptConfirmAction("Cancel appointment", "Are you sure you want to cancel?", () => apptUpdateMutation.mutate({ id: a.id, status: "Cancelled" }))}
+                            activeOpacity={0.85}
+                          >
+                            <Ionicons name="close-outline" size={14} color="#C62828" />
+                            <Text style={s.apptActionCancelText}>Cancel</Text>
+                          </TouchableOpacity>
+                        </>
+                      )}
                     </View>
                   </View>
-                </View>
-              ))}
+                );
+              })}
             </View>
           )
         )}
@@ -4609,14 +4697,25 @@ const s = StyleSheet.create({
   profilePhotoWrap: { alignItems: "center", marginBottom: 12 },
   profilePhotoImg: { width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: Colors.primary },
 
-  apptRow: { flexDirection: "row", alignItems: "center", paddingVertical: 14, gap: 12 },
-  statusDot: { width: 9, height: 9, borderRadius: 5 },
-  apptInfo: { flex: 1 },
-  apptDate: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 2 },
-  apptMeta: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  apptNotes: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 3 },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
-  badgeText: { fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "capitalize" },
+  apptCard: { backgroundColor: "#fff", borderRadius: 14, padding: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  apptCardHeader: { flexDirection: "row", alignItems: "center", marginBottom: 6 },
+  apptCardName: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  apptCardPhone: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 1 },
+  apptStatusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  apptStatusText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  apptCardRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3, flexWrap: "nowrap" as const },
+  apptCardDivider: { fontSize: 12, color: Colors.textSecondary, marginHorizontal: 2 },
+  apptCardRowText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
+  apptNotesBox: { backgroundColor: "#FBF7F4", borderRadius: 8, padding: 8, marginTop: 8 },
+  apptNotesText: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  apptActionsRow: { flexDirection: "row", gap: 8, marginTop: 8, flexWrap: "wrap" as const },
+  apptActionBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1 },
+  apptActionConfirm: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  apptActionConfirmText: { color: "#fff", fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  apptActionDone: { backgroundColor: "#fff", borderColor: "#2E7D32" },
+  apptActionDoneText: { color: "#2E7D32", fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  apptActionCancel: { backgroundColor: "#fff", borderColor: "#C62828" },
+  apptActionCancelText: { color: "#C62828", fontSize: 12, fontFamily: "Inter_600SemiBold" },
 
   emptyCard: {
     backgroundColor: "#fff", borderRadius: 16, padding: 36,
