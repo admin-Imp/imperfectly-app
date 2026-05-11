@@ -67,35 +67,75 @@ function DateTimeField({ label, dateValue, timeValue, onDateChange, onTimeChange
     if (!selected) { setPhase(null); return; }
     if (phase === "date") {
       onDateChange(selected);
-      if (Platform.OS === "android") {
-        setPhase("time");
-      }
+      if (Platform.OS === "android") setPhase("time");
     } else if (phase === "time") {
       onTimeChange(selected);
       setPhase(null);
     }
   };
 
+  // ── Web: invisible HTML input overlaid on the styled button ─────────────────
+  if (Platform.OS === "web") {
+    return (
+      <View style={{ marginBottom: 16 }}>
+        <Text style={s.label}>{label}</Text>
+        <View style={s.dtRow}>
+          {/* Date – web */}
+          <View style={[s.dtBtn, { position: "relative" } as any]}>
+            <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
+            <Text style={s.dtBtnText}>{fmtDateDisplay(dateValue)}</Text>
+            <input
+              type="date"
+              value={fmtDateStore(dateValue)}
+              min={minimumDate ? fmtDateStore(minimumDate) : undefined}
+              onChange={(e: any) => {
+                if (e.target.value) onDateChange(parseDateStr(e.target.value));
+              }}
+              style={{
+                position: "absolute", top: 0, left: 0,
+                width: "100%", height: "100%",
+                opacity: 0, cursor: "pointer", border: "none",
+              } as any}
+            />
+          </View>
+
+          {/* Time – web */}
+          <View style={[s.dtBtn, s.dtBtnTime, { position: "relative" } as any]}>
+            <Ionicons name="time-outline" size={16} color={Colors.primary} />
+            <Text style={s.dtBtnText}>{fmtTimeDisplay(timeValue)}</Text>
+            <input
+              type="time"
+              value={format(timeValue, "HH:mm")}
+              onChange={(e: any) => {
+                if (e.target.value) {
+                  const [h, m] = e.target.value.split(":").map(Number);
+                  const d = new Date(timeValue);
+                  d.setHours(h, m, 0, 0);
+                  onTimeChange(d);
+                }
+              }}
+              style={{
+                position: "absolute", top: 0, left: 0,
+                width: "100%", height: "100%",
+                opacity: 0, cursor: "pointer", border: "none",
+              } as any}
+            />
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  // ── Native (iOS / Android) ───────────────────────────────────────────────────
   return (
     <View style={{ marginBottom: 16 }}>
       <Text style={s.label}>{label}</Text>
       <View style={s.dtRow}>
-        {/* Date button */}
-        <TouchableOpacity
-          style={s.dtBtn}
-          onPress={() => setPhase("date")}
-          activeOpacity={0.85}
-        >
+        <TouchableOpacity style={s.dtBtn} onPress={() => setPhase("date")} activeOpacity={0.85}>
           <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
           <Text style={s.dtBtnText}>{fmtDateDisplay(dateValue)}</Text>
         </TouchableOpacity>
-
-        {/* Time button */}
-        <TouchableOpacity
-          style={[s.dtBtn, s.dtBtnTime]}
-          onPress={() => setPhase("time")}
-          activeOpacity={0.85}
-        >
+        <TouchableOpacity style={[s.dtBtn, s.dtBtnTime]} onPress={() => setPhase("time")} activeOpacity={0.85}>
           <Ionicons name="time-outline" size={16} color={Colors.primary} />
           <Text style={s.dtBtnText}>{fmtTimeDisplay(timeValue)}</Text>
         </TouchableOpacity>
@@ -111,13 +151,10 @@ function DateTimeField({ label, dateValue, timeValue, onDateChange, onTimeChange
             </TouchableOpacity>
           </View>
           <DateTimePicker
-            value={dateValue}
-            mode="date"
-            display="inline"
+            value={dateValue} mode="date" display="inline"
             minimumDate={minimumDate}
-            onChange={(e, d) => { if (d) { onDateChange(d); } }}
-            themeVariant="light"
-            accentColor={Colors.primary}
+            onChange={(e, d) => { if (d) onDateChange(d); }}
+            themeVariant="light" accentColor={Colors.primary}
           />
         </View>
       )}
@@ -130,10 +167,8 @@ function DateTimeField({ label, dateValue, timeValue, onDateChange, onTimeChange
             </TouchableOpacity>
           </View>
           <DateTimePicker
-            value={timeValue}
-            mode="time"
-            display="spinner"
-            onChange={(e, d) => { if (d) { onTimeChange(d); } }}
+            value={timeValue} mode="time" display="spinner"
+            onChange={(e, d) => { if (d) onTimeChange(d); }}
             themeVariant="light"
           />
         </View>
@@ -143,8 +178,7 @@ function DateTimeField({ label, dateValue, timeValue, onDateChange, onTimeChange
       {Platform.OS === "android" && phase !== null && (
         <DateTimePicker
           value={phase === "date" ? dateValue : timeValue}
-          mode={phase}
-          display="default"
+          mode={phase} display="default"
           minimumDate={phase === "date" ? minimumDate : undefined}
           onChange={handlePickerChange}
         />
