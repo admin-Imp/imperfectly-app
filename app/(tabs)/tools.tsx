@@ -11,13 +11,14 @@ import { useQuery } from "@tanstack/react-query";
 import { getApiUrl } from "@/lib/query-client";
 import Colors from "@/constants/colors";
 
-type WorksheetItem = {
+type SharedWorksheetItem = {
   id: number;
   title: string;
   description: string;
   fileName: string;
   fileType: string;
-  createdAt: string;
+  sharedAt: string;
+  expertName: string;
 };
 
 function fileIcon(fileType: string): string {
@@ -35,11 +36,11 @@ function fileColor(fileType: string): string {
 export default function PatientToolsScreen() {
   const insets = useSafeAreaInsets();
 
-  const { data: worksheets = [], isLoading } = useQuery<WorksheetItem[]>({
-    queryKey: ["/api/worksheets"],
+  const { data: worksheets = [], isLoading } = useQuery<SharedWorksheetItem[]>({
+    queryKey: ["/api/patient/worksheets"],
   });
 
-  const handleOpen = useCallback(async (ws: WorksheetItem) => {
+  const handleOpen = useCallback(async (ws: SharedWorksheetItem) => {
     try {
       const url = new URL(`/api/worksheets/${ws.id}/download`, getApiUrl()).toString();
 
@@ -86,7 +87,7 @@ export default function PatientToolsScreen() {
           <Text style={styles.sectionTitle}>Worksheets</Text>
         </View>
         <Text style={styles.sectionDesc}>
-          Therapeutic worksheets from your care team
+          Worksheets shared with you by your care team
         </Text>
       </View>
 
@@ -95,8 +96,8 @@ export default function PatientToolsScreen() {
       ) : worksheets.length === 0 ? (
         <View style={styles.emptyWrap}>
           <Ionicons name="layers-outline" size={40} color="#ccc" />
-          <Text style={styles.emptyText}>No worksheets available yet</Text>
-          <Text style={styles.emptySub}>Your care team will add worksheets here</Text>
+          <Text style={styles.emptyText}>No worksheets yet</Text>
+          <Text style={styles.emptySub}>Your care team will share worksheets with you here</Text>
         </View>
       ) : (
         <View style={styles.list}>
@@ -117,9 +118,15 @@ export default function PatientToolsScreen() {
                   {!!ws.description && (
                     <Text style={styles.cardDesc} numberOfLines={2}>{ws.description}</Text>
                   )}
-                  <Text style={styles.cardMeta}>
-                    {ws.fileName} · {new Date(ws.createdAt).toLocaleDateString()}
-                  </Text>
+                  <View style={styles.metaRow}>
+                    <View style={styles.sharedBadge}>
+                      <Ionicons name="person-outline" size={10} color={Colors.primary} />
+                      <Text style={styles.sharedBadgeText}>{ws.expertName}</Text>
+                    </View>
+                    <Text style={styles.cardMeta}>
+                      {new Date(ws.sharedAt).toLocaleDateString()}
+                    </Text>
+                  </View>
                 </View>
                 <Ionicons name="download-outline" size={20} color={Colors.textSecondary} />
               </TouchableOpacity>
@@ -150,7 +157,7 @@ const styles = StyleSheet.create({
 
   emptyWrap: { alignItems: "center", paddingTop: 48, gap: 8 },
   emptyText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
-  emptySub: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center" },
+  emptySub: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", paddingHorizontal: 24 },
 
   list: { gap: 10 },
   card: {
@@ -161,11 +168,17 @@ const styles = StyleSheet.create({
   },
   iconWrap: {
     width: 46, height: 46, borderRadius: 12,
-    alignItems: "center", justifyContent: "center",
-    flexShrink: 0,
+    alignItems: "center", justifyContent: "center", flexShrink: 0,
   },
-  cardBody: { flex: 1, gap: 3 },
+  cardBody: { flex: 1, gap: 4 },
   cardTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   cardDesc: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 17 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  sharedBadge: {
+    flexDirection: "row", alignItems: "center", gap: 3,
+    backgroundColor: Colors.primary + "12", borderRadius: 6,
+    paddingHorizontal: 6, paddingVertical: 2,
+  },
+  sharedBadgeText: { fontSize: 10, fontFamily: "Inter_500Medium", color: Colors.primary },
   cardMeta: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight },
 });

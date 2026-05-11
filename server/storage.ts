@@ -8,11 +8,11 @@ import {
   serviceCategories, serviceSubcategories,
   userPushTokens, corporateCompanies, corporateWellnessResults,
   portalSsoTokens, portalTools, portalToolPurchases, caseReports, prescriptions,
-  patientDocuments, worksheets,
+  patientDocuments, worksheets, worksheetShares,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment,
-  type PatientDocument, type Worksheet,
+  type PatientDocument, type Worksheet, type WorksheetShare,
 } from "@shared/schema";
 import { eq, desc, and, gte, lte, lt, sql, count, ilike, or, isNotNull, isNull, inArray, not } from "drizzle-orm";
 import { createHash } from "crypto";
@@ -2881,6 +2881,65 @@ export const storage = {
 
   async deleteWorksheet(id: number): Promise<void> {
     await db.delete(worksheets).where(eq(worksheets.id, id));
+  },
+
+  async shareWorksheet(
+    worksheetId: number,
+    doctorId: number,
+    privatePatientIds: number[],
+  ): Promise<{ sharedCount: number }> {
+    if (privatePatientIds.length === 0) return { sharedCount: 0 };
+    // Fetch linkedUserId for each patient owned by this doctor
+    const patientRows = await db
+      .select({ id: expertPrivatePatients.id, linkedUserId: expertPrivatePatients.linkedUserId })
+      .from(expertPrivatePatients)
+      .where(
+        and(
+          eq(expertPrivatePatients.doctorId, doctorId),
+          inArray(expertPrivatePatients.id, privatePatientIds),
+        ),
+      );
+
+    let sharedCount = 0;
+    for (const p of patientRows) {
+      try {
+        await db
+          .insert(worksheetShares)
+          .values({
+            worksheetId,
+            doctorId,
+            privatePatientId: p.id,
+            linkedUserId: p.linkedUserId ?? null,
+          })
+          .onConflictDoNothing();
+        sharedCount++;
+      } catch {
+        // ignore per-row errors
+      }
+    }
+    return { sharedCount };
+  },
+
+  async getSharedWorksheetsByUserId(userId: string): Promise<Array<{
+    id: number; title: string; description: string; fileName: string;
+    fileType: string; sharedAt: Date; expertName: string;
+  }>> {
+    const rows = await db
+      .select({
+        id: worksheets.id,
+        title: worksheets.title,
+        description: worksheets.description,
+        fileName: worksheets.fileName,
+        fileType: worksheets.fileType,
+        sharedAt: worksheetShares.sharedAt,
+        expertName: doctors.name,
+      })
+      .from(worksheetShares)
+      .innerJoin(worksheets, eq(worksheetShares.worksheetId, worksheets.id))
+      .innerJoin(doctors, eq(worksheetShares.doctorId, doctors.id))
+      .where(eq(worksheetShares.linkedUserId, userId))
+      .orderBy(desc(worksheetShares.sharedAt));
+    return rows;
   },
 
   async isPrivatePatientOwnedByDoctor(privatePatientId: number, doctorId: number): Promise<boolean> {

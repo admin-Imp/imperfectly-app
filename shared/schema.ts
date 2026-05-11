@@ -601,4 +601,14 @@ export type AssessmentSubmission = typeof assessmentSubmissions.$inferSelect;
 export type AdminUser = typeof adminUsers.$inferSelect;
 export type Doctor = typeof doctors.$inferSelect;
 export type PatientDocument = typeof patientDocuments.$inferSelect;
+export const worksheetShares = pgTable("worksheet_shares", {
+  id: serial("id").primaryKey(),
+  worksheetId: integer("worksheet_id").notNull().references(() => worksheets.id, { onDelete: "cascade" }),
+  doctorId: integer("doctor_id").notNull().references(() => doctors.id, { onDelete: "cascade" }),
+  privatePatientId: integer("private_patient_id").notNull().references(() => expertPrivatePatients.id, { onDelete: "cascade" }),
+  linkedUserId: varchar("linked_user_id").references(() => users.id, { onDelete: "cascade" }),
+  sharedAt: timestamp("shared_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export type Worksheet = typeof worksheets.$inferSelect;
+export type WorksheetShare = typeof worksheetShares.$inferSelect;

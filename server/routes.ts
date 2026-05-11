@@ -4831,6 +4831,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
+  // Expert: share a worksheet with one or more of their private patients
+  app.post("/api/expert/worksheets/:id/share", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const worksheetId = parseInt(req.params.id, 10);
+      if (isNaN(worksheetId)) return res.status(400).json({ error: "Invalid worksheet id" });
+      const { privatePatientIds } = req.body as { privatePatientIds?: number[] };
+      if (!Array.isArray(privatePatientIds) || privatePatientIds.length === 0) {
+        return res.status(400).json({ error: "privatePatientIds must be a non-empty array" });
+      }
+      const result = await storage.shareWorksheet(worksheetId, doctorId, privatePatientIds);
+      res.json({ shared: result.sharedCount, message: `Shared with ${result.sharedCount} patient(s)` });
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  // Patient: get worksheets shared with the logged-in patient
+  app.get("/api/patient/worksheets", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const rows = await storage.getSharedWorksheetsByUserId(userId);
+      res.json(rows);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
   // ── Admin: Portal Tools CRUD ──────────────────────────────────────────────
   app.get("/api/admin/portal-tools", adminAuth, async (_req: Request, res: Response) => {
     try {
