@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from "react";
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform, ActivityIndicator, Alert } from "react-native";
+import React, { useMemo, useState, useEffect } from "react";
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform, ActivityIndicator, Alert, Modal, KeyboardAvoidingView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { parseISO, isToday, isTomorrow, format } from "date-fns";
+import { parseISO, isToday, isTomorrow, format, addDays } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
 
@@ -11,11 +11,151 @@ type StatusFilter = "All" | "Pending" | "Confirmed" | "Completed" | "Cancelled";
 
 const FILTERS: StatusFilter[] = ["All", "Pending", "Confirmed", "Completed", "Cancelled"];
 
+function generateTimeSlots() {
+  const slots: string[] = [];
+  let cur = 9 * 60, end = 19 * 60;
+  while (cur < end) {
+    const h = Math.floor(cur / 60), mn = cur % 60;
+    const ampm = h >= 12 ? "PM" : "AM", hh = h % 12 === 0 ? 12 : h % 12;
+    slots.push(`${hh}:${mn.toString().padStart(2, "0")} ${ampm}`);
+    cur += 30;
+  }
+  return slots;
+}
+const TIME_SLOTS = generateTimeSlots();
+const MODES = ["In-person", "Video", "Phone"];
+function getNextDates(days = 14) {
+  const out = [];
+  for (let i = 0; i < days; i++) {
+    const d = addDays(new Date(), i + 1);
+    out.push({ label: format(d, "EEE"), sub: format(d, "d MMM"), value: format(d, "yyyy-MM-dd") });
+  }
+  return out;
+}
+const DATES = getNextDates();
+
+// ── Reschedule modal ──────────────────────────────────────────────────────────
+
+function RescheduleModal({ visible, appt, onClose, onSaved }: {
+  visible: boolean;
+  appt: { id: number; appointmentDate: string; appointmentTime: string; mode: string } | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [mode, setMode] = useState("");
+  const [error, setError] = useState("");
+  const qc = useQueryClient();
+
+  useEffect(() => {
+    if (visible && appt) {
+      setDate(DATES.some(d => d.value === appt.appointmentDate) ? appt.appointmentDate : "");
+      setTime(TIME_SLOTS.includes(appt.appointmentTime) ? appt.appointmentTime : "");
+      setMode(MODES.includes(appt.mode) ? appt.mode : "");
+      setError("");
+    }
+  }, [visible, appt]);
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      if (!date) throw new Error("Please select a new date");
+      if (!time) throw new Error("Please select a new time slot");
+      if (!mode) throw new Error("Please select a mode");
+      if (!appt) throw new Error("No appointment selected");
+      const res = await apiRequest("PUT", `/api/expert/appointments/${appt.id}`, {
+        appointmentDate: date, appointmentTime: time, mode,
+      });
+      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error((b as any).error || "Failed to reschedule"); }
+      return res.json();
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["/api/expert/appointments"] });
+      onSaved();
+    },
+    onError: (e: any) => setError(e.message || "Something went wrong"),
+  });
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <View style={rm.container}>
+          <View style={rm.header}>
+            <View>
+              <Text style={rm.title}>Reschedule Appointment</Text>
+              <Text style={rm.subtitle}>Pick a new date, time, and mode</Text>
+            </View>
+            <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <Ionicons name="close" size={22} color={Colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={rm.body} keyboardShouldPersistTaps="handled">
+            {error ? (
+              <View style={rm.errorBox}>
+                <Ionicons name="alert-circle-outline" size={14} color="#C62828" />
+                <Text style={rm.errorText}>{error}</Text>
+              </View>
+            ) : null}
+
+            <Text style={rm.label}>New Date *</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
+              {DATES.map(d => (
+                <TouchableOpacity key={d.value} onPress={() => setDate(d.value)} style={[rm.dateChip, date === d.value && rm.dateChipActive]} activeOpacity={0.85}>
+                  <Text style={[rm.dateDay, date === d.value && rm.dateTextActive]}>{d.label}</Text>
+                  <Text style={[rm.dateSub, date === d.value && rm.dateTextActive]}>{d.sub}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            <Text style={[rm.label, { marginTop: 18 }]}>New Time *</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
+              {TIME_SLOTS.map(t => (
+                <TouchableOpacity key={t} onPress={() => setTime(t)} style={[rm.timeChip, time === t && rm.timeChipActive]} activeOpacity={0.85}>
+                  <Text style={[rm.timeText, time === t && rm.timeTextActive]}>{t}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            <Text style={[rm.label, { marginTop: 18 }]}>Mode *</Text>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              {MODES.map(md => (
+                <TouchableOpacity key={md} onPress={() => setMode(md)} style={[rm.modeChip, mode === md && rm.modeChipActive]} activeOpacity={0.85}>
+                  <Ionicons name={md === "Video" ? "videocam-outline" : md === "Phone" ? "call-outline" : "person-outline"} size={14} color={mode === md ? "#fff" : Colors.textSecondary} />
+                  <Text style={[rm.modeText, mode === md && rm.modeTextActive]}>{md}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </ScrollView>
+
+          <View style={rm.footer}>
+            <TouchableOpacity style={rm.cancelBtn} onPress={onClose} activeOpacity={0.85}>
+              <Text style={rm.cancelText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[rm.saveBtn, mutation.isPending && { opacity: 0.6 }]}
+              onPress={() => mutation.mutate()}
+              disabled={mutation.isPending}
+              activeOpacity={0.85}
+            >
+              {mutation.isPending
+                ? <ActivityIndicator color="#fff" size="small" />
+                : <Text style={rm.saveText}>Confirm Reschedule</Text>}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+// ── Main screen ───────────────────────────────────────────────────────────────
+
 export default function ExpertAppointments() {
   const insets = useSafeAreaInsets();
   const topInset = Platform.OS === "web" ? 67 : insets.top;
   const qc = useQueryClient();
   const [filter, setFilter] = useState<StatusFilter>("All");
+  const [rescheduleAppt, setRescheduleAppt] = useState<any | null>(null);
 
   const { data: appointments = [], isLoading } = useQuery<any[]>({
     queryKey: ["/api/expert/appointments"],
@@ -52,8 +192,6 @@ export default function ExpertAppointments() {
     return c;
   }, [appointments]);
 
-  // When the expert books for a private patient, notes are prefixed with "[For: PatientName]".
-  // Extract the real patient name from that prefix, falling back to userName.
   const resolvePatientName = (a: any): string => {
     const match = (a.notes ?? "").match(/^\[For:\s*(.+?)\]/);
     if (match) return match[1].trim();
@@ -64,7 +202,6 @@ export default function ExpertAppointments() {
     return (a.notes ?? "").replace(/^\[For:\s*.+?\]\s*/, "").trim();
   };
 
-  // Hide the phone for expert-booked appointments — it would show the doctor's own placeholder number
   const resolvePhone = (a: any): string | null => {
     if (/^\[For:/.test(a.notes ?? "")) return null;
     return a.userPhone ?? null;
@@ -185,6 +322,14 @@ export default function ExpertAppointments() {
                   {(a.status === "Pending" || a.status === "Confirmed") && (
                     <>
                       <TouchableOpacity
+                        style={[styles.actionBtn, styles.actionReschedule]}
+                        onPress={() => setRescheduleAppt(a)}
+                        activeOpacity={0.85}
+                      >
+                        <Ionicons name="calendar-outline" size={14} color="#7B1FA2" />
+                        <Text style={styles.actionRescheduleText}>Reschedule</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
                         style={[styles.actionBtn, styles.actionDone]}
                         onPress={() => confirmAction("Mark complete", "Mark this appointment as completed?", () => updateMutation.mutate({ id: a.id, status: "Completed" }))}
                         activeOpacity={0.85}
@@ -209,6 +354,13 @@ export default function ExpertAppointments() {
           <View style={{ height: 32 }} />
         </ScrollView>
       )}
+
+      <RescheduleModal
+        visible={!!rescheduleAppt}
+        appt={rescheduleAppt}
+        onClose={() => setRescheduleAppt(null)}
+        onSaved={() => setRescheduleAppt(null)}
+      />
     </View>
   );
 }
@@ -261,8 +413,39 @@ const styles = StyleSheet.create({
   actionBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1 },
   actionConfirm: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   actionConfirmText: { color: "#fff", fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  actionReschedule: { backgroundColor: "#fff", borderColor: "#7B1FA2" },
+  actionRescheduleText: { color: "#7B1FA2", fontSize: 12, fontFamily: "Inter_600SemiBold" },
   actionDone: { backgroundColor: "#fff", borderColor: "#2E7D32" },
   actionDoneText: { color: "#2E7D32", fontSize: 12, fontFamily: "Inter_600SemiBold" },
   actionCancel: { backgroundColor: "#fff", borderColor: "#C62828" },
   actionCancelText: { color: "#C62828", fontSize: 12, fontFamily: "Inter_600SemiBold" },
+});
+
+const rm = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#fff" },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 20, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: "#F0EDE8" },
+  title: { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  subtitle: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  body: { padding: 20, gap: 0 },
+  errorBox: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#FFEBEE", borderRadius: 8, padding: 10, marginBottom: 14 },
+  errorText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#C62828", flex: 1 },
+  label: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 8 },
+  dateChip: { width: 54, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: "#fff", alignItems: "center" },
+  dateChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  dateDay: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  dateSub: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginTop: 2 },
+  dateTextActive: { color: "#fff" },
+  timeChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: "#fff" },
+  timeChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  timeText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+  timeTextActive: { color: "#fff" },
+  modeChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: "#fff" },
+  modeChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  modeText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  modeTextActive: { color: "#fff" },
+  footer: { flexDirection: "row", gap: 10, padding: 20, borderTopWidth: 1, borderTopColor: "#F0EDE8" },
+  cancelBtn: { flex: 1, height: 44, borderRadius: 22, borderWidth: 1, borderColor: Colors.border, alignItems: "center", justifyContent: "center" },
+  cancelText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
+  saveBtn: { flex: 2, height: 44, borderRadius: 22, backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center" },
+  saveText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
 });
