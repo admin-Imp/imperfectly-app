@@ -24,6 +24,7 @@ import {
   notifyPasswordReset,
   notifyExpertPatientWelcome,
   notifyPrescriptionSubmitted,
+  notifyPrescriptionUpdated,
 } from "./email/notifications";
 import { sendMail, getAppBaseUrl, ADMIN_BCC, fireAndForget } from "./email/mailer";
 import { buildDnsHealth, type DnsHealth } from "./email/dnsHealth";
@@ -1692,14 +1693,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
       if (!updated) return res.status(404).json({ error: "Not found" });
       if (status === "submitted") {
-        notifyPrescriptionSubmitted({
+        notifyPrescriptionUpdated({
           prescriptionId: updated.id,
           privatePatientId: updated.privatePatientId,
           doctorId,
           consultationType: updated.consultationType,
           medications: updated.medications,
           nextFollowUp: updated.nextFollowUp,
-          createdAt: updated.createdAt,
+          updatedAt: updated.updatedAt ?? updated.createdAt,
         });
       }
       res.json(updated);

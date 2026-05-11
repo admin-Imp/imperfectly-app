@@ -11,6 +11,17 @@ export type PrescriptionPayload = {
   nextFollowUp?: string | null;
 };
 
+export type PrescriptionUpdatedPayload = {
+  patientName: string;
+  patientEmail: string;
+  expertName: string;
+  prescriptionId: number;
+  updatedAt: string;
+  consultationType?: string | null;
+  medications?: string | null;
+  nextFollowUp?: string | null;
+};
+
 export function prescriptionSubmitted(p: PrescriptionPayload) {
   const subject = `Your prescription is ready — ${p.date}`;
 
@@ -66,6 +77,68 @@ export function prescriptionSubmitted(p: PrescriptionPayload) {
   if (p.consultationType) textLines.push(`Consultation Type: ${p.consultationType}`);
   if (p.medications) {
     textLines.push(``, `Medications:`, p.medications);
+  }
+  if (p.nextFollowUp) textLines.push(``, `Next Follow-Up: ${p.nextFollowUp}`);
+  textLines.push(``, `Questions? Contact us at ${BRAND.contactEmail}`);
+
+  return { subject, html, text: textWrap(textLines) };
+}
+
+export function prescriptionUpdated(p: PrescriptionUpdatedPayload) {
+  const subject = `Your prescription has been updated — ${p.updatedAt}`;
+
+  const rows: { label: string; value: string }[] = [
+    { label: "Prescription ID", value: `#${p.prescriptionId}` },
+    { label: "Updated On", value: p.updatedAt },
+    { label: "Prescribing Expert", value: p.expertName },
+    ...(p.consultationType ? [{ label: "Consultation Type", value: p.consultationType }] : []),
+    ...(p.nextFollowUp ? [{ label: "Next Follow-Up", value: p.nextFollowUp }] : []),
+  ];
+
+  const medicationsHtml = p.medications
+    ? `
+    <div style="margin:16px 0 0;">
+      <p style="margin:0 0 6px;font-size:14px;font-weight:600;color:${BRAND.text};">Updated Medications</p>
+      <div style="background:#FAFAFA;border:1px solid ${BRAND.border};border-radius:10px;padding:14px 16px;font-size:14px;color:${BRAND.text};white-space:pre-wrap;line-height:1.6;">
+        ${escapeHtml(p.medications)}
+      </div>
+    </div>`
+    : "";
+
+  const html = layout(
+    `
+    <h1 style="margin:0 0 8px;font-size:22px;font-weight:700;">Your prescription has been updated ✏️</h1>
+    <p style="margin:0 0 20px;color:${BRAND.muted};">
+      Hi ${escapeHtml(p.patientName.split(" ")[0])}, your expert
+      <strong style="color:${BRAND.text};">${escapeHtml(p.expertName)}</strong>
+      has made changes to your prescription. Please review the updated details below.
+    </p>
+    ${detailsTable(rows)}
+    ${medicationsHtml}
+    <p style="margin:20px 0 0;color:${BRAND.muted};font-size:13px;">
+      If you have questions about these changes, please reach out to your expert or contact us at
+      <a href="mailto:${BRAND.contactEmail}" style="color:${BRAND.primary};">${BRAND.contactEmail}</a>.
+    </p>
+    `,
+    {
+      preheader: `${p.expertName} has updated your prescription`,
+    },
+  );
+
+  const textLines = [
+    `Your prescription has been updated`,
+    ``,
+    `Hi ${p.patientName},`,
+    ``,
+    `${p.expertName} has made changes to your prescription.`,
+    ``,
+    `Prescription ID: #${p.prescriptionId}`,
+    `Updated On: ${p.updatedAt}`,
+    `Prescribing Expert: ${p.expertName}`,
+  ];
+  if (p.consultationType) textLines.push(`Consultation Type: ${p.consultationType}`);
+  if (p.medications) {
+    textLines.push(``, `Updated Medications:`, p.medications);
   }
   if (p.nextFollowUp) textLines.push(``, `Next Follow-Up: ${p.nextFollowUp}`);
   textLines.push(``, `Questions? Contact us at ${BRAND.contactEmail}`);
