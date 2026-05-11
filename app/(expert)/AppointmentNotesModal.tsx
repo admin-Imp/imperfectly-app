@@ -27,6 +27,8 @@ interface PickerCfg {
   value: Date;
   minimumDate?: Date;
   onConfirm: (d: Date) => void;
+  /** If set, automatically open this picker after the current one is confirmed */
+  chainTo?: Omit<PickerCfg, "chainTo">;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -52,7 +54,7 @@ function fmtTimeDisplay(d: Date) { return format(d, "h:mm a"); }
 function fmtDateStore(d: Date)   { return format(d, "yyyy-MM-dd"); }
 function fmtTimeStore(d: Date)   { return format(d, "h:mm a"); }
 
-// ── DateTimeField (buttons only — no picker logic here) ───────────────────────
+// ── DateTimeField — single combined button, opens date then auto-chains time ──
 
 interface DateTimeFieldProps {
   label: string;
@@ -60,82 +62,69 @@ interface DateTimeFieldProps {
   timeValue: Date;
   minimumDate?: Date;
   onOpenPicker: (cfg: PickerCfg) => void;
+  /** Web only: called directly with updated date value */
+  onDateChange?: (d: Date) => void;
+  /** Web only: called directly with updated time value */
+  onTimeChange?: (d: Date) => void;
 }
 
-function DateTimeField({ label, dateValue, timeValue, minimumDate, onOpenPicker }: DateTimeFieldProps) {
-  // Web: invisible HTML input overlaid on each button
+function DateTimeField({ label, dateValue, timeValue, minimumDate, onOpenPicker, onDateChange, onTimeChange }: DateTimeFieldProps) {
+  // Web: single datetime-local input overlaid on the combo button (no hooks needed)
+  const webDateTimeValue = `${fmtDateStore(dateValue)}T${format(timeValue, "HH:mm")}`;
+  const webMinValue = minimumDate ? `${fmtDateStore(minimumDate)}T00:00` : undefined;
+
   if (Platform.OS === "web") {
     return (
       <View style={{ marginBottom: 16 }}>
         <Text style={s.label}>{label}</Text>
-        <View style={s.dtRow}>
-          <View style={[s.dtBtn, { position: "relative" } as any]}>
-            <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
-            <Text style={s.dtBtnText}>{fmtDateDisplay(dateValue)}</Text>
-            <input
-              type="date"
-              value={fmtDateStore(dateValue)}
-              min={minimumDate ? fmtDateStore(minimumDate) : undefined}
-              onChange={(e: any) => {
-                if (e.target.value) {
-                  onOpenPicker({ mode: "date", value: parseDateStr(e.target.value), minimumDate, onConfirm: () => {} });
-                  // For web, commit immediately via parseDateStr
-                  const d = parseDateStr(e.target.value);
-                  onOpenPicker({ mode: "date", value: d, minimumDate, onConfirm: (v) => { /* no-op, handled below */ } });
-                }
-              }}
-              style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer", border: "none" } as any}
-            />
-          </View>
-          <View style={[s.dtBtn, s.dtBtnTime, { position: "relative" } as any]}>
-            <Ionicons name="time-outline" size={16} color={Colors.primary} />
-            <Text style={s.dtBtnText}>{fmtTimeDisplay(timeValue)}</Text>
-            <input
-              type="time"
-              value={format(timeValue, "HH:mm")}
-              onChange={(e: any) => {
-                if (e.target.value) {
-                  const [h, m] = e.target.value.split(":").map(Number);
-                  const d = new Date(timeValue); d.setHours(h, m, 0, 0);
-                  onOpenPicker({ mode: "time", value: d, onConfirm: (v) => { /* no-op */ } });
-                }
-              }}
-              style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer", border: "none" } as any}
-            />
-          </View>
+        <View style={[s.dtComboBtn, { position: "relative" } as any]}>
+          <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
+          <Text style={s.dtBtnText}>{fmtDateDisplay(dateValue)}</Text>
+          <View style={s.dtSep} />
+          <Ionicons name="time-outline" size={16} color={Colors.primary} />
+          <Text style={s.dtBtnText}>{fmtTimeDisplay(timeValue)}</Text>
+          <input
+            type="datetime-local"
+            value={webDateTimeValue}
+            min={webMinValue}
+            onChange={(e: any) => {
+              if (!e.target.value) return;
+              const [datePart, timePart] = e.target.value.split("T");
+              if (datePart) onDateChange?.(parseDateStr(datePart));
+              if (timePart) {
+                const [h, m] = timePart.split(":").map(Number);
+                const d = new Date(timeValue); d.setHours(h, m, 0, 0);
+                onTimeChange?.(d);
+              }
+            }}
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer", border: "none" } as any}
+          />
         </View>
       </View>
     );
   }
 
-  // Native: just two buttons — picker is rendered at the outer modal level
+  // Native: single combined button — opens date picker, which chains to time picker
   return (
     <View style={{ marginBottom: 16 }}>
       <Text style={s.label}>{label}</Text>
-      <View style={s.dtRow}>
-        <TouchableOpacity
-          style={s.dtBtn}
-          activeOpacity={0.85}
-          onPress={() => onOpenPicker({
-            mode: "date", value: dateValue, minimumDate,
-            onConfirm: (d) => onOpenPicker({ mode: "date", value: d, minimumDate, onConfirm: () => {} }),
-          })}
-        >
-          <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
-          <Text style={s.dtBtnText}>{fmtDateDisplay(dateValue)}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[s.dtBtn, s.dtBtnTime]}
-          activeOpacity={0.85}
-          onPress={() => onOpenPicker({
-            mode: "time", value: timeValue,
-            onConfirm: (d) => onOpenPicker({ mode: "time", value: d, onConfirm: () => {} }),
-          })}
-        >
-          <Ionicons name="time-outline" size={16} color={Colors.primary} />
-          <Text style={s.dtBtnText}>{fmtTimeDisplay(timeValue)}</Text>
-        </TouchableOpacity>
-      </View>
+      <TouchableOpacity
+        style={s.dtComboBtn}
+        activeOpacity={0.85}
+        onPress={() => onOpenPicker({
+          mode: "date",
+          value: dateValue,
+          minimumDate,
+          onConfirm: () => {},   // wired in parent opener
+          chainTo: { mode: "time", value: timeValue, onConfirm: () => {} },
+        })}
+      >
+        <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
+        <Text style={s.dtBtnText}>{fmtDateDisplay(dateValue)}</Text>
+        <View style={s.dtSep} />
+        <Ionicons name="time-outline" size={16} color={Colors.primary} />
+        <Text style={s.dtBtnText}>{fmtTimeDisplay(timeValue)}</Text>
+      </TouchableOpacity>
     </View>
   );
 }
@@ -168,37 +157,39 @@ export default function AppointmentNotesModal({
     setPickerCfg(cfg);
   };
 
+  // Confirm current picker; if it has a chainTo, open that next automatically
   const confirmPicker = () => {
-    pickerCfg?.onConfirm(stagedDate);
-    setPickerCfg(null);
+    if (!pickerCfg) return;
+    pickerCfg.onConfirm(stagedDate);
+    if (pickerCfg.chainTo) {
+      const next = pickerCfg.chainTo;
+      setStagedDate(next.value);
+      setPickerCfg({ ...next });
+    } else {
+      setPickerCfg(null);
+    }
   };
 
-  // Convenient openers passed to each DateTimeField
+  // Session openers: date confirms → setSessionDate, chains to time → setSessionTime
   const sessionOpener = (cfg: PickerCfg) => {
-    if (cfg.mode === "date") {
-      openPicker({ ...cfg, onConfirm: setSessionDate });
-    } else {
-      openPicker({ ...cfg, onConfirm: setSessionTime });
-    }
+    openPicker({
+      mode: "date",
+      value: sessionDate,
+      minimumDate: cfg.minimumDate,
+      onConfirm: setSessionDate,
+      chainTo: { mode: "time", value: sessionTime, onConfirm: setSessionTime },
+    });
   };
 
+  // Next appointment openers: same pattern
   const nextOpener = (cfg: PickerCfg) => {
-    if (cfg.mode === "date") {
-      openPicker({ ...cfg, onConfirm: setNextDate });
-    } else {
-      openPicker({ ...cfg, onConfirm: setNextTime });
-    }
-  };
-
-  // Web direct-commit openers (HTML input fires onChange with final value)
-  const sessionWebOpener = (cfg: PickerCfg) => {
-    if (cfg.mode === "date") setSessionDate(cfg.value);
-    else setSessionTime(cfg.value);
-  };
-
-  const nextWebOpener = (cfg: PickerCfg) => {
-    if (cfg.mode === "date") setNextDate(cfg.value);
-    else setNextTime(cfg.value);
+    openPicker({
+      mode: "date",
+      value: nextDate,
+      minimumDate: new Date(),
+      onConfirm: setNextDate,
+      chainTo: { mode: "time", value: nextTime, onConfirm: setNextTime },
+    });
   };
 
   const { data: existingNote, isLoading: noteLoading } = useQuery<any>({
@@ -273,11 +264,17 @@ export default function AppointmentNotesModal({
 
   const isBusy = saveNotesMutation.isPending || completeApptMutation.isPending;
 
-  // Android: picker renders as OS dialog directly (no overlay needed)
+  // Android: OS dialog — after date confirm, automatically open time dialog
   const handleAndroidChange = (_: DateTimePickerEvent, selected?: Date) => {
     if (!selected || !pickerCfg) { setPickerCfg(null); return; }
     pickerCfg.onConfirm(selected);
-    setPickerCfg(null);
+    if (pickerCfg.chainTo) {
+      const next = pickerCfg.chainTo;
+      setStagedDate(next.value);
+      setPickerCfg({ ...next });
+    } else {
+      setPickerCfg(null);
+    }
   };
 
   return (
@@ -312,7 +309,9 @@ export default function AppointmentNotesModal({
                 label="Appointment Date & Time"
                 dateValue={sessionDate}
                 timeValue={sessionTime}
-                onOpenPicker={Platform.OS === "web" ? sessionWebOpener : sessionOpener}
+                onOpenPicker={sessionOpener}
+                onDateChange={setSessionDate}
+                onTimeChange={setSessionTime}
               />
 
               <View style={s.divider} />
@@ -331,7 +330,9 @@ export default function AppointmentNotesModal({
                 dateValue={nextDate}
                 timeValue={nextTime}
                 minimumDate={new Date()}
-                onOpenPicker={Platform.OS === "web" ? nextWebOpener : nextOpener}
+                onOpenPicker={nextOpener}
+                onDateChange={setNextDate}
+                onTimeChange={setNextTime}
               />
 
               <View style={{ height: 20 }} />
@@ -462,13 +463,12 @@ const s = StyleSheet.create({
   errorText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#C62828", flex: 1 },
   sectionTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 12 },
   label: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 8 },
-  dtRow: { flexDirection: "row", gap: 10 },
-  dtBtn: {
-    flex: 3, flexDirection: "row", alignItems: "center", gap: 8,
+  dtComboBtn: {
+    flexDirection: "row", alignItems: "center", gap: 8,
     borderWidth: 1, borderColor: Colors.border, borderRadius: 10,
-    paddingHorizontal: 12, paddingVertical: 12, backgroundColor: "#FAFAF9",
+    paddingHorizontal: 14, paddingVertical: 13, backgroundColor: "#FAFAF9",
   },
-  dtBtnTime: { flex: 2 },
+  dtSep: { width: 1, height: 16, backgroundColor: Colors.border, marginHorizontal: 4 },
   dtBtnText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textPrimary, flexShrink: 1 },
   textArea: {
     borderWidth: 1, borderColor: Colors.border, borderRadius: 10, padding: 12,
