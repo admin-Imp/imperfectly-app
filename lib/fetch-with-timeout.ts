@@ -1,6 +1,7 @@
 import { apiRequest } from "@/lib/query-client";
 
 export const DEFAULT_TIMEOUT_MS = 9_000;
+export const BOOKING_TIMEOUT_MS = 15_000;
 
 /**
  * Combines two or more AbortSignals so that aborting any one also aborts

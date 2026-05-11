@@ -8,7 +8,7 @@ import { format } from "date-fns";
 import { router, useLocalSearchParams } from "expo-router";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest, queryClient } from "@/lib/query-client";
+import { queryClient } from "@/lib/query-client";
 import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import TopBar from "@/components/TopBar";
 import { QueryError } from "@/components/QueryError";
@@ -111,7 +111,7 @@ export default function ProfileScreen() {
 
   const saveEC = useMutation({
     mutationFn: async () => {
-      await apiRequest("PUT", `/api/emergency-contact/${user?.id}`, ecForm);
+      await apiRequestWithTimeout("PUT", `/api/emergency-contact/${user?.id}`, ecForm, DEFAULT_TIMEOUT_MS);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/emergency-contact", user?.id] });

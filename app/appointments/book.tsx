@@ -10,8 +10,8 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, addDays, getDay } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
-import { mergeSignals, apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
+import { queryClient, getApiUrl } from "@/lib/query-client";
+import { mergeSignals, apiRequestWithTimeout, DEFAULT_TIMEOUT_MS, BOOKING_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { expertDisplayLabel } from "@/lib/expert";
 import { openInvoiceDownload } from "@/lib/invoice-download";
 import { QueryError } from "@/components/QueryError";
@@ -217,7 +217,7 @@ export default function BookAppointmentScreen() {
       // would only learn at the pay step that the coupon is exhausted for
       // them, which is a worse experience.
       if (user?.id) url.searchParams.set("userId", String(user.id));
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), { signal: AbortSignal.timeout(BOOKING_TIMEOUT_MS) });
       const data = await res.json();
       setCouponResult(data);
     } catch {
@@ -351,13 +351,13 @@ export default function BookAppointmentScreen() {
 
   const bookMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest("POST", "/api/appointments", {
+      const res = await apiRequestWithTimeout("POST", "/api/appointments", {
         ...targetIds,
         appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
         appointmentTime: selectedTime!,
         mode: selectedMode || "Online",
         notes: notes.trim() || undefined,
-      });
+      }, BOOKING_TIMEOUT_MS);
       return res.json();
     },
     onSuccess: (data: any) => buildSuccessActions(data, data?.id),
@@ -393,7 +393,7 @@ export default function BookAppointmentScreen() {
         // Hybrid: wallet covers part, Razorpay covers the rest.
         body.walletAmount = walletPortionPaise;
       }
-      const res  = await apiRequest("POST", "/api/appointments/book-and-pay", body);
+      const res  = await apiRequestWithTimeout("POST", "/api/appointments/book-and-pay", body, BOOKING_TIMEOUT_MS);
       const data = await res.json();
       if (!data.success) throw new Error(data.error || "Payment failed");
       return data;
@@ -418,7 +418,7 @@ export default function BookAppointmentScreen() {
         setRzpLoading(false);
         return;
       }
-      const res   = await apiRequest("POST", "/api/payment/create-order", { amount: rzpAmount });
+      const res   = await apiRequestWithTimeout("POST", "/api/payment/create-order", { amount: rzpAmount }, BOOKING_TIMEOUT_MS);
       const order = await res.json();
       if (!order.orderId) throw new Error(order.error || "Failed to create order");
       const isDemo = order.mock === true || !order.keyId;

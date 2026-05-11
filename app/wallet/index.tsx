@@ -10,8 +10,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { format } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest, queryClient } from "@/lib/query-client";
-import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
+import { queryClient } from "@/lib/query-client";
+import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS, BOOKING_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { openInvoiceDownload } from "@/lib/invoice-download";
 import { QueryError } from "@/components/QueryError";
 
@@ -119,7 +119,7 @@ export default function WalletScreen() {
     mutationFn: async (amountRs: number) => {
       const amountPaise = amountRs * 100;
       // Create Razorpay order first — wallet credit happens after payment in /api/wallet/topup
-      const res   = await apiRequest("POST", "/api/payment/create-order", { amount: amountPaise });
+      const res   = await apiRequestWithTimeout("POST", "/api/payment/create-order", { amount: amountPaise }, BOOKING_TIMEOUT_MS);
       const order = await res.json();
       if (!order.orderId) throw new Error(order.error || "Failed to create order");
       const keyId = (order.keyId as string | null) ?? null;
@@ -159,9 +159,9 @@ export default function WalletScreen() {
   const verifyMutation = useMutation({
     mutationFn: async ({ orderId, paymentId, signature, amountPaise }: { orderId: string; paymentId: string; signature?: string; amountPaise: number }) => {
       // /api/wallet/topup verifies Razorpay payment and credits wallet atomically
-      const res  = await apiRequest("POST", "/api/wallet/topup", {
+      const res  = await apiRequestWithTimeout("POST", "/api/wallet/topup", {
         orderId, paymentId, signature, amount: amountPaise,
-      });
+      }, BOOKING_TIMEOUT_MS);
       const data = await res.json();
       if (!data.success) throw new Error(data.error || "Verification failed");
       return { ...data, paymentId };
