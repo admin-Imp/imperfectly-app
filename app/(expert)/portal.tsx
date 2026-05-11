@@ -1,15 +1,10 @@
-import React, { useState } from "react";
+import React from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, Alert, Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Linking } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
-import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
-
-const PORTAL_URL = "https://portal.imperfectly.co";
 
 const WORKSHEETS = [
   { id: 1, title: "Mood Tracker",         icon: "heart-outline",         color: "#E53935", bg: "#FFEBEE", desc: "Daily mood logging & pattern awareness" },
@@ -22,47 +17,6 @@ const WORKSHEETS = [
 
 export default function ToolsScreen() {
   const insets = useSafeAreaInsets();
-  const [portalLoading, setPortalLoading] = useState(false);
-
-  /**
-   * Opens the patient portal with SSO when available, or falls back to the
-   * direct portal URL.  Uses `apiRequestWithTimeout` so the button can never
-   * spin indefinitely — the fetch is aborted after the shared 9-second guard.
-   */
-  const handleOpenPortal = async () => {
-    if (portalLoading) return;
-    setPortalLoading(true);
-    try {
-      const res  = await apiRequestWithTimeout("GET", "/api/portal/sso-token");
-      const body = await res.json() as { token: string | null };
-      const url  = body.token
-        ? `${PORTAL_URL}/bridge/sso?token=${encodeURIComponent(body.token)}`
-        : PORTAL_URL;
-      if (Platform.OS === "web") {
-        window.open(url, "_blank", "noopener,noreferrer");
-      } else {
-        await Linking.openURL(url);
-      }
-    } catch (err: any) {
-      const isTimeout = err?.name === "AbortError";
-      if (Platform.OS === "web") {
-        window.open(PORTAL_URL, "_blank", "noopener,noreferrer");
-      } else {
-        if (isTimeout) {
-          Alert.alert(
-            "Connection Timeout",
-            "Could not reach the portal in time. Opening the portal directly.",
-            [{ text: "Open", onPress: () => Linking.openURL(PORTAL_URL).catch(() => {}) },
-             { text: "Cancel", style: "cancel" }],
-          );
-        } else {
-          Linking.openURL(PORTAL_URL).catch(() => {});
-        }
-      }
-    } finally {
-      setPortalLoading(false);
-    }
-  };
 
   return (
     <ScrollView
@@ -74,25 +28,6 @@ export default function ToolsScreen() {
       <View style={[styles.pageHeader, { paddingTop: insets.top + 16 }]}>
         <Text style={styles.pageTitle}>Tools</Text>
       </View>
-
-      {/* Patient Portal shortcut */}
-      <TouchableOpacity
-        style={styles.portalCard}
-        onPress={handleOpenPortal}
-        activeOpacity={0.85}
-        disabled={portalLoading}
-      >
-        <View style={styles.portalIconWrap}>
-          {portalLoading
-            ? <ActivityIndicator color={Colors.primary} size="small" />
-            : <Ionicons name="open-outline" size={20} color={Colors.primary} />}
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.portalTitle}>Open Patient Portal</Text>
-          <Text style={styles.portalDesc}>Access patient records, notes and tools</Text>
-        </View>
-        <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />
-      </TouchableOpacity>
 
       {/* Worksheets section */}
       <View style={styles.sectionHeader}>
@@ -132,20 +67,6 @@ const styles = StyleSheet.create({
 
   pageHeader: { marginBottom: 24 },
   pageTitle: { fontSize: 26, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-
-  portalCard: {
-    flexDirection: "row", alignItems: "center", gap: 14,
-    backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 24,
-    shadowColor: "#000", shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
-  },
-  portalIconWrap: {
-    width: 44, height: 44, borderRadius: 12,
-    backgroundColor: Colors.primary + "15",
-    alignItems: "center", justifyContent: "center",
-  },
-  portalTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 2 },
-  portalDesc:  { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
 
   sectionHeader: { marginBottom: 16 },
   sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },
