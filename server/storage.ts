@@ -1485,6 +1485,14 @@ export const storage = {
     return rows.map((r) => r.token).filter((t): t is string => !!t);
   },
 
+  async getUserIdsWithPushTokens(): Promise<Set<string>> {
+    const rows = await db
+      .select({ userId: userPushTokens.userId })
+      .from(userPushTokens)
+      .where(isNotNull(userPushTokens.userId));
+    return new Set(rows.map((r) => r.userId).filter((id): id is string => !!id));
+  },
+
   async getOrCreateWallet(userId: string, tx?: DbOrTx) {
     const qb = tx ?? db;
     let [wallet] = await qb.select().from(wallets).where(eq(wallets.userId, userId));

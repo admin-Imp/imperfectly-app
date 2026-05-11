@@ -2790,8 +2790,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const offset = req.query.offset ? parseInt(req.query.offset as string) : undefined;
       const allUsers = await storage.getAllUsers(limit != null ? { limit, offset } : undefined);
       const safeUsers = allUsers.map(({ password, ...u }) => u);
-      const pushRows = await db.execute(drizzleSql`SELECT DISTINCT user_id FROM user_push_tokens`);
-      const pushSet = new Set((pushRows.rows as any[]).map((r: any) => r.user_id));
+      const pushSet = await storage.getUserIdsWithPushTokens();
       res.json(safeUsers.map(u => ({ ...u, hasPushToken: pushSet.has(u.id) })));
     } catch (error: any) {
       res.status(500).json({ error: error.message });
