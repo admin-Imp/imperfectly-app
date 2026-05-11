@@ -551,19 +551,6 @@ export default function HomeScreen() {
             </View>
             <Text style={styles.quickText}>Music</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.quickCard} onPress={() => router.push("/(tabs)/prescriptions")}>
-            <View style={{ position: "relative" }}>
-              <View style={[styles.quickIcon, { backgroundColor: "#E8F5E9" }]}>
-                <Ionicons name="receipt-outline" size={22} color="#2E7D32" />
-              </View>
-              {unreadRxCount > 0 ? (
-                <View style={styles.rxBadge}>
-                  <Text style={styles.rxBadgeText}>{unreadRxCount > 9 ? "9+" : unreadRxCount}</Text>
-                </View>
-              ) : null}
-            </View>
-            <Text style={styles.quickText}>Prescriptions</Text>
-          </TouchableOpacity>
         </View>
 
         <View style={{ height: 32 }} />
