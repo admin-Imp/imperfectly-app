@@ -8,11 +8,11 @@ import {
   serviceCategories, serviceSubcategories,
   userPushTokens, corporateCompanies, corporateWellnessResults,
   portalSsoTokens, portalTools, portalToolPurchases, caseReports, prescriptions,
-  patientDocuments, worksheets, worksheetShares,
+  patientDocuments, worksheets, worksheetShares, appointmentNotes,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment,
-  type PatientDocument, type Worksheet, type WorksheetShare,
+  type PatientDocument, type Worksheet, type WorksheetShare, type AppointmentNote,
 } from "@shared/schema";
 import { eq, desc, and, gte, lte, lt, sql, count, ilike, or, isNotNull, isNull, inArray, not } from "drizzle-orm";
 import { createHash } from "crypto";
@@ -1282,6 +1282,23 @@ export const storage = {
 
   async deleteAppointment(id: number): Promise<void> {
     await db.delete(appointments).where(eq(appointments.id, id));
+  },
+
+  async getAppointmentNote(appointmentId: number): Promise<AppointmentNote | undefined> {
+    const [note] = await db.select().from(appointmentNotes).where(eq(appointmentNotes.appointmentId, appointmentId));
+    return note;
+  },
+
+  async upsertAppointmentNote(appointmentId: number, doctorId: number, data: Partial<AppointmentNote>): Promise<AppointmentNote> {
+    const [existing] = await db.select({ id: appointmentNotes.id }).from(appointmentNotes).where(eq(appointmentNotes.appointmentId, appointmentId));
+    if (existing) {
+      const clean: any = { ...data, updatedAt: new Date() };
+      delete clean.id; delete clean.appointmentId; delete clean.doctorId; delete clean.createdAt;
+      const [updated] = await db.update(appointmentNotes).set(clean).where(eq(appointmentNotes.appointmentId, appointmentId)).returning();
+      return updated;
+    }
+    const [created] = await db.insert(appointmentNotes).values({ appointmentId, doctorId, ...data }).returning();
+    return created;
   },
 
   // Appointments needing a 24-hour reminder. We pull anything Pending/Confirmed,

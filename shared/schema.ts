@@ -621,5 +621,26 @@ export const worksheetShares = pgTable("worksheet_shares", {
   sharedAt: timestamp("shared_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+// One structured note per appointment — expert-only, never exposed to patients
+// or the portal. Keyed by appointmentId (unique) so the same record is updated
+// rather than a new row created on each save.
+export const appointmentNotes = pgTable("appointment_notes", {
+  id: serial("id").primaryKey(),
+  appointmentId: integer("appointment_id").notNull().references(() => appointments.id, { onDelete: "cascade" }).unique(),
+  doctorId: integer("doctor_id").notNull().references(() => doctors.id, { onDelete: "cascade" }),
+  sessionDate: text("session_date"),
+  sessionTime: text("session_time"),
+  concernTargeted: text("concern_targeted"),
+  subjectiveAccount: text("subjective_account"),
+  objectiveAccount: text("objective_account"),
+  interventionUtilised: text("intervention_utilised"),
+  homework: text("homework"),
+  nextAppointmentDate: text("next_appointment_date"),
+  nextAppointmentTime: text("next_appointment_time"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export type Worksheet = typeof worksheets.$inferSelect;
 export type WorksheetShare = typeof worksheetShares.$inferSelect;
+export type AppointmentNote = typeof appointmentNotes.$inferSelect;

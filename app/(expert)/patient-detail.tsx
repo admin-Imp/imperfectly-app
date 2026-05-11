@@ -17,6 +17,7 @@ import * as FileSystem from "expo-file-system";
 import { Asset } from "expo-asset";
 import Colors from "@/constants/colors";
 import { apiRequest, getApiUrl } from "@/lib/query-client";
+import AppointmentNotesModal, { type ApptNoteMode } from "./AppointmentNotesModal";
 
 const TABS = ["Personal Details", "Appointments", "MH History", "Medical History", "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents", "Package"] as const;
 type Tab = typeof TABS[number];
@@ -794,6 +795,8 @@ export default function PatientDetail() {
   const [editVisible, setEditVisible] = useState(false);
   const [bookVisible, setBookVisible] = useState(false);
   const [rescheduleAppt, setRescheduleAppt] = useState<Appointment | null>(null);
+  const [notesAppt, setNotesAppt] = useState<Appointment | null>(null);
+  const [notesMode, setNotesMode] = useState<ApptNoteMode>("complete");
   const [complaint, setComplaint] = useState("");
   const [complaintSaved, setComplaintSaved] = useState(false);
   const [complaintEditing, setComplaintEditing] = useState(false);
@@ -1255,7 +1258,7 @@ export default function PatientDetail() {
                           </TouchableOpacity>
                           <TouchableOpacity
                             style={[s.apptActionBtn, s.apptActionDone]}
-                            onPress={() => apptConfirmAction("Mark complete", "Mark this appointment as completed?", () => apptUpdateMutation.mutate({ id: a.id, status: "Completed" }))}
+                            onPress={() => { setNotesAppt(a); setNotesMode("complete"); }}
                             activeOpacity={0.85}
                           >
                             <Ionicons name="checkmark-done-outline" size={14} color="#2E7D32" />
@@ -1270,6 +1273,16 @@ export default function PatientDetail() {
                             <Text style={s.apptActionCancelText}>Cancel</Text>
                           </TouchableOpacity>
                         </>
+                      )}
+                      {a.status === "Completed" && (
+                        <TouchableOpacity
+                          style={[s.apptActionBtn, s.apptActionNotes]}
+                          onPress={() => { setNotesAppt(a); setNotesMode("edit"); }}
+                          activeOpacity={0.85}
+                        >
+                          <Ionicons name="document-text-outline" size={14} color="#1565C0" />
+                          <Text style={s.apptActionNotesText}>Session Notes</Text>
+                        </TouchableOpacity>
                       )}
                     </View>
                   </View>
@@ -1650,6 +1663,13 @@ export default function PatientDetail() {
       <EditModal visible={editVisible} patient={patient} onClose={() => setEditVisible(false)} onSaved={() => setEditVisible(false)} />
       <BookingModal visible={bookVisible} patientId={patient.id} patientName={patient.name} onClose={() => setBookVisible(false)} onBooked={() => setBookVisible(false)} />
       <RescheduleModal visible={!!rescheduleAppt} appt={rescheduleAppt} onClose={() => setRescheduleAppt(null)} onSaved={() => setRescheduleAppt(null)} />
+      <AppointmentNotesModal
+        visible={!!notesAppt}
+        appt={notesAppt}
+        mode={notesMode}
+        onClose={() => setNotesAppt(null)}
+        onSaved={() => setNotesAppt(null)}
+      />
     </View>
   );
 }
@@ -4892,6 +4912,8 @@ const s = StyleSheet.create({
   apptActionConfirmText: { color: "#fff", fontSize: 12, fontFamily: "Inter_600SemiBold" },
   apptActionReschedule: { backgroundColor: "#fff", borderColor: "#7B1FA2" },
   apptActionRescheduleText: { color: "#7B1FA2", fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  apptActionNotes: { backgroundColor: "#fff", borderColor: "#1565C0" },
+  apptActionNotesText: { color: "#1565C0", fontSize: 12, fontFamily: "Inter_600SemiBold" },
   apptActionDone: { backgroundColor: "#fff", borderColor: "#2E7D32" },
   apptActionDoneText: { color: "#2E7D32", fontSize: 12, fontFamily: "Inter_600SemiBold" },
   apptActionCancel: { backgroundColor: "#fff", borderColor: "#C62828" },

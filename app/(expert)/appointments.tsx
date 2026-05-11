@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { parseISO, isToday, isTomorrow, format, addDays } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
+import AppointmentNotesModal, { type ApptNoteMode } from "./AppointmentNotesModal";
 
 type StatusFilter = "All" | "Pending" | "Confirmed" | "Completed" | "Cancelled";
 
@@ -156,6 +157,8 @@ export default function ExpertAppointments() {
   const qc = useQueryClient();
   const [filter, setFilter] = useState<StatusFilter>("All");
   const [rescheduleAppt, setRescheduleAppt] = useState<any | null>(null);
+  const [notesAppt, setNotesAppt] = useState<any | null>(null);
+  const [notesMode, setNotesMode] = useState<ApptNoteMode>("complete");
 
   const { data: appointments = [], isLoading } = useQuery<any[]>({
     queryKey: ["/api/expert/appointments"],
@@ -331,7 +334,7 @@ export default function ExpertAppointments() {
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[styles.actionBtn, styles.actionDone]}
-                        onPress={() => confirmAction("Mark complete", "Mark this appointment as completed?", () => updateMutation.mutate({ id: a.id, status: "Completed" }))}
+                        onPress={() => { setNotesAppt(a); setNotesMode("complete"); }}
                         activeOpacity={0.85}
                       >
                         <Ionicons name="checkmark-done-outline" size={14} color="#2E7D32" />
@@ -347,6 +350,16 @@ export default function ExpertAppointments() {
                       </TouchableOpacity>
                     </>
                   )}
+                  {a.status === "Completed" && (
+                    <TouchableOpacity
+                      style={[styles.actionBtn, styles.actionNotes]}
+                      onPress={() => { setNotesAppt(a); setNotesMode("edit"); }}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="document-text-outline" size={14} color="#1565C0" />
+                      <Text style={styles.actionNotesText}>Session Notes</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
             ))
@@ -360,6 +373,13 @@ export default function ExpertAppointments() {
         appt={rescheduleAppt}
         onClose={() => setRescheduleAppt(null)}
         onSaved={() => setRescheduleAppt(null)}
+      />
+      <AppointmentNotesModal
+        visible={!!notesAppt}
+        appt={notesAppt}
+        mode={notesMode}
+        onClose={() => setNotesAppt(null)}
+        onSaved={() => setNotesAppt(null)}
       />
     </View>
   );
@@ -419,6 +439,8 @@ const styles = StyleSheet.create({
   actionDoneText: { color: "#2E7D32", fontSize: 12, fontFamily: "Inter_600SemiBold" },
   actionCancel: { backgroundColor: "#fff", borderColor: "#C62828" },
   actionCancelText: { color: "#C62828", fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  actionNotes: { backgroundColor: "#fff", borderColor: "#1565C0" },
+  actionNotesText: { color: "#1565C0", fontSize: 12, fontFamily: "Inter_600SemiBold" },
 });
 
 const rm = StyleSheet.create({

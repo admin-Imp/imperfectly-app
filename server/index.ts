@@ -384,6 +384,31 @@ function setupErrorHandler(app: express.Application) {
       } catch (e: any) {
         log("[system] performance index bootstrap error:", e?.message ?? e);
       }
+
+      // Appointment notes — structured expert-only session notes
+      try {
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS appointment_notes (
+            id SERIAL PRIMARY KEY,
+            appointment_id INTEGER NOT NULL UNIQUE REFERENCES appointments(id) ON DELETE CASCADE,
+            doctor_id INTEGER NOT NULL REFERENCES doctors(id) ON DELETE CASCADE,
+            session_date TEXT,
+            session_time TEXT,
+            concern_targeted TEXT,
+            subjective_account TEXT,
+            objective_account TEXT,
+            intervention_utilised TEXT,
+            homework TEXT,
+            next_appointment_date TEXT,
+            next_appointment_time TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+          )
+        `);
+        log("[system] appointment_notes table ready");
+      } catch (e: any) {
+        log("[system] appointment_notes bootstrap error:", e?.message ?? e);
+      }
       // In production the app MUST refuse to start when PORTAL_SYNC_SECRET is
       // absent (unless the operator explicitly opts out with PORTAL_SYNC_ENABLED=false).
       // Silently running unsynced in production would create an invisible data gap

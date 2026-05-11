@@ -644,6 +644,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // GET /api/expert/appointments/:id/notes — fetch session notes (expert-only)
+  app.get("/api/expert/appointments/:id/notes", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid appointment id" });
+      const existing = await storage.getAppointmentById(id);
+      if (!existing) return res.status(404).json({ error: "Appointment not found" });
+      if (existing.doctorId !== doctorId) return res.status(403).json({ error: "Forbidden" });
+      const note = await storage.getAppointmentNote(id);
+      res.json(note ?? null);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // POST /api/expert/appointments/:id/notes — create or update session notes (expert-only)
+  app.post("/api/expert/appointments/:id/notes", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid appointment id" });
+      const existing = await storage.getAppointmentById(id);
+      if (!existing) return res.status(404).json({ error: "Appointment not found" });
+      if (existing.doctorId !== doctorId) return res.status(403).json({ error: "Forbidden" });
+      const {
+        sessionDate, sessionTime,
+        concernTargeted, subjectiveAccount, objectiveAccount,
+        interventionUtilised, homework,
+        nextAppointmentDate, nextAppointmentTime,
+      } = req.body;
+      const note = await storage.upsertAppointmentNote(id, doctorId, {
+        sessionDate: sessionDate ?? null,
+        sessionTime: sessionTime ?? null,
+        concernTargeted: concernTargeted ?? null,
+        subjectiveAccount: subjectiveAccount ?? null,
+        objectiveAccount: objectiveAccount ?? null,
+        interventionUtilised: interventionUtilised ?? null,
+        homework: homework ?? null,
+        nextAppointmentDate: nextAppointmentDate ?? null,
+        nextAppointmentTime: nextAppointmentTime ?? null,
+      });
+      res.json(note);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
   app.put("/api/expert/availability", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;
