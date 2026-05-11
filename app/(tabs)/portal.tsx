@@ -910,11 +910,29 @@ type PatientDocItem = {
   createdAt: string;
 };
 
+type SharedWorksheetItem = {
+  id: number;
+  title: string;
+  description: string;
+  fileName: string;
+  fileType: string;
+  sharedAt: string;
+  expertName: string;
+};
+
 function PatientDocumentsTab() {
   const [downloading, setDownloading] = useState<number | null>(null);
-  const { data: docs = [], isLoading } = useQuery<PatientDocItem[]>({
+  const [openingWs, setOpeningWs] = useState<number | null>(null);
+
+  const { data: docs = [], isLoading: docsLoading } = useQuery<PatientDocItem[]>({
     queryKey: ["/api/patient/documents"],
   });
+
+  const { data: worksheets = [], isLoading: wsLoading } = useQuery<SharedWorksheetItem[]>({
+    queryKey: ["/api/patient/worksheets"],
+  });
+
+  const isLoading = docsLoading || wsLoading;
 
   async function openDoc(doc: PatientDocItem) {
     setDownloading(doc.id);
@@ -944,6 +962,27 @@ function PatientDocumentsTab() {
     }
   }
 
+  async function openWorksheet(ws: SharedWorksheetItem) {
+    setOpeningWs(ws.id);
+    try {
+      const url = new URL(`/api/worksheets/${ws.id}/download`, getApiUrl()).toString();
+      if (Platform.OS === "web") {
+        const a = document.createElement("a");
+        a.href = url; a.download = ws.fileName; a.target = "_blank";
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      } else {
+        const ext = ws.fileName.split(".").pop() ?? "pdf";
+        const localUri = `${FileSystem.cacheDirectory ?? ""}ws_${ws.id}.${ext}`;
+        const { uri } = await FileSystem.downloadAsync(url, localUri);
+        await Sharing.shareAsync(uri, { mimeType: ws.fileType, dialogTitle: ws.title });
+      }
+    } catch (e: any) {
+      Alert.alert("Error", "Could not open worksheet.");
+    } finally {
+      setOpeningWs(null);
+    }
+  }
+
   function docIcon(fileType: string): any {
     if (fileType === "application/pdf") return "document-text-outline";
     if (fileType.startsWith("image/")) return "image-outline";
@@ -965,30 +1004,27 @@ function PatientDocumentsTab() {
     );
   }
 
-  if (docs.length === 0) {
+  if (docs.length === 0 && worksheets.length === 0) {
     return (
       <TabEmptyState
         icon="document-attach-outline"
         title="No documents yet"
-        sub="Documents shared by your doctor will appear here."
+        sub="Documents and worksheets shared by your doctor will appear here."
       />
     );
   }
 
+  const cardStyle = {
+    backgroundColor: "#fff", borderRadius: 16, marginBottom: 12,
+    flexDirection: "row" as const, alignItems: "center" as const, padding: 14,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
+  };
+
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
       {docs.map(doc => (
-        <TouchableOpacity
-          key={doc.id}
-          onPress={() => openDoc(doc)}
-          activeOpacity={0.8}
-          style={{
-            backgroundColor: "#fff", borderRadius: 16, marginBottom: 12,
-            flexDirection: "row", alignItems: "center", padding: 14,
-            shadowColor: "#000", shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
-          }}
-        >
+        <TouchableOpacity key={doc.id} onPress={() => openDoc(doc)} activeOpacity={0.8} style={cardStyle}>
           <View style={{
             width: 44, height: 44, borderRadius: 12,
             backgroundColor: Colors.primary + "15",
@@ -1011,6 +1047,49 @@ function PatientDocumentsTab() {
           )}
         </TouchableOpacity>
       ))}
+
+      {worksheets.length > 0 && (
+        <>
+          {docs.length > 0 && (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginVertical: 14 }}>
+              <View style={{ flex: 1, height: 1, backgroundColor: "#E5E7EB" }} />
+              <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.7 }}>
+                Worksheets
+              </Text>
+              <View style={{ flex: 1, height: 1, backgroundColor: "#E5E7EB" }} />
+            </View>
+          )}
+          {worksheets.map(ws => (
+            <TouchableOpacity key={ws.id} onPress={() => openWorksheet(ws)} activeOpacity={0.8} style={cardStyle}>
+              <View style={{
+                width: 44, height: 44, borderRadius: 12,
+                backgroundColor: "#F59E0B20",
+                alignItems: "center", justifyContent: "center", marginRight: 12,
+              }}>
+                <Ionicons name="layers-outline" size={22} color="#F59E0B" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary }} numberOfLines={1}>
+                  {ws.title}
+                </Text>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 }}>
+                  Worksheet · {format(parseISO(ws.sharedAt), "d MMM yyyy")}
+                </Text>
+                {!!ws.expertName && (
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 1 }} numberOfLines={1}>
+                    From {ws.expertName}
+                  </Text>
+                )}
+              </View>
+              {openingWs === ws.id ? (
+                <ActivityIndicator color="#F59E0B" size="small" />
+              ) : (
+                <Ionicons name="download-outline" size={20} color="#F59E0B" />
+              )}
+            </TouchableOpacity>
+          ))}
+        </>
+      )}
     </ScrollView>
   );
 }
