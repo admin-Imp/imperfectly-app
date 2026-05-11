@@ -2584,6 +2584,7 @@ const rx = StyleSheet.create({
   // Edit draft button (in detail modal header)
   editDraftBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: Colors.primary },
   editDraftBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  deleteRxBtn: { alignItems: "center", justifyContent: "center", width: 30, height: 30, borderRadius: 8, backgroundColor: "#E53935" },
 
   // Download PDF button (in submitted detail bottom bar)
   pdfDownloadBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 14, borderRadius: 12, backgroundColor: Colors.primary },
@@ -2633,6 +2634,7 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
   const [viewingPdfId, setViewingPdfId] = useState<number | null>(null);
   const [generatingPdfId, setGeneratingPdfId] = useState<number | null>(null);
   const [approvingId, setApprovingId] = useState<number | null>(null);
+  const [deletingRxId, setDeletingRxId] = useState<number | null>(null);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
 
   const { data: rxList = [], isLoading } = useQuery<RxItem[]>({
@@ -2709,6 +2711,20 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
       Alert.alert("Error", e?.message || "Could not approve prescription.");
     } finally {
       setApprovingId(null);
+    }
+  };
+
+  const handleDeleteRx = async (item: RxItem) => {
+    if (deletingRxId) return;
+    setDeletingRxId(item.id);
+    try {
+      await apiRequest("DELETE", `/api/expert/prescriptions/${item.id}`);
+      qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"] });
+      setDetailRx(null);
+    } catch (e: any) {
+      Alert.alert("Error", e?.message || "Could not delete prescription.");
+    } finally {
+      setDeletingRxId(null);
     }
   };
 
@@ -2853,6 +2869,8 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
           onEdit={handleEditFromDetail}
           onApprove={() => handleApprove(detailRx)}
           approving={approvingId === detailRx.id}
+          onDelete={() => handleDeleteRx(detailRx)}
+          deleting={deletingRxId === detailRx.id}
         />
       ) : null}
 
@@ -3235,8 +3253,8 @@ function PrescriptionModal({ visible, patient, editRx, onClose, onSaved }: {
 
 // ── PrescriptionDetailModal ───────────────────────────────────────────────────
 
-function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClose, onEdit, onApprove, approving }: {
-  visible: boolean; prescription: RxItem | null; patient: PrivatePatient | null; onClose: () => void; onEdit: () => void; onApprove?: () => void; approving?: boolean;
+function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClose, onEdit, onApprove, approving, onDelete, deleting }: {
+  visible: boolean; prescription: RxItem | null; patient: PrivatePatient | null; onClose: () => void; onEdit: () => void; onApprove?: () => void; approving?: boolean; onDelete?: () => void; deleting?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const [generatingPdf, setGeneratingPdf] = useState(false);
@@ -3278,10 +3296,31 @@ function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClo
           </TouchableOpacity>
           <Text style={rx.modalTitle}>Prescription</Text>
           {rxItem.status === "draft" ? (
-            <TouchableOpacity style={rx.editDraftBtn} onPress={onEdit} activeOpacity={0.8}>
-              <Ionicons name="create-outline" size={14} color="#fff" />
-              <Text style={rx.editDraftBtnText}>Edit</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <TouchableOpacity
+                style={rx.deleteRxBtn}
+                onPress={() => {
+                  Alert.alert(
+                    "Delete Draft",
+                    "Are you sure you want to delete this draft prescription? This cannot be undone.",
+                    [
+                      { text: "Cancel", style: "cancel" },
+                      { text: "Delete", style: "destructive", onPress: onDelete },
+                    ]
+                  );
+                }}
+                activeOpacity={0.8}
+                disabled={deleting}
+              >
+                {deleting
+                  ? <ActivityIndicator size={14} color="#fff" />
+                  : <Ionicons name="trash-outline" size={14} color="#fff" />}
+              </TouchableOpacity>
+              <TouchableOpacity style={rx.editDraftBtn} onPress={onEdit} activeOpacity={0.8}>
+                <Ionicons name="create-outline" size={14} color="#fff" />
+                <Text style={rx.editDraftBtnText}>Edit</Text>
+              </TouchableOpacity>
+            </View>
           ) : (
             <View style={[rx.rxBadge, rx.rxBadgeSubmitted]}>
               <Text style={[rx.rxBadgeText, rx.rxBadgeTextSubmitted]}>Submitted</Text>

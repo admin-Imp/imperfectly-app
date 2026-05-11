@@ -2821,6 +2821,13 @@ export const storage = {
     return row;
   },
 
+  async deletePrescription(id: number, doctorId: number) {
+    const [row] = await db.delete(prescriptions)
+      .where(and(eq(prescriptions.id, id), eq(prescriptions.doctorId, doctorId), eq(prescriptions.status, "draft")))
+      .returning();
+    return row ?? null;
+  },
+
   async updatePrescription(id: number, doctorId: number, data: Partial<{
     status: string; consultationType: string | null; vitals: string | null;
     chiefComplaint: string | null; comorbidities: string | null; pastTreatmentHistory: string | null;

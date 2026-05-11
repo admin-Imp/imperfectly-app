@@ -1570,6 +1570,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 
+  app.delete("/api/expert/prescriptions/:rxId", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.rxId, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const deleted = await storage.deletePrescription(id, doctorId);
+      if (!deleted) return res.status(404).json({ error: "Draft prescription not found" });
+      res.json({ success: true });
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
   app.get("/api/expert/private-patients/:id/case-reports", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;
