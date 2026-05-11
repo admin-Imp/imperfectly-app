@@ -8,6 +8,7 @@ import { parseISO, isToday, isTomorrow, format, isAfter, startOfDay } from "date
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { getApiUrl, apiRequest } from "@/lib/query-client";
+import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { expertDisplayLabel } from "@/lib/expert";
 import TopBar from "@/components/TopBar";
 
@@ -112,7 +113,7 @@ export default function HomeScreen() {
       if (!user?.id) return [];
       // apiRequest attaches the bearer token; the server now requires it
       // and ignores any client-supplied requesterId/userId param.
-      const res = await apiRequest("GET", `/api/appointments/user/${user.id}`, undefined, { signal });
+      const res = await apiRequestWithTimeout("GET", `/api/appointments/user/${user.id}`, undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
   });

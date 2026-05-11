@@ -11,6 +11,7 @@ import { format } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient } from "@/lib/query-client";
+import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { openInvoiceDownload } from "@/lib/invoice-download";
 
 const TOPUP_AMOUNTS = [100, 200, 500, 1000, 2000];
@@ -89,7 +90,7 @@ export default function WalletScreen() {
   const { data: walletData, isLoading } = useQuery<{ balance: number; transactions: any[] }>({
     queryKey: ["/api/wallet", user?.id],
     queryFn: async ({ signal }) => {
-      const res = await apiRequest("GET", `/api/wallet/${user?.id}`, undefined, { signal });
+      const res = await apiRequestWithTimeout("GET", `/api/wallet/${user?.id}`, undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
     enabled: !!user?.id,
@@ -98,7 +99,7 @@ export default function WalletScreen() {
   const { data: invoiceList = [] } = useQuery<any[]>({
     queryKey: ["/api/invoices", user?.id],
     queryFn: async ({ signal }) => {
-      const res = await apiRequest("GET", `/api/invoices/${user?.id}`, undefined, { signal });
+      const res = await apiRequestWithTimeout("GET", `/api/invoices/${user?.id}`, undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
     enabled: !!user?.id,
@@ -107,7 +108,7 @@ export default function WalletScreen() {
   const { data: portalPurchases = [] } = useQuery<any[]>({
     queryKey: ["/api/wallet/portal-purchases", user?.id],
     queryFn: async ({ signal }) => {
-      const res = await apiRequest("GET", `/api/wallet/${user?.id}/portal-purchases`, undefined, { signal });
+      const res = await apiRequestWithTimeout("GET", `/api/wallet/${user?.id}/portal-purchases`, undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
     enabled: !!user?.id,

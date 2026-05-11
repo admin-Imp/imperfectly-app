@@ -9,6 +9,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { getApiUrl } from "@/lib/query-client";
+import { mergeSignals, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 
 type Subcategory = {
   id: number;
@@ -34,7 +35,7 @@ export default function ServicesCategoryListScreen() {
     queryKey: ["/api/service-categories"],
     queryFn: async ({ signal }) => {
       const url = new URL("/api/service-categories", getApiUrl());
-      const res = await fetch(url.toString(), { signal });
+      const res = await fetch(url.toString(), { signal: mergeSignals(AbortSignal.timeout(DEFAULT_TIMEOUT_MS), signal) });
       if (!res.ok) throw new Error("Failed");
       return res.json();
     },

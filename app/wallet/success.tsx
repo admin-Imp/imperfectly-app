@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient } from "@/lib/query-client";
+import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 
 function fmt(paise: number) {
   return "₹" + (paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -28,7 +29,7 @@ export default function WalletSuccessScreen() {
   const { data: walletData, isLoading } = useQuery<{ balance: number; transactions: any[] }>({
     queryKey: ["/api/wallet", user?.id],
     queryFn: async ({ signal }) => {
-      const res = await apiRequest("GET", `/api/wallet/${user?.id}`, undefined, { signal });
+      const res = await apiRequestWithTimeout("GET", `/api/wallet/${user?.id}`, undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
     enabled: !!user?.id,

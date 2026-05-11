@@ -10,6 +10,7 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { getApiUrl } from "@/lib/query-client";
+import { mergeSignals, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { expertDisplayLabel } from "@/lib/expert";
 
 function resolveUrl(url: string | null | undefined): string | null {
@@ -110,7 +111,7 @@ export default function SearchScreen() {
     queryKey: ["search", searchUrl],
     queryFn: async ({ signal }) => {
       if (!searchUrl) return { experts: [], services: [], packages: [] };
-      const res = await fetch(searchUrl, { signal });
+      const res = await fetch(searchUrl, { signal: mergeSignals(AbortSignal.timeout(DEFAULT_TIMEOUT_MS), signal) });
       if (!res.ok) throw new Error(`${res.status}`);
       return res.json();
     },
@@ -126,7 +127,7 @@ export default function SearchScreen() {
     queryKey: ["/api/service-categories"],
     queryFn: async ({ signal }) => {
       const url = new URL("/api/service-categories", getApiUrl());
-      const res = await fetch(url.toString(), { signal });
+      const res = await fetch(url.toString(), { signal: mergeSignals(AbortSignal.timeout(DEFAULT_TIMEOUT_MS), signal) });
       if (!res.ok) return [];
       return res.json();
     },
@@ -136,7 +137,7 @@ export default function SearchScreen() {
     queryKey: ["/api/doctors"],
     queryFn: async ({ signal }) => {
       const url = new URL("/api/doctors", getApiUrl());
-      const res = await fetch(url.toString(), { signal });
+      const res = await fetch(url.toString(), { signal: mergeSignals(AbortSignal.timeout(DEFAULT_TIMEOUT_MS), signal) });
       if (!res.ok) return [];
       return res.json();
     },

@@ -11,6 +11,7 @@ import { format, addDays, getDay } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
+import { mergeSignals, apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { expertDisplayLabel } from "@/lib/expert";
 import { openInvoiceDownload } from "@/lib/invoice-download";
 
@@ -129,7 +130,7 @@ export default function BookAppointmentScreen() {
     queryKey: ["/api/services", serviceId],
     queryFn: async ({ signal }) => {
       const url = new URL(`/api/services/${serviceId}`, getApiUrl());
-      const res = await fetch(url.toString(), { signal });
+      const res = await fetch(url.toString(), { signal: mergeSignals(AbortSignal.timeout(DEFAULT_TIMEOUT_MS), signal) });
       if (!res.ok) throw new Error("Service not found");
       return res.json();
     },
@@ -141,7 +142,7 @@ export default function BookAppointmentScreen() {
     queryKey: ["/api/packages", packageId],
     queryFn: async ({ signal }) => {
       const url = new URL(`/api/packages/${packageId}`, getApiUrl());
-      const res = await fetch(url.toString(), { signal });
+      const res = await fetch(url.toString(), { signal: mergeSignals(AbortSignal.timeout(DEFAULT_TIMEOUT_MS), signal) });
       if (!res.ok) throw new Error("Package not found");
       return res.json();
     },
@@ -153,7 +154,7 @@ export default function BookAppointmentScreen() {
     queryKey: ["/api/service-subcategories", subcategoryId],
     queryFn: async ({ signal }) => {
       const url = new URL(`/api/service-subcategories/${subcategoryId}`, getApiUrl());
-      const res = await fetch(url.toString(), { signal });
+      const res = await fetch(url.toString(), { signal: mergeSignals(AbortSignal.timeout(DEFAULT_TIMEOUT_MS), signal) });
       if (!res.ok) throw new Error("Subcategory not found");
       return res.json();
     },
@@ -187,7 +188,7 @@ export default function BookAppointmentScreen() {
   const { data: walletData } = useQuery<{ balance: number }>({
     queryKey: ["/api/wallet", user?.id],
     queryFn: async ({ signal }) => {
-      const res = await apiRequest("GET", `/api/wallet/${user?.id}`, undefined, { signal });
+      const res = await apiRequestWithTimeout("GET", `/api/wallet/${user?.id}`, undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
     enabled: !!user?.id,

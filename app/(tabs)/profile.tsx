@@ -9,6 +9,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient } from "@/lib/query-client";
+import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import TopBar from "@/components/TopBar";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { SwitchHintBanner } from "@/components/SwitchHintBanner";
@@ -82,7 +83,7 @@ export default function ProfileScreen() {
     queryKey: ["/api/wallet", user?.id],
     queryFn: async ({ signal }) => {
       if (!user?.id) return { balance: 0 };
-      const res = await apiRequest("GET", `/api/wallet/${user.id}`, undefined, { signal });
+      const res = await apiRequestWithTimeout("GET", `/api/wallet/${user.id}`, undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
     enabled: !!user?.id,
@@ -101,7 +102,7 @@ export default function ProfileScreen() {
     queryKey: ["/api/emergency-contact", user?.id],
     queryFn: async ({ signal }) => {
       if (!user?.id) return null;
-      const res = await apiRequest("GET", `/api/emergency-contact/${user.id}`, undefined, { signal });
+      const res = await apiRequestWithTimeout("GET", `/api/emergency-contact/${user.id}`, undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
     enabled: !!user?.id,

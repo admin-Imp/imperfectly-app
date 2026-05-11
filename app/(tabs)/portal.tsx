@@ -18,7 +18,7 @@ import { Asset } from "expo-asset";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
-import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 
 const LOCK_KEY = "portal_lock_password_v1";
 
@@ -65,7 +65,7 @@ function AppointmentsTab({ user }: { user: any }) {
     queryKey: ["/api/appointments/user", user?.id],
     queryFn: async ({ signal }) => {
       if (!user?.id) return [];
-      const res = await apiRequest("GET", `/api/appointments/user/${user.id}`, undefined, { signal });
+      const res = await apiRequestWithTimeout("GET", `/api/appointments/user/${user.id}`, undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
     enabled: !!user?.id,
@@ -1277,7 +1277,7 @@ export default function PortalScreen() {
   } = useQuery<{ activated: boolean }>({
     queryKey: ["/api/portal/activation", user?.id],
     queryFn: async ({ signal }) => {
-      const res = await apiRequest("GET", "/api/portal/activation", undefined, { signal });
+      const res = await apiRequestWithTimeout("GET", "/api/portal/activation", undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
     enabled: !!user,

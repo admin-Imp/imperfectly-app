@@ -6,6 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { getApiUrl } from "@/lib/query-client";
+import { mergeSignals, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 
 export default function PackageDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -16,7 +17,7 @@ export default function PackageDetailScreen() {
     queryKey: ["/api/packages", id],
     queryFn: async ({ signal }) => {
       const url = new URL(`/api/packages/${id}`, getApiUrl());
-      const res = await fetch(url.toString(), { signal });
+      const res = await fetch(url.toString(), { signal: mergeSignals(AbortSignal.timeout(DEFAULT_TIMEOUT_MS), signal) });
       if (!res.ok) throw new Error("Package not found");
       return res.json();
     },
