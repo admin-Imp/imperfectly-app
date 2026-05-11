@@ -1468,7 +1468,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "title, fileName, fileType, fileData required" });
       }
       if (fileData.length > 15 * 1024 * 1024) {
-        return res.status(400).json({ error: "File too large (max ~10 MB)" });
+        return res.status(400).json({ error: "File too large (max ~11 MB)" });
       }
       const allowed = ["application/pdf", "image/png", "image/jpeg", "image/jpg"];
       if (!allowed.includes(fileType)) {
@@ -1484,8 +1484,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.delete("/api/expert/private-patients/:id/documents/:docId", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;
+      const privatePatientId = parseInt(req.params.id, 10);
       const docId = parseInt(req.params.docId, 10);
-      if (isNaN(docId)) return res.status(400).json({ error: "Invalid docId" });
+      if (isNaN(privatePatientId) || isNaN(docId)) return res.status(400).json({ error: "Invalid id" });
+      const owned = await storage.isPrivatePatientOwnedByDoctor(privatePatientId, doctorId);
+      if (!owned) return res.status(403).json({ error: "Patient not found" });
       await storage.deletePatientDocument(docId, doctorId);
       res.status(204).send();
     } catch (error: any) { res.status(500).json({ error: error.message }); }
