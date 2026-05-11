@@ -1576,6 +1576,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ...(nextFollowUp !== undefined && { nextFollowUp }),
       });
       if (!updated) return res.status(404).json({ error: "Not found" });
+      if (status === "submitted") {
+        notifyPrescriptionSubmitted({
+          prescriptionId: updated.id,
+          privatePatientId: updated.privatePatientId,
+          doctorId,
+          consultationType: updated.consultationType,
+          medications: updated.medications,
+          nextFollowUp: updated.nextFollowUp,
+          createdAt: updated.createdAt,
+        });
+      }
       res.json(updated);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
