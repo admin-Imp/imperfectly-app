@@ -1079,11 +1079,20 @@ function HomeworkTab({ user }: { user: any }) {
                 <Text style={hwPortalS.cardDesc} numberOfLines={3}>{hw.description}</Text>
               )}
 
-              {hw.status === "submitted" && !!hw.patientResponse && (
-                <View style={hwPortalS.responseBox}>
-                  <Text style={hwPortalS.responseLabel}>Your Response</Text>
-                  <Text style={hwPortalS.responseText}>{hw.patientResponse}</Text>
-                </View>
+              {(hw.status === "submitted" || hw.status === "reviewed") && (
+                <>
+                  {!!hw.submittedAt && (
+                    <Text style={hwPortalS.submittedAt}>
+                      Submitted {format(parseISO(hw.submittedAt), "d MMM yyyy, h:mm a")}
+                    </Text>
+                  )}
+                  {!!hw.patientResponse && (
+                    <View style={hwPortalS.responseBox}>
+                      <Text style={hwPortalS.responseLabel}>Your Response</Text>
+                      <Text style={hwPortalS.responseText}>{hw.patientResponse}</Text>
+                    </View>
+                  )}
+                </>
               )}
 
               {hw.status === "reviewed" && (
@@ -1196,6 +1205,7 @@ const hwPortalS = StyleSheet.create({
     paddingVertical: 9, borderRadius: 10, marginTop: 6,
   },
   submitBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  submittedAt: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginBottom: 6 },
   fileRow: {
     flexDirection: "row", alignItems: "center", gap: 8,
     borderWidth: 1, borderColor: Colors.primary + "50", borderRadius: 10,
