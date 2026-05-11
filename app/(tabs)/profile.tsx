@@ -90,6 +90,7 @@ export default function ProfileScreen() {
 
   // Personal Information collapse
   const [piExpanded, setPiExpanded] = useState(true);
+  const [privacyExpanded, setPrivacyExpanded] = useState(false);
 
   // Emergency Contact
   const [ecExpanded, setEcExpanded] = useState(false);
@@ -448,6 +449,33 @@ export default function ProfileScreen() {
         </View>
 
 
+        {/* ── Privacy Policy ─────────────────────────────────────── */}
+        <View style={styles.section}>
+          <TouchableOpacity style={styles.detailHeader} onPress={() => setPrivacyExpanded(v => !v)} activeOpacity={0.7}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Ionicons name="shield-checkmark-outline" size={18} color={Colors.primary} />
+              <Text style={styles.detailTitle}>Privacy Policy</Text>
+            </View>
+            <Ionicons name={privacyExpanded ? "chevron-up" : "chevron-down"} size={18} color={Colors.textSecondary} />
+          </TouchableOpacity>
+          {privacyExpanded && (
+            <Text style={styles.policyText}>
+              <Text style={styles.policyHeading}>Information We Collect{"\n"}</Text>
+              We collect information you provide directly to us, including your name, email address, and any other information you choose to share when using Imperfectly.{"\n\n"}
+              <Text style={styles.policyHeading}>How We Use Your Information{"\n"}</Text>
+              Your information is used to provide and improve our services, communicate with you about appointments and platform updates, ensure the security of your account, and comply with applicable laws and regulations.{"\n\n"}
+              <Text style={styles.policyHeading}>Your Health Data{"\n"}</Text>
+              Any mood entries, journal entries, and assessment responses you create are stored securely and are only shared with healthcare experts you connect with on the platform. We never sell your personal or health data to third parties.{"\n\n"}
+              <Text style={styles.policyHeading}>Data Security{"\n"}</Text>
+              We implement industry-standard security measures to protect your personal information. Your password is hashed and never stored in plain text. We use encrypted connections for all data transmission.{"\n\n"}
+              <Text style={styles.policyHeading}>Data Retention{"\n"}</Text>
+              We retain your information for as long as your account is active or as needed to provide services. You may request deletion of your account and associated data by contacting our support team.{"\n\n"}
+              <Text style={styles.policyHeading}>Contact Us{"\n"}</Text>
+              If you have questions about this Privacy Policy or how we handle your data, please contact us at privacy@imperfectly.co.
+            </Text>
+          )}
+        </View>
+
         <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
           <Ionicons name="log-out-outline" size={20} color={Colors.error} />
           <Text style={styles.logoutText}>Sign Out</Text>
@@ -546,4 +574,7 @@ const styles = StyleSheet.create({
   catBookBtnText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#fff" },
   browseAllBtn:   { flexDirection: "row", alignItems: "center", gap: 6, justifyContent: "center", paddingVertical: 10, marginTop: 4 },
   browseAllText:  { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+
+  policyText:     { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 20, marginTop: 4 },
+  policyHeading:  { fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
 });
