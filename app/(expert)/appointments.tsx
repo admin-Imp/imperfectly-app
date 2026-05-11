@@ -332,14 +332,16 @@ export default function ExpertAppointments() {
                         <Ionicons name="calendar-outline" size={14} color="#7B1FA2" />
                         <Text style={styles.actionRescheduleText}>Reschedule</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.actionBtn, styles.actionDone]}
-                        onPress={() => { setNotesAppt(a); setNotesMode("complete"); }}
-                        activeOpacity={0.85}
-                      >
-                        <Ionicons name="checkmark-done-outline" size={14} color="#2E7D32" />
-                        <Text style={styles.actionDoneText}>Complete</Text>
-                      </TouchableOpacity>
+                      {a.status === "Confirmed" && (
+                        <TouchableOpacity
+                          style={[styles.actionBtn, styles.actionDone]}
+                          onPress={() => { setNotesAppt(a); setNotesMode("complete"); }}
+                          activeOpacity={0.85}
+                        >
+                          <Ionicons name="checkmark-done-outline" size={14} color="#2E7D32" />
+                          <Text style={styles.actionDoneText}>Complete</Text>
+                        </TouchableOpacity>
+                      )}
                       <TouchableOpacity
                         style={[styles.actionBtn, styles.actionCancel]}
                         onPress={() => confirmAction("Cancel appointment", "Are you sure you want to cancel this appointment?", () => updateMutation.mutate({ id: a.id, status: "Cancelled" }))}
