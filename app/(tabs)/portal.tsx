@@ -1021,7 +1021,7 @@ function HomeworkTab({ user }: { user: any }) {
       setSubmitting(null);
       setResponse("");
       setPickedFile(null);
-      refetch();
+      queryClient.invalidateQueries({ queryKey: ["/api/homework"] });
     } catch (e: any) {
       Alert.alert("Error", e.message ?? "Could not submit response.");
     } finally {
