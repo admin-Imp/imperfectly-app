@@ -438,6 +438,118 @@ function BookingModal({ visible, patientId, patientName, onClose, onBooked }: {
   );
 }
 
+// ── Reschedule modal ──────────────────────────────────────────────────────────
+
+function RescheduleModal({ visible, appt, onClose, onSaved }: {
+  visible: boolean;
+  appt: { id: number; appointmentDate: string; appointmentTime: string; mode: string } | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [mode, setMode] = useState("");
+  const [error, setError] = useState("");
+  const qc = useQueryClient();
+
+  useEffect(() => {
+    if (visible && appt) {
+      setDate(DATES.some(d => d.value === appt.appointmentDate) ? appt.appointmentDate : "");
+      setTime(TIME_SLOTS.includes(appt.appointmentTime) ? appt.appointmentTime : "");
+      setMode(MODES.includes(appt.mode) ? appt.mode : "");
+      setError("");
+    }
+  }, [visible, appt]);
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      if (!date) throw new Error("Please select a new date");
+      if (!time) throw new Error("Please select a new time slot");
+      if (!mode) throw new Error("Please select a mode");
+      if (!appt) throw new Error("No appointment selected");
+      const res = await apiRequest("PUT", `/api/expert/appointments/${appt.id}`, {
+        appointmentDate: date, appointmentTime: time, mode,
+      });
+      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error((b as any).error || "Failed to reschedule"); }
+      return res.json();
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["/api/expert/appointments"] });
+      onSaved();
+    },
+    onError: (e: any) => setError(e.message || "Something went wrong"),
+  });
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <View style={m.container}>
+          <View style={m.header}>
+            <View>
+              <Text style={m.title}>Reschedule Appointment</Text>
+              <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 }}>
+                Pick a new date, time, and mode
+              </Text>
+            </View>
+            <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <Ionicons name="close" size={22} color={Colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={[m.body, { gap: 0 }]} keyboardShouldPersistTaps="handled">
+            {error ? (
+              <View style={m.errorBox}>
+                <Ionicons name="alert-circle-outline" size={14} color="#C62828" />
+                <Text style={m.errorText}>{error}</Text>
+              </View>
+            ) : null}
+            <Text style={m.label}>New Date *</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
+              {DATES.map(d => (
+                <TouchableOpacity key={d.value} onPress={() => setDate(d.value)} style={[bk.dateChip, date === d.value && bk.dateChipActive]} activeOpacity={0.85}>
+                  <Text style={[bk.dateDay, date === d.value && bk.dateTextActive]}>{d.label}</Text>
+                  <Text style={[bk.dateSub, date === d.value && bk.dateTextActive]}>{d.sub}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <Text style={[m.label, { marginTop: 18 }]}>New Time *</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
+              {TIME_SLOTS.map(t => (
+                <TouchableOpacity key={t} onPress={() => setTime(t)} style={[bk.timeChip, time === t && bk.timeChipActive]} activeOpacity={0.85}>
+                  <Text style={[bk.timeText, time === t && bk.timeTextActive]}>{t}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <Text style={[m.label, { marginTop: 18 }]}>Mode *</Text>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              {MODES.map(md => (
+                <TouchableOpacity key={md} onPress={() => setMode(md)} style={[bk.modeChip, mode === md && bk.modeChipActive]} activeOpacity={0.85}>
+                  <Ionicons name={md === "Video" ? "videocam-outline" : md === "Phone" ? "call-outline" : "person-outline"} size={14} color={mode === md ? "#fff" : Colors.textSecondary} />
+                  <Text style={[bk.modeText, mode === md && bk.modeTextActive]}>{md}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </ScrollView>
+          <View style={m.footer}>
+            <TouchableOpacity style={m.cancelBtn} onPress={onClose} activeOpacity={0.85}>
+              <Text style={m.cancelText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[m.saveBtn, mutation.isPending && { opacity: 0.6 }]}
+              onPress={() => mutation.mutate()}
+              disabled={mutation.isPending}
+              activeOpacity={0.85}
+            >
+              {mutation.isPending
+                ? <ActivityIndicator color="#fff" size="small" />
+                : <Text style={m.saveText}>Confirm Reschedule</Text>}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
 // ── Moods / Journal Tab ───────────────────────────────────────────────────────
 
 const MOOD_META: Record<string, { emoji: string; label: string; color: string }> = {
@@ -681,6 +793,7 @@ export default function PatientDetail() {
   const [activeTab, setActiveTab] = useState<Tab>("Personal Details");
   const [editVisible, setEditVisible] = useState(false);
   const [bookVisible, setBookVisible] = useState(false);
+  const [rescheduleAppt, setRescheduleAppt] = useState<Appointment | null>(null);
   const [complaint, setComplaint] = useState("");
   const [complaintSaved, setComplaintSaved] = useState(false);
   const [complaintEditing, setComplaintEditing] = useState(false);
@@ -1133,6 +1246,14 @@ export default function PatientDetail() {
                       {(a.status === "Pending" || a.status === "Confirmed") && (
                         <>
                           <TouchableOpacity
+                            style={[s.apptActionBtn, s.apptActionReschedule]}
+                            onPress={() => setRescheduleAppt(a)}
+                            activeOpacity={0.85}
+                          >
+                            <Ionicons name="calendar-outline" size={14} color="#7B1FA2" />
+                            <Text style={s.apptActionRescheduleText}>Reschedule</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
                             style={[s.apptActionBtn, s.apptActionDone]}
                             onPress={() => apptConfirmAction("Mark complete", "Mark this appointment as completed?", () => apptUpdateMutation.mutate({ id: a.id, status: "Completed" }))}
                             activeOpacity={0.85}
@@ -1528,6 +1649,7 @@ export default function PatientDetail() {
 
       <EditModal visible={editVisible} patient={patient} onClose={() => setEditVisible(false)} onSaved={() => setEditVisible(false)} />
       <BookingModal visible={bookVisible} patientId={patient.id} patientName={patient.name} onClose={() => setBookVisible(false)} onBooked={() => setBookVisible(false)} />
+      <RescheduleModal visible={!!rescheduleAppt} appt={rescheduleAppt} onClose={() => setRescheduleAppt(null)} onSaved={() => setRescheduleAppt(null)} />
     </View>
   );
 }
@@ -4768,6 +4890,8 @@ const s = StyleSheet.create({
   apptActionBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1 },
   apptActionConfirm: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   apptActionConfirmText: { color: "#fff", fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  apptActionReschedule: { backgroundColor: "#fff", borderColor: "#7B1FA2" },
+  apptActionRescheduleText: { color: "#7B1FA2", fontSize: 12, fontFamily: "Inter_600SemiBold" },
   apptActionDone: { backgroundColor: "#fff", borderColor: "#2E7D32" },
   apptActionDoneText: { color: "#2E7D32", fontSize: 12, fontFamily: "Inter_600SemiBold" },
   apptActionCancel: { backgroundColor: "#fff", borderColor: "#C62828" },

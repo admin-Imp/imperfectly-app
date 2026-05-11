@@ -596,11 +596,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const existing = await storage.getAppointmentById(id);
       if (!existing) return res.status(404).json({ error: "Appointment not found" });
       if (existing.doctorId !== doctorId) return res.status(403).json({ error: "Forbidden" });
-      const { status, notes, meetingLink } = req.body;
+      const { status, notes, meetingLink, appointmentDate, appointmentTime, mode } = req.body;
       const updates: Record<string, any> = {};
       if (status) updates.status = status;
       if (notes !== undefined) updates.notes = notes;
       if (meetingLink !== undefined) updates.meetingLink = meetingLink;
+      if (appointmentDate) updates.appointmentDate = appointmentDate;
+      if (appointmentTime) updates.appointmentTime = appointmentTime;
+      if (mode) updates.mode = mode;
       const updated = await db.transaction(async (tx) => {
         const u = await storage.updateAppointment(id, updates, tx);
         await enqueueEvent("appointment.updated", "appointment", String(id), {
