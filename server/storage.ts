@@ -998,8 +998,9 @@ export const storage = {
     return doc;
   },
 
-  async deleteDoctor(id: number): Promise<void> {
-    await db.delete(doctors).where(eq(doctors.id, id));
+  async deleteDoctor(id: number, tx?: DbOrTx): Promise<void> {
+    const qb = tx ?? db;
+    await qb.delete(doctors).where(eq(doctors.id, id));
   },
 
   async setDoctorStatus(id: number, status: "active" | "inactive", tx?: DbOrTx): Promise<Doctor> {
@@ -1048,7 +1049,7 @@ export const storage = {
       name: `${src.name} (Copy)`,
       status: "active",
     };
-    return this.createDoctor(payload);
+    return this.createDoctor(payload, tx);
   },
 
   async getDoctorByEmail(email: string): Promise<Doctor | undefined> {

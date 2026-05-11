@@ -3301,7 +3301,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/admin/doctors/:id", adminAuth, async (req: Request, res: Response) => {
     try {
-      await storage.deleteDoctor(parseInt(req.params.id));
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid doctor ID" });
+      const existing = await storage.getDoctorById(id);
+      if (!existing) return res.status(404).json({ error: "Doctor not found" });
+      await db.transaction(async (tx) => {
+        await storage.deleteDoctor(id, tx);
+        await enqueueEvent("doctor.deleted", "doctor", String(id), {
+          id,
+          doctorId: existing.doctorId,
+          name: existing.name,
+          email: existing.email ?? null,
+          deletedAt: new Date().toISOString(),
+        }, tx);
+      });
       res.status(204).send();
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -3344,7 +3357,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (isNaN(id)) return res.status(400).json({ error: "Invalid doctor ID" });
       const existing = await storage.getDoctorById(id);
       if (!existing) return res.status(404).json({ error: "Doctor not found" });
-      const copy = await storage.duplicateDoctor(id);
+      const copy = await db.transaction(async (tx) => {
+        const d = await storage.duplicateDoctor(id, tx);
+        await enqueueEvent("doctor.created", "doctor", String(d.id), {
+          id: d.id, doctorId: d.doctorId, name: d.name,
+          email: d.email, expertType: d.expertType,
+          status: d.status ?? "active",
+          photoUrl: d.photoUrl ?? null, area: d.area ?? null,
+          city: d.city ?? null, pincode: d.pincode ?? null,
+          experienceYears: d.experienceYears ?? 0,
+          skills: d.skills ?? [], consultationModes: d.consultationModes ?? [],
+          specialties: d.specialties ?? [], qualifications: d.qualifications ?? [],
+          languages: d.languages ?? [], consultationFee: d.consultationFee ?? 0,
+          availability: d.availability ?? {},
+          createdAt: d.createdAt instanceof Date ? d.createdAt.toISOString() : null,
+        }, tx);
+        return d;
+      });
       res.status(201).json(copy);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
