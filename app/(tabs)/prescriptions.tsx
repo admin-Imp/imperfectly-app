@@ -1,10 +1,10 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   ActivityIndicator, Modal, Platform, RefreshControl, Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { format } from "date-fns";
 import { useRouter } from "expo-router";
@@ -12,8 +12,11 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system";
 import { Asset } from "expo-asset";
+
 import Colors from "@/constants/colors";
 import { getApiUrl } from "@/lib/query-client";
+import { useAuth } from "@/contexts/AuthContext";
+import { markPrescriptionsAsSeen } from "@/hooks/usePrescriptionBadge";
 
 type MedRow = { id?: number; name: string; strength?: string; dose?: string; frequency?: string; duration?: string; instructions?: string };
 
@@ -355,6 +358,8 @@ function RxDetailModal({ rx, onClose }: { rx: RxItem; onClose: () => void }) {
 export default function PrescriptionsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [selectedRx, setSelectedRx] = useState<RxItem | null>(null);
   const [viewingId, setViewingId] = useState<number | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
@@ -363,6 +368,11 @@ export default function PrescriptionsScreen() {
   const { data: rxList = [], isLoading, isError, refetch } = useQuery<RxItem[]>({
     queryKey: ["/api/patient/prescriptions"],
   });
+
+  useEffect(() => {
+    if (!user?.id || isLoading || isError) return;
+    markPrescriptionsAsSeen(user.id, queryClient);
+  }, [user?.id, isLoading, isError, queryClient]);
 
   const handleView = async (item: RxItem) => {
     if (viewingId) return;

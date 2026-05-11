@@ -4,9 +4,11 @@ import { Tabs, Redirect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
+import { usePrescriptionBadge } from "@/hooks/usePrescriptionBadge";
 
 export default function TabLayout() {
   const { user, role, loading } = useAuth();
+  const unreadRxCount = usePrescriptionBadge();
 
   if (loading) return null;
   if (role === "expert") return <Redirect href={"/(expert)" as any} />;
@@ -15,6 +17,10 @@ export default function TabLayout() {
   // Note: GlobalRoleBadge is mounted in the root app/_layout.tsx so it
   // floats above ALL stack screens — not just these tabs. Don't add it
   // here; it would render twice.
+  //
+  // The Prescriptions tab has href:null (hidden from the tab bar), so the
+  // unread badge is surfaced on the Home tab instead — Home hosts the
+  // Prescriptions quick-action card that takes patients to that screen.
   return (
     <Tabs
       initialRouteName="portal"
@@ -38,6 +44,7 @@ export default function TabLayout() {
         name="index"
         options={{
           title: "Home",
+          tabBarBadge: unreadRxCount > 0 ? unreadRxCount : undefined,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="home-outline" size={size} color={color} />
           ),

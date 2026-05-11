@@ -11,6 +11,7 @@ import { getApiUrl, apiRequest } from "@/lib/query-client";
 import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { expertDisplayLabel } from "@/lib/expert";
 import TopBar from "@/components/TopBar";
+import { usePrescriptionBadge } from "@/hooks/usePrescriptionBadge";
 
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -71,6 +72,8 @@ export default function HomeScreen() {
     queryKey: ["/api/service-categories"],
   });
   const previewExperts = useMemo(() => (doctors ?? []).slice(0, 6), [doctors]);
+
+  const unreadRxCount = usePrescriptionBadge();
 
   const [corpModalVisible, setCorpModalVisible] = useState(false);
   const [corpCode, setCorpCode] = useState("");
@@ -549,8 +552,15 @@ export default function HomeScreen() {
             <Text style={styles.quickText}>Music</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.quickCard} onPress={() => router.push("/(tabs)/prescriptions")}>
-            <View style={[styles.quickIcon, { backgroundColor: "#E8F5E9" }]}>
-              <Ionicons name="receipt-outline" size={22} color="#2E7D32" />
+            <View style={{ position: "relative" }}>
+              <View style={[styles.quickIcon, { backgroundColor: "#E8F5E9" }]}>
+                <Ionicons name="receipt-outline" size={22} color="#2E7D32" />
+              </View>
+              {unreadRxCount > 0 ? (
+                <View style={styles.rxBadge}>
+                  <Text style={styles.rxBadgeText}>{unreadRxCount > 9 ? "9+" : unreadRxCount}</Text>
+                </View>
+              ) : null}
             </View>
             <Text style={styles.quickText}>Prescriptions</Text>
           </TouchableOpacity>
@@ -720,6 +730,8 @@ const styles = StyleSheet.create({
   quickCard: { flex: 1, backgroundColor: "#fff", borderRadius: 16, padding: 16, alignItems: "center", gap: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   quickIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   quickText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, textAlign: "center" },
+  rxBadge: { position: "absolute", top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: "#E53935", alignItems: "center", justifyContent: "center", paddingHorizontal: 3, borderWidth: 1.5, borderColor: "#fff" },
+  rxBadgeText: { fontSize: 10, fontFamily: "Inter_700Bold", color: "#fff", lineHeight: 13 },
   apptList: { gap: 10, marginBottom: 24 },
   apptCard: {
     backgroundColor: "#fff", borderRadius: 16, overflow: "hidden",
