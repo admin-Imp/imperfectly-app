@@ -269,6 +269,115 @@ function setupErrorHandler(app: express.Application) {
 
   configureExpoAndLanding(app);
 
+  // ── patient_documents: migrate file_data → file_url ──────────────────────
+  // Must run before routes are registered so Drizzle's `file_url` column
+  // reference never hits a missing-column error at runtime.
+  try {
+    interface DocBackfillRow { id: number; doctor_id: number; private_patient_id: number; file_name: string; file_data: string; }
+    interface CountRow { cnt: string | number; }
+    interface RelocateRow { id: number; file_url: string; }
+
+    // 1. Add file_url column (nullable initially so we can backfill first)
+    await db.execute(sql`
+      ALTER TABLE patient_documents
+        ADD COLUMN IF NOT EXISTS file_url TEXT
+    `);
+
+    // 2. Backfill: only if file_data column still exists (idempotent — skipped
+    //    on subsequent boots once it has already been dropped).
+    const colCheckResult = await db.execute(sql`
+      SELECT 1 FROM information_schema.columns
+      WHERE table_name = 'patient_documents' AND column_name = 'file_data'
+      LIMIT 1
+    `);
+    const fileDataExists = colCheckResult.rows.length > 0;
+
+    if (fileDataExists) {
+      const pendingResult = await db.execute(sql`
+        SELECT id, doctor_id, private_patient_id, file_name, file_data
+        FROM patient_documents
+        WHERE file_url IS NULL AND file_data IS NOT NULL
+      `);
+      const pendingRows = pendingResult.rows as DocBackfillRow[];
+
+      let failCount = 0;
+      if (pendingRows.length > 0) {
+        log(`[migrate] backfilling ${pendingRows.length} patient_documents rows to disk`);
+        const privateDir = path.join(process.cwd(), "private-docs");
+        fs.mkdirSync(privateDir, { recursive: true });
+
+        for (const row of pendingRows) {
+          try {
+            const ext = String(row.file_name ?? "bin").split(".").pop() ?? "bin";
+            const safeExt = ext.replace(/[^a-z0-9]/gi, "").slice(0, 10);
+            const diskName = `doc_${row.doctor_id}_${row.private_patient_id}_${row.id}.${safeExt}`;
+            const diskPath = path.join(privateDir, diskName);
+            const raw: string = row.file_data ?? "";
+            const rawBase64 = raw.includes(",") ? raw.split(",")[1] : raw;
+            fs.writeFileSync(diskPath, Buffer.from(rawBase64, "base64"));
+            const fileUrl = `private-docs/${diskName}`;
+            await db.execute(sql`
+              UPDATE patient_documents SET file_url = ${fileUrl} WHERE id = ${row.id}
+            `);
+          } catch (rowErr: unknown) {
+            failCount++;
+            log(`[migrate] failed to migrate document row ${row.id}:`, rowErr instanceof Error ? rowErr.message : rowErr);
+          }
+        }
+        log("[migrate] patient_documents backfill complete");
+      }
+
+      // 3. Only drop file_data / enforce NOT NULL when every row is successfully migrated.
+      //    Skip if any row failed — preserves source data for a retry on next boot.
+      if (failCount === 0) {
+        const remainingResult = await db.execute(sql`
+          SELECT COUNT(*) AS cnt FROM patient_documents WHERE file_url IS NULL
+        `);
+        const remainingCount = Number((remainingResult.rows[0] as CountRow).cnt ?? 0);
+        if (remainingCount === 0) {
+          await db.execute(sql`ALTER TABLE patient_documents DROP COLUMN IF EXISTS file_data`);
+          await db.execute(sql`ALTER TABLE patient_documents ALTER COLUMN file_url SET NOT NULL`);
+          log("[migrate] patient_documents.file_data dropped; file_url set NOT NULL");
+        } else {
+          log(`[migrate] WARNING: ${remainingCount} rows still have no file_url — skipping file_data drop`);
+        }
+      } else {
+        log(`[migrate] WARNING: ${failCount} rows failed backfill — retaining file_data column for retry`);
+      }
+    }
+
+    // 4. Relocate any files still under uploads/documents/ (old public path)
+    //    to private-docs/ so they are no longer served by express.static.
+    const publicResult = await db.execute(sql`
+      SELECT id, file_url FROM patient_documents
+      WHERE file_url LIKE '/uploads/documents/%' OR file_url LIKE 'uploads/documents/%'
+    `);
+    const publicRows = publicResult.rows as RelocateRow[];
+    if (publicRows.length > 0) {
+      log(`[migrate] relocating ${publicRows.length} patient_documents files to private-docs/`);
+      const privateDir = path.join(process.cwd(), "private-docs");
+      fs.mkdirSync(privateDir, { recursive: true });
+      for (const row of publicRows) {
+        try {
+          const oldRelative = row.file_url.replace(/^\//, "");
+          const oldPath = path.join(process.cwd(), oldRelative);
+          const diskName = path.basename(oldPath);
+          const newPath = path.join(privateDir, diskName);
+          if (fs.existsSync(oldPath)) fs.renameSync(oldPath, newPath);
+          const newUrl = `private-docs/${diskName}`;
+          await db.execute(sql`UPDATE patient_documents SET file_url = ${newUrl} WHERE id = ${row.id}`);
+        } catch (rowErr: unknown) {
+          log(`[migrate] failed to relocate doc row ${row.id}:`, rowErr instanceof Error ? rowErr.message : rowErr);
+        }
+      }
+      log("[migrate] relocation complete");
+    }
+
+    log("[migrate] patient_documents.file_url ready");
+  } catch (e: unknown) {
+    log("[migrate] patient_documents migration error:", e instanceof Error ? e.message : e);
+  }
+
   const server = await registerRoutes(app);
 
   setupErrorHandler(app);

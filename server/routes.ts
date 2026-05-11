@@ -1489,7 +1489,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (isNaN(docId)) return res.status(400).json({ error: "Invalid id" });
       const doc = await storage.getPatientDocumentByIdForUser(docId, userId);
       if (!doc) return res.status(404).json({ error: "Document not found" });
-      res.json({ title: doc.title, fileName: doc.fileName, fileType: doc.fileType, fileData: doc.fileData });
+      if (!doc.fileUrl) return res.status(409).json({ error: "Document has no file path — migration may be incomplete" });
+      const privateRoot = path.join(process.cwd(), "private-docs") + path.sep;
+      const diskPath = path.resolve(process.cwd(), doc.fileUrl.replace(/^\//, ""));
+      if (!diskPath.startsWith(privateRoot)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      if (!fs.existsSync(diskPath)) return res.status(404).json({ error: "File not found on disk" });
+      res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(doc.fileName)}"`);
+      res.setHeader("Content-Type", doc.fileType);
+      res.sendFile(diskPath);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 
@@ -1540,7 +1549,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!allowed.includes(fileType)) {
         return res.status(400).json({ error: "Only PDF, PNG and JPEG are allowed" });
       }
-      const doc = await storage.createPatientDocument({ privatePatientId, doctorId, title, fileName, fileType, fileData });
+      const ext = fileName.split(".").pop() ?? "bin";
+      const safeExt = ext.replace(/[^a-z0-9]/gi, "").slice(0, 10);
+      const diskName = `doc_${doctorId}_${privatePatientId}_${Date.now()}.${safeExt}`;
+      const privateDir = path.join(process.cwd(), "private-docs");
+      fs.mkdirSync(privateDir, { recursive: true });
+      const diskPath = path.join(privateDir, diskName);
+      const rawBase64 = fileData.includes(",") ? fileData.split(",")[1] : fileData;
+      fs.writeFileSync(diskPath, Buffer.from(rawBase64, "base64"));
+      const fileUrl = `private-docs/${diskName}`;
+      const doc = await storage.createPatientDocument({ privatePatientId, doctorId, title, fileName, fileType, fileUrl });
       res.status(201).json({
         id: doc.id, title: doc.title, fileName: doc.fileName, fileType: doc.fileType, createdAt: doc.createdAt,
       });
@@ -1567,7 +1585,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!owned) return res.status(403).json({ error: "Patient not found" });
       const doc = await storage.getPatientDocumentByIdForDoctor(docId, privatePatientId, doctorId);
       if (!doc) return res.status(404).json({ error: "Document not found" });
-      res.json({ title: doc.title, fileName: doc.fileName, fileType: doc.fileType, fileData: doc.fileData });
+      if (!doc.fileUrl) return res.status(409).json({ error: "Document has no file path — migration may be incomplete" });
+      const privateRoot = path.join(process.cwd(), "private-docs") + path.sep;
+      const diskPath = path.resolve(process.cwd(), doc.fileUrl.replace(/^\//, ""));
+      if (!diskPath.startsWith(privateRoot)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      if (!fs.existsSync(diskPath)) return res.status(404).json({ error: "File not found on disk" });
+      res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(doc.fileName)}"`);
+      res.setHeader("Content-Type", doc.fileType);
+      res.sendFile(diskPath);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 
@@ -1579,7 +1606,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (isNaN(privatePatientId) || isNaN(docId)) return res.status(400).json({ error: "Invalid id" });
       const owned = await storage.isPrivatePatientOwnedByDoctor(privatePatientId, doctorId);
       if (!owned) return res.status(403).json({ error: "Patient not found" });
+      const doc = await storage.getPatientDocumentByIdForDoctor(docId, privatePatientId, doctorId);
       await storage.deletePatientDocument(docId, doctorId);
+      if (doc?.fileUrl) {
+        try {
+          const privateRoot = path.join(process.cwd(), "private-docs") + path.sep;
+          const diskPath = path.resolve(process.cwd(), doc.fileUrl.replace(/^\//, ""));
+          if (diskPath.startsWith(privateRoot) && fs.existsSync(diskPath)) fs.unlinkSync(diskPath);
+        } catch { }
+      }
       res.status(204).send();
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });

@@ -3004,7 +3004,7 @@ export const storage = {
     title: string;
     fileName: string;
     fileType: string;
-    fileData: string;
+    fileUrl: string;
   }): Promise<PatientDocument> {
     const [doc] = await db.insert(patientDocuments).values(data).returning();
     return doc;
@@ -3013,7 +3013,7 @@ export const storage = {
   async getPatientDocumentsByPrivatePatient(
     privatePatientId: number,
     doctorId: number
-  ): Promise<Omit<PatientDocument, "fileData">[]> {
+  ): Promise<Omit<PatientDocument, "fileUrl">[]> {
     return db
       .select({
         id: patientDocuments.id,
@@ -3054,7 +3054,7 @@ export const storage = {
     return doc ?? null;
   },
 
-  async getPatientDocumentsByUserId(userId: string): Promise<Omit<PatientDocument, "fileData">[]> {
+  async getPatientDocumentsByUserId(userId: string): Promise<Omit<PatientDocument, "fileUrl">[]> {
     const linked = await db
       .select({ id: expertPrivatePatients.id })
       .from(expertPrivatePatients)

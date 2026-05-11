@@ -18,6 +18,7 @@ import { Asset } from "expo-asset";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
+import { getAuthToken } from "@/lib/auth-token";
 import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 
 const LOCK_KEY = "portal_lock_password_v1";
@@ -971,26 +972,38 @@ function PatientDocumentsTab() {
 
   const isLoading = docsLoading || wsLoading;
 
-  async function fetchDocData(docId: number): Promise<{ title: string; fileName: string; fileType: string; fileData: string }> {
-    const url = new URL(`/api/patient/documents/${docId}/download`, getApiUrl()).toString();
-    return (await apiRequest("GET", url)) as any;
+  async function streamDocToLocalFile(docId: number, cacheKey: string, knownFileType: string): Promise<{ uri: string; fileType: string; fileName: string }> {
+    const apiUrl = new URL(`/api/patient/documents/${docId}/download`, getApiUrl()).toString();
+    const token = getAuthToken();
+    if (Platform.OS === "web") {
+      const resp = await fetch(apiUrl, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" });
+      if (!resp.ok) throw new Error(`${resp.status}: ${resp.statusText}`);
+      const contentDisposition = resp.headers.get("Content-Disposition") ?? "";
+      const nameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
+      const fileName = nameMatch?.[1] ? decodeURIComponent(nameMatch[1]) : `document_${docId}`;
+      const fileType = resp.headers.get("Content-Type") ?? knownFileType;
+      const blob = await resp.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      return { uri: blobUrl, fileType, fileName };
+    }
+    const localUri = `${FileSystem.cacheDirectory ?? ""}${cacheKey}`;
+    const { uri } = await FileSystem.downloadAsync(apiUrl, localUri, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    return { uri, fileType: knownFileType, fileName: cacheKey };
   }
 
   async function viewDoc(doc: PatientDocItem) {
     setViewingDoc(doc.id);
     try {
-      const result = await fetchDocData(doc.id);
-      const dataUrl = `data:${result.fileType};base64,${result.fileData}`;
+      const cacheKey = `doc_view_${doc.id}.${doc.fileName.split(".").pop() ?? "bin"}`;
+      const { uri, fileType, fileName } = await streamDocToLocalFile(doc.id, cacheKey, doc.fileType);
       if (Platform.OS === "web") {
-        setViewer({ title: doc.title, url: dataUrl, isImage: result.fileType.startsWith("image/") });
+        setViewer({ title: doc.title, url: uri, isImage: fileType.startsWith("image/") });
+      } else if (fileType.startsWith("image/")) {
+        setViewer({ title: doc.title, url: uri, isImage: true });
       } else {
-        const localUri = (FileSystem.cacheDirectory ?? "") + result.fileName;
-        await FileSystem.writeAsStringAsync(localUri, result.fileData, { encoding: FileSystem.EncodingType.Base64 });
-        if (result.fileType.startsWith("image/")) {
-          setViewer({ title: doc.title, url: localUri, isImage: true });
-        } else {
-          await Linking.openURL(localUri);
-        }
+        await Linking.openURL(uri);
       }
     } catch (e: any) {
       Alert.alert("Error", "Could not open file.");
@@ -1002,16 +1015,15 @@ function PatientDocumentsTab() {
   async function downloadDoc(doc: PatientDocItem) {
     setDownloading(doc.id);
     try {
-      const result = await fetchDocData(doc.id);
+      const cacheKey = `doc_dl_${doc.id}.${doc.fileName.split(".").pop() ?? "bin"}`;
+      const { uri, fileType, fileName } = await streamDocToLocalFile(doc.id, cacheKey, doc.fileType);
       if (Platform.OS === "web") {
         const link = document.createElement("a");
-        link.href = `data:${result.fileType};base64,${result.fileData}`;
-        link.download = result.fileName;
+        link.href = uri; link.download = doc.fileName;
         document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        URL.revokeObjectURL(uri);
       } else {
-        const localUri = (FileSystem.cacheDirectory ?? "") + result.fileName;
-        await FileSystem.writeAsStringAsync(localUri, result.fileData, { encoding: FileSystem.EncodingType.Base64 });
-        await Sharing.shareAsync(localUri, { mimeType: result.fileType, dialogTitle: doc.title });
+        await Sharing.shareAsync(uri, { mimeType: fileType, dialogTitle: doc.title });
       }
     } catch (e: any) {
       Alert.alert("Error", e.message);

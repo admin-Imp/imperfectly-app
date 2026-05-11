@@ -18,6 +18,7 @@ import { Asset } from "expo-asset";
 import Colors from "@/constants/colors";
 import { apiRequest, getApiUrl } from "@/lib/query-client";
 import AppointmentNotesModal, { type ApptNoteMode } from "./AppointmentNotesModal";
+import { getAuthToken } from "@/lib/auth-token";
 
 const TABS = ["Personal Details", "Appointments", "MH History", "Medical History", "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents", "Package"] as const;
 type Tab = typeof TABS[number];
@@ -1764,35 +1765,34 @@ function DocumentsTab({ patient }: { patient: PrivatePatient }) {
     if (downloadingId !== null) return;
     setDownloadingId(doc.id);
     try {
-      const url = new URL(
+      const apiUrl = new URL(
         `/api/expert/private-patients/${patient.id}/documents/${doc.id}/download`,
         getApiUrl()
       ).toString();
-      const data = await apiRequest<{ title: string; fileName: string; fileType: string; fileData: string }>("GET", url);
+      const token = getAuthToken();
+      const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
 
       if (Platform.OS === "web") {
-        const byteChars = atob(data.fileData);
-        const byteNums = new Array(byteChars.length);
-        for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
-        const blob = new Blob([new Uint8Array(byteNums)], { type: data.fileType });
+        const resp = await fetch(apiUrl, { headers: authHeaders, credentials: "include" });
+        if (!resp.ok) throw new Error(`${resp.status}: ${resp.statusText}`);
+        const fileType = resp.headers.get("Content-Type") ?? "application/octet-stream";
+        const blob = await resp.blob();
         const blobUrl = URL.createObjectURL(blob);
         const a = document.createElement("a");
-        a.href = blobUrl; a.download = data.fileName; a.target = "_blank";
+        a.href = blobUrl; a.download = doc.fileName;
         document.body.appendChild(a); a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(blobUrl);
         return;
       }
 
-      const ext = data.fileName.split(".").pop() ?? "bin";
+      const ext = doc.fileName.split(".").pop() ?? "bin";
       const localPath = `${FileSystem.cacheDirectory}doc_${doc.id}.${ext}`;
-      await FileSystem.writeAsStringAsync(localPath, data.fileData, {
-        encoding: FileSystem.EncodingType.Base64,
-      });
+      const { uri } = await FileSystem.downloadAsync(apiUrl, localPath, { headers: authHeaders });
       if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(localPath, { mimeType: data.fileType, UTI: data.fileType });
+        await Sharing.shareAsync(uri, { mimeType: doc.fileType, UTI: doc.fileType });
       } else {
-        Alert.alert("Saved", localPath);
+        Alert.alert("Saved", uri);
       }
     } catch (e: any) {
       Alert.alert("Error", e.message ?? "Could not open document.");

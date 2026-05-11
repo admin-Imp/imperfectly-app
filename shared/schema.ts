@@ -489,7 +489,7 @@ export const patientDocuments = pgTable("patient_documents", {
   title: text("title").notNull(),
   fileName: text("file_name").notNull(),
   fileType: text("file_type").notNull(),
-  fileData: text("file_data").notNull(),
+  fileUrl: text("file_url").notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
