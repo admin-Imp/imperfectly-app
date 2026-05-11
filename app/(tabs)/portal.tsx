@@ -920,9 +920,15 @@ type SharedWorksheetItem = {
   expertName: string;
 };
 
+type DocViewer = { title: string; url: string; isImage: boolean } | null;
+
 function PatientDocumentsTab() {
+  const insets = useSafeAreaInsets();
   const [downloading, setDownloading] = useState<number | null>(null);
-  const [openingWs, setOpeningWs] = useState<number | null>(null);
+  const [downloadingWs, setDownloadingWs] = useState<number | null>(null);
+  const [viewingDoc, setViewingDoc] = useState<number | null>(null);
+  const [viewingWs, setViewingWs] = useState<number | null>(null);
+  const [viewer, setViewer] = useState<DocViewer>(null);
 
   const { data: docs = [], isLoading: docsLoading } = useQuery<PatientDocItem[]>({
     queryKey: ["/api/patient/documents"],
@@ -934,25 +940,46 @@ function PatientDocumentsTab() {
 
   const isLoading = docsLoading || wsLoading;
 
-  async function openDoc(doc: PatientDocItem) {
+  async function fetchDocData(docId: number): Promise<{ title: string; fileName: string; fileType: string; fileData: string }> {
+    const url = new URL(`/api/patient/documents/${docId}/download`, getApiUrl()).toString();
+    return (await apiRequest("GET", url)) as any;
+  }
+
+  async function viewDoc(doc: PatientDocItem) {
+    setViewingDoc(doc.id);
+    try {
+      const result = await fetchDocData(doc.id);
+      const dataUrl = `data:${result.fileType};base64,${result.fileData}`;
+      if (Platform.OS === "web") {
+        setViewer({ title: doc.title, url: dataUrl, isImage: result.fileType.startsWith("image/") });
+      } else {
+        const localUri = (FileSystem.cacheDirectory ?? "") + result.fileName;
+        await FileSystem.writeAsStringAsync(localUri, result.fileData, { encoding: FileSystem.EncodingType.Base64 });
+        if (result.fileType.startsWith("image/")) {
+          setViewer({ title: doc.title, url: localUri, isImage: true });
+        } else {
+          await Linking.openURL(localUri);
+        }
+      }
+    } catch (e: any) {
+      Alert.alert("Error", "Could not open file.");
+    } finally {
+      setViewingDoc(null);
+    }
+  }
+
+  async function downloadDoc(doc: PatientDocItem) {
     setDownloading(doc.id);
     try {
-      const url = new URL(`/api/patient/documents/${doc.id}/download`, getApiUrl()).toString();
-      const result = (await apiRequest("GET", url)) as {
-        title: string; fileName: string; fileType: string; fileData: string;
-      };
+      const result = await fetchDocData(doc.id);
       if (Platform.OS === "web") {
         const link = document.createElement("a");
         link.href = `data:${result.fileType};base64,${result.fileData}`;
         link.download = result.fileName;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
       } else {
         const localUri = (FileSystem.cacheDirectory ?? "") + result.fileName;
-        await FileSystem.writeAsStringAsync(localUri, result.fileData, {
-          encoding: FileSystem.EncodingType.Base64,
-        });
+        await FileSystem.writeAsStringAsync(localUri, result.fileData, { encoding: FileSystem.EncodingType.Base64 });
         await Sharing.shareAsync(localUri, { mimeType: result.fileType, dialogTitle: doc.title });
       }
     } catch (e: any) {
@@ -962,8 +989,31 @@ function PatientDocumentsTab() {
     }
   }
 
-  async function openWorksheet(ws: SharedWorksheetItem) {
-    setOpeningWs(ws.id);
+  async function viewWorksheet(ws: SharedWorksheetItem) {
+    setViewingWs(ws.id);
+    try {
+      const url = new URL(`/api/worksheets/${ws.id}/download`, getApiUrl()).toString();
+      if (Platform.OS === "web") {
+        setViewer({ title: ws.title, url, isImage: ws.fileType.startsWith("image/") });
+      } else {
+        const ext = ws.fileName.split(".").pop() ?? "pdf";
+        const localUri = `${FileSystem.cacheDirectory ?? ""}ws_view_${ws.id}.${ext}`;
+        const { uri } = await FileSystem.downloadAsync(url, localUri);
+        if (ws.fileType.startsWith("image/")) {
+          setViewer({ title: ws.title, url: uri, isImage: true });
+        } else {
+          await Linking.openURL(uri);
+        }
+      }
+    } catch (e: any) {
+      Alert.alert("Error", "Could not open worksheet.");
+    } finally {
+      setViewingWs(null);
+    }
+  }
+
+  async function downloadWorksheet(ws: SharedWorksheetItem) {
+    setDownloadingWs(ws.id);
     try {
       const url = new URL(`/api/worksheets/${ws.id}/download`, getApiUrl()).toString();
       if (Platform.OS === "web") {
@@ -972,14 +1022,14 @@ function PatientDocumentsTab() {
         document.body.appendChild(a); a.click(); document.body.removeChild(a);
       } else {
         const ext = ws.fileName.split(".").pop() ?? "pdf";
-        const localUri = `${FileSystem.cacheDirectory ?? ""}ws_${ws.id}.${ext}`;
+        const localUri = `${FileSystem.cacheDirectory ?? ""}ws_dl_${ws.id}.${ext}`;
         const { uri } = await FileSystem.downloadAsync(url, localUri);
         await Sharing.shareAsync(uri, { mimeType: ws.fileType, dialogTitle: ws.title });
       }
     } catch (e: any) {
-      Alert.alert("Error", "Could not open worksheet.");
+      Alert.alert("Error", "Could not download worksheet.");
     } finally {
-      setOpeningWs(null);
+      setDownloadingWs(null);
     }
   }
 
@@ -1014,85 +1064,183 @@ function PatientDocumentsTab() {
     );
   }
 
-  const cardStyle = {
-    backgroundColor: "#fff", borderRadius: 16, marginBottom: 12,
-    flexDirection: "row" as const, alignItems: "center" as const, padding: 14,
-    shadowColor: "#000", shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
-  };
-
-  return (
-    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
-      {docs.map(doc => (
-        <TouchableOpacity key={doc.id} onPress={() => openDoc(doc)} activeOpacity={0.8} style={cardStyle}>
-          <View style={{
-            width: 44, height: 44, borderRadius: 12,
-            backgroundColor: Colors.primary + "15",
-            alignItems: "center", justifyContent: "center", marginRight: 12,
-          }}>
+  function DocCard({ doc }: { doc: PatientDocItem }) {
+    return (
+      <View style={docStyles.card}>
+        <View style={docStyles.cardTop}>
+          <View style={[docStyles.iconBox, { backgroundColor: Colors.primary + "15" }]}>
             <Ionicons name={docIcon(doc.fileType)} size={22} color={Colors.primary} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary }} numberOfLines={1}>
-              {doc.title}
-            </Text>
-            <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 }}>
-              {docLabel(doc.fileType)} · {format(parseISO(doc.createdAt), "d MMM yyyy")}
-            </Text>
+            <Text style={docStyles.cardTitle} numberOfLines={1}>{doc.title}</Text>
+            <Text style={docStyles.cardMeta}>{docLabel(doc.fileType)} · {format(parseISO(doc.createdAt), "d MMM yyyy")}</Text>
           </View>
-          {downloading === doc.id ? (
-            <ActivityIndicator color={Colors.primary} size="small" />
-          ) : (
-            <Ionicons name="download-outline" size={20} color={Colors.primary} />
-          )}
-        </TouchableOpacity>
-      ))}
+        </View>
+        <View style={docStyles.actions}>
+          <TouchableOpacity
+            style={[docStyles.actionBtn, { borderColor: Colors.primary + "50", backgroundColor: Colors.primary + "0C" }]}
+            onPress={() => viewDoc(doc)}
+            activeOpacity={0.75}
+            disabled={viewingDoc === doc.id}
+          >
+            {viewingDoc === doc.id
+              ? <ActivityIndicator size="small" color={Colors.primary} />
+              : <><Ionicons name="eye-outline" size={15} color={Colors.primary} /><Text style={[docStyles.actionTxt, { color: Colors.primary }]}>View</Text></>
+            }
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[docStyles.actionBtn, { borderColor: "#6B7280", backgroundColor: "#6B728010" }]}
+            onPress={() => downloadDoc(doc)}
+            activeOpacity={0.75}
+            disabled={downloading === doc.id}
+          >
+            {downloading === doc.id
+              ? <ActivityIndicator size="small" color="#6B7280" />
+              : <><Ionicons name="download-outline" size={15} color="#6B7280" /><Text style={[docStyles.actionTxt, { color: "#6B7280" }]}>Download</Text></>
+            }
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
 
-      {worksheets.length > 0 && (
-        <>
-          {docs.length > 0 && (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginVertical: 14 }}>
-              <View style={{ flex: 1, height: 1, backgroundColor: "#E5E7EB" }} />
-              <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.7 }}>
-                Worksheets
-              </Text>
-              <View style={{ flex: 1, height: 1, backgroundColor: "#E5E7EB" }} />
+  function WsCard({ ws }: { ws: SharedWorksheetItem }) {
+    return (
+      <View style={docStyles.card}>
+        <View style={docStyles.cardTop}>
+          <View style={[docStyles.iconBox, { backgroundColor: "#F59E0B20" }]}>
+            <Ionicons name="layers-outline" size={22} color="#F59E0B" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={docStyles.cardTitle} numberOfLines={1}>{ws.title}</Text>
+            <Text style={docStyles.cardMeta}>Worksheet · {format(parseISO(ws.sharedAt), "d MMM yyyy")}</Text>
+            {!!ws.expertName && (
+              <Text style={docStyles.cardFrom} numberOfLines={1}>From {ws.expertName}</Text>
+            )}
+          </View>
+        </View>
+        <View style={docStyles.actions}>
+          <TouchableOpacity
+            style={[docStyles.actionBtn, { borderColor: "#F59E0B80", backgroundColor: "#F59E0B10" }]}
+            onPress={() => viewWorksheet(ws)}
+            activeOpacity={0.75}
+            disabled={viewingWs === ws.id}
+          >
+            {viewingWs === ws.id
+              ? <ActivityIndicator size="small" color="#F59E0B" />
+              : <><Ionicons name="eye-outline" size={15} color="#F59E0B" /><Text style={[docStyles.actionTxt, { color: "#F59E0B" }]}>View</Text></>
+            }
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[docStyles.actionBtn, { borderColor: "#6B7280", backgroundColor: "#6B728010" }]}
+            onPress={() => downloadWorksheet(ws)}
+            activeOpacity={0.75}
+            disabled={downloadingWs === ws.id}
+          >
+            {downloadingWs === ws.id
+              ? <ActivityIndicator size="small" color="#6B7280" />
+              : <><Ionicons name="download-outline" size={15} color="#6B7280" /><Text style={[docStyles.actionTxt, { color: "#6B7280" }]}>Download</Text></>
+            }
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
+        {docs.map(doc => <DocCard key={doc.id} doc={doc} />)}
+
+        {worksheets.length > 0 && (
+          <>
+            {docs.length > 0 && (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginVertical: 14 }}>
+                <View style={{ flex: 1, height: 1, backgroundColor: "#E5E7EB" }} />
+                <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.7 }}>
+                  Worksheets
+                </Text>
+                <View style={{ flex: 1, height: 1, backgroundColor: "#E5E7EB" }} />
+              </View>
+            )}
+            {worksheets.map(ws => <WsCard key={ws.id} ws={ws} />)}
+          </>
+        )}
+      </ScrollView>
+
+      {/* Viewer Modal */}
+      <Modal visible={!!viewer} animationType="slide" transparent={false} onRequestClose={() => setViewer(null)} statusBarTranslucent>
+        <View style={{ flex: 1, backgroundColor: "#000" }}>
+          <View style={{
+            flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+            paddingTop: Platform.OS === "web" ? 67 : insets.top + 14,
+            paddingHorizontal: 16, paddingBottom: 14,
+            backgroundColor: "#111",
+          }}>
+            <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff", flex: 1 }} numberOfLines={1}>
+              {viewer?.title ?? ""}
+            </Text>
+            <TouchableOpacity onPress={() => setViewer(null)} activeOpacity={0.75}
+              style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: "#ffffff20", alignItems: "center", justifyContent: "center", marginLeft: 12 }}>
+              <Ionicons name="close" size={20} color="#fff" />
+            </TouchableOpacity>
+          </View>
+          {viewer?.isImage ? (
+            <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#000" }}>
+              <Image
+                source={{ uri: viewer.url }}
+                style={{ width: "100%", height: "100%" }}
+                resizeMode="contain"
+              />
+            </View>
+          ) : Platform.OS === "web" && viewer ? (
+            // @ts-ignore
+            <iframe src={viewer.url} style={{ flex: 1, border: "none", width: "100%", height: "100%" }} title={viewer.title} />
+          ) : (
+            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ color: "#aaa", fontFamily: "Inter_400Regular", fontSize: 14 }}>Opening with system viewer…</Text>
             </View>
           )}
-          {worksheets.map(ws => (
-            <TouchableOpacity key={ws.id} onPress={() => openWorksheet(ws)} activeOpacity={0.8} style={cardStyle}>
-              <View style={{
-                width: 44, height: 44, borderRadius: 12,
-                backgroundColor: "#F59E0B20",
-                alignItems: "center", justifyContent: "center", marginRight: 12,
-              }}>
-                <Ionicons name="layers-outline" size={22} color="#F59E0B" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary }} numberOfLines={1}>
-                  {ws.title}
-                </Text>
-                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 }}>
-                  Worksheet · {format(parseISO(ws.sharedAt), "d MMM yyyy")}
-                </Text>
-                {!!ws.expertName && (
-                  <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 1 }} numberOfLines={1}>
-                    From {ws.expertName}
-                  </Text>
-                )}
-              </View>
-              {openingWs === ws.id ? (
-                <ActivityIndicator color="#F59E0B" size="small" />
-              ) : (
-                <Ionicons name="download-outline" size={20} color="#F59E0B" />
-              )}
-            </TouchableOpacity>
-          ))}
-        </>
-      )}
-    </ScrollView>
+        </View>
+      </Modal>
+    </>
   );
 }
+
+const docStyles = StyleSheet.create({
+  card: {
+    backgroundColor: "#fff", borderRadius: 16, marginBottom: 12,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
+    overflow: "hidden",
+  },
+  cardTop: {
+    flexDirection: "row", alignItems: "center", padding: 14, gap: 12,
+  },
+  iconBox: {
+    width: 44, height: 44, borderRadius: 12,
+    alignItems: "center", justifyContent: "center",
+  },
+  cardTitle: {
+    fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary,
+  },
+  cardMeta: {
+    fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2,
+  },
+  cardFrom: {
+    fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 1,
+  },
+  actions: {
+    flexDirection: "row", gap: 10, paddingHorizontal: 14, paddingBottom: 14,
+  },
+  actionBtn: {
+    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center",
+    gap: 5, paddingVertical: 9, borderRadius: 10, borderWidth: 1.5,
+  },
+  actionTxt: {
+    fontSize: 13, fontFamily: "Inter_600SemiBold",
+  },
+});
 
 export default function PortalScreen() {
   const insets = useSafeAreaInsets();
