@@ -32,6 +32,7 @@ type RxItem = {
   investigationsAdvised: string | null;
   therapyAdvised: string | null;
   nextFollowUp: string | null;
+  lastNotifiedAt: string | null;
   createdAt: string;
   updatedAt: string;
   doctorName: string | null;
@@ -311,6 +312,9 @@ function RxDetailModal({ rx, onClose }: { rx: RxItem; onClose: () => void }) {
             <DetailRow label="Type" value={rx.consultationType} />
             {rx.doctorName ? <DetailRow label="Doctor" value={rx.doctorName} /> : null}
             {rx.doctorExpertType ? <DetailRow label="Specialty" value={rx.doctorExpertType} /> : null}
+            {rx.lastNotifiedAt ? (
+              <DetailRow label="Notified" value={`Email sent ${format(new Date(rx.lastNotifiedAt), "dd MMM yyyy, hh:mm a")}`} />
+            ) : null}
           </View>
           {vitals && Object.values(vitals).some(Boolean) ? (
             <View style={styles.sectionCard}>
@@ -474,6 +478,14 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
                       <Text style={styles.rxFollowUpText} numberOfLines={1}>Follow-up: {item.nextFollowUp}</Text>
                     </View>
                   ) : null}
+                  {item.lastNotifiedAt ? (
+                    <View style={[styles.rxNotifiedRow, { marginTop: 4 }]}>
+                      <Ionicons name="mail-outline" size={13} color="#4CAF50" />
+                      <Text style={styles.rxNotifiedText} numberOfLines={1}>
+                        Email sent {format(new Date(item.lastNotifiedAt), "dd MMM yyyy, hh:mm a")}
+                      </Text>
+                    </View>
+                  ) : null}
                 </TouchableOpacity>
 
                 {/* Footer actions — independent press targets */}
@@ -558,6 +570,8 @@ const styles = StyleSheet.create({
   rxCardMeds: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, flex: 1 },
   rxFollowUpRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   rxFollowUpText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, flex: 1 },
+  rxNotifiedRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  rxNotifiedText: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#4CAF50", flex: 1 },
 
   rxCardFooterActions: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: Colors.borderLight, marginTop: 4 },
   footerBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 9, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primary + "10" },

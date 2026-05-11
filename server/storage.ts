@@ -2804,6 +2804,7 @@ export const storage = {
         investigationsAdvised: prescriptions.investigationsAdvised,
         therapyAdvised: prescriptions.therapyAdvised,
         nextFollowUp: prescriptions.nextFollowUp,
+        lastNotifiedAt: prescriptions.lastNotifiedAt,
         createdAt: prescriptions.createdAt,
         updatedAt: prescriptions.updatedAt,
         doctorName: doctors.name,
@@ -2861,6 +2862,12 @@ export const storage = {
       .where(and(eq(prescriptions.id, id), eq(prescriptions.doctorId, doctorId)))
       .returning();
     return row ?? null;
+  },
+
+  async markPrescriptionNotified(id: number) {
+    await db.update(prescriptions)
+      .set({ lastNotifiedAt: new Date() })
+      .where(eq(prescriptions.id, id));
   },
 
   async createCaseReport(data: {

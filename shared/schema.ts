@@ -468,6 +468,7 @@ export const prescriptions = pgTable("prescriptions", {
   investigationsAdvised: text("investigations_advised"),
   therapyAdvised: text("therapy_advised"),
   nextFollowUp: text("next_follow_up"),
+  lastNotifiedAt: timestamp("last_notified_at"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

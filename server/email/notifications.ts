@@ -381,6 +381,9 @@ export function notifyPrescriptionSubmitted(args: {
         html: tpl.html,
         text: tpl.text,
       });
+      if (result.ok) {
+        await storage.markPrescriptionNotified(args.prescriptionId);
+      }
       return result;
     })(),
     "email:prescription-submitted",
