@@ -2798,7 +2798,7 @@ export const storage = {
       .where(
         and(
           inArray(prescriptions.privatePatientId, patientIds),
-          inArray(prescriptions.status, ["submitted", "approved"]),
+          eq(prescriptions.status, "approved"),
         ),
       )
       .orderBy(desc(prescriptions.createdAt));
