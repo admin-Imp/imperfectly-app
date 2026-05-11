@@ -5586,14 +5586,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doctorId = (req as any).doctorId as number;
       const patientId = parseInt(req.params.patientId, 10);
       if (isNaN(patientId)) return res.status(400).json({ error: "Invalid patient id" });
-      const owned = await storage.isPrivatePatientOwnedByDoctor(patientId, doctorId);
-      if (!owned) return res.status(403).json({ error: "Access denied" });
-      const { type, title, description, worksheetId, repetition, quantity, frequency, linkedUserId } = req.body;
+      // Fetch the private patient to get linkedUserId server-side (never trust client-provided value)
+      const privatePatient = await storage.getPrivatePatientById(patientId, doctorId);
+      if (!privatePatient) return res.status(403).json({ error: "Access denied" });
+      const { type, title, description, worksheetId, repetition, quantity, frequency } = req.body;
       if (!type || !["activity", "worksheet"].includes(type)) return res.status(400).json({ error: "type must be 'activity' or 'worksheet'" });
       const hw = await storage.createHomeworkAssignment({
         expertPrivatePatientId: patientId,
         doctorId,
-        linkedUserId: linkedUserId ?? null,
+        linkedUserId: privatePatient.linkedUserId ?? null,
         type,
         title: title ?? null,
         description: description ?? null,

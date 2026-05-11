@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   Platform, ActivityIndicator, Alert, Modal, Share,
-  KeyboardAvoidingView, TextInput, Animated, Image,
+  KeyboardAvoidingView, TextInput, Animated, Image, Linking,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -1821,11 +1821,30 @@ function HomeworkTab({ patient }: { patient: PrivatePatient }) {
                 <Text style={hwS.cardDesc} numberOfLines={2}>{hw.description}</Text>
               )}
 
-              {hw.status === "submitted" && !!hw.patientResponse && (
-                <View style={hwS.responseBox}>
-                  <Text style={hwS.responseLabel}>Patient Response</Text>
-                  <Text style={hwS.responseText}>{hw.patientResponse}</Text>
-                </View>
+              {(hw.status === "submitted" || hw.status === "reviewed") && (
+                <>
+                  {!!hw.submittedAt && (
+                    <Text style={hwS.submittedAt}>
+                      Submitted {format(parseISO(hw.submittedAt), "d MMM yyyy, h:mm a")}
+                    </Text>
+                  )}
+                  {!!hw.patientResponse && (
+                    <View style={hwS.responseBox}>
+                      <Text style={hwS.responseLabel}>Patient Response</Text>
+                      <Text style={hwS.responseText}>{hw.patientResponse}</Text>
+                    </View>
+                  )}
+                  {!!hw.patientFileUrl && (
+                    <TouchableOpacity
+                      style={hwS.fileLink}
+                      onPress={() => Linking.openURL(new URL(hw.patientFileUrl, getApiUrl()).toString())}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name="document-attach-outline" size={14} color={Colors.primary} />
+                      <Text style={hwS.fileLinkText}>View Attached File</Text>
+                    </TouchableOpacity>
+                  )}
+                </>
               )}
 
               <View style={hwS.cardActions}>
@@ -1890,6 +1909,13 @@ const hwS = StyleSheet.create({
   responseBox: { backgroundColor: "#F0FDF4", borderRadius: 10, padding: 12, marginBottom: 10 },
   responseLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#155724", marginBottom: 4 },
   responseText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#155724", lineHeight: 18 },
+  submittedAt: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginBottom: 6 },
+  fileLink: {
+    flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 8,
+    borderWidth: 1, borderColor: Colors.primary + "50", backgroundColor: Colors.primary + "0C",
+    paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, alignSelf: "flex-start",
+  },
+  fileLinkText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   cardActions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 },
   reviewBtn: {
     flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5,

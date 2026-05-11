@@ -15,6 +15,7 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system";
 import { Asset } from "expo-asset";
+import * as DocumentPicker from "expo-document-picker";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
@@ -958,6 +959,7 @@ type DocViewer = { title: string; url: string; isImage: boolean } | null;
 function HomeworkTab({ user }: { user: any }) {
   const [submitting, setSubmitting] = useState<any | null>(null);
   const [response, setResponse] = useState("");
+  const [pickedFile, setPickedFile] = useState<{ name: string; type: string; uri: string; base64?: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
   const { data: homework = [], isLoading, refetch } = useQuery<any[]>({
@@ -973,6 +975,24 @@ function HomeworkTab({ user }: { user: any }) {
     enabled: !!user?.id,
   });
 
+  async function pickAttachment() {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ["application/pdf", "image/png", "image/jpeg", "image/jpg"],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      let base64: string | undefined;
+      if (Platform.OS !== "web") {
+        base64 = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.Base64 });
+      }
+      setPickedFile({ name: asset.name, type: asset.mimeType ?? "application/octet-stream", uri: asset.uri, base64 });
+    } catch {
+      Alert.alert("Error", "Could not pick file.");
+    }
+  }
+
   async function submitResponse() {
     if (!submitting) return;
     if (!response.trim()) { Alert.alert("Missing", "Please write a response before submitting."); return; }
@@ -981,6 +1001,15 @@ function HomeworkTab({ user }: { user: any }) {
       const token = await AsyncStorage.getItem("userToken");
       const fd = new FormData();
       fd.append("response", response.trim());
+      if (pickedFile) {
+        if (Platform.OS === "web") {
+          const fetchResp = await fetch(pickedFile.uri);
+          const blob = await fetchResp.blob();
+          fd.append("file", blob, pickedFile.name);
+        } else {
+          fd.append("file", { uri: pickedFile.uri, name: pickedFile.name, type: pickedFile.type } as any);
+        }
+      }
       const res = await fetch(new URL(`/api/homework/${submitting.id}/submit`, getApiUrl()).toString(), {
         method: "POST",
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -989,6 +1018,7 @@ function HomeworkTab({ user }: { user: any }) {
       if (!res.ok) throw new Error("Submission failed");
       setSubmitting(null);
       setResponse("");
+      setPickedFile(null);
       refetch();
     } catch (e: any) {
       Alert.alert("Error", e.message ?? "Could not submit response.");
@@ -1104,6 +1134,21 @@ function HomeworkTab({ user }: { user: any }) {
                 numberOfLines={6}
                 textAlignVertical="top"
               />
+              <Text style={[hwPortalS.modalLabel, { marginTop: 16 }]}>Attachment (optional)</Text>
+              {pickedFile ? (
+                <View style={hwPortalS.fileRow}>
+                  <Ionicons name="document-attach-outline" size={18} color={Colors.primary} />
+                  <Text style={hwPortalS.fileName} numberOfLines={1}>{pickedFile.name}</Text>
+                  <TouchableOpacity onPress={() => setPickedFile(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    <Ionicons name="close-circle" size={18} color="#9CA3AF" />
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <TouchableOpacity style={hwPortalS.attachBtn} onPress={pickAttachment} activeOpacity={0.8}>
+                  <Ionicons name="attach-outline" size={16} color={Colors.primary} />
+                  <Text style={hwPortalS.attachBtnText}>Attach Image or PDF</Text>
+                </TouchableOpacity>
+              )}
             </ScrollView>
             <View style={hwPortalS.modalFooter}>
               <TouchableOpacity style={hwPortalS.modalCancelBtn} onPress={() => setSubmitting(null)} activeOpacity={0.8}>
@@ -1149,6 +1194,18 @@ const hwPortalS = StyleSheet.create({
     paddingVertical: 9, borderRadius: 10, marginTop: 6,
   },
   submitBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  fileRow: {
+    flexDirection: "row", alignItems: "center", gap: 8,
+    borderWidth: 1, borderColor: Colors.primary + "50", borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 10, backgroundColor: Colors.primary + "08",
+  },
+  fileName: { flex: 1, fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary },
+  attachBtn: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+    borderWidth: 1.5, borderColor: Colors.primary + "60", borderStyle: "dashed",
+    borderRadius: 10, paddingVertical: 12, backgroundColor: Colors.primary + "05",
+  },
+  attachBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   modalHeader: {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
     padding: 20, borderBottomWidth: 1, borderBottomColor: "#F0F0F0",

@@ -3063,6 +3063,14 @@ export const storage = {
     return !!row;
   },
 
+  async getPrivatePatientById(privatePatientId: number, doctorId: number): Promise<{ id: number; linkedUserId: string | null } | null> {
+    const [row] = await db
+      .select({ id: expertPrivatePatients.id, linkedUserId: expertPrivatePatients.linkedUserId })
+      .from(expertPrivatePatients)
+      .where(and(eq(expertPrivatePatients.id, privatePatientId), eq(expertPrivatePatients.doctorId, doctorId)));
+    return row ?? null;
+  },
+
   async createPatientDocument(data: {
     privatePatientId: number;
     doctorId: number;

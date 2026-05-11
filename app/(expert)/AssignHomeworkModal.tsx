@@ -17,12 +17,11 @@ type Frequency = typeof FREQUENCIES[number];
 interface Props {
   visible: boolean;
   patientId: number;
-  linkedUserId?: string | null;
   onClose: () => void;
   onAssigned: () => void;
 }
 
-export default function AssignHomeworkModal({ visible, patientId, linkedUserId, onClose, onAssigned }: Props) {
+export default function AssignHomeworkModal({ visible, patientId, onClose, onAssigned }: Props) {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
 
