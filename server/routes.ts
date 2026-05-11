@@ -4810,8 +4810,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!title || !fileName || !fileType || !fileData) {
         return res.status(400).json({ error: "title, fileName, fileType, fileData are required" });
       }
-      if (fileData.length > 15 * 1024 * 1024) {
-        return res.status(400).json({ error: "File too large (max ~11 MB)" });
+      if (fileData.length > 34 * 1024 * 1024) {
+        return res.status(400).json({ error: "File too large (max 25 MB)" });
       }
       const allowed = ["application/pdf", "image/png", "image/jpeg", "image/jpg", "image/x-png"];
       if (!allowed.includes(fileType)) {

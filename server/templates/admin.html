@@ -2684,10 +2684,10 @@ function openAddWorksheet() {
     </div>
     <div class="form-group">
       <label>Description</label>
-      <input type="text" id="ws-desc" placeholder="Brief description for patients" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px">
+      <textarea id="ws-desc" placeholder="Instructions, details or notes for patients…" rows="4" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px;font-family:inherit;resize:vertical"></textarea>
     </div>
     <div class="form-group">
-      <label>File (PDF, PNG, JPG or JPEG – max 11 MB) *</label>
+      <label>File (PDF, PNG, JPG or JPEG – max 25 MB) *</label>
       <input type="file" id="ws-file" accept=".pdf,.png,.jpg,.jpeg,.webp" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px">
     </div>
     <div id="ws-error" style="color:#E53935;font-size:13px;margin-bottom:12px;display:none"></div>
