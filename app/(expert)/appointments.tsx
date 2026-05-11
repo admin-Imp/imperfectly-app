@@ -179,6 +179,59 @@ export default function ExpertAppointments() {
     },
   });
 
+  const completeMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const res = await apiRequest("POST", `/api/expert/appointments/${id}/complete`, {});
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error((b as any).error || "Failed to complete session");
+      }
+      return res.json();
+    },
+    onSuccess: (data, id) => {
+      qc.invalidateQueries({ queryKey: ["/api/expert/appointments"] });
+      qc.invalidateQueries({ queryKey: ["/api/expert/wallet"] });
+      const newBal = Math.floor((data.walletBalance ?? 0) / 100);
+      const appt = (appointments as any[]).find(a => a.id === id);
+      if (appt) {
+        setNotesAppt({ ...appt, status: "Completed" });
+        setNotesMode("edit");
+      }
+      if (Platform.OS === "web") {
+        window.alert(`Session completed! ₹50 deducted. Wallet balance: ₹${newBal}`);
+      } else {
+        Alert.alert(
+          "Session Completed",
+          `₹50 session fee deducted.\nNew wallet balance: ₹${newBal}`,
+          [{ text: "Add Session Notes", style: "default" }],
+        );
+      }
+    },
+    onError: (e: any) => {
+      const msg = e?.message || "Failed to complete session";
+      if (Platform.OS === "web") window.alert(msg);
+      else Alert.alert("Error", msg);
+    },
+  });
+
+  const handleComplete = (appt: any) => {
+    const msg = "A session fee of ₹50 will be deducted from your wallet. This cannot be undone.";
+    if (Platform.OS === "web") {
+      if (window.confirm(`Complete Session\n\n${msg}\n\nProceed?`)) {
+        completeMutation.mutate(appt.id);
+      }
+    } else {
+      Alert.alert(
+        "Complete Session",
+        msg,
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Complete & Deduct ₹50", style: "default", onPress: () => completeMutation.mutate(appt.id) },
+        ],
+      );
+    }
+  };
+
   const filtered = useMemo(() => {
     const sorted = [...appointments].sort(
       (a, b) => `${b.appointmentDate} ${b.appointmentTime}`.localeCompare(`${a.appointmentDate} ${a.appointmentTime}`),
@@ -335,10 +388,13 @@ export default function ExpertAppointments() {
                       {a.status === "Confirmed" && (
                         <TouchableOpacity
                           style={[styles.actionBtn, styles.actionDone]}
-                          onPress={() => { setNotesAppt(a); setNotesMode("complete"); }}
+                          onPress={() => handleComplete(a)}
+                          disabled={completeMutation.isPending}
                           activeOpacity={0.85}
                         >
-                          <Ionicons name="checkmark-done-outline" size={14} color="#2E7D32" />
+                          {completeMutation.isPending
+                            ? <ActivityIndicator size="small" color="#2E7D32" />
+                            : <Ionicons name="checkmark-done-outline" size={14} color="#2E7D32" />}
                           <Text style={styles.actionDoneText}>Complete</Text>
                         </TouchableOpacity>
                       )}

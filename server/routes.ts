@@ -645,6 +645,64 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // POST /api/expert/appointments/:id/complete — mark a confirmed appt as Completed
+  // and deduct the ₹50 session fee from the expert's wallet atomically.
+  app.post("/api/expert/appointments/:id/complete", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid appointment id" });
+      const existing = await storage.getAppointmentById(id);
+      if (!existing) return res.status(404).json({ error: "Appointment not found" });
+      if (existing.doctorId !== doctorId) return res.status(403).json({ error: "Forbidden" });
+      if (existing.status !== "Confirmed") return res.status(400).json({ error: "Only confirmed appointments can be completed" });
+      const doc = await storage.getDoctorById(doctorId);
+      if (!doc?.userId) return res.status(400).json({ error: "Expert account not linked to a wallet" });
+
+      const SESSION_FEE_PAISE = 5000; // ₹50
+      const result = await db.transaction(async (tx) => {
+        const walletTx = await storage.deductFromWallet(
+          doc.userId!, SESSION_FEE_PAISE,
+          `Session fee: appointment #${id}`,
+          id, tx
+        );
+        const appt = await storage.updateAppointment(id, { status: "Completed" }, tx);
+        await enqueueEvent("wallet.transaction", "wallet_transaction", String(walletTx.id), {
+          userId: doc.userId, type: "payment", amount: SESSION_FEE_PAISE,
+          description: `Session fee: appointment #${id}`,
+          newBalance: walletTx.newBalance,
+        }, tx);
+        await enqueueEvent("appointment.updated", "appointment", String(id), {
+          id, status: "Completed",
+          appointmentDate: existing.appointmentDate,
+          appointmentTime: existing.appointmentTime,
+        }, tx);
+        return { appointment: appt, walletBalance: walletTx.newBalance, transaction: walletTx };
+      });
+      res.json(result);
+
+      if (PORTAL_BRIDGE_SECRET && existing.portalAppointmentId) {
+        const portalApptId = existing.portalAppointmentId;
+        void (async () => {
+          try {
+            await fetch(`${PORTAL_BASE_URL}/api/bridge/appointment/${portalApptId}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json", "X-Bridge-Secret": PORTAL_BRIDGE_SECRET! },
+              body: JSON.stringify({ status: "Completed" }),
+            });
+          } catch (e: any) {
+            console.error("[portal-bridge] PATCH complete failed:", e?.message ?? e);
+          }
+        })();
+      }
+    } catch (error: any) {
+      if ((error.message ?? "").includes("Insufficient wallet balance")) {
+        return res.status(402).json({ error: "Insufficient wallet balance. Please top up your wallet to complete this session." });
+      }
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // GET /api/expert/appointments/:id/notes — fetch session notes (expert-only)
   app.get("/api/expert/appointments/:id/notes", expertAuth, async (req: Request, res: Response) => {
     try {
