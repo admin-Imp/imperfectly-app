@@ -99,6 +99,20 @@ export default function RootLayout() {
     if (Platform.OS === "web") {
       document.body.style.overscrollBehavior = "none";
       try { (window as any).WTN?.enablePullToRefresh?.(false); } catch {}
+      // Prevent iOS/Android browser auto-zoom on input focus.
+      // Browsers zoom in when a focused input has font-size < 16px.
+      // Setting font-size: 16px on all inputs suppresses the zoom
+      // while keeping visual size controlled by the component styles.
+      const style = document.createElement("style");
+      style.id = "no-input-zoom";
+      style.textContent = `
+        input, textarea, select {
+          font-size: 16px !important;
+        }
+      `;
+      if (!document.getElementById("no-input-zoom")) {
+        document.head.appendChild(style);
+      }
     }
   }, []);
 
