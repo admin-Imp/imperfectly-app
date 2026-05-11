@@ -341,9 +341,6 @@ export default function AppointmentNotesModal({
           {/* Footer */}
           {!noteLoading && (
             <View style={s.footer}>
-              <TouchableOpacity style={[s.draftBtn, isBusy && { opacity: 0.5 }]} onPress={() => handleSave(false)} disabled={isBusy} activeOpacity={0.85}>
-                {isBusy && !completeApptMutation.isPending ? <ActivityIndicator color={Colors.primary} size="small" /> : <Text style={s.draftText}>Save Draft</Text>}
-              </TouchableOpacity>
               {mode === "complete" && (
                 <TouchableOpacity style={[s.completeBtn, isBusy && { opacity: 0.5 }]} onPress={() => handleSave(true)} disabled={isBusy} activeOpacity={0.85}>
                   {completeApptMutation.isPending ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.completeText}>Save & Complete</Text>}
