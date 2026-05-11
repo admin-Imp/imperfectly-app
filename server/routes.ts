@@ -1454,6 +1454,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 
+  app.get("/api/patient/prescriptions", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const rxList = await storage.getPatientPrescriptionsByUserId(userId);
+      res.json(rxList);
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
   // ── Expert: patient documents ─────────────────────────────────────────────
   app.get("/api/expert/private-patients/:id/documents", expertAuth, async (req: Request, res: Response) => {
     try {

@@ -356,10 +356,9 @@ export default function PrescriptionsScreen() {
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
 
-  const { data: rawRxList = [], isLoading, isError, refetch } = useQuery<RxItem[]>({
-    queryKey: ["/api/prescriptions"],
+  const { data: rxList = [], isLoading, isError, refetch } = useQuery<RxItem[]>({
+    queryKey: ["/api/patient/prescriptions"],
   });
-  const rxList = rawRxList.filter(item => item.status === "approved");
 
   const handleView = async (item: RxItem) => {
     if (viewingId) return;
@@ -436,79 +435,73 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
           refreshControl={<RefreshControl refreshing={isLoading} onRefresh={() => refetch()} tintColor={Colors.primary} colors={[Colors.primary]} />}
         >
           {rxList.map((item) => {
-            const isApproved = item.status === "approved";
+            const statusLabel = item.status === "submitted" ? "Submitted" : item.status.charAt(0).toUpperCase() + item.status.slice(1);
             return (
-              <TouchableOpacity
-                key={item.id}
-                style={styles.rxCard}
-                onPress={() => !isApproved ? setSelectedRx(item) : undefined}
-                activeOpacity={isApproved ? 1 : 0.85}
-                testID={`rx-card-${item.id}`}
-              >
-                {/* Header */}
-                <View style={styles.rxCardTop}>
-                  <View style={styles.rxCardLeft}>
-                    <View style={styles.rxIconWrap}>
-                      <Ionicons name="receipt-outline" size={18} color={Colors.primary} />
+              <View key={item.id} style={styles.rxCard} testID={`rx-card-${item.id}`}>
+                {/* Tappable body — opens detail */}
+                <TouchableOpacity onPress={() => setSelectedRx(item)} activeOpacity={0.85}>
+                  {/* Header */}
+                  <View style={styles.rxCardTop}>
+                    <View style={styles.rxCardLeft}>
+                      <View style={styles.rxIconWrap}>
+                        <Ionicons name="receipt-outline" size={18} color={Colors.primary} />
+                      </View>
+                      <View>
+                        <Text style={styles.rxCardType}>{item.consultationType || "Prescription"}</Text>
+                        <Text style={styles.rxCardDate}>{format(new Date(item.createdAt), "dd MMM yyyy")}</Text>
+                      </View>
                     </View>
-                    <View>
-                      <Text style={styles.rxCardType}>{item.consultationType || "Prescription"}</Text>
-                      <Text style={styles.rxCardDate}>{format(new Date(item.createdAt), "dd MMM yyyy")}</Text>
+                    <View style={styles.rxBadge}>
+                      <Text style={styles.rxBadgeText}>{statusLabel}</Text>
                     </View>
                   </View>
-                  <View style={[styles.rxBadge, isApproved && styles.rxBadgeApproved]}>
-                    <Text style={[styles.rxBadgeText, isApproved && styles.rxBadgeTextApproved]}>
-                      {isApproved ? "Approved" : "Submitted"}
-                    </Text>
-                  </View>
-                </View>
 
-                {/* Meta */}
-                {item.doctorName ? (
-                  <View style={styles.rxDoctorRow}>
-                    <Ionicons name="person-circle-outline" size={14} color={Colors.textSecondary} />
-                    <Text style={styles.rxDoctorText}>{item.doctorName}</Text>
+                  {/* Meta */}
+                  {item.doctorName ? (
+                    <View style={[styles.rxDoctorRow, { marginTop: 8 }]}>
+                      <Ionicons name="person-circle-outline" size={14} color={Colors.textSecondary} />
+                      <Text style={styles.rxDoctorText}>{item.doctorName}</Text>
+                    </View>
+                  ) : null}
+                  {item.chiefComplaint ? <Text style={[styles.rxCC, { marginTop: 4 }]} numberOfLines={1}>C/O: {item.chiefComplaint}</Text> : null}
+                  <View style={[styles.rxMedsRow, { marginTop: 4 }]}>
+                    <Ionicons name="medkit-outline" size={13} color={Colors.textSecondary} />
+                    <MedicationsSummary medications={item.medications} />
                   </View>
-                ) : null}
-                {item.chiefComplaint ? <Text style={styles.rxCC} numberOfLines={1}>C/O: {item.chiefComplaint}</Text> : null}
-                <View style={styles.rxMedsRow}>
-                  <Ionicons name="medkit-outline" size={13} color={Colors.textSecondary} />
-                  <MedicationsSummary medications={item.medications} />
-                </View>
+                  {item.nextFollowUp ? (
+                    <View style={[styles.rxFollowUpRow, { marginTop: 4 }]}>
+                      <Ionicons name="calendar-outline" size={13} color={Colors.textSecondary} />
+                      <Text style={styles.rxFollowUpText} numberOfLines={1}>Follow-up: {item.nextFollowUp}</Text>
+                    </View>
+                  ) : null}
+                </TouchableOpacity>
 
-                {/* Footer */}
-                {isApproved ? (
-                  <View style={styles.rxCardFooterActions}>
-                    <TouchableOpacity
-                      style={styles.footerBtn}
-                      onPress={() => handleView(item)}
-                      disabled={viewingId === item.id}
-                      activeOpacity={0.75}
-                    >
-                      {viewingId === item.id
-                        ? <ActivityIndicator size={13} color={Colors.primary} />
-                        : <Ionicons name="eye-outline" size={13} color={Colors.primary} />}
-                      <Text style={styles.footerBtnText}>{viewingId === item.id ? "Loading…" : "View"}</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.footerBtnSolid}
-                      onPress={() => handleDownload(item)}
-                      disabled={downloadingId === item.id}
-                      activeOpacity={0.75}
-                    >
-                      {downloadingId === item.id
-                        ? <ActivityIndicator size={13} color="#fff" />
-                        : <Ionicons name="download-outline" size={13} color="#fff" />}
-                      <Text style={styles.footerBtnSolidText}>{downloadingId === item.id ? "Saving…" : "Download"}</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <View style={styles.rxCardFooter}>
-                    <Text style={styles.rxViewMore}>View details</Text>
-                    <Ionicons name="chevron-forward" size={14} color={Colors.primary} />
-                  </View>
-                )}
-              </TouchableOpacity>
+                {/* Footer actions — independent press targets */}
+                <View style={styles.rxCardFooterActions}>
+                  <TouchableOpacity
+                    style={styles.footerBtn}
+                    onPress={() => handleView(item)}
+                    disabled={viewingId === item.id}
+                    activeOpacity={0.75}
+                  >
+                    {viewingId === item.id
+                      ? <ActivityIndicator size={13} color={Colors.primary} />
+                      : <Ionicons name="eye-outline" size={13} color={Colors.primary} />}
+                    <Text style={styles.footerBtnText}>{viewingId === item.id ? "Loading…" : "View PDF"}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.footerBtnSolid}
+                    onPress={() => handleDownload(item)}
+                    disabled={downloadingId === item.id}
+                    activeOpacity={0.75}
+                  >
+                    {downloadingId === item.id
+                      ? <ActivityIndicator size={13} color="#fff" />
+                      : <Ionicons name="download-outline" size={13} color="#fff" />}
+                    <Text style={styles.footerBtnSolidText}>{downloadingId === item.id ? "Saving…" : "Download"}</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
             );
           })}
           <View style={{ height: Platform.OS === "web" ? 34 : insets.bottom + 16 }} />
@@ -563,9 +556,8 @@ const styles = StyleSheet.create({
   rxCC: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   rxMedsRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   rxCardMeds: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, flex: 1 },
-
-  rxCardFooter: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.borderLight, marginTop: 4 },
-  rxViewMore: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  rxFollowUpRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  rxFollowUpText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, flex: 1 },
 
   rxCardFooterActions: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: Colors.borderLight, marginTop: 4 },
   footerBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 9, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primary + "10" },
