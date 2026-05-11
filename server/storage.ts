@@ -8,11 +8,11 @@ import {
   serviceCategories, serviceSubcategories,
   userPushTokens, corporateCompanies, corporateWellnessResults,
   portalSsoTokens, portalTools, portalToolPurchases, caseReports, prescriptions,
-  patientDocuments,
+  patientDocuments, worksheets,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment,
-  type PatientDocument,
+  type PatientDocument, type Worksheet,
 } from "@shared/schema";
 import { eq, desc, and, gte, lte, lt, sql, count, ilike, or, isNotNull, isNull, inArray, not } from "drizzle-orm";
 import { createHash } from "crypto";
@@ -2851,6 +2851,29 @@ export const storage = {
       .where(and(eq(caseReports.id, id), eq(caseReports.doctorId, doctorId)))
       .returning();
     return row ?? null;
+  },
+
+  async createWorksheet(data: {
+    title: string; description: string; fileName: string; fileType: string; fileData: string;
+  }): Promise<Worksheet> {
+    const [ws] = await db.insert(worksheets).values(data).returning();
+    return ws;
+  },
+
+  async getWorksheets(): Promise<Omit<Worksheet, "fileData">[]> {
+    return db
+      .select({ id: worksheets.id, title: worksheets.title, description: worksheets.description, fileName: worksheets.fileName, fileType: worksheets.fileType, createdAt: worksheets.createdAt })
+      .from(worksheets)
+      .orderBy(desc(worksheets.createdAt));
+  },
+
+  async getWorksheetById(id: number): Promise<Worksheet | null> {
+    const [ws] = await db.select().from(worksheets).where(eq(worksheets.id, id));
+    return ws ?? null;
+  },
+
+  async deleteWorksheet(id: number): Promise<void> {
+    await db.delete(worksheets).where(eq(worksheets.id, id));
   },
 
   async isPrivatePatientOwnedByDoctor(privatePatientId: number, doctorId: number): Promise<boolean> {

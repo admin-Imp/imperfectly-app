@@ -4763,6 +4763,54 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ── Worksheets (public list + download, admin CRUD) ───────────────────────
+  app.get("/api/worksheets", async (_req: Request, res: Response) => {
+    try {
+      res.json(await storage.getWorksheets());
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.get("/api/worksheets/:id/download", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const ws = await storage.getWorksheetById(id);
+      if (!ws) return res.status(404).json({ error: "Worksheet not found" });
+      const buffer = Buffer.from(ws.fileData, "base64");
+      res.set("Content-Type", ws.fileType);
+      res.set("Content-Disposition", `attachment; filename="${ws.fileName}"`);
+      res.set("Content-Length", String(buffer.length));
+      res.send(buffer);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.post("/api/admin/worksheets", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { title, description, fileName, fileType, fileData } = req.body;
+      if (!title || !fileName || !fileType || !fileData) {
+        return res.status(400).json({ error: "title, fileName, fileType, fileData are required" });
+      }
+      if (fileData.length > 15 * 1024 * 1024) {
+        return res.status(400).json({ error: "File too large (max ~11 MB)" });
+      }
+      const allowed = ["application/pdf", "image/png", "image/jpeg", "image/jpg"];
+      if (!allowed.includes(fileType)) {
+        return res.status(400).json({ error: "Only PDF, PNG and JPEG are allowed" });
+      }
+      const ws = await storage.createWorksheet({ title, description: description || "", fileName, fileType, fileData });
+      res.status(201).json({ id: ws.id, title: ws.title, description: ws.description, fileName: ws.fileName, fileType: ws.fileType, createdAt: ws.createdAt });
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.delete("/api/admin/worksheets/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      await storage.deleteWorksheet(id);
+      res.status(204).send();
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
   // ── Admin: Portal Tools CRUD ──────────────────────────────────────────────
   app.get("/api/admin/portal-tools", adminAuth, async (_req: Request, res: Response) => {
     try {

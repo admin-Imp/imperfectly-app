@@ -161,6 +161,7 @@ table tr:hover{background:#fafafa}
 <a href="#" onclick="showSection('appointments')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>Appointments</span></a>
 <a href="#" onclick="showSection('coupons')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg><span>Coupons</span></a>
 <a href="#" onclick="showSection('corporate')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/></svg><span>Corporate Programs</span></a>
+<a href="#" onclick="showSection('worksheets')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/><polyline points="10 9 9 9 8 9"/></svg><span>Worksheets</span></a>
 <a href="#" onclick="showSection('portal-tools')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><span>Portal Tools</span></a>
 <a href="#" onclick="showSection('portal-sync')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg><span>Portal Sync</span><span id="sync-stuck-badge" style="display:none;background:#E65100;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:auto;line-height:18px;flex-shrink:0"></span></a>
 <a href="#" onclick="showSection('transactions')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Wallet</span></a>
@@ -186,6 +187,7 @@ table tr:hover{background:#fafafa}
 <div id="section-appointments" style="display:none"></div>
 <div id="section-coupons" style="display:none"></div>
 <div id="section-corporate" style="display:none"></div>
+<div id="section-worksheets" style="display:none"></div>
 <div id="section-portal-tools" style="display:none"></div>
 <div id="section-portal-sync" style="display:none"></div>
 <div id="section-transactions" style="display:none"></div>
@@ -447,7 +449,7 @@ function _stopSyncPolling() {
 
 async function showSection(name) {
   if (name !== 'portal-sync') _stopSyncPolling();
-  ['overview','users','patients','moods','journals','music','assessments','doctors','catalogue','services','packages','appointments','coupons','corporate','portal-tools','portal-sync','transactions','email','settings'].forEach(s => {
+  ['overview','users','patients','moods','journals','music','assessments','doctors','catalogue','services','packages','appointments','coupons','corporate','worksheets','portal-tools','portal-sync','transactions','email','settings'].forEach(s => {
     document.getElementById('section-'+s).style.display = s === name ? 'block' : 'none';
   });
   document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
@@ -467,6 +469,7 @@ async function showSection(name) {
   if (name === 'appointments') await loadAppointments();
   if (name === 'coupons') await loadCoupons();
   if (name === 'corporate') await loadCorporate();
+  if (name === 'worksheets') await loadWorksheets();
   if (name === 'portal-tools') await loadPortalTools();
   if (name === 'portal-sync') await loadPortalSync();
   if (name === 'transactions') await loadTransactions();
@@ -2627,6 +2630,114 @@ async function adminRefund(userId, amount, appointmentId) {
   if (!confirm(`Refund ₹${(amount/100).toLocaleString('en-IN')} to this user's wallet?`)) return;
   const res = await apiFetch(API+'/wallet/refund', { method:'POST', body: JSON.stringify({ userId, amount, description:'Admin-issued refund', appointmentId: appointmentId||undefined }) });
   if (res) { alert('Refund issued successfully!'); loadWalletInvoices(); }
+}
+
+// ── Worksheets ────────────────────────────────────────────────────────────
+async function loadWorksheets() {
+  const el = document.getElementById('section-worksheets');
+  el.innerHTML = `<div class="header"><h2>Worksheets</h2><button class="btn btn-primary" style="width:auto" onclick="openAddWorksheet()">+ Add Worksheet</button></div><p style="color:#6b6b6b">Loading…</p>`;
+  const list = await apiFetch('/api/worksheets');
+  if (!list) return;
+  if (!list.length) {
+    el.innerHTML = `<div class="header"><h2>Worksheets</h2><button class="btn btn-primary" style="width:auto" onclick="openAddWorksheet()">+ Add Worksheet</button></div>
+      <div class="card"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="#ccc" stroke-width="1.5" width="48" height="48" style="margin-bottom:12px"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><p>No worksheets yet. Add one to get started.</p></div></div>`;
+    return;
+  }
+  const typeLabel = (t) => t === 'application/pdf' ? 'PDF' : t.startsWith('image/') ? 'Image' : 'File';
+  const typeColor = (t) => t === 'application/pdf' ? '#E53935:#FFEBEE' : t.startsWith('image/') ? '#1E88E5:#E3F2FD' : '#FF6B2C:#FFF5F0';
+  el.innerHTML = `<div class="header"><h2>Worksheets</h2><button class="btn btn-primary" style="width:auto" onclick="openAddWorksheet()">+ Add Worksheet</button></div>
+    <div class="card" style="padding:0;overflow:hidden">
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr style="background:#f9f9f9">
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Title</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">File</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Type</th>
+        <th style="padding:12px 16px;text-align:left;font-size:13px;color:#6b6b6b;font-weight:600">Added</th>
+        <th style="padding:12px 16px;text-align:right;font-size:13px;color:#6b6b6b;font-weight:600">Actions</th>
+      </tr></thead>
+      <tbody>${list.map(w => {
+        const [fg, bg] = typeColor(w.fileType).split(':');
+        return `<tr style="border-top:1px solid #f0f0f0">
+          <td style="padding:12px 16px">
+            <div style="font-weight:600;color:#1a1a1a">${w.title}</div>
+            ${w.description ? `<div style="font-size:12px;color:#6b6b6b;margin-top:2px;max-width:280px">${w.description}</div>` : ''}
+          </td>
+          <td style="padding:12px 16px;font-size:13px;color:#6b6b6b;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${w.fileName}</td>
+          <td style="padding:12px 16px"><span style="background:${bg};color:${fg};border-radius:20px;padding:2px 9px;font-size:11px;font-weight:600">${typeLabel(w.fileType)}</span></td>
+          <td style="padding:12px 16px;font-size:12px;color:#6b6b6b">${new Date(w.createdAt).toLocaleDateString()}</td>
+          <td style="padding:12px 16px;text-align:right;white-space:nowrap">
+            <a href="${API.replace('/api/admin','/api')}/worksheets/${w.id}/download" target="_blank" rel="noopener noreferrer" class="btn" style="width:auto;padding:5px 12px;font-size:12px;text-decoration:none;display:inline-block;margin-right:6px">Download</a>
+            <button class="btn btn-danger" style="width:auto;padding:5px 12px;font-size:12px" onclick="deleteWorksheet(${w.id},'${w.title.replace(/'/g,"\\'")}')">Delete</button>
+          </td>
+        </tr>`;
+      }).join('')}
+      </tbody>
+    </table></div>`;
+}
+
+function openAddWorksheet() {
+  document.getElementById('modal-content').innerHTML = `
+    <h3>Add Worksheet</h3>
+    <div class="form-group">
+      <label>Title *</label>
+      <input type="text" id="ws-title" placeholder="e.g. Thought Record Sheet" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px">
+    </div>
+    <div class="form-group">
+      <label>Description</label>
+      <input type="text" id="ws-desc" placeholder="Brief description for patients" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px">
+    </div>
+    <div class="form-group">
+      <label>File (PDF, PNG or JPEG – max 11 MB) *</label>
+      <input type="file" id="ws-file" accept=".pdf,.png,.jpg,.jpeg" style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px">
+    </div>
+    <div id="ws-error" style="color:#E53935;font-size:13px;margin-bottom:12px;display:none"></div>
+    <div style="display:flex;gap:12px">
+      <button class="btn btn-primary" style="flex:1" id="ws-submit-btn" onclick="submitWorksheet()">Upload</button>
+      <button class="btn btn-outline" style="width:auto" onclick="closeModal()">Cancel</button>
+    </div>`;
+  document.getElementById('modal').classList.add('show');
+}
+
+async function submitWorksheet() {
+  const title = document.getElementById('ws-title').value.trim();
+  const desc  = document.getElementById('ws-desc').value.trim();
+  const fileInput = document.getElementById('ws-file');
+  const errEl = document.getElementById('ws-error');
+  const btn   = document.getElementById('ws-submit-btn');
+  errEl.style.display = 'none';
+  if (!title) { errEl.textContent = 'Title is required.'; errEl.style.display = 'block'; return; }
+  if (!fileInput.files || !fileInput.files[0]) { errEl.textContent = 'Please select a file.'; errEl.style.display = 'block'; return; }
+  const file = fileInput.files[0];
+  const allowed = ['application/pdf','image/png','image/jpeg'];
+  if (!allowed.includes(file.type)) { errEl.textContent = 'Only PDF, PNG and JPEG files are allowed.'; errEl.style.display = 'block'; return; }
+  btn.disabled = true; btn.textContent = 'Uploading…';
+  try {
+    const fileData = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    const res = await fetch(API+'/worksheets', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer '+token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, description: desc, fileName: file.name, fileType: file.type, fileData }),
+    });
+    if (!res.ok) { const j = await res.json(); throw new Error(j.error || 'Upload failed'); }
+    closeModal();
+    await loadWorksheets();
+  } catch(e) {
+    errEl.textContent = e.message || 'Upload failed. Please try again.';
+    errEl.style.display = 'block';
+    btn.disabled = false; btn.textContent = 'Upload';
+  }
+}
+
+async function deleteWorksheet(id, title) {
+  if (!confirm(`Delete worksheet "${title}"?\n\nThis will remove it from the patient and expert apps immediately.`)) return;
+  const res = await fetch(API+'/worksheets/'+id, { method:'DELETE', headers:{'Authorization':'Bearer '+token} });
+  if (res.ok || res.status === 204) { await loadWorksheets(); }
+  else { alert('Delete failed. Please try again.'); }
 }
 
 function closeModal() { document.getElementById('modal').classList.remove('show'); }

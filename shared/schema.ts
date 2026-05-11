@@ -461,6 +461,16 @@ export const prescriptions = pgTable("prescriptions", {
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+export const worksheets = pgTable("worksheets", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  fileName: text("file_name").notNull(),
+  fileType: text("file_type").notNull(),
+  fileData: text("file_data").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export const patientDocuments = pgTable("patient_documents", {
   id: serial("id").primaryKey(),
   privatePatientId: integer("private_patient_id").notNull().references(() => expertPrivatePatients.id, { onDelete: "cascade" }),
@@ -591,3 +601,4 @@ export type AssessmentSubmission = typeof assessmentSubmissions.$inferSelect;
 export type AdminUser = typeof adminUsers.$inferSelect;
 export type Doctor = typeof doctors.$inferSelect;
 export type PatientDocument = typeof patientDocuments.$inferSelect;
+export type Worksheet = typeof worksheets.$inferSelect;
