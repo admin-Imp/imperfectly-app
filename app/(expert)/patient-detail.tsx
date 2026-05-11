@@ -60,6 +60,7 @@ type PrivatePatient = {
   occupation?: string | null;
   profilePhoto?: string | null;
   preferredLanguage?: string | null;
+  linkedUserId?: string | null;
   createdAt: string;
 };
 
@@ -67,6 +68,8 @@ type Appointment = {
   id: number; appointmentDate: string; appointmentTime: string;
   mode: string; status: string; notes?: string | null;
   patientName?: string;
+  userName?: string;
+  userId?: string;
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -874,9 +877,11 @@ export default function PatientDetail() {
     } catch {}
   };
 
-  const patientAppts = allAppts.filter(a =>
-    patient && (a.patientName?.toLowerCase() === patient.name.toLowerCase())
-  ).sort((a, b) => b.appointmentDate.localeCompare(a.appointmentDate));
+  const patientAppts = allAppts.filter(a => {
+    if (!patient) return false;
+    if (patient.linkedUserId && a.userId) return a.userId === patient.linkedUserId;
+    return (a.userName ?? a.patientName ?? "").toLowerCase() === patient.name.toLowerCase();
+  }).sort((a, b) => b.appointmentDate.localeCompare(a.appointmentDate));
 
   const deleteMutation = useMutation({
     mutationFn: async () => {
