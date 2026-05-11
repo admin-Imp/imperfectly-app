@@ -107,7 +107,7 @@ export default function SearchScreen() {
   const hasQuery = committed.trim() !== "" || isFilterActive(applied);
   const searchUrl = hasQuery ? buildSearchUrl(committed, applied) : null;
 
-  const { data, isLoading } = useQuery<{ experts: any[]; services: any[]; packages: any[] }>({
+  const { data, isLoading, isError, refetch } = useQuery<{ experts: any[]; services: any[]; packages: any[] }>({
     queryKey: ["search", searchUrl],
     queryFn: async ({ signal }) => {
       if (!searchUrl) return { experts: [], services: [], packages: [] };
@@ -388,6 +388,17 @@ export default function SearchScreen() {
           {isLoading && hasQuery && (
             <View style={styles.centered}><ActivityIndicator color={Colors.primary} /></View>
           )}
+          {isError && hasQuery && !isLoading && (
+            <View style={styles.emptyState}>
+              <Ionicons name="cloud-offline-outline" size={48} color={Colors.textLight} />
+              <Text style={styles.emptyTitle}>Search failed</Text>
+              <Text style={styles.emptySub}>Couldn't complete the search. Check your connection and try again.</Text>
+              <TouchableOpacity style={styles.retryBtn} onPress={() => refetch()} activeOpacity={0.8}>
+                <Ionicons name="refresh-outline" size={14} color={Colors.primary} />
+                <Text style={styles.retryBtnText}>Try Again</Text>
+              </TouchableOpacity>
+            </View>
+          )}
           {!hasQuery && (
             <View style={styles.emptyState}>
               <Ionicons name="search-outline" size={48} color={Colors.textLight} />
@@ -395,14 +406,14 @@ export default function SearchScreen() {
               <Text style={styles.emptySub}>Search experts, services, and packages or use filters to narrow results</Text>
             </View>
           )}
-          {hasQuery && !isLoading && total === 0 && (
+          {hasQuery && !isLoading && !isError && total === 0 && (
             <View style={styles.emptyState}>
               <Ionicons name="people-outline" size={48} color={Colors.textLight} />
               <Text style={styles.emptyTitle}>No results found</Text>
               <Text style={styles.emptySub}>Try a different search or adjust your filters</Text>
             </View>
           )}
-          {hasQuery && !isLoading && total > 0 && (
+          {hasQuery && !isLoading && !isError && total > 0 && (
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.results}>
               <Text style={styles.resultsLabel}>{total} result{total !== 1 ? "s" : ""} found</Text>
 
@@ -547,9 +558,11 @@ const styles = StyleSheet.create({
   applyBtn: { flex: 1, paddingVertical: 14, borderRadius: 14, backgroundColor: Colors.primary, alignItems: "center" },
   applyText: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#fff" },
   centered: { flex: 1, alignItems: "center", justifyContent: "center" },
-  emptyState: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 40 },
-  emptyTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginTop: 16 },
+  emptyState: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 40, gap: 4 },
+  emptyTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginTop: 12 },
   emptySub: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", marginTop: 8, lineHeight: 21 },
+  retryBtn: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "08" },
+  retryBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   results: { padding: 20, paddingBottom: 40 },
   resultsLabel: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginBottom: 14 },
   sectionHead: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10 },

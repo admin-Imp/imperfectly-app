@@ -13,7 +13,7 @@ export default function PackageDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const { data, isLoading, isError } = useQuery<any>({
+  const { data, isLoading, isError, refetch } = useQuery<any>({
     queryKey: ["/api/packages", id],
     queryFn: async ({ signal }) => {
       const url = new URL(`/api/packages/${id}`, getApiUrl());
@@ -40,8 +40,12 @@ export default function PackageDetailScreen() {
 
       {isError && (
         <View style={styles.centered}>
-          <Ionicons name="alert-circle-outline" size={48} color={Colors.error} />
-          <Text style={styles.errorText}>Package not found</Text>
+          <Ionicons name="cloud-offline-outline" size={48} color={Colors.textLight} />
+          <Text style={styles.errorText}>Couldn't load this package</Text>
+          <TouchableOpacity style={styles.retryBtn} onPress={() => refetch()} activeOpacity={0.8}>
+            <Ionicons name="refresh-outline" size={14} color={Colors.primary} />
+            <Text style={styles.retryBtnText}>Try Again</Text>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -119,8 +123,10 @@ function DetailRow({ icon, label, value }: { icon: ComponentProps<typeof Ionicon
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
-  centered: { flex: 1, alignItems: "center", justifyContent: "center" },
-  errorText: { fontSize: 16, fontFamily: "Inter_500Medium", color: Colors.error, marginTop: 12 },
+  centered: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
+  errorText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, textAlign: "center" },
+  retryBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "08" },
+  retryBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   content: { padding: 20 },
   heroCard: { backgroundColor: "#fff", borderRadius: 20, padding: 24, alignItems: "center", marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 10, elevation: 3 },
   heroIcon: { width: 72, height: 72, borderRadius: 20, backgroundColor: "#F3E8FF", alignItems: "center", justifyContent: "center", marginBottom: 12 },

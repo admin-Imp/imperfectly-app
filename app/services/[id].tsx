@@ -13,7 +13,7 @@ export default function ServiceDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const { data, isLoading, isError } = useQuery<any>({
+  const { data, isLoading, isError, refetch } = useQuery<any>({
     queryKey: ["/api/services", id],
     queryFn: async ({ signal }) => {
       const url = new URL(`/api/services/${id}`, getApiUrl());
@@ -66,11 +66,15 @@ export default function ServiceDetailScreen() {
 
       {isError && (
         <View style={styles.centered}>
-          <Ionicons name="alert-circle-outline" size={48} color={Colors.error} />
-          <Text style={styles.errorText}>This service is no longer available</Text>
-          <Text style={styles.errorHint}>Browse our updated catalogue instead.</Text>
+          <Ionicons name="cloud-offline-outline" size={48} color={Colors.textLight} />
+          <Text style={styles.errorText}>Couldn't load service details</Text>
+          <Text style={styles.errorHint}>Check your connection or browse our catalogue.</Text>
+          <TouchableOpacity style={styles.retryBtn} onPress={() => refetch()} activeOpacity={0.85}>
+            <Ionicons name="refresh-outline" size={14} color={Colors.primary} />
+            <Text style={styles.retryBtnText}>Try Again</Text>
+          </TouchableOpacity>
           <TouchableOpacity
-            style={styles.browseBtn}
+            style={[styles.browseBtn, { marginTop: 10 }]}
             onPress={() => router.replace("/services")}
             activeOpacity={0.85}
           >
@@ -140,9 +144,11 @@ function DetailRow({ icon, label, value }: { icon: ComponentProps<typeof Ionicon
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
-  centered: { flex: 1, alignItems: "center", justifyContent: "center" },
-  errorText: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginTop: 12, textAlign: "center" },
-  errorHint: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 6, marginBottom: 18, textAlign: "center" },
+  centered: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, paddingHorizontal: 32 },
+  errorText: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, textAlign: "center" },
+  errorHint: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center" },
+  retryBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "08" },
+  retryBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   browseBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 20 },
   content: { padding: 20 },
   heroCard: { backgroundColor: "#fff", borderRadius: 20, padding: 24, alignItems: "center", marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 10, elevation: 3 },

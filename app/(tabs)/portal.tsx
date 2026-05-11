@@ -61,7 +61,7 @@ function initials(name: string) {
 function AppointmentsTab({ user }: { user: any }) {
   const [showHistory, setShowHistory] = useState(false);
 
-  const { data: appointments = [], isLoading } = useQuery<any[]>({
+  const { data: appointments = [], isLoading, isError, refetch } = useQuery<any[]>({
     queryKey: ["/api/appointments/user", user?.id],
     queryFn: async ({ signal }) => {
       if (!user?.id) return [];
@@ -107,6 +107,19 @@ function AppointmentsTab({ user }: { user: any }) {
     return (
       <View style={ap.center}>
         <ActivityIndicator color={Colors.primary} />
+      </View>
+    );
+  }
+
+  if (isError) {
+    return (
+      <View style={ap.center}>
+        <Ionicons name="cloud-offline-outline" size={40} color={Colors.textLight} />
+        <Text style={ap.errorText}>Couldn't load appointments</Text>
+        <TouchableOpacity style={ap.retryBtn} onPress={() => refetch()} activeOpacity={0.8}>
+          <Ionicons name="refresh-outline" size={14} color={Colors.primary} />
+          <Text style={ap.retryBtnText}>Try Again</Text>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -242,6 +255,9 @@ const ap = StyleSheet.create({
   emptyText:    { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   countBadge:   { backgroundColor: Colors.primary + "18", borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
   countText:    { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  errorText:    { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginTop: 12, textAlign: "center" },
+  retryBtn:     { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 16, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "08" },
+  retryBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
 });
 
 // ── eRx Tab ──────────────────────────────────────────────────────────────────

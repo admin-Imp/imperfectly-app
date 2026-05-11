@@ -34,7 +34,7 @@ export default function CategoryDetailScreen() {
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState("");
 
-  const { data, isLoading, isError } = useQuery<{ category: Category; subcategories: Subcategory[] }>({
+  const { data, isLoading, isError, refetch } = useQuery<{ category: Category; subcategories: Subcategory[] }>({
     queryKey: ["/api/service-categories", id],
     queryFn: async ({ signal }) => {
       const url = new URL(`/api/service-categories/${id}`, getApiUrl());
@@ -90,8 +90,12 @@ export default function CategoryDetailScreen() {
 
       {isError && (
         <View style={styles.centered}>
-          <Ionicons name="alert-circle-outline" size={42} color={Colors.error} />
-          <Text style={styles.errorText}>Category not found</Text>
+          <Ionicons name="cloud-offline-outline" size={42} color={Colors.textLight} />
+          <Text style={styles.errorText}>Couldn't load this category</Text>
+          <TouchableOpacity style={styles.retryBtn} onPress={() => refetch()} activeOpacity={0.8}>
+            <Ionicons name="refresh-outline" size={14} color={Colors.primary} />
+            <Text style={styles.retryBtnText}>Try Again</Text>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -208,7 +212,9 @@ const styles = StyleSheet.create({
   },
 
   centered: { alignItems: "center", justifyContent: "center", paddingVertical: 60, gap: 12 },
-  errorText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.error, textAlign: "center" },
+  errorText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, textAlign: "center" },
+  retryBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "08" },
+  retryBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   emptyText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
 
   heroCard: {

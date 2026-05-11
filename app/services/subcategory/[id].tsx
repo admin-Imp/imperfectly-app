@@ -30,7 +30,7 @@ export default function SubcategoryDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const { data, isLoading, isError } = useQuery<{ subcategory: Subcategory; category: Category }>({
+  const { data, isLoading, isError, refetch } = useQuery<{ subcategory: Subcategory; category: Category }>({
     queryKey: ["/api/service-subcategories", id],
     queryFn: async ({ signal }) => {
       const url = new URL(`/api/service-subcategories/${id}`, getApiUrl());
@@ -64,8 +64,12 @@ export default function SubcategoryDetailScreen() {
 
       {isError && (
         <View style={styles.centered}>
-          <Ionicons name="alert-circle-outline" size={42} color={Colors.error} />
-          <Text style={styles.errorText}>Service not found</Text>
+          <Ionicons name="cloud-offline-outline" size={42} color={Colors.textLight} />
+          <Text style={styles.errorText}>Couldn't load this service</Text>
+          <TouchableOpacity style={styles.retryBtn} onPress={() => refetch()} activeOpacity={0.8}>
+            <Ionicons name="refresh-outline" size={14} color={Colors.primary} />
+            <Text style={styles.retryBtnText}>Try Again</Text>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -127,7 +131,9 @@ function DetailRow({ icon, label, value }: { icon: ComponentProps<typeof Ionicon
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
   centered: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
-  errorText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.error },
+  errorText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, textAlign: "center" },
+  retryBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "08" },
+  retryBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   content: { padding: 20 },
   heroCard: {
     backgroundColor: "#fff", borderRadius: 20, padding: 24, alignItems: "center", marginBottom: 16,
