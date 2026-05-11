@@ -768,7 +768,10 @@ function MHHistoryTab() {
   if (isError) return <TabLoadError onRetry={refetch} />;
   if (!profile) return <TabEmptyState icon="document-text-outline" title="No history yet" sub="Your doctor hasn't added mental health history yet." />;
 
-  const hasAny = profile.chiefComplaint || profile.historyOfIllness || profile.treatmentPlan || profile.currentDiagnosis;
+  const hasAny = profile.chiefComplaint || profile.historyOfIllness || profile.treatmentPlan || profile.currentDiagnosis
+    || profile.previousHospitalizations || profile.traumaHistory || profile.sleepPatterns
+    || profile.appetiteChanges || profile.substanceAbuseHistory || profile.copingMechanisms
+    || profile.supportSystem || profile.currentStressors || profile.treatmentGoals;
   if (!hasAny) return <TabEmptyState icon="document-text-outline" title="No history yet" sub="Your doctor hasn't added mental health history yet." />;
 
   return (
@@ -777,10 +780,19 @@ function MHHistoryTab() {
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} tintColor={Colors.primary} colors={[Colors.primary]} />}
     >
-      <InfoCard icon="document-text-outline" label="Chief Complaint" value={profile.chiefComplaint} />
-      <InfoCard icon="time-outline" label="Previous Diagnoses" value={profile.historyOfIllness} />
-      <InfoCard icon="medkit-outline" label="Previous Therapy" value={profile.treatmentPlan} />
-      <InfoCard icon="pulse-outline" label="Current Diagnosis" value={profile.currentDiagnosis} />
+      <InfoCard icon="document-text-outline" label="Chief Complaint"              value={profile.chiefComplaint} />
+      <InfoCard icon="time-outline"          label="Previous Diagnoses"            value={profile.historyOfIllness} />
+      <InfoCard icon="medkit-outline"        label="Previous Therapy"              value={profile.treatmentPlan} />
+      <InfoCard icon="pulse-outline"         label="Current Diagnosis"             value={profile.currentDiagnosis} />
+      <InfoCard icon="business-outline"      label="Previous Hospitalizations"     value={profile.previousHospitalizations} />
+      <InfoCard icon="shield-outline"        label="Trauma History"                value={profile.traumaHistory} />
+      <InfoCard icon="moon-outline"          label="Sleep Patterns"                value={profile.sleepPatterns} />
+      <InfoCard icon="restaurant-outline"    label="Appetite Changes"              value={profile.appetiteChanges} />
+      <InfoCard icon="leaf-outline"          label="Substance Abuse History"       value={profile.substanceAbuseHistory} />
+      <InfoCard icon="flash-outline"         label="Coping Mechanisms"             value={profile.copingMechanisms} />
+      <InfoCard icon="people-outline"        label="Support System"                value={profile.supportSystem} />
+      <InfoCard icon="alert-outline"         label="Current Stressors"             value={profile.currentStressors} />
+      <InfoCard icon="trophy-outline"        label="Treatment Goals"               value={profile.treatmentGoals} />
     </ScrollView>
   );
 }

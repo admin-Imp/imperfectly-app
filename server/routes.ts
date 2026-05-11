@@ -1301,6 +1301,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (req.body.currentMedications !== undefined) updates.currentMedications = req.body.currentMedications?.trim() || null;
       if (req.body.familyHistory !== undefined) updates.familyHistory = req.body.familyHistory?.trim() || null;
       if (req.body.substanceUseHistory !== undefined) updates.substanceUseHistory = req.body.substanceUseHistory?.trim() || null;
+      if (req.body.previousHospitalizations !== undefined) updates.previousHospitalizations = req.body.previousHospitalizations?.trim() || null;
+      if (req.body.traumaHistory !== undefined) updates.traumaHistory = req.body.traumaHistory?.trim() || null;
+      if (req.body.sleepPatterns !== undefined) updates.sleepPatterns = req.body.sleepPatterns?.trim() || null;
+      if (req.body.appetiteChanges !== undefined) updates.appetiteChanges = req.body.appetiteChanges?.trim() || null;
+      if (req.body.substanceAbuseHistory !== undefined) updates.substanceAbuseHistory = req.body.substanceAbuseHistory?.trim() || null;
+      if (req.body.copingMechanisms !== undefined) updates.copingMechanisms = req.body.copingMechanisms?.trim() || null;
+      if (req.body.supportSystem !== undefined) updates.supportSystem = req.body.supportSystem?.trim() || null;
+      if (req.body.currentStressors !== undefined) updates.currentStressors = req.body.currentStressors?.trim() || null;
+      if (req.body.treatmentGoals !== undefined) updates.treatmentGoals = req.body.treatmentGoals?.trim() || null;
       if (emergencyContactName !== undefined) updates.emergencyContactName = emergencyContactName?.trim() || null;
       if (emergencyContactPhone !== undefined) updates.emergencyContactPhone = emergencyContactPhone?.trim() || null;
       if (emergencyContactRelation !== undefined) updates.emergencyContactRelation = emergencyContactRelation?.trim() || null;

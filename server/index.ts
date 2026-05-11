@@ -338,6 +338,24 @@ function setupErrorHandler(app: express.Application) {
       } catch (e: any) {
         log("[system] expert_private_patients.linked_user_id bootstrap error:", e?.message ?? e);
       }
+      // Add MH History extended fields to expert_private_patients
+      try {
+        await db.execute(sql`
+          ALTER TABLE expert_private_patients
+            ADD COLUMN IF NOT EXISTS previous_hospitalizations TEXT,
+            ADD COLUMN IF NOT EXISTS trauma_history TEXT,
+            ADD COLUMN IF NOT EXISTS sleep_patterns TEXT,
+            ADD COLUMN IF NOT EXISTS appetite_changes TEXT,
+            ADD COLUMN IF NOT EXISTS substance_abuse_history TEXT,
+            ADD COLUMN IF NOT EXISTS coping_mechanisms TEXT,
+            ADD COLUMN IF NOT EXISTS support_system TEXT,
+            ADD COLUMN IF NOT EXISTS current_stressors TEXT,
+            ADD COLUMN IF NOT EXISTS treatment_goals TEXT
+        `);
+        log("[system] expert_private_patients MH History extended fields ready");
+      } catch (e: any) {
+        log("[system] expert_private_patients MH History extended fields bootstrap error:", e?.message ?? e);
+      }
       // In production the app MUST refuse to start when PORTAL_SYNC_SECRET is
       // absent (unless the operator explicitly opts out with PORTAL_SYNC_ENABLED=false).
       // Silently running unsynced in production would create an invisible data gap

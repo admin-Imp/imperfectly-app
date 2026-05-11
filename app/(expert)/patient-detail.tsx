@@ -39,6 +39,15 @@ type PrivatePatient = {
   currentMedications?: string | null;
   familyHistory?: string | null;
   substanceUseHistory?: string | null;
+  previousHospitalizations?: string | null;
+  traumaHistory?: string | null;
+  sleepPatterns?: string | null;
+  appetiteChanges?: string | null;
+  substanceAbuseHistory?: string | null;
+  copingMechanisms?: string | null;
+  supportSystem?: string | null;
+  currentStressors?: string | null;
+  treatmentGoals?: string | null;
   emergencyContactName?: string | null;
   emergencyContactPhone?: string | null;
   emergencyContactRelation?: string | null;
@@ -688,6 +697,15 @@ export default function PatientDetail() {
   const [medHistEditField, setMedHistEditField] = useState<string | null>(null);
   const [medHistSavedField, setMedHistSavedField] = useState<string | null>(null);
 
+  // MH History extended fields state
+  const [mhExtra, setMhExtra] = useState({
+    previousHospitalizations: "", traumaHistory: "", sleepPatterns: "",
+    appetiteChanges: "", substanceAbuseHistory: "", copingMechanisms: "",
+    supportSystem: "", currentStressors: "", treatmentGoals: "",
+  });
+  const [mhExtraEditField, setMhExtraEditField] = useState<string | null>(null);
+  const [mhExtraSavedField, setMhExtraSavedField] = useState<string | null>(null);
+
   const qc = useQueryClient();
 
   const { data: patients = [], isLoading } = useQuery<PrivatePatient[]>({
@@ -722,6 +740,19 @@ export default function PatientDetail() {
       });
       setMedHistEditField(null);
       setMedHistSavedField(null);
+      setMhExtra({
+        previousHospitalizations: patient.previousHospitalizations ?? "",
+        traumaHistory: patient.traumaHistory ?? "",
+        sleepPatterns: patient.sleepPatterns ?? "",
+        appetiteChanges: patient.appetiteChanges ?? "",
+        substanceAbuseHistory: patient.substanceAbuseHistory ?? "",
+        copingMechanisms: patient.copingMechanisms ?? "",
+        supportSystem: patient.supportSystem ?? "",
+        currentStressors: patient.currentStressors ?? "",
+        treatmentGoals: patient.treatmentGoals ?? "",
+      });
+      setMhExtraEditField(null);
+      setMhExtraSavedField(null);
     }
   }, [patient?.id]);
 
@@ -788,6 +819,19 @@ export default function PatientDetail() {
         qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
         setMedHistSavedField(field);
         setTimeout(() => setMedHistSavedField(null), 2000);
+      }
+    } catch {}
+  };
+
+  const saveMhExtraField = async (field: keyof typeof mhExtra) => {
+    if (!patient) return;
+    setMhExtraEditField(null);
+    try {
+      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { [field]: mhExtra[field] });
+      if (res.ok) {
+        qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
+        setMhExtraSavedField(field);
+        setTimeout(() => setMhExtraSavedField(null), 2000);
       }
     } catch {}
   };
@@ -1142,6 +1186,58 @@ export default function PatientDetail() {
                 </View>
               )}
             </View>
+
+            {/* Extended MH History fields */}
+            {([
+              { key: "previousHospitalizations", label: "Previous Hospitalizations", icon: "business-outline",     placeholder: "Any prior psychiatric or medical hospitalizations…" },
+              { key: "traumaHistory",            label: "Trauma History",            icon: "shield-outline",       placeholder: "Significant traumatic events or PTSD history…" },
+              { key: "sleepPatterns",            label: "Sleep Patterns",            icon: "moon-outline",         placeholder: "Sleep duration, quality, insomnia, hypersomnia…" },
+              { key: "appetiteChanges",          label: "Appetite Changes",          icon: "restaurant-outline",   placeholder: "Changes in appetite, weight loss/gain…" },
+              { key: "substanceAbuseHistory",    label: "Substance Abuse History",   icon: "leaf-outline",         placeholder: "Alcohol, drugs, or other substance use history…" },
+              { key: "copingMechanisms",         label: "Coping Mechanisms",        icon: "flash-outline",        placeholder: "Current or past coping strategies used…" },
+              { key: "supportSystem",            label: "Support System",            icon: "people-outline",       placeholder: "Family, friends, community, or professional support…" },
+              { key: "currentStressors",         label: "Current Stressors",         icon: "alert-outline",        placeholder: "Work, relationship, financial, or life stressors…" },
+              { key: "treatmentGoals",           label: "Treatment Goals",           icon: "trophy-outline",       placeholder: "Patient's goals for therapy or treatment…" },
+            ] as { key: keyof typeof mhExtra; label: string; icon: any; placeholder: string }[]).map(({ key, label, icon, placeholder }) => (
+              <View key={key} style={s.card}>
+                <View style={s.complaintHeader}>
+                  <Ionicons name={icon} size={16} color={Colors.primary} />
+                  <Text style={s.complaintTitle}>{label}</Text>
+                  <TouchableOpacity
+                    style={s.complaintEditBtn}
+                    activeOpacity={0.7}
+                    onPress={() => mhExtraEditField === key ? saveMhExtraField(key) : setMhExtraEditField(key)}
+                  >
+                    <Ionicons name={mhExtraEditField === key ? "checkmark" : "create-outline"} size={16} color={Colors.primary} />
+                  </TouchableOpacity>
+                </View>
+                <View style={s.divider} />
+                {mhExtraEditField === key ? (
+                  <TextInput
+                    style={s.complaintInput}
+                    placeholder={placeholder}
+                    placeholderTextColor={Colors.textLight}
+                    value={mhExtra[key]}
+                    onChangeText={(v) => setMhExtra(prev => ({ ...prev, [key]: v }))}
+                    onBlur={() => saveMhExtraField(key)}
+                    multiline
+                    numberOfLines={6}
+                    textAlignVertical="top"
+                    autoFocus
+                  />
+                ) : (
+                  <Text style={[s.complaintInput, { color: mhExtra[key] ? Colors.textPrimary : Colors.textLight }]}>
+                    {mhExtra[key] || `Tap the edit icon to add ${label.toLowerCase()}…`}
+                  </Text>
+                )}
+                {mhExtraSavedField === key && (
+                  <View style={s.complaintSavedBadge}>
+                    <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
+                    <Text style={s.complaintSavedText}>Saved</Text>
+                  </View>
+                )}
+              </View>
+            ))}
           </>
         )}
 

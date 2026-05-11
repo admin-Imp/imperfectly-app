@@ -2424,6 +2424,11 @@ export const storage = {
     pastPsychiatricHistory?: string | null; medicalConditions?: string | null;
     allergies?: string | null; currentMedications?: string | null;
     familyHistory?: string | null; substanceUseHistory?: string | null;
+    previousHospitalizations?: string | null; traumaHistory?: string | null;
+    sleepPatterns?: string | null; appetiteChanges?: string | null;
+    substanceAbuseHistory?: string | null; copingMechanisms?: string | null;
+    supportSystem?: string | null; currentStressors?: string | null;
+    treatmentGoals?: string | null;
     emergencyContactName?: string | null; emergencyContactPhone?: string | null;
     emergencyContactRelation?: string | null;
     city?: string | null; country?: string | null; pinCode?: string | null;
