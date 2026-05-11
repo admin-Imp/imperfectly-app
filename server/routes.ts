@@ -5591,6 +5591,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!privatePatient) return res.status(403).json({ error: "Access denied" });
       const { type, title, description, worksheetId, repetition, quantity, frequency } = req.body;
       if (!type || !["activity", "worksheet"].includes(type)) return res.status(400).json({ error: "type must be 'activity' or 'worksheet'" });
+      if (type === "activity" && !String(title ?? "").trim()) return res.status(400).json({ error: "title is required for activity assignments" });
+      const parsedWsId = worksheetId ? parseInt(worksheetId, 10) : null;
+      if (type === "worksheet") {
+        if (!parsedWsId || isNaN(parsedWsId)) return res.status(400).json({ error: "worksheetId is required for worksheet assignments" });
+        const ws = await storage.getWorksheetById(parsedWsId);
+        if (!ws) return res.status(400).json({ error: "Worksheet not found" });
+      }
       const hw = await storage.createHomeworkAssignment({
         expertPrivatePatientId: patientId,
         doctorId,
@@ -5598,7 +5605,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         type,
         title: title ?? null,
         description: description ?? null,
-        worksheetId: worksheetId ? parseInt(worksheetId, 10) : null,
+        worksheetId: parsedWsId,
         repetition: repetition != null ? parseInt(repetition, 10) : null,
         quantity: quantity != null ? parseInt(quantity, 10) : null,
         frequency: frequency ?? null,
