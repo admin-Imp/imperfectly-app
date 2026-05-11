@@ -39,3 +39,9 @@ yarn-error.*
 .vercel
 
 .env
+
+# Private patient document storage (sensitive — never commit)
+private-docs/
+
+# User uploads (profile photos, stamps, etc. — runtime artifacts)
+uploads/
