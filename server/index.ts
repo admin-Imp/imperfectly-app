@@ -367,6 +367,23 @@ function setupErrorHandler(app: express.Application) {
       } catch (e: any) {
         log("[system] expert_private_patients suicidal/self-harm bootstrap error:", e?.message ?? e);
       }
+      // Performance indexes — created once, silently skipped if they exist.
+      // doctors(status) speeds up getActiveDoctors (WHERE status = 'active').
+      // doctors(created_at DESC) speeds up the ORDER BY on that query.
+      // mood_entries(user_id), journal_entries(user_id) speed up patient feeds.
+      try {
+        await db.execute(sql`
+          CREATE INDEX IF NOT EXISTS idx_doctors_status       ON doctors (status);
+          CREATE INDEX IF NOT EXISTS idx_doctors_created_at   ON doctors (created_at DESC);
+          CREATE INDEX IF NOT EXISTS idx_mood_user            ON mood_entries (user_id);
+          CREATE INDEX IF NOT EXISTS idx_journal_user         ON journal_entries (user_id);
+          CREATE INDEX IF NOT EXISTS idx_appointments_user    ON appointments (user_id);
+          CREATE INDEX IF NOT EXISTS idx_appointments_doctor  ON appointments (doctor_id);
+        `);
+        log("[system] performance indexes ready");
+      } catch (e: any) {
+        log("[system] performance index bootstrap error:", e?.message ?? e);
+      }
       // In production the app MUST refuse to start when PORTAL_SYNC_SECRET is
       // absent (unless the operator explicitly opts out with PORTAL_SYNC_ENABLED=false).
       // Silently running unsynced in production would create an invisible data gap

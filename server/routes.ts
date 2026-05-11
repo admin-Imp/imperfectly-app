@@ -2991,6 +2991,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/doctors", async (req: Request, res: Response) => {
     try {
+      // Doctors are relatively static — allow clients and CDNs to cache the
+      // list for 60 s and serve stale for up to 5 min while revalidating.
+      res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
       let allDoctors = await storage.getActiveDoctors();
       const { expertType, city, consultationMode, skill, specialty } = req.query;
       if (expertType) {

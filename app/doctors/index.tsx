@@ -105,8 +105,9 @@ export default function DoctorsListScreen() {
 
   const { data: doctors = [], isLoading } = useQuery<any[]>({
     queryKey: ["/api/doctors"],
-    staleTime: 0,
-    refetchOnMount: "always",
+    staleTime: 5 * 60 * 1000,   // doctors change rarely — reuse cache for 5 min
+    refetchInterval: false,      // no background polling; user can pull-to-refresh
+    refetchOnWindowFocus: false, // navigating back doesn't force a refetch
   });
 
   const cityOptions = useMemo(() => {
@@ -248,6 +249,11 @@ export default function DoctorsListScreen() {
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         renderItem={({ item }: { item: any }) => <ExpertCard expert={item} />}
+        removeClippedSubviews={true}
+        maxToRenderPerBatch={6}
+        windowSize={5}
+        initialNumToRender={4}
+        updateCellsBatchingPeriod={50}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <Ionicons name="medical-outline" size={40} color={Colors.textLight} />
