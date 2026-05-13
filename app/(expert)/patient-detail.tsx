@@ -2443,27 +2443,23 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
             {reports.length > 0 && (
               <View style={{ marginTop: 12, gap: 8 }}>
                 {reports.map((r, idx) => (
-                  <TouchableOpacity
-                    key={r.id}
-                    style={rx.rxCard}
-                    activeOpacity={r.status === "submitted" ? 0.75 : 1}
-                    onPress={() => r.status === "submitted" ? handleViewPdf(r) : undefined}
-                  >
-                    <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
-                      <View style={{ flex: 1 }}>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                          <Ionicons name="document-text-outline" size={14} color={Colors.primary} />
-                          <Text style={[rx.rxCardType, { fontWeight: "600", color: "#333" }]}>{patient?.name}</Text>
-                          <Text style={{ fontSize: 11, color: "#aaa" }}>·</Text>
-                          <Text style={[rx.rxCardType, { color: Colors.primary }]}>Report #{reports.length - idx}</Text>
-                        </View>
-                        <Text style={rx.rxCardDate}>{r.reportDate}</Text>
-                      </View>
+                  <View key={r.id} style={rx.rxCard}>
+                    {/* Card header — info row */}
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                      <Ionicons name="document-text-outline" size={14} color={Colors.primary} />
+                      <Text style={[rx.rxCardType, { fontWeight: "600", color: "#333" }]}>{patient?.name}</Text>
+                      <Text style={{ fontSize: 11, color: "#aaa" }}>·</Text>
+                      <Text style={[rx.rxCardType, { color: Colors.primary }]}>Report #{reports.length - idx}</Text>
+                    </View>
+                    <Text style={[rx.rxCardDate, { marginBottom: 10 }]}>{r.reportDate}</Text>
+
+                    {/* Card footer — all buttons in one row */}
+                    <View style={{ flexDirection: "row", gap: 8, borderTopWidth: 1, borderTopColor: "#f0f0f0", paddingTop: 10 }}>
                       {r.status === "submitted" ? (
-                        <View style={{ flexDirection: "column", gap: 6, alignItems: "flex-end" }}>
+                        <>
                           <TouchableOpacity
-                            style={rx.rxViewPdfBtn}
-                            onPress={(e) => { e.stopPropagation?.(); handleViewPdf(r); }}
+                            style={[rx.rxViewPdfBtn, { flex: 1, justifyContent: "center" }]}
+                            onPress={() => handleViewPdf(r)}
                             activeOpacity={0.75}
                             disabled={generatingPdfId === r.id}
                           >
@@ -2475,8 +2471,8 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
                             </Text>
                           </TouchableOpacity>
                           <TouchableOpacity
-                            style={rx.rxViewPdfBtn}
-                            onPress={(e) => { e.stopPropagation?.(); handleDownloadPdf(r); }}
+                            style={[rx.rxViewPdfBtn, { flex: 1, justifyContent: "center" }]}
+                            onPress={() => handleDownloadPdf(r)}
                             activeOpacity={0.75}
                             disabled={downloadingPdfId === r.id}
                           >
@@ -2487,11 +2483,11 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
                               {downloadingPdfId === r.id ? "Saving…" : "Download"}
                             </Text>
                           </TouchableOpacity>
-                        </View>
+                        </>
                       ) : (
                         <TouchableOpacity
-                          style={rx.rxEditBtn}
-                          onPress={(e) => { e.stopPropagation?.(); handleEdit(r); }}
+                          style={[rx.rxEditBtn, { flex: 1, justifyContent: "center" }]}
+                          onPress={() => handleEdit(r)}
                           activeOpacity={0.75}
                         >
                           <Ionicons name="create-outline" size={13} color={Colors.primary} />
@@ -2499,7 +2495,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
                         </TouchableOpacity>
                       )}
                     </View>
-                  </TouchableOpacity>
+                  </View>
                 ))}
               </View>
             )}
