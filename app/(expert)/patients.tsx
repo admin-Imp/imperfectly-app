@@ -588,8 +588,8 @@ export default function ExpertPatients() {
   }, [allPatients, search]);
 
   const renderItem = ({ item: p }: { item: DisplayPatient }) => {
-    const isAdminAssigned = p.registeredBy === "admin";
-    const isSelfRegistered = !isAdminAssigned && !!p.linkedUserId;
+    const isAssigned = !!p.registeredBy && p.registeredBy !== "self";
+    const assignerName = isAssigned ? p.registeredBy! : null;
 
     return (
       <TouchableOpacity
@@ -623,19 +623,17 @@ export default function ExpertPatients() {
             ) : null}
           </View>
 
-          {isAdminAssigned ? (
+          {isAssigned ? (
             <View style={styles.assignBadge}>
               <Ionicons name="shield-checkmark-outline" size={11} color={Colors.primary} />
-              <Text style={styles.assignBadgeText}>Assigned by Imperfectly</Text>
+              <Text style={styles.assignBadgeText}>Assigned by {assignerName}</Text>
             </View>
-          ) : isSelfRegistered ? (
+          ) : (
             <View style={styles.selfBadge}>
               <Ionicons name="person-add-outline" size={11} color="#2E7D32" />
-              <Text style={styles.selfBadgeText}>Self-registered</Text>
+              <Text style={styles.selfBadgeText}>Self Registered</Text>
             </View>
-          ) : p.notes ? (
-            <Text style={styles.notesText} numberOfLines={1}>{p.notes}</Text>
-          ) : null}
+          )}
         </View>
 
         <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
