@@ -1848,6 +1848,10 @@ function renderPackageCard(pkg) {
       </div>
       <div style="display:flex;gap:8px;margin-top:12px">
         <button class="btn btn-primary" style="flex:1" onclick="openPhaseBuilder(${pkg.id})">Manage Phases</button>
+        <button onclick="openExpertAccessModal(${pkg.id})" title="Manage expert access" style="display:flex;align-items:center;gap:5px;padding:8px 12px;border-radius:10px;border:2px solid ${isSpecific?'#6366F1':'#E0E0E0'};background:${isSpecific?'#EEF2FF':'#F9F9F9'};color:${isSpecific?'#4338CA':'#555'};font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          ${isSpecific ? assignedCount+' Expert'+(assignedCount!==1?'s':'') : 'All Experts'}
+        </button>
         <button class="btn btn-outline btn-sm" onclick="editPackageMeta(${pkg.id})">Edit</button>
         <button class="btn btn-danger btn-sm" onclick="deleteAdminPackage(${pkg.id})">Delete</button>
       </div>
@@ -1895,6 +1899,37 @@ function _pkgExpertCheckChange() {
 }
 function _pkgGetExpertIds() {
   return Array.from(document.querySelectorAll('.pkg-expert-cb:checked')).map(cb => parseInt(cb.value));
+}
+
+function openExpertAccessModal(id) {
+  const pkg = _pkgList.find(p => p.id === id);
+  if (!pkg) return;
+  const assignedIds = (pkg.assignedExperts || []).map(e => e.doctor_id);
+  document.getElementById('modal-content').innerHTML = `
+    <h3 style="margin-bottom:4px">Expert Access</h3>
+    <div style="font-size:13px;color:#888;margin-bottom:18px">Control which experts can see and assign <strong>${(pkg.name||'').replace(/</g,'&lt;')}</strong> to their patients.</div>
+    ${_pkgExpertListHtml(pkg.visibility || 'all', assignedIds)}
+    <div style="display:flex;gap:12px;margin-top:20px">
+      <button class="btn btn-primary" onclick="savePackageExpertAccess(${id})">Save Access</button>
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+    </div>`;
+  document.getElementById('modal').classList.add('show');
+}
+
+async function savePackageExpertAccess(id) {
+  const pkg = _pkgList.find(p => p.id === id);
+  if (!pkg) return;
+  const visibility = document.getElementById('np-vis')?.value || 'all';
+  const expertIds = visibility === 'specific' ? _pkgGetExpertIds() : [];
+  if (visibility === 'specific' && expertIds.length === 0) {
+    alert('Please select at least one expert, or choose "All Experts".'); return;
+  }
+  const res = await apiFetch(API+'/admin-packages/'+id, {
+    method: 'PUT',
+    body: JSON.stringify({ name: pkg.name, description: pkg.description||null, isActive: pkg.isActive!==false, visibility, expertIds })
+  });
+  if (res?.error) { alert(res.error); return; }
+  closeModal(); await loadPackages();
 }
 
 function openNewPackageModal() {
