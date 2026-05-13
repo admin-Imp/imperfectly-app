@@ -4,11 +4,8 @@ import { Tabs, Redirect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { usePrescriptionBadge } from "@/hooks/usePrescriptionBadge";
-
 export default function TabLayout() {
   const { user, role, loading } = useAuth();
-  const unreadRxCount = usePrescriptionBadge();
 
   if (loading) return null;
   if (role === "expert") return <Redirect href={"/(expert)" as any} />;
@@ -44,7 +41,6 @@ export default function TabLayout() {
         name="index"
         options={{
           title: "Home",
-          tabBarBadge: unreadRxCount > 0 ? unreadRxCount : undefined,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="home-outline" size={size} color={color} />
           ),

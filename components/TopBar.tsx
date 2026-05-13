@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import Colors from "@/constants/colors";
+import { usePrescriptionBadge } from "@/hooks/usePrescriptionBadge";
 
 const logoImage = require("@/assets/logo.png");
 
@@ -17,6 +18,7 @@ export default function TopBar({ title, showBack, onBack }: TopBarProps) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const topInset = Platform.OS === "web" ? 0 : insets.top;
+  const unreadRxCount = usePrescriptionBadge();
 
   return (
     <View style={[styles.wrapper, { paddingTop: topInset }]}>
@@ -32,9 +34,15 @@ export default function TopBar({ title, showBack, onBack }: TopBarProps) {
           <Text style={styles.logoText}>{title || "Imperfectly"}</Text>
         </View>
         <View style={styles.topBarRight}>
-          <TouchableOpacity style={styles.notifBtn}>
+          <TouchableOpacity style={styles.notifBtn} onPress={() => router.push("/(tabs)/prescriptions" as any)}>
             <Ionicons name="notifications-outline" size={22} color={Colors.primary} />
-            <View style={styles.notifDot} />
+            {unreadRxCount > 0 && (
+              <View style={styles.notifBadge}>
+                <Text style={styles.notifBadgeText}>
+                  {unreadRxCount > 99 ? "99+" : unreadRxCount}
+                </Text>
+              </View>
+            )}
           </TouchableOpacity>
           <TouchableOpacity style={styles.avatarBtn} onPress={() => router.push("/(tabs)/profile")}>
             <Ionicons name="person" size={18} color="#fff" />
@@ -55,7 +63,15 @@ const styles = StyleSheet.create({
   logoText: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   topBarRight: { flexDirection: "row", alignItems: "center", gap: 12 },
   notifBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
-  notifDot: { position: "absolute", top: 8, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: "#E53935" },
+  notifBadge: {
+    position: "absolute", top: 5, right: 5,
+    minWidth: 16, height: 16, borderRadius: 8,
+    backgroundColor: "#E53935",
+    alignItems: "center", justifyContent: "center",
+    paddingHorizontal: 3,
+    borderWidth: 1.5, borderColor: "#FBF7F4",
+  },
+  notifBadgeText: { fontSize: 9, fontFamily: "Inter_700Bold", color: "#fff", lineHeight: 12 },
   avatarBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center" },
   divider: { height: 1, backgroundColor: Colors.border, marginHorizontal: 20 },
 });

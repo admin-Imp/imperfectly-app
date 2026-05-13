@@ -11,7 +11,6 @@ import { getApiUrl, apiRequest } from "@/lib/query-client";
 import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { expertDisplayLabel } from "@/lib/expert";
 import TopBar from "@/components/TopBar";
-import { usePrescriptionBadge } from "@/hooks/usePrescriptionBadge";
 import { QueryError } from "@/components/QueryError";
 
 function resolveUrl(url: string | null | undefined): string | null {
@@ -73,8 +72,6 @@ export default function HomeScreen() {
     queryKey: ["/api/service-categories"],
   });
   const previewExperts = useMemo(() => (doctors ?? []).slice(0, 6), [doctors]);
-
-  const unreadRxCount = usePrescriptionBadge();
 
   const [corpModalVisible, setCorpModalVisible] = useState(false);
   const [corpCode, setCorpCode] = useState("");
