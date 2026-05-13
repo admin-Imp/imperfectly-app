@@ -4228,22 +4228,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const expertPatients = await storage.getAllExpertPrivatePatients();
       const selfUsers      = await storage.getAllUsers();
 
-      const combined = [
-        ...selfUsers.map((u: any) => ({
-          id:           u.id,
-          source:       "self",
-          name:         u.fullName,
-          email:        u.email,
-          phone:        u.phone || null,
-          age:          u.age   || null,
-          gender:       null,
-          notes:        null,
-          createdAt:    u.createdAt,
-          registeredBy: "Self",
-        })),
-        ...expertPatients.map((p: any) => ({
+      // Build lookup sets so expert rows that already have an app account
+      // (linked by userId or matching email) are not shown twice.
+      const selfUserIds  = new Set(selfUsers.map((u: any) => u.id));
+      const selfEmails   = new Set(selfUsers.map((u: any) => (u.email || "").toLowerCase()).filter(Boolean));
+
+      const selfRows = selfUsers.map((u: any) => ({
+        id:           u.id,
+        source:       "self" as const,
+        name:         u.fullName,
+        email:        u.email,
+        phone:        u.phone || null,
+        age:          u.age   || null,
+        gender:       null,
+        notes:        null,
+        createdAt:    u.createdAt,
+        registeredBy: "Self",
+      }));
+
+      const expertRows = expertPatients
+        .filter((p: any) => {
+          // Skip if already represented as a self-registered user
+          if (p.linkedUserId && selfUserIds.has(p.linkedUserId)) return false;
+          const email = (p.email || "").toLowerCase();
+          if (email && selfEmails.has(email)) return false;
+          return true;
+        })
+        .map((p: any) => ({
           id:           p.id,
-          source:       "expert",
+          source:       "expert" as const,
           name:         p.name,
           email:        p.email || null,
           phone:        p.phone || null,
@@ -4252,8 +4265,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           notes:        p.notes || null,
           createdAt:    p.createdAt,
           registeredBy: p.doctorName || "Unknown Expert",
-        })),
-      ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        }));
+
+      const combined = [...selfRows, ...expertRows]
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
       res.json(combined);
     } catch (error: any) {

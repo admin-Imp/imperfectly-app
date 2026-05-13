@@ -2345,6 +2345,7 @@ export const storage = {
       .select({
         id: expertPrivatePatients.id,
         doctorId: expertPrivatePatients.doctorId,
+        linkedUserId: expertPrivatePatients.linkedUserId,
         name: expertPrivatePatients.name,
         phone: expertPrivatePatients.phone,
         email: expertPrivatePatients.email,
