@@ -780,6 +780,12 @@ function setupErrorHandler(app: express.Application) {
           WHERE registered_by IS NULL
             AND linked_user_id IS NOT NULL
         `);
+        // Rename legacy 'admin' value to 'Imperfectly'.
+        await db.execute(sql`
+          UPDATE expert_private_patients
+          SET registered_by = 'Imperfectly'
+          WHERE registered_by = 'admin'
+        `);
         log("[system] expert_private_patients.registered_by column ready");
       } catch (e: any) {
         log("[system] expert_private_patients.registered_by migration error:", e?.message ?? e);
