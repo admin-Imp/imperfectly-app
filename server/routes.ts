@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import { storage, hashPassword, isSyntheticDoctorEmail } from "./storage";
 import { db } from "./db";
 import { sql as drizzleSql, eq, desc } from "drizzle-orm";
-import { users, assessmentSubmissions } from "@shared/schema";
+import { users, assessmentSubmissions, adminPackages, adminPackagePhases, adminPhaseSessionTypes } from "@shared/schema";
 import { createHash, createHmac, randomBytes } from "crypto";
 import {
   enqueueEvent,
@@ -3566,6 +3566,116 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
+  });
+
+  // ===== Admin Package Management (multi-phase) =====
+
+  async function getAdminPackagesWithPhases() {
+    const pkgs = await db.select().from(adminPackages).orderBy(desc(adminPackages.createdAt));
+    return Promise.all(pkgs.map(async (pkg) => {
+      const phases = await db.select().from(adminPackagePhases)
+        .where(eq(adminPackagePhases.packageId, pkg.id))
+        .orderBy(adminPackagePhases.sortOrder);
+      const phasesWithSessions = await Promise.all(phases.map(async (phase) => {
+        const sessions = await db.select().from(adminPhaseSessionTypes)
+          .where(eq(adminPhaseSessionTypes.phaseId, phase.id));
+        return { ...phase, sessions };
+      }));
+      return { ...pkg, phases: phasesWithSessions };
+    }));
+  }
+
+  app.get("/api/admin/admin-packages", adminAuth, async (_req: Request, res: Response) => {
+    try { res.json(await getAdminPackagesWithPhases()); }
+    catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.post("/api/admin/admin-packages", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { name, description } = req.body;
+      if (!name?.trim()) return res.status(400).json({ error: "Package name is required" });
+      const [pkg] = await db.insert(adminPackages)
+        .values({ name: name.trim(), description: description?.trim() || null })
+        .returning();
+      res.status(201).json({ ...pkg, phases: [] });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.put("/api/admin/admin-packages/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const { name, description, isActive } = req.body;
+      if (!name?.trim()) return res.status(400).json({ error: "Package name is required" });
+      const [pkg] = await db.update(adminPackages)
+        .set({ name: name.trim(), description: description?.trim() || null, isActive: isActive !== false, updatedAt: new Date() })
+        .where(eq(adminPackages.id, id)).returning();
+      if (!pkg) return res.status(404).json({ error: "Package not found" });
+      res.json(pkg);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.delete("/api/admin/admin-packages/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      await db.delete(adminPackages).where(eq(adminPackages.id, parseInt(req.params.id)));
+      res.status(204).send();
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Phase routes — must come before /:id to avoid conflict
+  app.put("/api/admin/admin-packages/phases/:phaseId", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const phaseId = parseInt(req.params.phaseId);
+      const { name, description, price, isActive, sortOrder, sessions } = req.body;
+      if (!name?.trim()) return res.status(400).json({ error: "Phase name is required" });
+      const [phase] = await db.update(adminPackagePhases)
+        .set({ name: name.trim(), description: description?.trim() || null, price: parseInt(price) || 0, isActive: isActive !== false, sortOrder: parseInt(sortOrder) || 0 })
+        .where(eq(adminPackagePhases.id, phaseId)).returning();
+      if (!phase) return res.status(404).json({ error: "Phase not found" });
+      await db.delete(adminPhaseSessionTypes).where(eq(adminPhaseSessionTypes.phaseId, phaseId));
+      if (sessions?.length) {
+        await db.insert(adminPhaseSessionTypes).values(
+          sessions.map((s: any) => ({ phaseId, sessionType: s.sessionType, sessionCount: parseInt(s.sessionCount) || 1 }))
+        );
+      }
+      const sessionRows = await db.select().from(adminPhaseSessionTypes).where(eq(adminPhaseSessionTypes.phaseId, phaseId));
+      res.json({ ...phase, sessions: sessionRows });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.delete("/api/admin/admin-packages/phases/:phaseId", adminAuth, async (req: Request, res: Response) => {
+    try {
+      await db.delete(adminPackagePhases).where(eq(adminPackagePhases.id, parseInt(req.params.phaseId)));
+      res.status(204).send();
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.patch("/api/admin/admin-packages/phases/:phaseId/toggle", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const phaseId = parseInt(req.params.phaseId);
+      const [current] = await db.select().from(adminPackagePhases).where(eq(adminPackagePhases.id, phaseId));
+      if (!current) return res.status(404).json({ error: "Phase not found" });
+      const [updated] = await db.update(adminPackagePhases)
+        .set({ isActive: !current.isActive }).where(eq(adminPackagePhases.id, phaseId)).returning();
+      res.json(updated);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.post("/api/admin/admin-packages/:pkgId/phases", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const pkgId = parseInt(req.params.pkgId);
+      const { name, description, price, isActive, sortOrder, sessions } = req.body;
+      if (!name?.trim()) return res.status(400).json({ error: "Phase name is required" });
+      const [phase] = await db.insert(adminPackagePhases)
+        .values({ packageId: pkgId, name: name.trim(), description: description?.trim() || null, price: parseInt(price) || 0, isActive: isActive !== false, sortOrder: parseInt(sortOrder) || 0 })
+        .returning();
+      if (sessions?.length) {
+        await db.insert(adminPhaseSessionTypes).values(
+          sessions.map((s: any) => ({ phaseId: phase.id, sessionType: s.sessionType, sessionCount: parseInt(s.sessionCount) || 1 }))
+        );
+      }
+      const sessionRows = await db.select().from(adminPhaseSessionTypes).where(eq(adminPhaseSessionTypes.phaseId, phase.id));
+      res.status(201).json({ ...phase, sessions: sessionRows });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
   // ===== Admin Service Catalogue (Categories & Subcategories) =====

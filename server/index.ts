@@ -534,6 +534,43 @@ function setupErrorHandler(app: express.Application) {
       } catch (e: any) {
         log("[system] appointment_notes bootstrap error:", e?.message ?? e);
       }
+
+      // Admin Package Management tables
+      try {
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS admin_packages (
+            id SERIAL PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT,
+            is_active BOOLEAN DEFAULT TRUE,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `);
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS admin_package_phases (
+            id SERIAL PRIMARY KEY,
+            package_id INTEGER NOT NULL REFERENCES admin_packages(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            description TEXT,
+            price INTEGER NOT NULL DEFAULT 0,
+            is_active BOOLEAN DEFAULT TRUE,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `);
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS admin_phase_session_types (
+            id SERIAL PRIMARY KEY,
+            phase_id INTEGER NOT NULL REFERENCES admin_package_phases(id) ON DELETE CASCADE,
+            session_type TEXT NOT NULL,
+            session_count INTEGER NOT NULL DEFAULT 1
+          )
+        `);
+        log("[system] admin_packages tables ready");
+      } catch (e: any) {
+        log("[system] admin_packages bootstrap error:", e?.message ?? e);
+      }
       // In production the app MUST refuse to start when PORTAL_SYNC_SECRET is
       // absent (unless the operator explicitly opts out with PORTAL_SYNC_ENABLED=false).
       // Silently running unsynced in production would create an invisible data gap

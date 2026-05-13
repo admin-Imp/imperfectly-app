@@ -679,3 +679,31 @@ export const homeworkSubmissions = pgTable("homework_submissions", {
 });
 
 export type HomeworkSubmission = typeof homeworkSubmissions.$inferSelect;
+
+// ── Admin Package Management ──────────────────────────────────────────────────
+export const adminPackages = pgTable("admin_packages", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description"),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const adminPackagePhases = pgTable("admin_package_phases", {
+  id: serial("id").primaryKey(),
+  packageId: integer("package_id").notNull().references(() => adminPackages.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description"),
+  price: integer("price").notNull().default(0),
+  isActive: boolean("is_active").default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const adminPhaseSessionTypes = pgTable("admin_phase_session_types", {
+  id: serial("id").primaryKey(),
+  phaseId: integer("phase_id").notNull().references(() => adminPackagePhases.id, { onDelete: "cascade" }),
+  sessionType: text("session_type").notNull(),
+  sessionCount: integer("session_count").notNull().default(1),
+});
