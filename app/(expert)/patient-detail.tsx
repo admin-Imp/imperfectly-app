@@ -2254,6 +2254,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
   const [walletBalance, setWalletBalance] = useState(0);
   const [unlockError, setUnlockError] = useState("");
   const [generatingPdfId, setGeneratingPdfId] = useState<number | null>(null);
+  const [downloadingPdfId, setDownloadingPdfId] = useState<number | null>(null);
   const [crPdfPreviewUrl, setCrPdfPreviewUrl] = useState<string | null>(null);
   const unlocked = !!patient?.caseReportsUnlocked;
 
@@ -2284,6 +2285,19 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
         Alert.alert("Error", "Could not generate PDF. Please try again.");
     } finally {
       setGeneratingPdfId(null);
+    }
+  };
+
+  const handleDownloadPdf = async (r: CaseReport) => {
+    if (downloadingPdfId) return;
+    setDownloadingPdfId(r.id);
+    try {
+      await generateAndShareCaseReportPdf(r, patient, expertProfile, "download");
+    } catch (e: any) {
+      if (!String(e?.message).toLowerCase().includes("cancel"))
+        Alert.alert("Error", "Could not download PDF. Please try again.");
+    } finally {
+      setDownloadingPdfId(null);
     }
   };
 
@@ -2446,19 +2460,34 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
                         <Text style={rx.rxCardDate}>{r.reportDate}</Text>
                       </View>
                       {r.status === "submitted" ? (
-                        <TouchableOpacity
-                          style={rx.rxViewPdfBtn}
-                          onPress={(e) => { e.stopPropagation?.(); handleViewPdf(r); }}
-                          activeOpacity={0.75}
-                          disabled={generatingPdfId === r.id}
-                        >
-                          {generatingPdfId === r.id
-                            ? <ActivityIndicator size={14} color={Colors.primary} />
-                            : <Ionicons name="eye-outline" size={13} color={Colors.primary} />}
-                          <Text style={rx.rxViewPdfBtnText}>
-                            {generatingPdfId === r.id ? "Generating…" : "View PDF"}
-                          </Text>
-                        </TouchableOpacity>
+                        <View style={{ flexDirection: "column", gap: 6, alignItems: "flex-end" }}>
+                          <TouchableOpacity
+                            style={rx.rxViewPdfBtn}
+                            onPress={(e) => { e.stopPropagation?.(); handleViewPdf(r); }}
+                            activeOpacity={0.75}
+                            disabled={generatingPdfId === r.id}
+                          >
+                            {generatingPdfId === r.id
+                              ? <ActivityIndicator size={14} color={Colors.primary} />
+                              : <Ionicons name="eye-outline" size={13} color={Colors.primary} />}
+                            <Text style={rx.rxViewPdfBtnText}>
+                              {generatingPdfId === r.id ? "Generating…" : "View PDF"}
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={rx.rxViewPdfBtn}
+                            onPress={(e) => { e.stopPropagation?.(); handleDownloadPdf(r); }}
+                            activeOpacity={0.75}
+                            disabled={downloadingPdfId === r.id}
+                          >
+                            {downloadingPdfId === r.id
+                              ? <ActivityIndicator size={14} color={Colors.primary} />
+                              : <Ionicons name="download-outline" size={13} color={Colors.primary} />}
+                            <Text style={rx.rxViewPdfBtnText}>
+                              {downloadingPdfId === r.id ? "Saving…" : "Download"}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
                       ) : (
                         <TouchableOpacity
                           style={rx.rxEditBtn}
