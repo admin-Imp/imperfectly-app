@@ -2730,6 +2730,17 @@ async function generateAndShareCaseReportPdf(
     </div>
     <div class="rf-disclaimer">These recommendations are based on a brief screening and may be refined as more information emerges during the course of therapy.</div>
   </div>
+  <div class="rf-footer">
+    <div class="sig-box">
+      ${stampSrc ? `<img src="${stampSrc}" class="sig-img" alt="Signature &amp; Stamp"/>` : `<div style="height:64px;"></div>`}
+      <div class="sig-underline">
+        <div class="sig-name">${safe(doctorName)}</div>
+        ${quals ? `<div class="sig-qual">${safe(quals)}</div>` : ""}
+        <div class="sig-qual">${safe(specialty)}</div>
+        ${regNo ? `<div class="sig-reg">Reg. No.: ${safe(regNo)}</div>` : ""}
+      </div>
+    </div>
+  </div>
 </div>`
     : "";
 
@@ -2782,10 +2793,22 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
 .co-foot{text-align:center;padding:8px 36px 16px;border-top:1px solid #ddd !important;}
 .co-name{font-size:10px;font-weight:bold;color:#1a1a1a !important;}
 .co-sub{font-size:8px;color:#aaa;margin-top:3px;}
+.pt-f{padding:0;vertical-align:bottom;}
+.footer{padding:14px 36px 10px;display:flex;justify-content:flex-end;
+  border-top:2px solid #1a1a1a !important;}
+.sig-box{text-align:center;min-width:185px;}
+.sig-img{max-width:155px;height:68px;object-fit:contain;display:block;margin:0 auto 6px;}
+.sig-underline{border-top:1.5px solid #1a1a1a !important;padding-top:6px;margin-top:2px;}
+.sig-name{font-size:11.5px;font-weight:bold;color:#1a1a1a;}
+.sig-qual{font-size:8.5px;color:#555;margin-top:3px;line-height:1.6;}
+.sig-reg{font-size:8px;color:#888;margin-top:3px;}
+.rf-footer{padding:14px 36px 10px;display:flex;justify-content:flex-end;
+  border-top:2px solid #1a1a1a !important;margin-top:28px;}
 @media print{
   html,body{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}
   @page{margin:0;size:A4 portrait;}
   thead{display:table-header-group;}
+  tfoot{display:table-footer-group;}
   tbody{display:table-row-group;}
   .top-bar{margin-top:14mm;}
   .sec-hdr{page-break-after:avoid;}
@@ -2848,6 +2871,23 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
       </div>
     </td></tr>
   </thead>
+
+  <!-- SIGNATURE FOOTER — repeats at the bottom of every print page via tfoot -->
+  <tfoot>
+    <tr><td class="pt-f">
+      <div class="footer">
+        <div class="sig-box">
+          ${stampSrc ? `<img src="${stampSrc}" class="sig-img" alt="Signature &amp; Stamp"/>` : `<div style="height:64px;"></div>`}
+          <div class="sig-underline">
+            <div class="sig-name">${safe(doctorName)}</div>
+            ${quals ? `<div class="sig-qual">${safe(quals)}</div>` : ""}
+            <div class="sig-qual">${safe(specialty)}</div>
+            ${regNo ? `<div class="sig-reg">Reg. No.: ${safe(regNo)}</div>` : ""}
+          </div>
+        </div>
+      </div>
+    </td></tr>
+  </tfoot>
 
   <!-- CONTENT — all sections flow here across pages -->
   <tbody>
