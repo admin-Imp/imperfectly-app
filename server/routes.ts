@@ -4246,6 +4246,69 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/admin/register-patient", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { firstName, lastName, email, phone, age, gender, doctorId } = req.body;
+      if (!firstName?.trim()) return res.status(400).json({ error: "First name is required" });
+      if (!lastName?.trim())  return res.status(400).json({ error: "Last name is required" });
+      if (!email?.trim())     return res.status(400).json({ error: "Email is required" });
+      if (!phone?.trim())     return res.status(400).json({ error: "Phone number is required" });
+
+      const normalizedEmail = email.trim().toLowerCase();
+      const fullName = `${firstName.trim()} ${lastName.trim()}`;
+
+      const existing = await storage.getUserByEmail(normalizedEmail);
+      if (existing) return res.status(409).json({ error: "A patient with this email already exists" });
+
+      const charset = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+      const rawPassword = "Imp" + Array.from({ length: 6 }, () =>
+        charset[Math.floor(Math.random() * charset.length)]
+      ).join("");
+
+      const newUser = await storage.createUser({
+        fullName,
+        email:    normalizedEmail,
+        phone:    phone.trim(),
+        password: rawPassword,
+        age:      age ? parseInt(String(age), 10) : undefined,
+        portalActivated: true,
+      });
+
+      // If an expert is specified, also create an expert_private_patient record
+      let privatePatient: any = null;
+      if (doctorId) {
+        const docId = parseInt(String(doctorId), 10);
+        privatePatient = await storage.createExpertPrivatePatient(docId, {
+          name:   fullName,
+          phone:  phone.trim(),
+          email:  normalizedEmail,
+          age:    age ? parseInt(String(age), 10) : undefined,
+          gender: gender?.trim() || undefined,
+        });
+        // Link the private patient to the new user
+        await db.execute(drizzleSql`
+          UPDATE expert_private_patients
+          SET linked_user_id = ${newUser.id}
+          WHERE id = ${privatePatient.id} AND linked_user_id IS NULL
+        `);
+      }
+
+      // Send welcome email with credentials
+      const doc = doctorId ? await storage.getDoctorById(parseInt(String(doctorId), 10)) : null;
+      notifyExpertPatientWelcome({
+        fullName,
+        email:      normalizedEmail,
+        phone:      phone.trim(),
+        password:   rawPassword,
+        expertName: doc?.name ?? undefined,
+      });
+
+      res.status(201).json({ user: newUser, privatePatient });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.get("/api/wallet/:userId", userAuth, async (req: Request, res: Response) => {
     try {
       const { userId } = req.params;

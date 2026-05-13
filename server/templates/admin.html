@@ -512,7 +512,16 @@ async function loadPatients() {
   const selfCount   = data.filter(p => p.source === 'self').length;
   const expertCount = data.filter(p => p.source === 'expert').length;
   document.getElementById('section-patients').innerHTML = `
-    <div class="header"><h2>Patients (${data.length})</h2><div style="font-size:13px;color:#888">${selfCount} self-registered &nbsp;·&nbsp; ${expertCount} expert-registered</div></div>
+    <div class="header">
+      <div>
+        <h2>Patients (${data.length})</h2>
+        <div style="font-size:13px;color:#888;margin-top:2px">${selfCount} self-registered &nbsp;·&nbsp; ${expertCount} expert-registered</div>
+      </div>
+      <button class="btn btn-primary" onclick="openRegisterPatient()" style="display:flex;align-items:center;gap:6px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Register Patient
+      </button>
+    </div>
     <div class="card"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Age</th><th>Gender</th><th>Registered By</th><th>Joined</th></tr></thead>
     <tbody>${data.length ? data.map(p => {
       const badge = p.source === 'self'
@@ -528,6 +537,94 @@ async function loadPatients() {
         <td>${new Date(p.createdAt).toLocaleDateString()}</td>
       </tr>`;
     }).join('') : '<tr><td colspan="7" class="empty-state">No patients yet</td></tr>'}</tbody></table></div>`;
+}
+
+async function openRegisterPatient() {
+  const doctors = await apiFetch(API+'/doctors') || [];
+  const expertOptions = `<option value="">— None (unassigned) —</option>` +
+    doctors.map(d => `<option value="${d.id}">${d.name}${d.expertType?' ('+d.expertType+')':''}</option>`).join('');
+
+  document.getElementById('modal-content').innerHTML = `
+    <h3>Register New Patient</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+      <div>
+        <label style="display:block;font-size:13px;font-weight:600;color:#555;margin-bottom:5px">First Name *</label>
+        <input id="reg-firstName" type="text" placeholder="e.g. Priya" style="width:100%;padding:10px 12px;border:2px solid #eee;border-radius:10px;font-size:14px;font-family:inherit;box-sizing:border-box" />
+      </div>
+      <div>
+        <label style="display:block;font-size:13px;font-weight:600;color:#555;margin-bottom:5px">Last Name *</label>
+        <input id="reg-lastName" type="text" placeholder="e.g. Sharma" style="width:100%;padding:10px 12px;border:2px solid #eee;border-radius:10px;font-size:14px;font-family:inherit;box-sizing:border-box" />
+      </div>
+      <div>
+        <label style="display:block;font-size:13px;font-weight:600;color:#555;margin-bottom:5px">Email Address *</label>
+        <input id="reg-email" type="email" placeholder="patient@email.com" style="width:100%;padding:10px 12px;border:2px solid #eee;border-radius:10px;font-size:14px;font-family:inherit;box-sizing:border-box" />
+      </div>
+      <div>
+        <label style="display:block;font-size:13px;font-weight:600;color:#555;margin-bottom:5px">Phone Number *</label>
+        <input id="reg-phone" type="tel" placeholder="+91 98765 43210" style="width:100%;padding:10px 12px;border:2px solid #eee;border-radius:10px;font-size:14px;font-family:inherit;box-sizing:border-box" />
+      </div>
+      <div>
+        <label style="display:block;font-size:13px;font-weight:600;color:#555;margin-bottom:5px">Age</label>
+        <input id="reg-age" type="number" min="1" max="120" placeholder="e.g. 28" style="width:100%;padding:10px 12px;border:2px solid #eee;border-radius:10px;font-size:14px;font-family:inherit;box-sizing:border-box" />
+      </div>
+      <div>
+        <label style="display:block;font-size:13px;font-weight:600;color:#555;margin-bottom:5px">Gender</label>
+        <select id="reg-gender" style="width:100%;padding:10px 12px;border:2px solid #eee;border-radius:10px;font-size:14px;font-family:inherit;box-sizing:border-box;background:#fff">
+          <option value="">— Select —</option>
+          <option value="Male">Male</option>
+          <option value="Female">Female</option>
+          <option value="Non-binary">Non-binary</option>
+          <option value="Prefer not to say">Prefer not to say</option>
+          <option value="Other">Other</option>
+        </select>
+      </div>
+    </div>
+    <div style="margin-top:14px">
+      <label style="display:block;font-size:13px;font-weight:600;color:#555;margin-bottom:5px">Assign to Expert</label>
+      <select id="reg-doctorId" style="width:100%;padding:10px 12px;border:2px solid #eee;border-radius:10px;font-size:14px;font-family:inherit;box-sizing:border-box;background:#fff">${expertOptions}</select>
+    </div>
+    <div id="reg-info" style="display:none;margin-top:14px;padding:12px 14px;background:#E8F5E9;border-radius:10px;font-size:13px;color:#2E7D32;line-height:1.5"></div>
+    <div id="reg-error" style="display:none;margin-top:14px;padding:12px 14px;background:#FFEBEE;border-radius:10px;font-size:13px;color:#C62828"></div>
+    <div style="display:flex;gap:12px;margin-top:24px">
+      <button class="btn btn-primary" onclick="submitRegisterPatient()" style="flex:1">Register Patient</button>
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+    </div>`;
+  document.getElementById('modal').classList.add('show');
+}
+
+async function submitRegisterPatient() {
+  const firstName = document.getElementById('reg-firstName').value.trim();
+  const lastName  = document.getElementById('reg-lastName').value.trim();
+  const email     = document.getElementById('reg-email').value.trim();
+  const phone     = document.getElementById('reg-phone').value.trim();
+  const age       = document.getElementById('reg-age').value.trim();
+  const gender    = document.getElementById('reg-gender').value;
+  const doctorId  = document.getElementById('reg-doctorId').value;
+  const errEl     = document.getElementById('reg-error');
+  const infoEl    = document.getElementById('reg-info');
+
+  errEl.style.display = 'none';
+  infoEl.style.display = 'none';
+
+  if (!firstName || !lastName) { errEl.textContent = 'First and last name are required.'; errEl.style.display='block'; return; }
+  if (!email)  { errEl.textContent = 'Email address is required.'; errEl.style.display='block'; return; }
+  if (!phone)  { errEl.textContent = 'Phone number is required.'; errEl.style.display='block'; return; }
+
+  const body = { firstName, lastName, email, phone };
+  if (age)      body.age = age;
+  if (gender)   body.gender = gender;
+  if (doctorId) body.doctorId = doctorId;
+
+  const res = await apiFetch(API+'/register-patient', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  if (!res) { errEl.textContent = 'Registration failed. Please try again.'; errEl.style.display='block'; return; }
+  if (res.error) { errEl.textContent = res.error; errEl.style.display='block'; return; }
+
+  infoEl.innerHTML = `✅ <strong>${firstName} ${lastName}</strong> registered successfully! A welcome email with login credentials has been sent to <strong>${email}</strong>.`;
+  infoEl.style.display = 'block';
+  document.querySelectorAll('#reg-firstName,#reg-lastName,#reg-email,#reg-phone,#reg-age').forEach(el => el.value = '');
+  document.getElementById('reg-gender').value = '';
+  document.getElementById('reg-doctorId').value = '';
+  loadPatients();
 }
 
 async function loadMoods() {
