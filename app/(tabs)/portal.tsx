@@ -832,16 +832,66 @@ function MedicalHistoryTab() {
 }
 
 // ── Assessment (Case Reports) tab ─────────────────────────────────────────────
-function buildCaseReportHtml(r: any): string {
+async function buildCaseReportHtml(r: any): Promise<string> {
   const safe = (v: any) => !v ? "" : String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 
   const doctorName = r.doctorName || "—";
   const quals = Array.isArray(r.doctorQualifications) ? (r.doctorQualifications as string[]).join(", ") : "";
   const specialty = r.doctorExpertType || "Consultant";
   const regNo = r.doctorRegistrationNumber || "";
-  const stampSrc = r.doctorStampUrl
-    ? (r.doctorStampUrl.startsWith("http") ? r.doctorStampUrl : `${getApiUrl()}/${r.doctorStampUrl.replace(/^\//, "")}`)
-    : "";
+
+  // ── Load logo as base64 ──
+  let logoSrc = "";
+  try {
+    const logoAsset = Asset.fromModule(require("../../assets/imperfectly-logo.jpg"));
+    await logoAsset.downloadAsync();
+    if (Platform.OS === "web") {
+      const resp = await fetch(logoAsset.uri);
+      if (resp.ok) {
+        const blob = await resp.blob();
+        logoSrc = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result as string);
+          reader.readAsDataURL(blob);
+        });
+      }
+    } else {
+      if (logoAsset.localUri) {
+        const b64 = await FileSystem.readAsStringAsync(logoAsset.localUri, { encoding: "base64" });
+        logoSrc = `data:image/jpeg;base64,${b64}`;
+      }
+    }
+  } catch { /* use text fallback */ }
+
+  // ── Load stamp as base64 ──
+  let stampSrc = "";
+  if (r.doctorStampUrl) {
+    try {
+      const stampUrl = r.doctorStampUrl.startsWith("http")
+        ? r.doctorStampUrl
+        : new URL(r.doctorStampUrl, getApiUrl()).toString();
+      const mime = stampUrl.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
+      if (Platform.OS === "web") {
+        const resp = await fetch(stampUrl);
+        if (resp.ok) {
+          const blob = await resp.blob();
+          stampSrc = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result as string);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+        }
+      } else {
+        const tmpPath = (FileSystem as any).cacheDirectory + "cr_stamp_tmp.jpg";
+        const dl = await FileSystem.downloadAsync(stampUrl, tmpPath);
+        if (dl.status === 200) {
+          const b64 = await FileSystem.readAsStringAsync(dl.uri, { encoding: "base64" });
+          stampSrc = `data:${mime};base64,${b64}`;
+        }
+      }
+    } catch { /* omit stamp */ }
+  }
 
   const crDate = new Date(r.createdAt);
   const crDateStr = format(crDate, "dd MMMM yyyy");
@@ -940,7 +990,9 @@ function buildCaseReportHtml(r: any): string {
     ? `<div class="rf-page">
   <div class="top-bar"></div>
   <div class="hdr">
-    <div class="logo-fallback">IMPERFECTLY</div>
+    ${logoSrc
+      ? `<img src="${logoSrc}" class="logo-img" alt="Imperfectly"/>`
+      : `<div class="logo-fallback">IMPERFECTLY</div>`}
   </div>
   <div class="hdr-divider"></div>
   <div class="rf-body">
@@ -1054,7 +1106,9 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;font-size:10px;colo
   <thead>
     <tr><td class="pt-h">
       <div class="hdr">
-        <div class="logo-fallback">IMPERFECTLY</div>
+        ${logoSrc
+          ? `<img src="${logoSrc}" class="logo-img" alt="Imperfectly"/>`
+          : `<div class="logo-fallback">IMPERFECTLY</div>`}
       </div>
       <div class="hdr-divider"></div>
       <div class="patient-strip">
@@ -1140,7 +1194,7 @@ function AssessmentTab() {
     if (viewingId) return;
     setViewingId(r.id);
     try {
-      const html = buildCaseReportHtml(r);
+      const html = await buildCaseReportHtml(r);
       if (Platform.OS === "web") {
         const blob = new Blob([html], { type: "text/html" });
         setPdfPreviewUrl(URL.createObjectURL(blob));
@@ -1160,7 +1214,7 @@ function AssessmentTab() {
     if (downloadingId) return;
     setDownloadingId(r.id);
     try {
-      const html = buildCaseReportHtml(r);
+      const html = await buildCaseReportHtml(r);
       if (Platform.OS === "web") {
         const blob = new Blob([html], { type: "text/html" });
         const url = URL.createObjectURL(blob);
