@@ -2528,29 +2528,51 @@ async function generateAndShareCaseReportPdf(
     } catch { return safe(raw); }
   };
 
-  const renderRecommendations = (raw: string | null | undefined): string => {
-    if (!raw) return "";
+  const renderRecommendations = (raw: string | null | undefined): Array<{ title: string; body: string }> => {
+    if (!raw) return [];
     try {
       const pp = JSON.parse(raw);
-      const sentences: string[] = [];
-      if (pp.include) {
-        const incl = pp.include === "Yes" ? "included" : "not included";
-        sentences.push(`Psychotherapy is <strong>${incl}</strong> in the treatment plan.`);
-        if (pp.include === "Yes" && pp.sessionPlan)
-          sentences.push(`Session plan: <strong>${safe(pp.sessionPlan)}</strong>.`);
+      const items: Array<{ title: string; body: string }> = [];
+      if (pp.include === "Yes") {
+        const sessions = pp.sessionPlan ? safe(pp.sessionPlan) : "10–12 Sessions";
+        items.push({
+          title: "Psychotherapy Plan",
+          body: `Based on the clinical interview and initial screening, the client appears to be experiencing concerns that are currently affecting their emotional well-being and day-to-day functioning. It is recommended that the client begin regular psychotherapy. An initial plan of <strong>${sessions}</strong> (approximately one session every 5–7 days) is suggested.`,
+        });
       }
-      if (pp.furtherEvaluation)
-        sentences.push(`Further evaluation required: <strong>${safe(pp.furtherEvaluation)}</strong>.`);
-      if (pp.psychiatricConsult)
-        sentences.push(`Psychiatric consultation <strong>${safe(pp.psychiatricConsult)}</strong>.`);
-      if (pp.familyInvolvement)
-        sentences.push(`Family involvement recommended: <strong>${safe(pp.familyInvolvement)}</strong>.`);
-      if (pp.riskSupport)
-        sentences.push(`Risk support required: <strong>${safe(pp.riskSupport)}</strong>.`);
-      if (pp.progressReview)
-        sentences.push(`Progress review scheduled: <strong>${safe(pp.progressReview)}</strong>.`);
-      return sentences.join("<br/>");
-    } catch { return safe(raw); }
+      if (pp.furtherEvaluation === "Yes") {
+        items.push({
+          title: "Further Evaluation",
+          body: "Based on the current screening, a more detailed psychological assessment may be helpful to better understand the client's concerns and guide intervention more specifically.",
+        });
+      }
+      if (pp.psychiatricConsult === "Yes") {
+        const consult = pp.psychiatricOption ? safe(pp.psychiatricOption) : "is recommended";
+        items.push({
+          title: "Psychiatric Consultation",
+          body: `A psychiatric consultation ${consult} to assess the need for medication as part of the overall treatment plan. This is advised given the current severity and impact of symptoms on functioning.`,
+        });
+      }
+      if (pp.familyInvolvement === "Yes") {
+        items.push({
+          title: "Family Involvement",
+          body: "Where appropriate, involving family members or significant others in the process may be helpful in providing additional support and improving understanding of the client's needs.",
+        });
+      }
+      if (pp.riskSupport === "Yes") {
+        items.push({
+          title: "Risk &amp; Support",
+          body: "If at any point the client experiences a significant increase in distress, troubling thoughts, or difficulty coping, it is important to seek immediate professional support or reach out to a trusted support system.",
+        });
+      }
+      if (pp.progressReview === "Yes") {
+        items.push({
+          title: "Progress Review",
+          body: "Progress should be reviewed periodically, and the plan can be adjusted to ensure that the support remains relevant and helpful to the client's needs.",
+        });
+      }
+      return items;
+    } catch { return []; }
   };
 
   const renderAssessmentScores = (raw: string | null | undefined): string => {
@@ -2638,6 +2660,47 @@ async function generateAndShareCaseReportPdf(
   const crDateStr = format(crDate, "dd MMMM yyyy");
   const crTimeStr = format(crDate, "hh:mm a");
 
+  const rfItems = renderRecommendations(r.psychotherapyPlan);
+  const rfPageHtml = rfItems.length > 0
+    ? `<div class="rf-page">
+  <div class="top-bar"></div>
+  <div class="hdr">
+    ${logoSrc
+      ? `<img src="${logoSrc}" class="logo-img" alt="Imperfectly"/>`
+      : `<div class="logo-fallback">IMPERFECTLY</div>`}
+  </div>
+  <div class="hdr-divider"></div>
+  <div class="rf-body">
+    <div class="rf-sec-bar">
+      <div class="rf-sec-accent"></div>
+      <div class="rf-sec-title">Recommendations &amp; Follow-up</div>
+    </div>
+    <div class="rf-list">
+      ${rfItems.map((item, i) => `<div class="rf-item">
+        <div class="rf-item-num">${i + 1}.</div>
+        <div class="rf-item-content">
+          <div class="rf-item-title">${item.title}</div>
+          <div class="rf-item-body">${item.body}</div>
+        </div>
+      </div>`).join("")}
+    </div>
+    <div class="rf-disclaimer">These recommendations are based on a brief screening and may be refined as more information emerges during the course of therapy.</div>
+  </div>
+  <div class="footer-bar"></div>
+  <div class="footer">
+    <div class="sig-box">
+      ${stampSrc ? `<img src="${stampSrc}" class="sig-img" alt="Signature &amp; Stamp"/>` : `<div style="height:64px;"></div>`}
+      <div class="sig-underline">
+        <div class="sig-name">${safe(doctorName)}</div>
+        ${quals ? `<div class="sig-qual">${safe(quals)}</div>` : ""}
+        <div class="sig-qual">${safe(specialty)}</div>
+        ${regNo ? `<div class="sig-reg">Reg. No.: ${safe(regNo)}</div>` : ""}
+      </div>
+    </div>
+  </div>
+</div>`
+    : "";
+
   const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"/>
 <style>
@@ -2696,6 +2759,18 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
   html,body{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}
   @page{margin:10mm;size:A4;}
 }
+.rf-page{page-break-before:always;width:100%;max-width:794px;margin:0 auto;}
+.rf-body{padding:20px 36px 4px;}
+.rf-sec-bar{display:flex;align-items:center;gap:10px;margin:0 0 22px;padding-bottom:10px;border-bottom:1px solid #eee !important;}
+.rf-sec-accent{width:4px;height:20px;background-color:#FF6B22 !important;border-radius:2px;flex-shrink:0;}
+.rf-sec-title{font-size:8px;font-weight:bold;letter-spacing:2.5px;text-transform:uppercase;color:#1a1a1a !important;}
+.rf-list{display:flex;flex-direction:column;gap:18px;}
+.rf-item{display:flex;gap:10px;align-items:flex-start;}
+.rf-item-num{font-size:10.5px;font-weight:700;color:#1a1a1a;min-width:16px;padding-top:1px;flex-shrink:0;}
+.rf-item-content{}
+.rf-item-title{font-size:10.5px;font-weight:700;color:#1a1a1a;margin-bottom:5px;}
+.rf-item-body{font-size:10px;line-height:1.75;color:#444;}
+.rf-disclaimer{margin-top:28px;font-size:9px;font-style:italic;color:#888;line-height:1.65;border-top:1px solid #ddd !important;padding-top:12px;}
 </style></head><body>
 <div class="page">
 
@@ -2750,8 +2825,6 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
 
     ${r.riskScreening ? sec("Risk Screening", renderRiskScreening(r.riskScreening)) : ""}
 
-    ${r.psychotherapyPlan ? sec("Recommendations &amp; Plan", renderRecommendations(r.psychotherapyPlan)) : ""}
-
     ${r.treatmentPlan ? sec("Treatment Plan", safe(r.treatmentPlan)) : ""}
 
     ${r.observations ? sec("Additional Observations", safe(r.observations)) : ""}
@@ -2787,6 +2860,8 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
   </div>
 
 </div>
+
+${rfPageHtml}
 </body></html>`;
 
   if (Platform.OS === "web") {
