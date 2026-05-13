@@ -659,6 +659,7 @@ export const homeworkAssignments = pgTable("homework_assignments", {
   quantity: integer("quantity"),
   frequency: text("frequency"),
   status: text("status").notNull().default("pending"),
+  allowMultipleSubmissions: boolean("allow_multiple_submissions").default(false).notNull(),
   patientResponse: text("patient_response"),
   patientFileUrl: text("patient_file_url"),
   submittedAt: timestamp("submitted_at"),
@@ -667,3 +668,14 @@ export const homeworkAssignments = pgTable("homework_assignments", {
 });
 
 export type HomeworkAssignment = typeof homeworkAssignments.$inferSelect;
+
+export const homeworkSubmissions = pgTable("homework_submissions", {
+  id: serial("id").primaryKey(),
+  homeworkId: integer("homework_id").notNull().references(() => homeworkAssignments.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  response: text("response").notNull(),
+  fileUrl: text("file_url"),
+  submittedAt: timestamp("submitted_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export type HomeworkSubmission = typeof homeworkSubmissions.$inferSelect;

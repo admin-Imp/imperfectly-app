@@ -1730,10 +1730,32 @@ function HomeworkTab({ patient }: { patient: PrivatePatient }) {
   const [assignVisible, setAssignVisible] = useState(false);
   const [reviewingId, setReviewingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [expandedSubsHwId, setExpandedSubsHwId] = useState<number | null>(null);
+  const [loadedSubs, setLoadedSubs] = useState<Record<number, any[]>>({});
+  const [loadingSubs, setLoadingSubs] = useState<number | null>(null);
 
   const { data: homework = [], isLoading } = useQuery<any[]>({
     queryKey: [`/api/expert/private-patients/${patient.id}/homework`],
   });
+
+  async function toggleSubs(hwId: number) {
+    if (expandedSubsHwId === hwId) { setExpandedSubsHwId(null); return; }
+    setExpandedSubsHwId(hwId);
+    if (loadedSubs[hwId] !== undefined) return;
+    setLoadingSubs(hwId);
+    try {
+      const token = await getAuthToken();
+      const res = await fetch(new URL(`/api/expert/homework/${hwId}/submissions`, getApiUrl()).toString(), {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setLoadedSubs(prev => ({ ...prev, [hwId]: data }));
+      }
+    } catch {} finally {
+      setLoadingSubs(null);
+    }
+  }
 
   async function markReviewed(id: number) {
     setReviewingId(id);
@@ -1822,7 +1844,14 @@ function HomeworkTab({ patient }: { patient: PrivatePatient }) {
                 <Text style={hwS.cardDesc} numberOfLines={2}>{hw.description}</Text>
               )}
 
-              {(hw.status === "submitted" || hw.status === "reviewed") && (
+              {!!hw.allowMultipleSubmissions && (
+                <View style={hwS.multiSubBadge}>
+                  <Ionicons name="layers-outline" size={11} color={Colors.primary} />
+                  <Text style={hwS.multiSubBadgeText}>Multiple submissions allowed</Text>
+                </View>
+              )}
+
+              {!hw.allowMultipleSubmissions && (hw.status === "submitted" || hw.status === "reviewed") && (
                 <>
                   {!!hw.submittedAt && (
                     <Text style={hwS.submittedAt}>
@@ -1844,6 +1873,63 @@ function HomeworkTab({ patient }: { patient: PrivatePatient }) {
                       <Ionicons name="document-attach-outline" size={14} color={Colors.primary} />
                       <Text style={hwS.fileLinkText}>View Attached File</Text>
                     </TouchableOpacity>
+                  )}
+                </>
+              )}
+
+              {!!hw.allowMultipleSubmissions && (
+                <>
+                  <TouchableOpacity
+                    style={hwS.viewSubsBtn}
+                    onPress={() => toggleSubs(hw.id)}
+                    activeOpacity={0.8}
+                  >
+                    {loadingSubs === hw.id
+                      ? <ActivityIndicator size="small" color={Colors.primary} />
+                      : <>
+                          <Ionicons name={expandedSubsHwId === hw.id ? "chevron-up" : "chevron-down"} size={13} color={Colors.primary} />
+                          <Text style={hwS.viewSubsBtnText}>
+                            {expandedSubsHwId === hw.id ? "Hide Submissions" : "View Submissions"}
+                            {loadedSubs[hw.id]?.length ? ` (${loadedSubs[hw.id].length})` : ""}
+                          </Text>
+                        </>
+                    }
+                  </TouchableOpacity>
+
+                  {expandedSubsHwId === hw.id && (
+                    <View style={hwS.subsList}>
+                      {!loadedSubs[hw.id] && loadingSubs !== hw.id && (
+                        <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: 8 }} />
+                      )}
+                      {loadedSubs[hw.id]?.length === 0 && (
+                        <Text style={hwS.subsEmptyText}>No submissions yet</Text>
+                      )}
+                      {(loadedSubs[hw.id] ?? []).map((sub: any, idx: number) => (
+                        <View key={sub.id} style={hwS.subItem}>
+                          <View style={hwS.subItemHeader}>
+                            <View style={hwS.subItemBadge}>
+                              <Text style={hwS.subItemBadgeText}>
+                                #{(loadedSubs[hw.id]?.length ?? 0) - idx}
+                              </Text>
+                            </View>
+                            <Text style={hwS.subItemDate}>
+                              {format(parseISO(sub.submittedAt), "d MMM yyyy, h:mm a")}
+                            </Text>
+                          </View>
+                          <Text style={hwS.subItemText}>{sub.response}</Text>
+                          {!!sub.fileUrl && (
+                            <TouchableOpacity
+                              style={hwS.fileLink}
+                              onPress={() => Linking.openURL(new URL(sub.fileUrl, getApiUrl()).toString())}
+                              activeOpacity={0.8}
+                            >
+                              <Ionicons name="document-attach-outline" size={13} color={Colors.primary} />
+                              <Text style={hwS.fileLinkText}>View Attachment</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      ))}
+                    </View>
                   )}
                 </>
               )}
@@ -1926,6 +2012,29 @@ const hwS = StyleSheet.create({
     width: 36, height: 36, borderRadius: 10,
     backgroundColor: "#FFEBEE", alignItems: "center", justifyContent: "center",
   },
+  multiSubBadge: {
+    flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 8,
+    backgroundColor: Colors.primary + "12", borderRadius: 8,
+    paddingHorizontal: 8, paddingVertical: 4, alignSelf: "flex-start",
+  },
+  multiSubBadgeText: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.primary },
+  viewSubsBtn: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5,
+    borderWidth: 1, borderColor: Colors.primary + "40", borderRadius: 10,
+    paddingVertical: 8, marginTop: 4, backgroundColor: Colors.primary + "08",
+  },
+  viewSubsBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  subsList: { marginTop: 8, gap: 8 },
+  subsEmptyText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", paddingVertical: 8 },
+  subItem: {
+    backgroundColor: "#F9FAFB", borderRadius: 10, padding: 12,
+    borderWidth: 1, borderColor: "#E5E7EB",
+  },
+  subItemHeader: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },
+  subItemBadge: { backgroundColor: Colors.primary + "20", borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2 },
+  subItemBadgeText: { fontSize: 10, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  subItemDate: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, flex: 1 },
+  subItemText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#374151", lineHeight: 18 },
 });
 
 function DocumentsTab({ patient }: { patient: PrivatePatient }) {

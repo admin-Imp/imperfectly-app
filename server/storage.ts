@@ -8,11 +8,11 @@ import {
   serviceCategories, serviceSubcategories,
   userPushTokens, corporateCompanies, corporateWellnessResults,
   portalSsoTokens, portalTools, portalToolPurchases, caseReports, prescriptions,
-  patientDocuments, worksheets, worksheetShares, appointmentNotes, homeworkAssignments,
+  patientDocuments, worksheets, worksheetShares, appointmentNotes, homeworkAssignments, homeworkSubmissions,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment,
-  type PatientDocument, type Worksheet, type WorksheetShare, type AppointmentNote, type HomeworkAssignment,
+  type PatientDocument, type Worksheet, type WorksheetShare, type AppointmentNote, type HomeworkAssignment, type HomeworkSubmission,
 } from "@shared/schema";
 import { eq, desc, and, gte, lte, lt, sql, count, ilike, or, isNotNull, isNull, inArray, not } from "drizzle-orm";
 import { createHash } from "crypto";
@@ -3019,6 +3019,7 @@ export const storage = {
     repetition?: number | null;
     quantity?: number | null;
     frequency?: string | null;
+    allowMultipleSubmissions?: boolean;
   }): Promise<HomeworkAssignment> {
     const [hw] = await db.insert(homeworkAssignments).values(data).returning();
     return hw;
@@ -3067,6 +3068,41 @@ export const storage = {
       ))
       .returning();
     return hw ?? null;
+  },
+
+  async addHomeworkSubmission(homeworkId: number, userId: string, response: string, fileUrl?: string | null): Promise<{ assignment: HomeworkAssignment; submission: HomeworkSubmission } | null> {
+    const [existing] = await db.select().from(homeworkAssignments)
+      .where(and(eq(homeworkAssignments.id, homeworkId), eq(homeworkAssignments.linkedUserId, userId)))
+      .limit(1);
+    if (!existing || !existing.allowMultipleSubmissions) return null;
+    const [submission] = await db.insert(homeworkSubmissions).values({
+      homeworkId,
+      userId,
+      response,
+      fileUrl: fileUrl ?? null,
+    }).returning();
+    const [assignment] = await db.update(homeworkAssignments)
+      .set({ status: "submitted", updatedAt: new Date() })
+      .where(eq(homeworkAssignments.id, homeworkId))
+      .returning();
+    return { assignment, submission };
+  },
+
+  async getHomeworkSubmissions(homeworkId: number, userId: string): Promise<HomeworkSubmission[]> {
+    return db.select().from(homeworkSubmissions)
+      .where(and(eq(homeworkSubmissions.homeworkId, homeworkId), eq(homeworkSubmissions.userId, userId)))
+      .orderBy(desc(homeworkSubmissions.submittedAt));
+  },
+
+  async getHomeworkSubmissionsForExpert(homeworkId: number, doctorId: number): Promise<HomeworkSubmission[]> {
+    const [hw] = await db.select({ id: homeworkAssignments.id })
+      .from(homeworkAssignments)
+      .where(and(eq(homeworkAssignments.id, homeworkId), eq(homeworkAssignments.doctorId, doctorId)))
+      .limit(1);
+    if (!hw) return [];
+    return db.select().from(homeworkSubmissions)
+      .where(eq(homeworkSubmissions.homeworkId, homeworkId))
+      .orderBy(desc(homeworkSubmissions.submittedAt));
   },
 
   async deleteHomeworkAssignment(id: number, doctorId: number): Promise<void> {

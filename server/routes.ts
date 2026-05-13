@@ -5696,6 +5696,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         repetition: repetition != null ? parseInt(repetition, 10) : null,
         quantity: quantity != null ? parseInt(quantity, 10) : null,
         frequency: frequency ?? null,
+        allowMultipleSubmissions: req.body.allowMultipleSubmissions === true || req.body.allowMultipleSubmissions === "true",
       });
       res.status(201).json(hw);
     } catch (e: any) { res.status(500).json({ error: e.message }); }
@@ -5719,6 +5720,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
       await storage.deleteHomeworkAssignment(id, doctorId);
       res.json({ ok: true });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.get("/api/expert/homework/:id/submissions", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const subs = await storage.getHomeworkSubmissionsForExpert(id, doctorId);
+      res.json(subs);
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
@@ -5763,7 +5774,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (req.file) {
         const ext = HW_MIME_EXT[req.file.mimetype];
         if (!ext) return res.status(400).json({ error: "Unsupported file type" });
-        // Filename built entirely from server-controlled values — no client path components
         const safeId = String(parseInt(String(id), 10));
         const filename = `hw_${safeId}_${Date.now()}.${ext}`;
         const { mkdirSync, writeFileSync } = await import("fs");
@@ -5775,6 +5785,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const hw = await storage.submitHomework(id, userId, response, fileUrl);
       if (!hw) return res.status(404).json({ error: "Assignment not found or not yours" });
       res.json(hw);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.post("/api/homework/:id/submissions", userAuth, uploadHomeworkFile.single("file"), async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const response = (req.body.response ?? "").trim();
+      if (!response) return res.status(400).json({ error: "response is required" });
+      let fileUrl: string | null = null;
+      if (req.file) {
+        const ext = HW_MIME_EXT[req.file.mimetype];
+        if (!ext) return res.status(400).json({ error: "Unsupported file type" });
+        const safeId = String(parseInt(String(id), 10));
+        const filename = `hws_${safeId}_${Date.now()}.${ext}`;
+        const { mkdirSync, writeFileSync } = await import("fs");
+        const dir = path.join(process.cwd(), "uploads", "homework");
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(path.join(dir, filename), req.file.buffer);
+        fileUrl = `/uploads/homework/${filename}`;
+      }
+      const result = await storage.addHomeworkSubmission(id, userId, response, fileUrl);
+      if (!result) return res.status(404).json({ error: "Assignment not found, not yours, or multiple submissions not allowed" });
+      res.status(201).json(result);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.get("/api/homework/:id/submissions", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const subs = await storage.getHomeworkSubmissions(id, userId);
+      res.json(subs);
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 

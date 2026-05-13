@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, Modal, TextInput,
-  ScrollView, ActivityIndicator, Alert, Platform, KeyboardAvoidingView,
+  ScrollView, ActivityIndicator, Alert, Platform, KeyboardAvoidingView, Switch,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -32,6 +32,7 @@ export default function AssignHomeworkModal({ visible, patientId, onClose, onAss
   const [quantity, setQuantity] = useState("");
   const [frequency, setFrequency] = useState<Frequency | "">("");
   const [selectedWsId, setSelectedWsId] = useState<number | null>(null);
+  const [allowMultipleSubmissions, setAllowMultipleSubmissions] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const { data: worksheets = [] } = useQuery<Worksheet[]>({
@@ -47,6 +48,7 @@ export default function AssignHomeworkModal({ visible, patientId, onClose, onAss
     setQuantity("");
     setFrequency("");
     setSelectedWsId(null);
+    setAllowMultipleSubmissions(false);
     setSaving(false);
   }
 
@@ -69,6 +71,7 @@ export default function AssignHomeworkModal({ visible, patientId, onClose, onAss
         repetition: repetition ? parseInt(repetition, 10) : null,
         quantity: quantity ? parseInt(quantity, 10) : null,
         frequency: frequency || null,
+        allowMultipleSubmissions,
       });
       qc.invalidateQueries({ queryKey: [`/api/expert/private-patients/${patientId}/homework`] });
       reset();
@@ -273,6 +276,20 @@ export default function AssignHomeworkModal({ visible, patientId, onClose, onAss
               </>
             )}
 
+            {/* Multiple submissions toggle */}
+            <View style={s.toggleSwitchRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.toggleSwitchLabel}>Allow Multiple Submissions</Text>
+                <Text style={s.toggleSwitchSub}>Patient can submit more than once and build a history of reports</Text>
+              </View>
+              <Switch
+                value={allowMultipleSubmissions}
+                onValueChange={setAllowMultipleSubmissions}
+                trackColor={{ false: Colors.borderLight, true: Colors.primary + "80" }}
+                thumbColor={allowMultipleSubmissions ? Colors.primary : "#fff"}
+              />
+            </View>
+
             <View style={{ height: 24 }} />
           </ScrollView>
 
@@ -347,6 +364,14 @@ const s = StyleSheet.create({
   wsDesc: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 2 },
   emptyWs: { alignItems: "center", paddingVertical: 24, gap: 8 },
   emptyWsText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center" },
+
+  toggleSwitchRow: {
+    flexDirection: "row", alignItems: "center", gap: 12, marginTop: 20,
+    backgroundColor: "#F9FAFB", borderRadius: 12, padding: 14,
+    borderWidth: 1, borderColor: Colors.borderLight,
+  },
+  toggleSwitchLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 2 },
+  toggleSwitchSub: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, lineHeight: 16 },
 
   footer: {
     flexDirection: "row", gap: 12, padding: 20, paddingTop: 12,

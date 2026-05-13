@@ -1363,6 +1363,9 @@ function HomeworkTab({ user }: { user: any }) {
   const [response, setResponse] = useState("");
   const [pickedFile, setPickedFile] = useState<{ name: string; type: string; uri: string; base64?: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [expandedSubsHwId, setExpandedSubsHwId] = useState<number | null>(null);
+  const [loadedSubs, setLoadedSubs] = useState<Record<number, any[]>>({});
+  const [loadingSubs, setLoadingSubs] = useState<number | null>(null);
 
   const { data: homework = [], isLoading, refetch } = useQuery<any[]>({
     queryKey: ["/api/homework"],
@@ -1395,6 +1398,25 @@ function HomeworkTab({ user }: { user: any }) {
     }
   }
 
+  async function toggleSubs(hwId: number) {
+    if (expandedSubsHwId === hwId) { setExpandedSubsHwId(null); return; }
+    setExpandedSubsHwId(hwId);
+    if (loadedSubs[hwId] !== undefined) return;
+    setLoadingSubs(hwId);
+    try {
+      const token = await AsyncStorage.getItem("userToken");
+      const res = await fetch(new URL(`/api/homework/${hwId}/submissions`, getApiUrl()).toString(), {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setLoadedSubs(prev => ({ ...prev, [hwId]: data }));
+      }
+    } catch {} finally {
+      setLoadingSubs(null);
+    }
+  }
+
   async function submitResponse() {
     if (!submitting) return;
     if (!response.trim()) { Alert.alert("Missing", "Please write a response before submitting."); return; }
@@ -1414,16 +1436,24 @@ function HomeworkTab({ user }: { user: any }) {
           fd.append("file", rnFile as unknown as Blob);
         }
       }
-      const res = await fetch(new URL(`/api/homework/${submitting.id}/submit`, getApiUrl()).toString(), {
-        method: "PATCH",
+      const isMulti = !!submitting.allowMultipleSubmissions;
+      const endpoint = isMulti ? `/api/homework/${submitting.id}/submissions` : `/api/homework/${submitting.id}/submit`;
+      const method = isMulti ? "POST" : "PATCH";
+      const res = await fetch(new URL(endpoint, getApiUrl()).toString(), {
+        method,
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: fd,
       });
       if (!res.ok) throw new Error("Submission failed");
+      const submittingId = submitting.id;
       setSubmitting(null);
       setResponse("");
       setPickedFile(null);
       queryClient.invalidateQueries({ queryKey: ["/api/homework"] });
+      if (isMulti) {
+        setLoadedSubs(prev => { const u = { ...prev }; delete u[submittingId]; return u; });
+        setExpandedSubsHwId(submittingId);
+      }
     } catch (e: any) {
       Alert.alert("Error", e.message ?? "Could not submit response.");
     } finally {
@@ -1481,7 +1511,7 @@ function HomeworkTab({ user }: { user: any }) {
                 <Text style={hwPortalS.cardDesc} numberOfLines={3}>{hw.description}</Text>
               )}
 
-              {(hw.status === "submitted" || hw.status === "reviewed") && (
+              {!hw.allowMultipleSubmissions && (hw.status === "submitted" || hw.status === "reviewed") && (
                 <>
                   {!!hw.submittedAt && (
                     <Text style={hwPortalS.submittedAt}>
@@ -1497,22 +1527,80 @@ function HomeworkTab({ user }: { user: any }) {
                 </>
               )}
 
-              {hw.status === "reviewed" && (
+              {hw.status === "reviewed" && !hw.allowMultipleSubmissions && (
                 <View style={hwPortalS.reviewedBadge}>
                   <Ionicons name="checkmark-circle" size={14} color="#155724" />
                   <Text style={hwPortalS.reviewedText}>Reviewed by your doctor</Text>
                 </View>
               )}
 
-              {hw.status === "pending" && (
+              {(hw.status === "pending" || !!hw.allowMultipleSubmissions) && (
                 <TouchableOpacity
                   style={hwPortalS.submitBtn}
                   onPress={() => { setSubmitting(hw); setResponse(""); setPickedFile(null); }}
                   activeOpacity={0.8}
                 >
                   <Ionicons name="send-outline" size={14} color={Colors.primary} />
-                  <Text style={hwPortalS.submitBtnText}>Submit Response</Text>
+                  <Text style={hwPortalS.submitBtnText}>
+                    {hw.allowMultipleSubmissions && hw.status !== "pending" ? "Add Submission" : "Submit Response"}
+                  </Text>
                 </TouchableOpacity>
+              )}
+
+              {!!hw.allowMultipleSubmissions && (
+                <>
+                  <TouchableOpacity
+                    style={hwPortalS.viewSubsBtn}
+                    onPress={() => toggleSubs(hw.id)}
+                    activeOpacity={0.8}
+                  >
+                    {loadingSubs === hw.id
+                      ? <ActivityIndicator size="small" color={Colors.primary} />
+                      : <>
+                          <Ionicons name={expandedSubsHwId === hw.id ? "chevron-up" : "chevron-down"} size={14} color={Colors.primary} />
+                          <Text style={hwPortalS.viewSubsBtnText}>
+                            {expandedSubsHwId === hw.id ? "Hide Reports" : "View My Reports"}
+                            {loadedSubs[hw.id]?.length ? ` (${loadedSubs[hw.id].length})` : ""}
+                          </Text>
+                        </>
+                    }
+                  </TouchableOpacity>
+
+                  {expandedSubsHwId === hw.id && (
+                    <View style={hwPortalS.subsList}>
+                      {!loadedSubs[hw.id] && loadingSubs !== hw.id && (
+                        <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: 8 }} />
+                      )}
+                      {loadedSubs[hw.id]?.length === 0 && (
+                        <Text style={hwPortalS.subsEmptyText}>No submissions yet</Text>
+                      )}
+                      {(loadedSubs[hw.id] ?? []).map((sub: any, idx: number) => (
+                        <View key={sub.id} style={hwPortalS.subItem}>
+                          <View style={hwPortalS.subItemHeader}>
+                            <Ionicons name="time-outline" size={12} color={Colors.textLight} />
+                            <Text style={hwPortalS.subItemDate}>
+                              {format(parseISO(sub.submittedAt), "d MMM yyyy, h:mm a")}
+                            </Text>
+                            <View style={hwPortalS.subItemBadge}>
+                              <Text style={hwPortalS.subItemBadgeText}>#{(loadedSubs[hw.id]?.length ?? 0) - idx}</Text>
+                            </View>
+                          </View>
+                          <Text style={hwPortalS.subItemText}>{sub.response}</Text>
+                          {!!sub.fileUrl && (
+                            <TouchableOpacity
+                              style={hwPortalS.subItemFile}
+                              onPress={() => Linking.openURL(new URL(sub.fileUrl, getApiUrl()).toString())}
+                              activeOpacity={0.8}
+                            >
+                              <Ionicons name="document-attach-outline" size={13} color={Colors.primary} />
+                              <Text style={hwPortalS.subItemFileText}>View Attachment</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </>
               )}
             </View>
           );
@@ -1608,6 +1696,25 @@ const hwPortalS = StyleSheet.create({
   },
   submitBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   submittedAt: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginBottom: 6 },
+  viewSubsBtn: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5,
+    borderWidth: 1, borderColor: Colors.primary + "40", borderRadius: 10,
+    paddingVertical: 8, marginTop: 6, backgroundColor: "#F8F4FF",
+  },
+  viewSubsBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  subsList: { marginTop: 8, gap: 8 },
+  subsEmptyText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", paddingVertical: 8 },
+  subItem: {
+    backgroundColor: "#F9FAFB", borderRadius: 10, padding: 12,
+    borderWidth: 1, borderColor: "#E5E7EB",
+  },
+  subItemHeader: { flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 6 },
+  subItemDate: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, flex: 1 },
+  subItemBadge: { backgroundColor: Colors.primary + "20", borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2 },
+  subItemBadgeText: { fontSize: 10, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  subItemText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#374151", lineHeight: 18 },
+  subItemFile: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 6 },
+  subItemFileText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.primary },
   fileRow: {
     flexDirection: "row", alignItems: "center", gap: 8,
     borderWidth: 1, borderColor: Colors.primary + "50", borderRadius: 10,
