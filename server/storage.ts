@@ -2761,9 +2761,13 @@ export const storage = {
         doctorQualifications: doctors.qualifications,
         doctorRegistrationNumber: doctors.registrationNumber,
         doctorStampUrl: doctors.stampUrl,
+        patientName: expertPrivatePatients.name,
+        patientAge: expertPrivatePatients.age,
+        patientGender: expertPrivatePatients.gender,
       })
       .from(caseReports)
       .leftJoin(doctors, eq(caseReports.doctorId, doctors.id))
+      .leftJoin(expertPrivatePatients, eq(caseReports.privatePatientId, expertPrivatePatients.id))
       .where(
         and(
           inArray(caseReports.privatePatientId, patientIds),

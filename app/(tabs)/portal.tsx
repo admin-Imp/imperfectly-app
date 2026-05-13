@@ -833,153 +833,289 @@ function MedicalHistoryTab() {
 
 // ── Assessment (Case Reports) tab ─────────────────────────────────────────────
 function buildCaseReportHtml(r: any): string {
-  const s = (v: any) => !v ? "" : String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const safe = (v: any) => !v ? "" : String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+  const doctorName = r.doctorName || "—";
   const quals = Array.isArray(r.doctorQualifications) ? (r.doctorQualifications as string[]).join(", ") : "";
+  const specialty = r.doctorExpertType || "Consultant";
   const regNo = r.doctorRegistrationNumber || "";
-  const specialty = r.doctorExpertType || "";
-  const doctorName = r.doctorName || "";
-  const stampUrl = r.doctorStampUrl
+  const stampSrc = r.doctorStampUrl
     ? (r.doctorStampUrl.startsWith("http") ? r.doctorStampUrl : `${getApiUrl()}/${r.doctorStampUrl.replace(/^\//, "")}`)
     : "";
-  const sec = (label: string, val: string) => val
-    ? `<div class="sec"><div class="sec-lbl">${label}</div><div class="sec-val">${val}</div></div>` : "";
 
-  const parseClinicalImpression = (raw: string | null | undefined): string => {
+  const crDate = new Date(r.createdAt);
+  const crDateStr = format(crDate, "dd MMMM yyyy");
+  const crTimeStr = format(crDate, "hh:mm a");
+  const crYear = crDate.getFullYear();
+  const crNo = `CR-${crYear}-${String(r.id).padStart(4, "0")}`;
+
+  const patientName = r.patientName || "";
+  const patientAge = r.patientAge ? `${r.patientAge} yrs` : "—";
+  const patientGender = r.patientGender || "—";
+
+  const sec = (title: string, body: string) =>
+    body.trim()
+      ? `<div class="sec-hdr"><div class="sec-title">${title}</div><div class="sec-line"></div></div><div class="sec-body">${body}</div>`
+      : "";
+
+  const renderClinicalImpression = (raw: string | null | undefined): string => {
     if (!raw) return "";
     try {
       const ci = JSON.parse(raw);
       const lines: string[] = [];
       if (ci.ciSeverity || ci.ciDuration || ci.ciFunctioningArea)
-        lines.push(`The patient presents with <strong>${s(ci.ciSeverity)}</strong> severity of symptoms`
-          + (ci.ciDuration ? `, <strong>${s(ci.ciDuration)}</strong> in duration` : "")
-          + (ci.ciFunctioningArea ? `. Primary area of functioning affected: <strong>${s(ci.ciFunctioningArea)}</strong>` : "") + ".");
-      if (ci.ciDiagnosis) lines.push(`Clinical impression: <strong>${s(ci.ciDiagnosis)}</strong>.`);
+        lines.push(`The patient presents with <strong>${safe(ci.ciSeverity)}</strong> severity of symptoms`
+          + (ci.ciDuration ? `, <strong>${safe(ci.ciDuration)}</strong> in duration` : "")
+          + (ci.ciFunctioningArea ? `. Primary area of functioning affected: <strong>${safe(ci.ciFunctioningArea)}</strong>` : "") + ".");
+      if (ci.ciDiagnosis) lines.push(`Clinical impression: <strong>${safe(ci.ciDiagnosis)}</strong>.`);
       return lines.join(" ");
-    } catch { return s(raw); }
+    } catch { return safe(raw); }
   };
 
-  const parseRiskScreening = (raw: string | null | undefined): string => {
+  const renderRiskScreening = (raw: string | null | undefined): string => {
     if (!raw) return "";
     try {
       const rs = JSON.parse(raw);
       const rows: string[] = [];
-      if (rs.suicidalIdeation) rows.push(`<strong>Suicidal Ideation:</strong> ${s(rs.suicidalIdeation)}`);
-      if (rs.selfHarmRisk) rows.push(`<strong>Self-Harm Risk:</strong> ${s(rs.selfHarmRisk)}`);
-      if (rs.immediateConcerns) rows.push(`<strong>Immediate Concerns:</strong> ${s(rs.immediateConcerns)}`);
-      return rows.length ? rows.join("<br/>") : s(raw);
-    } catch { return s(raw); }
+      if (rs.suicidalIdeation) rows.push(`<span class="sec-lbl">Suicidal Ideation:</span> ${safe(rs.suicidalIdeation)}`);
+      if (rs.selfHarmRisk) rows.push(`<span class="sec-lbl">Self-Harm Risk:</span> ${safe(rs.selfHarmRisk)}`);
+      if (rs.immediateConcerns) rows.push(`<span class="sec-lbl">Immediate Concerns:</span> ${safe(rs.immediateConcerns)}`);
+      return rows.length ? rows.join("<br/>") : safe(raw);
+    } catch { return safe(raw); }
   };
 
-  const parsePsychotherapy = (raw: string | null | undefined): string => {
-    if (!raw) return "";
-    try {
-      const pp = JSON.parse(raw);
-      const parts: string[] = [];
-      if (pp.include === "Yes") {
-        const sessions = pp.sessionPlan ? s(pp.sessionPlan) : "10–12 Sessions";
-        parts.push(`<strong>Psychotherapy:</strong> Recommended — ${sessions}.`);
-      }
-      if (pp.furtherEvaluation === "Yes") parts.push("<strong>Further Evaluation:</strong> A detailed psychological assessment is advised.");
-      if (pp.psychiatricConsult === "Yes") parts.push(`<strong>Psychiatric Consultation:</strong> ${pp.psychiatricOption ? s(pp.psychiatricOption) : "Recommended"}.`);
-      if (pp.familyInvolvement === "Yes") parts.push("<strong>Family Involvement:</strong> Involvement of family members is suggested where appropriate.");
-      if (pp.riskSupport === "Yes") parts.push("<strong>Risk &amp; Support:</strong> Seek immediate professional support if distress increases significantly.");
-      if (pp.progressReview === "Yes") parts.push("<strong>Progress Review:</strong> Progress to be reviewed periodically and plan adjusted accordingly.");
-      return parts.length ? parts.join("<br/>") : s(raw);
-    } catch { return s(raw); }
-  };
-
-  const parseAssessmentScores = (raw: string | null | undefined): string => {
+  const renderAssessmentScores = (raw: string | null | undefined): string => {
     if (!raw) return "";
     try {
       const scores = JSON.parse(raw);
-      if (typeof scores !== "object" || Array.isArray(scores)) return s(raw);
+      if (typeof scores !== "object" || Array.isArray(scores)) return safe(raw);
       return Object.entries(scores)
         .filter(([, v]) => v !== null && v !== undefined && v !== "")
-        .map(([k, v]) => `<strong>${s(k)}:</strong> ${s(String(v))}`)
+        .map(([k, v]) => `<span class="sec-lbl">${safe(k)}:</span> ${safe(String(v))}`)
         .join("<br/>");
-    } catch { return s(raw); }
+    } catch { return safe(raw); }
   };
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1"/>
-<style>
-*{margin:0;padding:0;box-sizing:border-box;}
-body{font-family:Arial,sans-serif;background:#525659;padding:20px 0;}
-.page{width:794px;max-width:794px;margin:0 auto;background:#fff;border-radius:2px;
-  box-shadow:0 6px 32px rgba(0,0,0,.5);overflow:hidden;}
-.hdr{background:#FF6B22;padding:22px 32px 18px;display:flex;align-items:center;justify-content:space-between;}
-.hdr-left{color:#fff;}
-.hdr-brand{font-size:22px;font-weight:800;letter-spacing:-0.5px;}
-.hdr-tag{font-size:11px;opacity:.85;margin-top:2px;}
-.hdr-badge{background:rgba(255,255,255,0.2);border-radius:8px;padding:8px 16px;text-align:center;color:#fff;}
-.hdr-badge-title{font-size:13px;font-weight:700;}
-.hdr-badge-date{font-size:11px;opacity:.85;margin-top:2px;}
-.patient-bar{background:#1a1a1a;padding:12px 32px;display:flex;justify-content:space-between;align-items:center;}
-.pb-name{color:#fff;font-size:15px;font-weight:700;}
-.pb-sub{color:rgba(255,255,255,.6);font-size:11px;margin-top:2px;}
-.pb-right{color:rgba(255,255,255,.7);font-size:12px;text-align:right;}
-.body{padding:28px 32px;}
-.sec{margin-bottom:18px;}
-.sec-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#888;margin-bottom:5px;}
-.sec-val{font-size:13px;color:#1a1a1a;line-height:1.75;}
-.divider{height:1px;background:#f0f0f0;margin:4px 0 20px;}
-.footer{padding:18px 32px;display:flex;justify-content:flex-end;border-top:2px solid #1a1a1a;}
-.sig-box{text-align:center;min-width:180px;}
-.sig-img{max-width:150px;height:64px;object-fit:contain;display:block;margin:0 auto 6px;}
-.sig-line{border-top:1.5px solid #1a1a1a;padding-top:6px;}
-.sig-name{font-size:12px;font-weight:700;color:#1a1a1a;}
-.sig-sub{font-size:9px;color:#666;margin-top:3px;}
-.approved-tag{display:inline-block;background:#edfaf3;border:1px solid #34c47c;border-radius:6px;
-  padding:2px 10px;font-size:10px;font-weight:700;color:#1c7c47;margin-bottom:14px;}
-@media print{@page{margin:0;size:A4;}body{background:#fff;padding:0;}
-  .page{box-shadow:none;max-width:100%;}}
-</style></head><body>
-<div class="page">
-  <div class="hdr">
-    <div class="hdr-left">
-      <div class="hdr-brand">imperfectly</div>
-      <div class="hdr-tag">Mental Wellness Platform</div>
-    </div>
-    <div class="hdr-badge">
-      <div class="hdr-badge-title">Case Report</div>
-      <div class="hdr-badge-date">${s(r.reportDate)}</div>
-    </div>
-  </div>
-  <div class="patient-bar">
-    <div>
-      <div class="pb-name">${s(r.patientName || "Patient")}</div>
-      <div class="pb-sub">Assessment Report</div>
-    </div>
-    <div class="pb-right">
-      ${doctorName ? `<div>${s(doctorName)}</div>` : ""}
-      ${specialty ? `<div>${s(specialty)}</div>` : ""}
-    </div>
-  </div>
-  <div class="body">
-    <span class="approved-tag">✓ Approved</span>
-    ${sec("Chief Complaint", s(r.chiefComplaint))}
-    ${sec("Diagnosis", s(r.diagnosis))}
-    ${sec("Clinical Impression", parseClinicalImpression(r.clinicalImpression))}
-    ${sec("Assessment Scores", parseAssessmentScores(r.assessmentScores))}
-    ${sec("Behavioural Observations", s(r.behavioralObservations))}
-    ${sec("Risk Screening", parseRiskScreening(r.riskScreening))}
-    ${sec("Treatment Plan", s(r.treatmentPlan))}
-    ${sec("Psychotherapy Recommendations", parsePsychotherapy(r.psychotherapyPlan))}
-    ${sec("Additional Observations", s(r.observations))}
-    ${r.followUpDate ? sec("Follow-Up", `Next follow-up: <strong>${s(r.followUpDate)}</strong>`) : ""}
-  </div>
+  const renderRecommendations = (raw: string | null | undefined): Array<{title:string;body:string}> => {
+    if (!raw) return [];
+    try {
+      const pp = JSON.parse(raw);
+      const items: Array<{title:string;body:string}> = [];
+      if (pp.include === "Yes") {
+        const sessions = pp.sessionPlan ? safe(pp.sessionPlan) : "10–12 Sessions";
+        items.push({ title: "Psychotherapy Plan", body: `Based on the clinical interview and initial screening, the client appears to be experiencing concerns that are currently affecting their emotional well-being and day-to-day functioning. It is recommended that the client begin regular psychotherapy. An initial plan of <strong>${sessions}</strong> (approximately one session every 5–7 days) is suggested.` });
+      }
+      if (pp.furtherEvaluation === "Yes")
+        items.push({ title: "Further Evaluation", body: "Based on the current screening, a more detailed psychological assessment may be helpful to better understand the client's concerns and guide intervention more specifically." });
+      if (pp.psychiatricConsult === "Yes") {
+        const consult = pp.psychiatricOption ? safe(pp.psychiatricOption) : "is recommended";
+        items.push({ title: "Psychiatric Consultation", body: `A psychiatric consultation ${consult} to assess the need for medication as part of the overall treatment plan. This is advised given the current severity and impact of symptoms on functioning.` });
+      }
+      if (pp.familyInvolvement === "Yes")
+        items.push({ title: "Family Involvement", body: "Where appropriate, involving family members or significant others in the process may be helpful in providing additional support and improving understanding of the client's needs." });
+      if (pp.riskSupport === "Yes")
+        items.push({ title: "Risk &amp; Support", body: "If at any point the client experiences a significant increase in distress, troubling thoughts, or difficulty coping, it is important to seek immediate professional support or reach out to a trusted support system." });
+      if (pp.progressReview === "Yes")
+        items.push({ title: "Progress Review", body: "Progress should be reviewed periodically, and the plan can be adjusted to ensure that the support remains relevant and helpful to the client's needs." });
+      return items;
+    } catch { return []; }
+  };
+
+  const rfItems = renderRecommendations(r.psychotherapyPlan);
+
+  const sigFooter = `
   <div class="footer">
     <div class="sig-box">
-      ${stampUrl ? `<img src="${stampUrl}" class="sig-img" alt="Stamp"/>` : `<div style="height:64px;"></div>`}
-      <div class="sig-line">
-        <div class="sig-name">${s(doctorName)}</div>
-        ${quals ? `<div class="sig-sub">${s(quals)}</div>` : ""}
-        ${specialty ? `<div class="sig-sub">${s(specialty)}</div>` : ""}
-        ${regNo ? `<div class="sig-sub">Reg. No.: ${s(regNo)}</div>` : ""}
+      ${stampSrc ? `<img src="${stampSrc}" class="sig-img" alt="Signature &amp; Stamp"/>` : `<div style="height:64px;"></div>`}
+      <div class="sig-underline">
+        <div class="sig-name">${safe(doctorName)}</div>
+        ${quals ? `<div class="sig-qual">${safe(quals)}</div>` : ""}
+        <div class="sig-qual">${safe(specialty)}</div>
+        ${regNo ? `<div class="sig-reg">Reg. No.: ${safe(regNo)}</div>` : ""}
       </div>
     </div>
+  </div>`;
+
+  const rfPageHtml = rfItems.length > 0
+    ? `<div class="rf-page">
+  <div class="top-bar"></div>
+  <div class="hdr">
+    <div class="logo-fallback">IMPERFECTLY</div>
   </div>
+  <div class="hdr-divider"></div>
+  <div class="rf-body">
+    <div class="rf-sec-bar">
+      <div class="rf-sec-accent"></div>
+      <div class="rf-sec-title">Recommendations &amp; Follow-up</div>
+    </div>
+    <div class="rf-list">
+      ${rfItems.map((item, i) => `<div class="rf-item">
+        <div class="rf-item-num">${i + 1}.</div>
+        <div class="rf-item-content">
+          <div class="rf-item-title">${item.title}</div>
+          <div class="rf-item-body">${item.body}</div>
+        </div>
+      </div>`).join("")}
+    </div>
+    <div class="rf-disclaimer">These recommendations are based on a brief screening and may be refined as more information emerges during the course of therapy.</div>
+  </div>
+  ${sigFooter}
+</div>`
+    : "";
+
+  return `<!DOCTYPE html>
+<html><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;
+  -webkit-print-color-adjust:exact !important;
+  print-color-adjust:exact !important;
+  color-adjust:exact !important;}
+body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
+  font-size:10px;color:#1a1a1a;background:#525659;
+  -webkit-print-color-adjust:exact !important;
+  print-color-adjust:exact !important;}
+.pt{width:100%;border-collapse:collapse;table-layout:fixed;}
+.pt-h{padding:0;vertical-align:top;}
+.pt-b{padding:0;vertical-align:top;}
+.top-bar{height:3px;background-color:#1a1a1a !important;width:100%;}
+.hdr{display:flex;justify-content:center;align-items:center;padding:16px 36px 12px;}
+.logo-fallback{font-size:16px;font-weight:bold;color:#1a1a1a !important;letter-spacing:1px;}
+.hdr-divider{height:1px;background-color:#ccc !important;margin:0 36px;}
+.patient-strip{background-color:#f5f5f5 !important;padding:12px 36px;
+  border-top:1.5px solid #1a1a1a !important;border-bottom:1.5px solid #1a1a1a !important;}
+.strip-inner{display:flex;justify-content:space-between;align-items:flex-start;}
+.strip-section-lbl{font-size:8px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;
+  color:#1a1a1a !important;margin-bottom:8px;}
+.patient-cols{display:flex;gap:36px;}
+.pr{display:flex;margin-bottom:4px;}
+.pk{width:90px;font-size:9.5px;color:#666;flex-shrink:0;}
+.pv{font-size:9.5px;font-weight:700;color:#1a1a1a;}
+.cr-badge-wrap{text-align:right;flex-shrink:0;}
+.cr-num{font-size:14px;font-weight:bold;color:#1a1a1a !important;line-height:1.2;}
+.cr-date-line{font-size:9.5px;color:#444;margin-top:4px;font-weight:600;}
+.cr-time-line{font-size:8.5px;color:#777;margin-top:2px;}
+.body{padding:18px 36px 8px;}
+.sec-hdr{display:flex;align-items:center;gap:10px;margin:24px 0 10px;}
+.sec-title{font-size:12px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;
+  color:#1a1a1a !important;white-space:nowrap;}
+.sec-line{flex:1;height:1px;background-color:#ccc !important;}
+.sec-body{font-size:10px;line-height:1.85;color:#333;margin-bottom:6px;}
+.sec-lbl{font-weight:700;color:#1a1a1a;}
+.disclaimer{padding:12px 36px;border-top:1px solid #ddd !important;margin-top:20px;}
+.disc-title{font-size:8px;font-weight:bold;color:#1a1a1a !important;
+  text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;}
+.disc-body{font-size:8px;color:#888;line-height:1.75;}
+.co-foot{text-align:center;padding:8px 36px 16px;border-top:1px solid #ddd !important;}
+.co-name{font-size:10px;font-weight:bold;color:#1a1a1a !important;}
+.co-sub{font-size:8px;color:#aaa;margin-top:3px;}
+.pt-f{padding:0;vertical-align:bottom;}
+.footer{padding:14px 36px 10px;display:flex;justify-content:flex-end;
+  border-top:2px solid #1a1a1a !important;}
+.sig-box{text-align:center;min-width:185px;}
+.sig-img{max-width:155px;height:68px;object-fit:contain;display:block;margin:0 auto 6px;}
+.sig-underline{border-top:1.5px solid #1a1a1a !important;padding-top:6px;margin-top:2px;}
+.sig-name{font-size:11.5px;font-weight:bold;color:#1a1a1a;}
+.sig-qual{font-size:8.5px;color:#555;margin-top:3px;line-height:1.6;}
+.sig-reg{font-size:8px;color:#888;margin-top:3px;}
+@media print{
+  html,body{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;background:#fff !important;}
+  @page{margin:0;size:A4 portrait;}
+  thead{display:table-header-group;}
+  tfoot{display:table-footer-group;}
+  tbody{display:table-row-group;}
+  .top-bar{margin-top:14mm;}
+  .sec-hdr{page-break-after:avoid;}
+  .sec-body{page-break-before:avoid;page-break-inside:avoid;}
+  .patient-strip{page-break-inside:avoid;}
+  .rf-item{page-break-inside:avoid;}
+  .disclaimer{page-break-inside:avoid;}
+  .co-foot{page-break-inside:avoid;}
+}
+.page-wrap{width:794px;margin:20px auto;background:#fff;box-shadow:0 6px 32px rgba(0,0,0,.45);border-radius:2px;}
+.rf-page{page-break-before:always;width:100%;max-width:794px;margin:24px auto 0;background:#fff;box-shadow:0 6px 32px rgba(0,0,0,.45);border-radius:2px;}
+.rf-body{padding:20px 36px 4px;}
+.rf-sec-bar{display:flex;align-items:center;gap:10px;margin:0 0 22px;padding-bottom:10px;border-bottom:1px solid #eee !important;}
+.rf-sec-accent{width:4px;height:20px;background-color:#FF6B22 !important;border-radius:2px;flex-shrink:0;}
+.rf-sec-title{font-size:12px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;color:#1a1a1a !important;}
+.rf-list{display:flex;flex-direction:column;gap:18px;}
+.rf-item{display:flex;gap:10px;align-items:flex-start;}
+.rf-item-num{font-size:10.5px;font-weight:700;color:#1a1a1a;min-width:16px;padding-top:1px;flex-shrink:0;}
+.rf-item-title{font-size:10.5px;font-weight:700;color:#1a1a1a;margin-bottom:5px;}
+.rf-item-body{font-size:10px;line-height:1.75;color:#444;}
+.rf-disclaimer{margin-top:28px;font-size:9px;font-style:italic;color:#888;line-height:1.65;border-top:1px solid #ddd !important;padding-top:12px;}
+</style></head><body>
+
+<div id="doc-wrap">
+<div class="page-wrap">
+<div class="top-bar"></div>
+<table class="pt">
+  <thead>
+    <tr><td class="pt-h">
+      <div class="hdr">
+        <div class="logo-fallback">IMPERFECTLY</div>
+      </div>
+      <div class="hdr-divider"></div>
+      <div class="patient-strip">
+        <div class="strip-inner">
+          <div>
+            <div class="strip-section-lbl">Patient &amp; Clinician Details</div>
+            <div class="patient-cols">
+              <div class="patient-col">
+                <div class="pr"><span class="pk">Patient Name</span><span class="pv">${safe(patientName)}</span></div>
+                <div class="pr"><span class="pk">Age</span><span class="pv">${patientAge}</span></div>
+                <div class="pr"><span class="pk">Gender</span><span class="pv">${patientGender}</span></div>
+              </div>
+              <div class="patient-col">
+                <div class="pr"><span class="pk">Clinician</span><span class="pv">${safe(doctorName)}</span></div>
+                <div class="pr"><span class="pk">Speciality</span><span class="pv">${safe(specialty)}</span></div>
+                <div class="pr"><span class="pk">Report Date</span><span class="pv">${safe(r.reportDate) || crDateStr}</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="cr-badge-wrap">
+            <div class="cr-num">${crNo}</div>
+            <div class="cr-date-line">${crDateStr}</div>
+            <div class="cr-time-line">${crTimeStr}</div>
+          </div>
+        </div>
+      </div>
+    </td></tr>
+  </thead>
+  <tfoot>
+    <tr><td class="pt-f">${sigFooter}</td></tr>
+  </tfoot>
+  <tbody>
+    <tr><td class="pt-b">
+      <div class="body">
+        ${r.title && r.title !== r.reportDate ? sec("Brief Case History", safe(r.title)) : ""}
+        ${r.chiefComplaint ? sec("Chief Complaint", safe(r.chiefComplaint)) : ""}
+        ${r.diagnosis ? sec("Diagnosis", safe(r.diagnosis)) : ""}
+        ${r.clinicalImpression ? sec("Clinical Impression", renderClinicalImpression(r.clinicalImpression)) : ""}
+        ${r.assessmentScores ? sec("Assessment Scores", renderAssessmentScores(r.assessmentScores)) : ""}
+        ${r.behavioralObservations ? sec("Behavioral Observations", safe(r.behavioralObservations)) : ""}
+        ${r.riskScreening ? sec("Risk Screening", renderRiskScreening(r.riskScreening)) : ""}
+        ${r.treatmentPlan ? sec("Treatment Plan", safe(r.treatmentPlan)) : ""}
+        ${r.observations ? sec("Additional Observations", safe(r.observations)) : ""}
+        ${r.followUpDate ? sec("Follow-Up", `Next follow-up: <strong>${safe(r.followUpDate)}</strong>`) : ""}
+      </div>
+      <div class="disclaimer">
+        <div class="disc-title">Confidential Clinical Document</div>
+        <div class="disc-body">This case report is a confidential clinical document prepared by the treating clinician. It is intended solely for use by authorised healthcare professionals and the patient. Unauthorised disclosure, copying, or distribution is strictly prohibited. This document does not constitute a medico-legal certificate and has not been prepared for use in legal proceedings. The information herein reflects the clinical assessment at the time of consultation and may be subject to revision.</div>
+      </div>
+      <div class="co-foot">
+        <div class="co-name">Imperfectly Tech Pvt. Ltd.</div>
+        <div class="co-sub">C-140, Sector 2, Palam Vihar, Gurugram, Haryana 122017 &nbsp;&middot;&nbsp; +91 8448073838 &nbsp;&middot;&nbsp; hello@imperfectly.co &nbsp;&middot;&nbsp; www.imperfectly.co</div>
+      </div>
+    </td></tr>
+  </tbody>
+</table>
 </div>
+
+${rfPageHtml}
+</div>
+
+<script>(function(){function fit(){var w=document.getElementById('doc-wrap');if(!w)return;var vw=window.innerWidth;var s=Math.min(1,(vw-16)/794);w.style.transform='scale('+s+')';w.style.transformOrigin='top left';w.style.marginLeft=Math.round((vw-794*s)/2)+'px';var h=w.scrollHeight;document.body.style.minHeight=Math.ceil(h*s+40)+'px';}window.addEventListener('DOMContentLoaded',fit);window.addEventListener('load',fit);window.addEventListener('resize',fit);})();</script>
 </body></html>`;
 }
 
