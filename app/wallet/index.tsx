@@ -69,7 +69,7 @@ function loadRazorpayScript(): Promise<void> {
 }
 
 export default function WalletScreen() {
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const insets   = useSafeAreaInsets();
   const topPad   = Platform.OS === "web" ? 67 : insets.top;
 
@@ -94,7 +94,7 @@ export default function WalletScreen() {
       const res = await apiRequestWithTimeout("GET", `/api/wallet/${user?.id}`, undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
-    enabled: !!user?.id,
+    enabled: !!user?.id && role === "user",
   });
 
   const { data: invoiceList = [] } = useQuery<any[]>({
@@ -103,7 +103,7 @@ export default function WalletScreen() {
       const res = await apiRequestWithTimeout("GET", `/api/invoices/${user?.id}`, undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
-    enabled: !!user?.id,
+    enabled: !!user?.id && role === "user",
   });
 
   const { data: portalPurchases = [] } = useQuery<any[]>({
@@ -112,7 +112,7 @@ export default function WalletScreen() {
       const res = await apiRequestWithTimeout("GET", `/api/wallet/${user?.id}/portal-purchases`, undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
-    enabled: !!user?.id,
+    enabled: !!user?.id && role === "user",
   });
 
   const createOrderMutation = useMutation({
