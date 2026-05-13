@@ -2335,7 +2335,23 @@ export const storage = {
   },
 
   async getExpertPrivatePatients(doctorId: number) {
-    return db.select().from(expertPrivatePatients)
+    return db.select({
+      id: expertPrivatePatients.id,
+      doctorId: expertPrivatePatients.doctorId,
+      linkedUserId: expertPrivatePatients.linkedUserId,
+      name: expertPrivatePatients.name,
+      phone: expertPrivatePatients.phone,
+      email: expertPrivatePatients.email,
+      age: expertPrivatePatients.age,
+      gender: expertPrivatePatients.gender,
+      notes: expertPrivatePatients.notes,
+      address: expertPrivatePatients.address,
+      chiefComplaint: expertPrivatePatients.chiefComplaint,
+      caseReportsUnlocked: expertPrivatePatients.caseReportsUnlocked,
+      profilePhoto: expertPrivatePatients.profilePhoto,
+      registeredBy: expertPrivatePatients.registeredBy,
+      createdAt: expertPrivatePatients.createdAt,
+    }).from(expertPrivatePatients)
       .where(eq(expertPrivatePatients.doctorId, doctorId))
       .orderBy(desc(expertPrivatePatients.createdAt));
   },
@@ -2422,6 +2438,7 @@ export const storage = {
   async createExpertPrivatePatient(doctorId: number, data: {
     name: string; phone?: string; email?: string;
     age?: number; gender?: string; notes?: string;
+    registeredBy?: string;
   }) {
     // linkedUserId is intentionally NOT set here — it is only established by the
     // fire-and-forget in routes.ts when the system creates a fresh user account for

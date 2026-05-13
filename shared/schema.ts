@@ -430,6 +430,7 @@ export const expertPrivatePatients = pgTable("expert_private_patients", {
   occupation: text("occupation"),
   profilePhoto: text("profile_photo"),
   preferredLanguage: text("preferred_language"),
+  registeredBy: text("registered_by"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

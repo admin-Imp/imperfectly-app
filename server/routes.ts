@@ -1228,6 +1228,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         age: age ? parseInt(String(age), 10) : undefined,
         gender: gender.trim(),
         notes: notes?.trim() || undefined,
+        registeredBy: "expert",
       });
 
       await storage.deductFromWallet(doc.userId, PATIENT_COST_PAISE, `Patient added: ${patient.name}`);
@@ -4507,6 +4508,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           email:  normalizedEmail,
           age:    age ? parseInt(String(age), 10) : undefined,
           gender: gender?.trim() || undefined,
+          registeredBy: "admin",
         });
         // Link the private patient to the new user
         await db.execute(drizzleSql`

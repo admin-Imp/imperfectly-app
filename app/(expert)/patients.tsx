@@ -23,6 +23,8 @@ type PrivatePatient = {
   age?: number | null;
   gender?: string | null;
   notes?: string | null;
+  linkedUserId?: string | null;
+  registeredBy?: string | null;
   createdAt: string;
 };
 
@@ -35,6 +37,8 @@ type DisplayPatient = {
   age?: number | null;
   gender?: string | null;
   notes?: string | null;
+  linkedUserId?: string | null;
+  registeredBy?: string | null;
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -567,6 +571,8 @@ export default function ExpertPatients() {
       age: p.age,
       gender: p.gender,
       notes: p.notes,
+      linkedUserId: p.linkedUserId,
+      registeredBy: p.registeredBy,
     })),
   [privatePatients]);
 
@@ -581,46 +587,61 @@ export default function ExpertPatients() {
     );
   }, [allPatients, search]);
 
-  const renderItem = ({ item: p }: { item: DisplayPatient }) => (
-    <TouchableOpacity
-      style={styles.card}
-      onPress={() => router.push(`/(expert)/patient-detail?id=${p.privateId}` as any)}
-      activeOpacity={0.8}
-    >
-      <View style={[styles.avatar, { backgroundColor: avatarColor(p.key) }]}>
-        <Text style={styles.avatarText}>{initials(p.name)}</Text>
-      </View>
+  const renderItem = ({ item: p }: { item: DisplayPatient }) => {
+    const isAdminAssigned = p.registeredBy === "admin";
+    const isSelfRegistered = !isAdminAssigned && !!p.linkedUserId;
 
-      <View style={styles.cardBody}>
-        <View style={styles.cardRow}>
-          <Text style={styles.patientName} numberOfLines={1}>{p.name}</Text>
+    return (
+      <TouchableOpacity
+        style={styles.card}
+        onPress={() => router.push(`/(expert)/patient-detail?id=${p.privateId}` as any)}
+        activeOpacity={0.8}
+      >
+        <View style={[styles.avatar, { backgroundColor: avatarColor(p.key) }]}>
+          <Text style={styles.avatarText}>{initials(p.name)}</Text>
         </View>
 
-        <View style={styles.metaRow}>
-          {p.phone ? (
-            <View style={styles.metaItem}>
-              <Ionicons name="call-outline" size={12} color={Colors.textSecondary} />
-              <Text style={styles.metaText}>{p.phone}</Text>
+        <View style={styles.cardBody}>
+          <View style={styles.cardRow}>
+            <Text style={styles.patientName} numberOfLines={1}>{p.name}</Text>
+          </View>
+
+          <View style={styles.metaRow}>
+            {p.phone ? (
+              <View style={styles.metaItem}>
+                <Ionicons name="call-outline" size={12} color={Colors.textSecondary} />
+                <Text style={styles.metaText}>{p.phone}</Text>
+              </View>
+            ) : null}
+            {p.age || p.gender ? (
+              <View style={styles.metaItem}>
+                <Ionicons name="person-outline" size={12} color={Colors.textSecondary} />
+                <Text style={styles.metaText}>
+                  {[p.age ? `${p.age} yrs` : null, p.gender].filter(Boolean).join(" · ")}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {isAdminAssigned ? (
+            <View style={styles.assignBadge}>
+              <Ionicons name="shield-checkmark-outline" size={11} color={Colors.primary} />
+              <Text style={styles.assignBadgeText}>Assigned by Imperfectly</Text>
             </View>
-          ) : null}
-          {p.age || p.gender ? (
-            <View style={styles.metaItem}>
-              <Ionicons name="person-outline" size={12} color={Colors.textSecondary} />
-              <Text style={styles.metaText}>
-                {[p.age ? `${p.age} yrs` : null, p.gender].filter(Boolean).join(" · ")}
-              </Text>
+          ) : isSelfRegistered ? (
+            <View style={styles.selfBadge}>
+              <Ionicons name="person-add-outline" size={11} color="#2E7D32" />
+              <Text style={styles.selfBadgeText}>Self-registered</Text>
             </View>
+          ) : p.notes ? (
+            <Text style={styles.notesText} numberOfLines={1}>{p.notes}</Text>
           ) : null}
         </View>
 
-        {p.notes ? (
-          <Text style={styles.notesText} numberOfLines={1}>{p.notes}</Text>
-        ) : null}
-      </View>
-
-      <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
-    </TouchableOpacity>
-  );
+        <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
+      </TouchableOpacity>
+    );
+  };
 
   return (
     <View style={[styles.container, { paddingTop: topInset }]}>
@@ -813,6 +834,10 @@ const styles = StyleSheet.create({
   metaItem: { flexDirection: "row", alignItems: "center", gap: 4 },
   metaText: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   notesText: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, fontStyle: "italic", flex: 1 },
+  assignBadge: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4, alignSelf: "flex-start", backgroundColor: "#FFF0E6", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  assignBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  selfBadge: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4, alignSelf: "flex-start", backgroundColor: "#E8F5E9", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  selfBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#2E7D32" },
   sessionBadge: { backgroundColor: "#FFF0E6", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
   sessionText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 32 },

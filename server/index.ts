@@ -767,6 +767,15 @@ function setupErrorHandler(app: express.Application) {
       } catch (e: any) {
         log("[system] patient_package_assignment bootstrap error:", e?.message ?? e);
       }
+      try {
+        await db.execute(sql`
+          ALTER TABLE expert_private_patients
+            ADD COLUMN IF NOT EXISTS registered_by TEXT
+        `);
+        log("[system] expert_private_patients.registered_by column ready");
+      } catch (e: any) {
+        log("[system] expert_private_patients.registered_by migration error:", e?.message ?? e);
+      }
       // In production the app MUST refuse to start when PORTAL_SYNC_SECRET is
       // absent (unless the operator explicitly opts out with PORTAL_SYNC_ENABLED=false).
       // Silently running unsynced in production would create an invisible data gap
