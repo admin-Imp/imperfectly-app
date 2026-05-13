@@ -1534,55 +1534,71 @@ function HomeworkTab({ user }: { user: any }) {
                 </View>
               )}
 
-              {(hw.status === "pending" || !!hw.allowMultipleSubmissions) && (
+              {(hw.status === "pending" && !hw.allowMultipleSubmissions) && (
                 <TouchableOpacity
                   style={hwPortalS.submitBtn}
                   onPress={() => { setSubmitting(hw); setResponse(""); setPickedFile(null); }}
                   activeOpacity={0.8}
                 >
                   <Ionicons name="send-outline" size={14} color={Colors.primary} />
-                  <Text style={hwPortalS.submitBtnText}>
-                    {hw.allowMultipleSubmissions && hw.status !== "pending" ? "Add Submission" : "Submit Response"}
-                  </Text>
+                  <Text style={hwPortalS.submitBtnText}>Submit Response</Text>
                 </TouchableOpacity>
               )}
 
               {!!hw.allowMultipleSubmissions && (
                 <>
-                  <TouchableOpacity
-                    style={hwPortalS.viewSubsBtn}
-                    onPress={() => toggleSubs(hw.id)}
-                    activeOpacity={0.8}
-                  >
-                    {loadingSubs === hw.id
-                      ? <ActivityIndicator size="small" color={Colors.primary} />
-                      : <>
-                          <Ionicons name={expandedSubsHwId === hw.id ? "chevron-up" : "chevron-down"} size={14} color={Colors.primary} />
-                          <Text style={hwPortalS.viewSubsBtnText}>
-                            {expandedSubsHwId === hw.id ? "Hide Reports" : "View My Reports"}
-                            {loadedSubs[hw.id]?.length ? ` (${loadedSubs[hw.id].length})` : ""}
-                          </Text>
-                        </>
-                    }
-                  </TouchableOpacity>
+                  <View style={hwPortalS.multiActionRow}>
+                    <TouchableOpacity
+                      style={hwPortalS.addHWBtn}
+                      onPress={() => { setSubmitting(hw); setResponse(""); setPickedFile(null); }}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name="add-circle-outline" size={16} color="#fff" />
+                      <Text style={hwPortalS.addHWBtnText}>Add Home Work</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={hwPortalS.viewReportsBtn}
+                      onPress={() => toggleSubs(hw.id)}
+                      activeOpacity={0.8}
+                    >
+                      {loadingSubs === hw.id
+                        ? <ActivityIndicator size="small" color={Colors.primary} />
+                        : <>
+                            <Ionicons name="time-outline" size={15} color={Colors.primary} />
+                            <Text style={hwPortalS.viewReportsBtnText}>My Reports</Text>
+                            {loadedSubs[hw.id]?.length
+                              ? <View style={hwPortalS.reportCountBadge}><Text style={hwPortalS.reportCountText}>{loadedSubs[hw.id].length}</Text></View>
+                              : null
+                            }
+                            <Ionicons name={expandedSubsHwId === hw.id ? "chevron-up" : "chevron-down"} size={13} color={Colors.primary} />
+                          </>
+                      }
+                    </TouchableOpacity>
+                  </View>
 
                   {expandedSubsHwId === hw.id && (
                     <View style={hwPortalS.subsList}>
                       {!loadedSubs[hw.id] && loadingSubs !== hw.id && (
-                        <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: 8 }} />
+                        <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: 12 }} />
                       )}
                       {loadedSubs[hw.id]?.length === 0 && (
-                        <Text style={hwPortalS.subsEmptyText}>No submissions yet</Text>
+                        <View style={hwPortalS.subsEmpty}>
+                          <Ionicons name="document-text-outline" size={28} color={Colors.textLight} />
+                          <Text style={hwPortalS.subsEmptyText}>No submissions yet</Text>
+                        </View>
                       )}
                       {(loadedSubs[hw.id] ?? []).map((sub: any, idx: number) => (
                         <View key={sub.id} style={hwPortalS.subItem}>
-                          <View style={hwPortalS.subItemHeader}>
-                            <Ionicons name="time-outline" size={12} color={Colors.textLight} />
-                            <Text style={hwPortalS.subItemDate}>
-                              {format(parseISO(sub.submittedAt), "d MMM yyyy, h:mm a")}
-                            </Text>
+                          <View style={hwPortalS.subItemTop}>
                             <View style={hwPortalS.subItemBadge}>
                               <Text style={hwPortalS.subItemBadgeText}>#{(loadedSubs[hw.id]?.length ?? 0) - idx}</Text>
+                            </View>
+                            <View style={hwPortalS.subItemDateRow}>
+                              <Ionicons name="calendar-outline" size={11} color={Colors.textLight} />
+                              <Text style={hwPortalS.subItemDate}>
+                                {format(parseISO(sub.submittedAt), "d MMM yyyy, h:mm a")}
+                              </Text>
                             </View>
                           </View>
                           <Text style={hwPortalS.subItemText}>{sub.response}</Text>
@@ -1696,25 +1712,50 @@ const hwPortalS = StyleSheet.create({
   },
   submitBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   submittedAt: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginBottom: 6 },
-  viewSubsBtn: {
-    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5,
-    borderWidth: 1, borderColor: Colors.primary + "40", borderRadius: 10,
-    paddingVertical: 8, marginTop: 6, backgroundColor: "#F8F4FF",
+  multiActionRow: {
+    flexDirection: "row", gap: 8, marginTop: 10,
   },
-  viewSubsBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
-  subsList: { marginTop: 8, gap: 8 },
-  subsEmptyText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", paddingVertical: 8 },
+  addHWBtn: {
+    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+    backgroundColor: Colors.primary, borderRadius: 12,
+    paddingVertical: 11,
+    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.25, shadowRadius: 6, elevation: 3,
+  },
+  addHWBtnText: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#fff" },
+  viewReportsBtn: {
+    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5,
+    backgroundColor: Colors.primary + "10", borderRadius: 12,
+    paddingVertical: 11, borderWidth: 1.5, borderColor: Colors.primary + "30",
+  },
+  viewReportsBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  reportCountBadge: {
+    backgroundColor: Colors.primary, borderRadius: 10,
+    paddingHorizontal: 6, paddingVertical: 1, minWidth: 18, alignItems: "center",
+  },
+  reportCountText: { fontSize: 10, fontFamily: "Inter_700Bold", color: "#fff" },
+  subsList: { marginTop: 10, gap: 8 },
+  subsEmpty: { alignItems: "center", paddingVertical: 16, gap: 6 },
+  subsEmptyText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight },
   subItem: {
-    backgroundColor: "#F9FAFB", borderRadius: 10, padding: 12,
-    borderWidth: 1, borderColor: "#E5E7EB",
+    backgroundColor: "#fff", borderRadius: 12, padding: 14,
+    borderWidth: 1.5, borderColor: "#F0F0F0",
+    shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 4, elevation: 1,
   },
-  subItemHeader: { flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 6 },
-  subItemDate: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, flex: 1 },
-  subItemBadge: { backgroundColor: Colors.primary + "20", borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2 },
-  subItemBadgeText: { fontSize: 10, fontFamily: "Inter_600SemiBold", color: Colors.primary },
-  subItemText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#374151", lineHeight: 18 },
-  subItemFile: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 6 },
-  subItemFileText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.primary },
+  subItemTop: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
+  subItemBadge: {
+    backgroundColor: Colors.primary, borderRadius: 8,
+    paddingHorizontal: 8, paddingVertical: 3,
+  },
+  subItemBadgeText: { fontSize: 10, fontFamily: "Inter_700Bold", color: "#fff" },
+  subItemDateRow: { flexDirection: "row", alignItems: "center", gap: 4, flex: 1 },
+  subItemDate: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight },
+  subItemText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#374151", lineHeight: 20 },
+  subItemFile: {
+    flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8,
+    backgroundColor: Colors.primary + "0C", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7,
+    alignSelf: "flex-start", borderWidth: 1, borderColor: Colors.primary + "30",
+  },
+  subItemFileText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   fileRow: {
     flexDirection: "row", alignItems: "center", gap: 8,
     borderWidth: 1, borderColor: Colors.primary + "50", borderRadius: 10,
