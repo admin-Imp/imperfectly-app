@@ -575,15 +575,18 @@ async function deleteUser(id) {
   loadUsers();
 }
 
+let _allPatients = [];
+
 async function loadPatients() {
   const data = await apiFetch(API+'/private-patients');
   if (!data) return;
+  _allPatients = data;
   const selfCount   = data.filter(p => p.source === 'self').length;
   const expertCount = data.filter(p => p.source === 'expert').length;
   document.getElementById('section-patients').innerHTML = `
     <div class="header">
       <div>
-        <h2>Patients (${data.length})</h2>
+        <h2>Patients (<span id="pt-count">${data.length}</span>)</h2>
         <div style="font-size:13px;color:#888;margin-top:2px">${selfCount} self-registered &nbsp;·&nbsp; ${expertCount} expert-registered</div>
       </div>
       <button class="btn btn-primary" onclick="openRegisterPatient()" style="display:flex;align-items:center;gap:6px">
@@ -591,22 +594,65 @@ async function loadPatients() {
         Register Patient
       </button>
     </div>
-    <div class="card"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Age</th><th>Gender</th><th>Registered By</th><th>Joined</th></tr></thead>
-    <tbody>${data.length ? data.map(p => {
-      const badge = p.source === 'self'
-        ? `<span style="display:inline-block;background:#E8F5E9;color:#2E7D32;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">Self</span>`
-        : `<span style="display:inline-block;background:#FFF0E6;color:#E55A1B;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">${p.registeredBy}</span>`;
-      return `<tr>
-        <td><strong>${p.name||'-'}</strong></td>
-        <td>${p.email||'-'}</td>
-        <td>${p.phone||'-'}</td>
-        <td>${p.age||'-'}</td>
-        <td>${p.gender||'-'}</td>
-        <td>${badge}</td>
-        <td>${new Date(p.createdAt).toLocaleDateString()}</td>
-        <td><button class="btn btn-outline" style="padding:4px 12px;font-size:12px" onclick="openPatientDetail('${p.id}','${p.source}','${(p.name||'').replace(/'/g,"\\'")}')">View</button></td>
-      </tr>`;
-    }).join('') : '<tr><td colspan="7" class="empty-state">No patients yet</td></tr>'}</tbody></table></div>`;
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap">
+      <div style="position:relative;flex:1;min-width:240px">
+        <svg style="position:absolute;left:12px;top:50%;transform:translateY(-50%);opacity:.4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="pt-search" type="text" placeholder="Search by name, email, phone, expert, ID, gender, age…"
+          oninput="filterPatients()"
+          style="width:100%;padding:10px 14px 10px 38px;border:2px solid #eee;border-radius:12px;font-size:14px;font-family:inherit;box-sizing:border-box;outline:none;transition:border-color .15s"
+          onfocus="this.style.borderColor='#FF6B2C'" onblur="this.style.borderColor='#eee'" />
+      </div>
+      <select id="pt-filter-source" onchange="filterPatients()"
+        style="padding:10px 14px;border:2px solid #eee;border-radius:12px;font-size:13px;font-family:inherit;background:#fff;cursor:pointer;outline:none">
+        <option value="">All Types</option>
+        <option value="self">Self-Registered</option>
+        <option value="expert">Expert-Registered</option>
+      </select>
+      <button onclick="document.getElementById('pt-search').value='';document.getElementById('pt-filter-source').value='';filterPatients()" 
+        style="padding:10px 14px;border:2px solid #eee;border-radius:12px;font-size:13px;background:#fff;cursor:pointer;color:#888;font-family:inherit">Clear</button>
+    </div>
+    <div class="card"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Age</th><th>Gender</th><th>Registered By</th><th>Joined</th><th></th></tr></thead>
+    <tbody id="pt-tbody">${renderPatientRows(data)}</tbody></table></div>`;
+}
+
+function renderPatientRows(rows) {
+  if (!rows.length) return '<tr><td colspan="8" class="empty-state">No patients match your search</td></tr>';
+  return rows.map(p => {
+    const badge = p.source === 'self'
+      ? `<span style="display:inline-block;background:#E8F5E9;color:#2E7D32;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">Self</span>`
+      : `<span style="display:inline-block;background:#FFF0E6;color:#E55A1B;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">${p.registeredBy}</span>`;
+    return `<tr>
+      <td><strong>${p.name||'-'}</strong></td>
+      <td>${p.email||'-'}</td>
+      <td>${p.phone||'-'}</td>
+      <td>${p.age||'-'}</td>
+      <td>${p.gender||'-'}</td>
+      <td>${badge}</td>
+      <td>${new Date(p.createdAt).toLocaleDateString()}</td>
+      <td><button class="btn btn-outline" style="padding:4px 12px;font-size:12px" onclick="openPatientDetail('${p.id}','${p.source}','${(p.name||'').replace(/'/g,"\\'")}')">View</button></td>
+    </tr>`;
+  }).join('');
+}
+
+function filterPatients() {
+  const q      = (document.getElementById('pt-search')?.value || '').toLowerCase().trim();
+  const source = (document.getElementById('pt-filter-source')?.value || '');
+  const filtered = _allPatients.filter(p => {
+    if (source && p.source !== source) return false;
+    if (!q) return true;
+    const haystack = [
+      p.name, p.email, p.phone, p.age,
+      p.gender, p.registeredBy, p.source,
+      String(p.id),
+      p.notes,
+      p.createdAt ? new Date(p.createdAt).toLocaleDateString() : ''
+    ].map(v => (v||'').toString().toLowerCase()).join(' ');
+    return haystack.includes(q);
+  });
+  const tbody = document.getElementById('pt-tbody');
+  const countEl = document.getElementById('pt-count');
+  if (tbody) tbody.innerHTML = renderPatientRows(filtered);
+  if (countEl) countEl.textContent = q || source ? `${filtered.length} / ${_allPatients.length}` : _allPatients.length;
 }
 
 async function openRegisterPatient() {
