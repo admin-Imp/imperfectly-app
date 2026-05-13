@@ -20,6 +20,7 @@ import { apiRequest, getApiUrl } from "@/lib/query-client";
 import AppointmentNotesModal, { type ApptNoteMode } from "./AppointmentNotesModal";
 import AssignHomeworkModal from "./AssignHomeworkModal";
 import { getAuthToken } from "@/lib/auth-token";
+import DocumentViewer, { type ViewerDoc } from "@/components/DocumentViewer";
 
 const TABS = ["Personal Details", "Appointments", "MH History", "Medical History", "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents", "Package"] as const;
 type Tab = typeof TABS[number];
@@ -1965,44 +1966,107 @@ function DocumentsTab({ patient }: { patient: PrivatePatient }) {
   }
 
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [sharingId, setSharingId] = useState<number | null>(null);
+  const [viewerDoc, setViewerDoc] = useState<ViewerDoc | null>(null);
+
+  interface NavigatorShare {
+    share?: (data: { title?: string; files?: File[]; url?: string }) => Promise<void>;
+    canShare?: (data?: { files?: File[] }) => boolean;
+  }
+
+  async function webShareOrDownload(blob: Blob, fileName: string, fileType: string, title: string) {
+    const nav = navigator as Navigator & NavigatorShare;
+    if (nav.share) {
+      const file = new File([blob], fileName, { type: fileType });
+      const canShare = !nav.canShare || nav.canShare({ files: [file] });
+      if (canShare) {
+        await nav.share({ files: [file], title });
+        return;
+      }
+    }
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = blobUrl; a.download = fileName;
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(blobUrl);
+  }
+
+  async function downloadDocToCache(doc: PatientDocItem): Promise<string> {
+    const apiUrl = new URL(
+      `/api/expert/private-patients/${patient.id}/documents/${doc.id}/download`,
+      getApiUrl()
+    ).toString();
+    const token = getAuthToken();
+    const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
+    const ext = doc.fileName.split(".").pop() ?? "bin";
+    const localPath = `${FileSystem.cacheDirectory}doc_${doc.id}.${ext}`;
+    const { uri } = await FileSystem.downloadAsync(apiUrl, localPath, { headers: authHeaders });
+    return uri;
+  }
 
   async function openDocument(doc: PatientDocItem) {
     if (downloadingId !== null) return;
-    setDownloadingId(doc.id);
-    try {
-      const apiUrl = new URL(
-        `/api/expert/private-patients/${patient.id}/documents/${doc.id}/download`,
-        getApiUrl()
-      ).toString();
-      const token = getAuthToken();
-      const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
 
-      if (Platform.OS === "web") {
+    if (Platform.OS === "web") {
+      setDownloadingId(doc.id);
+      try {
+        const apiUrl = new URL(
+          `/api/expert/private-patients/${patient.id}/documents/${doc.id}/download`,
+          getApiUrl()
+        ).toString();
+        const token = getAuthToken();
+        const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
         const resp = await fetch(apiUrl, { headers: authHeaders, credentials: "include" });
         if (!resp.ok) throw new Error(`${resp.status}: ${resp.statusText}`);
-        const fileType = resp.headers.get("Content-Type") ?? "application/octet-stream";
         const blob = await resp.blob();
-        const blobUrl = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = blobUrl; a.download = doc.fileName;
-        document.body.appendChild(a); a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(blobUrl);
+        await webShareOrDownload(blob, doc.fileName, doc.fileType, doc.title);
+      } catch (e: any) {
+        Alert.alert("Error", e.message ?? "Could not open document.");
+      } finally {
+        setDownloadingId(null);
+      }
+      return;
+    }
+
+    setDownloadingId(doc.id);
+    try {
+      const uri = await downloadDocToCache(doc);
+      setViewerDoc({ uri, fileType: doc.fileType, title: doc.title, fileName: doc.fileName });
+    } catch (e: any) {
+      Alert.alert("Error", e.message ?? "Could not open document.");
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
+  async function shareDocument(doc: PatientDocItem) {
+    if (sharingId !== null) return;
+    setSharingId(doc.id);
+    try {
+      if (Platform.OS === "web") {
+        const apiUrl = new URL(
+          `/api/expert/private-patients/${patient.id}/documents/${doc.id}/download`,
+          getApiUrl()
+        ).toString();
+        const token = getAuthToken();
+        const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
+        const resp = await fetch(apiUrl, { headers: authHeaders, credentials: "include" });
+        if (!resp.ok) throw new Error(`${resp.status}: ${resp.statusText}`);
+        const blob = await resp.blob();
+        await webShareOrDownload(blob, doc.fileName, doc.fileType, doc.title);
         return;
       }
-
-      const ext = doc.fileName.split(".").pop() ?? "bin";
-      const localPath = `${FileSystem.cacheDirectory}doc_${doc.id}.${ext}`;
-      const { uri } = await FileSystem.downloadAsync(apiUrl, localPath, { headers: authHeaders });
+      const uri = await downloadDocToCache(doc);
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, { mimeType: doc.fileType, UTI: doc.fileType });
       } else {
         Alert.alert("Saved", uri);
       }
     } catch (e: any) {
-      Alert.alert("Error", e.message ?? "Could not open document.");
+      Alert.alert("Error", e.message ?? "Could not share document.");
     } finally {
-      setDownloadingId(null);
+      setSharingId(null);
     }
   }
 
@@ -2104,12 +2168,23 @@ function DocumentsTab({ patient }: { patient: PrivatePatient }) {
                 <TouchableOpacity
                   onPress={() => openDocument(doc)}
                   hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-                  disabled={downloadingId === doc.id}
+                  disabled={downloadingId === doc.id || sharingId === doc.id}
                 >
                   {downloadingId === doc.id ? (
                     <ActivityIndicator size="small" color={Colors.primary} />
                   ) : (
-                    <Ionicons name="download-outline" size={20} color={Colors.primary} />
+                    <Ionicons name="eye-outline" size={20} color={Colors.primary} />
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => shareDocument(doc)}
+                  hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                  disabled={downloadingId === doc.id || sharingId === doc.id}
+                >
+                  {sharingId === doc.id ? (
+                    <ActivityIndicator size="small" color={Colors.textSecondary} />
+                  ) : (
+                    <Ionicons name="share-outline" size={20} color={Colors.textSecondary} />
                   )}
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -2215,6 +2290,8 @@ function DocumentsTab({ patient }: { patient: PrivatePatient }) {
           </View>
         </View>
       </Modal>
+
+      <DocumentViewer doc={viewerDoc} onClose={() => setViewerDoc(null)} />
     </>
   );
 }
