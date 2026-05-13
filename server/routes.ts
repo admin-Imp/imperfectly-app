@@ -6091,6 +6091,195 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
+  // ── Patient Package Assignments (Expert) ─────────────────────────────────────
+
+  // List active admin packages available for assignment
+  app.get("/api/expert/available-packages", expertAuth, async (_req: Request, res: Response) => {
+    try {
+      const pkgs = await db.execute(drizzleSql`
+        SELECT id, name, description, is_active FROM admin_packages WHERE is_active = true ORDER BY created_at DESC
+      `);
+      const result = await Promise.all(pkgs.rows.map(async (pkg: any) => {
+        const phases = await db.execute(drizzleSql`
+          SELECT id, name, description, price, is_active, sort_order FROM admin_package_phases
+          WHERE package_id = ${pkg.id} ORDER BY sort_order
+        `);
+        const phasesWithSessions = await Promise.all(phases.rows.map(async (ph: any) => {
+          const sessions = await db.execute(drizzleSql`
+            SELECT session_type, session_count FROM admin_phase_session_types WHERE phase_id = ${ph.id}
+          `);
+          return { ...ph, sessions: sessions.rows };
+        }));
+        return { ...pkg, phases: phasesWithSessions };
+      }));
+      res.json(result);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Get all package assignments for a patient (with full phase+session+settings data)
+  app.get("/api/expert/private-patients/:id/packages", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const patientId = parseInt(req.params.id, 10);
+      if (isNaN(patientId)) return res.status(400).json({ error: "Invalid patient id" });
+      const patient = await storage.getExpertPrivatePatientById(patientId, doctorId);
+      if (!patient) return res.status(403).json({ error: "Access denied" });
+
+      const assignments = await db.execute(drizzleSql`
+        SELECT ppa.id, ppa.package_id, ppa.created_at,
+               ap.name, ap.description, ap.is_active
+        FROM patient_package_assignments ppa
+        JOIN admin_packages ap ON ap.id = ppa.package_id
+        WHERE ppa.patient_id = ${patientId}
+        ORDER BY ppa.created_at DESC
+      `);
+
+      const result = await Promise.all(assignments.rows.map(async (a: any) => {
+        const phases = await db.execute(drizzleSql`
+          SELECT ph.id, ph.name, ph.description, ph.price, ph.is_active, ph.sort_order,
+                 COALESCE(ps.is_active, true) as patient_is_active,
+                 COALESCE(ps.is_locked, false) as patient_is_locked,
+                 ps.id as setting_id
+          FROM admin_package_phases ph
+          LEFT JOIN patient_package_phase_settings ps ON ps.phase_id = ph.id AND ps.assignment_id = ${a.id}
+          WHERE ph.package_id = ${a.package_id}
+          ORDER BY ph.sort_order
+        `);
+        const phasesWithSessions = await Promise.all(phases.rows.map(async (ph: any) => {
+          const sessions = await db.execute(drizzleSql`
+            SELECT session_type, session_count FROM admin_phase_session_types WHERE phase_id = ${ph.id}
+          `);
+          return { ...ph, sessions: sessions.rows };
+        }));
+        return { id: a.id, packageId: a.package_id, packageName: a.name, packageDescription: a.description, packageIsActive: a.is_active, createdAt: a.created_at, phases: phasesWithSessions };
+      }));
+
+      res.json(result);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Assign a package to a patient
+  app.post("/api/expert/private-patients/:id/packages", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const patientId = parseInt(req.params.id, 10);
+      const { packageId } = req.body;
+      if (isNaN(patientId) || !packageId) return res.status(400).json({ error: "Invalid request" });
+      const patient = await storage.getExpertPrivatePatientById(patientId, doctorId);
+      if (!patient) return res.status(403).json({ error: "Access denied" });
+
+      const existing = await db.execute(drizzleSql`
+        SELECT id FROM patient_package_assignments WHERE patient_id = ${patientId} AND package_id = ${packageId}
+      `);
+      if (existing.rows.length) return res.status(409).json({ error: "Package already assigned to this patient" });
+
+      const assignment = await db.execute(drizzleSql`
+        INSERT INTO patient_package_assignments (patient_id, package_id, assigned_by_doctor_id)
+        VALUES (${patientId}, ${packageId}, ${doctorId})
+        RETURNING id
+      `);
+      const assignmentId = assignment.rows[0].id;
+
+      const phases = await db.execute(drizzleSql`SELECT id FROM admin_package_phases WHERE package_id = ${packageId}`);
+      for (const phase of phases.rows) {
+        await db.execute(drizzleSql`
+          INSERT INTO patient_package_phase_settings (assignment_id, phase_id, is_active, is_locked)
+          VALUES (${assignmentId}, ${phase.id}, true, false)
+          ON CONFLICT (assignment_id, phase_id) DO NOTHING
+        `);
+      }
+      res.status(201).json({ id: assignmentId });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Remove a package assignment
+  app.delete("/api/expert/private-patients/:id/packages/:assignmentId", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const patientId = parseInt(req.params.id, 10);
+      const assignmentId = parseInt(req.params.assignmentId, 10);
+      const patient = await storage.getExpertPrivatePatientById(patientId, doctorId);
+      if (!patient) return res.status(403).json({ error: "Access denied" });
+      await db.execute(drizzleSql`
+        DELETE FROM patient_package_assignments WHERE id = ${assignmentId} AND patient_id = ${patientId}
+      `);
+      res.status(204).send();
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Update phase active/locked settings for a patient
+  app.patch("/api/expert/private-patients/:id/packages/:assignmentId/phases/:phaseId", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const patientId = parseInt(req.params.id, 10);
+      const assignmentId = parseInt(req.params.assignmentId, 10);
+      const phaseId = parseInt(req.params.phaseId, 10);
+      const patient = await storage.getExpertPrivatePatientById(patientId, doctorId);
+      if (!patient) return res.status(403).json({ error: "Access denied" });
+
+      const { isActive, isLocked } = req.body;
+      const current = await db.execute(drizzleSql`
+        SELECT is_active, is_locked FROM patient_package_phase_settings
+        WHERE assignment_id = ${assignmentId} AND phase_id = ${phaseId}
+      `);
+      const cur = current.rows[0] ?? { is_active: true, is_locked: false };
+      const newActive = isActive !== undefined ? isActive : cur.is_active;
+      const newLocked = isLocked !== undefined ? isLocked : cur.is_locked;
+
+      await db.execute(drizzleSql`
+        INSERT INTO patient_package_phase_settings (assignment_id, phase_id, is_active, is_locked)
+        VALUES (${assignmentId}, ${phaseId}, ${newActive}, ${newLocked})
+        ON CONFLICT (assignment_id, phase_id) DO UPDATE SET is_active = ${newActive}, is_locked = ${newLocked}
+      `);
+      const [updated] = (await db.execute(drizzleSql`
+        SELECT * FROM patient_package_phase_settings WHERE assignment_id = ${assignmentId} AND phase_id = ${phaseId}
+      `)).rows;
+      res.json(updated);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Patient-side: view own assigned packages
+  app.get("/api/patient/packages", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const patientResult = await db.execute(drizzleSql`
+        SELECT id FROM expert_private_patients WHERE linked_user_id = ${userId} LIMIT 1
+      `);
+      if (!patientResult.rows.length) return res.json([]);
+      const patientId = patientResult.rows[0].id;
+
+      const assignments = await db.execute(drizzleSql`
+        SELECT ppa.id, ppa.package_id, ppa.created_at,
+               ap.name, ap.description, ap.is_active
+        FROM patient_package_assignments ppa
+        JOIN admin_packages ap ON ap.id = ppa.package_id
+        WHERE ppa.patient_id = ${patientId}
+        ORDER BY ppa.created_at DESC
+      `);
+
+      const result = await Promise.all(assignments.rows.map(async (a: any) => {
+        const phases = await db.execute(drizzleSql`
+          SELECT ph.id, ph.name, ph.description, ph.price, ph.is_active, ph.sort_order,
+                 COALESCE(ps.is_active, true) as patient_is_active,
+                 COALESCE(ps.is_locked, false) as patient_is_locked
+          FROM admin_package_phases ph
+          LEFT JOIN patient_package_phase_settings ps ON ps.phase_id = ph.id AND ps.assignment_id = ${a.id}
+          WHERE ph.package_id = ${a.package_id}
+          ORDER BY ph.sort_order
+        `);
+        const phasesWithSessions = await Promise.all(phases.rows.map(async (ph: any) => {
+          const sessions = await db.execute(drizzleSql`
+            SELECT session_type, session_count FROM admin_phase_session_types WHERE phase_id = ${ph.id}
+          `);
+          return { ...ph, sessions: sessions.rows };
+        }));
+        return { id: a.id, packageId: a.package_id, packageName: a.name, packageDescription: a.description, packageIsActive: a.is_active, createdAt: a.created_at, phases: phasesWithSessions };
+      }));
+
+      res.json(result);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
   const adminTemplatePath = path.resolve(process.cwd(), "server", "templates", "admin.html");
   if (fs.existsSync(adminTemplatePath)) {
     app.get("/admin", (_req: Request, res: Response) => {

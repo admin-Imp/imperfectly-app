@@ -2498,10 +2498,113 @@ export default function PortalScreen() {
         : activeTab === "Home Work"     ? <HomeworkTab user={user} />
         : activeTab === "eRx"           ? <ERxTab />
         : activeTab === "Documents"     ? <PatientDocumentsTab />
-        : activeTab === "Package"       ? <TabEmptyState icon="cube-outline" title="No packages yet" sub="Packages assigned to you will appear here." />
+        : activeTab === "Package"       ? <PatientPackagePortalTab user={user} />
         : null}
       </View>
     </View>
+  );
+}
+
+// ── Patient Package Portal Tab ────────────────────────────────────────────────
+
+function PatientPackagePortalTab({ user }: { user: any }) {
+  const { data: assignments = [], isLoading } = useQuery<any[]>({
+    queryKey: ["/api/patient/packages"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", "/api/patient/packages");
+      return res.json();
+    },
+  });
+
+  if (isLoading) return (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+      <ActivityIndicator color={Colors.primary} />
+    </View>
+  );
+
+  if ((assignments as any[]).length === 0) return (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 32 }}>
+      <Ionicons name="cube-outline" size={52} color="#C8C8C8" />
+      <Text style={{ fontSize: 16, fontFamily: "Inter_600SemiBold", color: "#999", marginTop: 14 }}>No packages yet</Text>
+      <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: "#BBB", marginTop: 6, textAlign: "center" }}>
+        Packages assigned by your therapist will appear here.
+      </Text>
+    </View>
+  );
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16 }}>
+      {(assignments as any[]).map((a: any) => (
+        <View key={a.id} style={{ backgroundColor: "#fff", borderRadius: 16, borderWidth: 1, borderColor: "#F0F0F0", marginBottom: 14, overflow: "hidden", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 }}>
+          {/* Package header */}
+          <View style={{ padding: 16, backgroundColor: Colors.primary + "0D" }}>
+            <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: "#1A1A1A" }}>{a.packageName}</Text>
+            {!!a.packageDescription && (
+              <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: "#666", marginTop: 4, lineHeight: 20 }}>{a.packageDescription}</Text>
+            )}
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 10, alignItems: "center" }}>
+              <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20, backgroundColor: "#E8F5E9" }}>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#2E7D32" }}>
+                  {(a.phases || []).length} Phase{(a.phases || []).length !== 1 ? "s" : ""}
+                </Text>
+              </View>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "#888" }}>Assigned to you</Text>
+            </View>
+          </View>
+
+          {/* Phases */}
+          {(a.phases || []).map((ph: any, pi: number) => {
+            const patientActive = ph.patient_is_active !== false;
+            const patientLocked = ph.patient_is_locked === true;
+            const totalSessions = (ph.sessions || []).reduce((s: number, x: any) => s + (x.session_count || x.sessionCount || 0), 0);
+            return (
+              <View key={ph.id} style={{ padding: 14, borderTopWidth: 1, borderTopColor: "#F5F5F5" }}>
+                <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+                  {/* Phase number badge */}
+                  <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: patientActive ? Colors.primary + "18" : "#F0F0F0", alignItems: "center", justifyContent: "center", marginRight: 10, marginTop: 1 }}>
+                    <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: patientActive ? Colors.primary : "#BBB" }}>{pi + 1}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    {/* Phase name + status badges */}
+                    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 4 }}>
+                      <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: patientActive ? "#1A1A1A" : "#999", flexShrink: 1 }}>{ph.name}</Text>
+                      <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 20, backgroundColor: patientActive ? "#E8F5E9" : "#F5F5F5" }}>
+                        <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: patientActive ? "#2E7D32" : "#999" }}>
+                          {patientActive ? "Active" : "Inactive"}
+                        </Text>
+                      </View>
+                      {patientLocked && (
+                        <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 20, backgroundColor: "#FFEBEE", flexDirection: "row", alignItems: "center", gap: 3 }}>
+                          <Ionicons name="lock-closed" size={10} color="#C62828" />
+                          <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: "#C62828" }}>Locked</Text>
+                        </View>
+                      )}
+                    </View>
+                    {!!ph.description && (
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "#666", lineHeight: 18, marginBottom: 4 }}>{ph.description}</Text>
+                    )}
+                    {!!ph.price && (
+                      <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary, marginBottom: 6 }}>₹{Number(ph.price).toLocaleString()}</Text>
+                    )}
+                    {totalSessions > 0 && (
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                        {(ph.sessions || []).map((s: any, si: number) => (
+                          <View key={si} style={{ paddingHorizontal: 8, paddingVertical: 3, backgroundColor: "#FFF0E6", borderRadius: 8, borderWidth: 1, borderColor: "#FFCBA4" }}>
+                            <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#E55A1B" }}>
+                              {s.session_type || s.sessionType} × {s.session_count || s.sessionCount}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    )}
+                  </View>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      ))}
+    </ScrollView>
   );
 }
 

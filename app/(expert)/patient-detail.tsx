@@ -1657,7 +1657,7 @@ export default function PatientDetail() {
 
         {/* Package */}
         {activeTab === "Package" && (
-          <EmptyState icon="cube-outline" title="No packages yet" desc="Packages assigned to this patient will appear here." />
+          <ExpertPackageTab patient={patient} />
         )}
 
         <View style={{ height: 48 }} />
@@ -5578,6 +5578,283 @@ const s = StyleSheet.create({
   emptyTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 6, textAlign: "center" },
   emptyDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", lineHeight: 20, maxWidth: 240 },
 });
+
+// ── Expert Package Tab ────────────────────────────────────────────────────────
+
+function ExpertPackageTab({ patient }: { patient: PrivatePatient }) {
+  const [showAssignModal, setShowAssignModal] = useState(false);
+  const [assigning, setAssigning] = useState(false);
+  const [togglingPhase, setTogglingPhase] = useState<string | null>(null);
+
+  const { data: assignments = [], isLoading, refetch } = useQuery<any[]>({
+    queryKey: ["/api/expert/private-patients", patient.id, "packages"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/expert/private-patients/${patient.id}/packages`);
+      return res.json();
+    },
+  });
+
+  const { data: availablePackages = [], isLoading: loadingAvailable } = useQuery<any[]>({
+    queryKey: ["/api/expert/available-packages"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", "/api/expert/available-packages");
+      return res.json();
+    },
+    enabled: showAssignModal,
+  });
+
+  const assignedIds = new Set((assignments as any[]).map((a) => a.packageId));
+
+  async function assignPackage(pkgId: number) {
+    setAssigning(true);
+    try {
+      const res = await apiRequest("POST", `/api/expert/private-patients/${patient.id}/packages`, { packageId: pkgId });
+      const json = await res.json();
+      if (!res.ok) { Alert.alert("Error", json.error || "Failed to assign"); return; }
+      await refetch();
+      setShowAssignModal(false);
+    } catch { Alert.alert("Error", "Network error"); }
+    finally { setAssigning(false); }
+  }
+
+  function confirmRemove(assignmentId: number, pkgName: string) {
+    if (Platform.OS === "web") {
+      if (window.confirm(`Remove "${pkgName}" from this patient?`)) doRemove(assignmentId);
+    } else {
+      Alert.alert("Remove Package", `Remove "${pkgName}" from this patient?`, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Remove", style: "destructive", onPress: () => doRemove(assignmentId) },
+      ]);
+    }
+  }
+
+  async function doRemove(assignmentId: number) {
+    await apiRequest("DELETE", `/api/expert/private-patients/${patient.id}/packages/${assignmentId}`);
+    await refetch();
+  }
+
+  async function togglePhase(assignmentId: number, phaseId: number, field: "isActive" | "isLocked", value: boolean) {
+    const key = `${assignmentId}-${phaseId}-${field}`;
+    setTogglingPhase(key);
+    try {
+      await apiRequest("PATCH", `/api/expert/private-patients/${patient.id}/packages/${assignmentId}/phases/${phaseId}`, { [field]: value });
+      await refetch();
+    } finally { setTogglingPhase(null); }
+  }
+
+  if (isLoading) return (
+    <View style={{ alignItems: "center", paddingTop: 48 }}>
+      <ActivityIndicator color={Colors.primary} />
+    </View>
+  );
+
+  return (
+    <View style={{ padding: 16 }}>
+      {/* Header row */}
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+        <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary }}>
+          Assigned Packages ({(assignments as any[]).length})
+        </Text>
+        <TouchableOpacity
+          style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: Colors.primary, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 }}
+          onPress={() => setShowAssignModal(true)}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="add" size={16} color="#fff" />
+          <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Assign Package</Text>
+        </TouchableOpacity>
+      </View>
+
+      {(assignments as any[]).length === 0 ? (
+        <View style={{ alignItems: "center", paddingVertical: 48 }}>
+          <Ionicons name="cube-outline" size={52} color={Colors.textLight} />
+          <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginTop: 12 }}>No packages assigned</Text>
+          <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 4, textAlign: "center" }}>
+            Tap "Assign Package" to add a wellness programme
+          </Text>
+        </View>
+      ) : (
+        (assignments as any[]).map((a: any) => (
+          <View key={a.id} style={{ backgroundColor: "#fff", borderRadius: 14, borderWidth: 1, borderColor: "#f0f0f0", marginBottom: 14, overflow: "hidden" }}>
+            {/* Package header */}
+            <View style={{ padding: 16, backgroundColor: Colors.primary + "0D" }}>
+              <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary }}>{a.packageName}</Text>
+                  {!!a.packageDescription && (
+                    <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 4, lineHeight: 18 }}>
+                      {a.packageDescription}
+                    </Text>
+                  )}
+                </View>
+                <TouchableOpacity onPress={() => confirmRemove(a.id, a.packageName)} style={{ padding: 6, marginLeft: 8 }}>
+                  <Ionicons name="trash-outline" size={18} color="#E53935" />
+                </TouchableOpacity>
+              </View>
+              <View style={{ flexDirection: "row", gap: 8, marginTop: 10, alignItems: "center" }}>
+                <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20, backgroundColor: a.packageIsActive !== false ? "#E8F5E9" : "#FFEBEE" }}>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: a.packageIsActive !== false ? "#2E7D32" : "#C62828" }}>
+                    {a.packageIsActive !== false ? "Active" : "Inactive"}
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary }}>
+                  {(a.phases || []).length} phase{(a.phases || []).length !== 1 ? "s" : ""}
+                </Text>
+              </View>
+            </View>
+
+            {/* Phases */}
+            {(a.phases || []).map((ph: any, pi: number) => {
+              const totalSessions = (ph.sessions || []).reduce((sum: number, x: any) => sum + (x.session_count || x.sessionCount || 0), 0);
+              const patientActive = ph.patient_is_active !== false;
+              const patientLocked = ph.patient_is_locked === true;
+              const activeKey = `${a.id}-${ph.id}-isActive`;
+              const lockedKey = `${a.id}-${ph.id}-isLocked`;
+              return (
+                <View key={ph.id} style={{ padding: 14, borderTopWidth: 1, borderTopColor: "#f5f5f5" }}>
+                  {/* Phase header row */}
+                  <View style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 8 }}>
+                    <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: Colors.primary + "18", alignItems: "center", justifyContent: "center", marginRight: 10, marginTop: 1 }}>
+                      <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: Colors.primary }}>{pi + 1}</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary }}>{ph.name}</Text>
+                      {!!ph.description && (
+                        <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 3, lineHeight: 17 }}>{ph.description}</Text>
+                      )}
+                      {!!ph.price && (
+                        <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary, marginTop: 3 }}>₹{Number(ph.price).toLocaleString()}</Text>
+                      )}
+                      {totalSessions > 0 && (
+                        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5, marginTop: 7 }}>
+                          {(ph.sessions || []).map((s: any, si: number) => (
+                            <View key={si} style={{ paddingHorizontal: 8, paddingVertical: 3, backgroundColor: "#FFF0E6", borderRadius: 8, borderWidth: 1, borderColor: "#FFCBA4" }}>
+                              <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#E55A1B" }}>
+                                {s.session_type || s.sessionType} × {s.session_count || s.sessionCount}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+                    </View>
+                  </View>
+
+                  {/* Active / Lock controls */}
+                  <View style={{ flexDirection: "row", gap: 8, marginLeft: 36 }}>
+                    <TouchableOpacity
+                      onPress={() => togglePhase(a.id, ph.id, "isActive", !patientActive)}
+                      disabled={togglingPhase === activeKey}
+                      style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 9, borderRadius: 10, borderWidth: 1.5, borderColor: patientActive ? "#43A047" : "#E0E0E0", backgroundColor: patientActive ? "#E8F5E9" : "#F5F5F5" }}
+                      activeOpacity={0.75}
+                    >
+                      {togglingPhase === activeKey
+                        ? <ActivityIndicator size="small" color={Colors.primary} />
+                        : <>
+                            <Ionicons name={patientActive ? "checkmark-circle" : "ellipse-outline"} size={15} color={patientActive ? "#43A047" : "#999"} />
+                            <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: patientActive ? "#43A047" : "#999" }}>
+                              {patientActive ? "Active" : "Inactive"}
+                            </Text>
+                          </>
+                      }
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => togglePhase(a.id, ph.id, "isLocked", !patientLocked)}
+                      disabled={togglingPhase === lockedKey}
+                      style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 9, borderRadius: 10, borderWidth: 1.5, borderColor: patientLocked ? "#E53935" : "#E0E0E0", backgroundColor: patientLocked ? "#FFEBEE" : "#F5F5F5" }}
+                      activeOpacity={0.75}
+                    >
+                      {togglingPhase === lockedKey
+                        ? <ActivityIndicator size="small" color={Colors.primary} />
+                        : <>
+                            <Ionicons name={patientLocked ? "lock-closed" : "lock-open-outline"} size={15} color={patientLocked ? "#E53935" : "#999"} />
+                            <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: patientLocked ? "#E53935" : "#999" }}>
+                              {patientLocked ? "Locked" : "Unlocked"}
+                            </Text>
+                          </>
+                      }
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ))
+      )}
+
+      {/* Assign Package Modal */}
+      <Modal visible={showAssignModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowAssignModal(false)}>
+        <View style={{ flex: 1, backgroundColor: "#fff" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 20, borderBottomWidth: 1, borderBottomColor: "#f0f0f0" }}>
+            <Text style={{ fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary }}>Assign Package</Text>
+            <TouchableOpacity onPress={() => setShowAssignModal(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <Ionicons name="close" size={24} color={Colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16 }}>
+            {loadingAvailable ? (
+              <View style={{ alignItems: "center", paddingTop: 48 }}>
+                <ActivityIndicator color={Colors.primary} />
+                <Text style={{ marginTop: 12, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary }}>Loading packages…</Text>
+              </View>
+            ) : (availablePackages as any[]).length === 0 ? (
+              <View style={{ alignItems: "center", paddingTop: 48 }}>
+                <Ionicons name="cube-outline" size={48} color={Colors.textLight} />
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginTop: 12 }}>No packages available</Text>
+                <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 4, textAlign: "center" }}>
+                  Ask the admin to create packages first.
+                </Text>
+              </View>
+            ) : (
+              (availablePackages as any[]).map((pkg: any) => {
+                const alreadyAssigned = assignedIds.has(pkg.id);
+                const phaseCount = (pkg.phases || []).length;
+                const totalSessions = (pkg.phases || []).reduce((sum: number, ph: any) =>
+                  sum + (ph.sessions || []).reduce((s2: number, s: any) => s2 + (s.session_count || s.sessionCount || 0), 0), 0);
+                return (
+                  <TouchableOpacity
+                    key={pkg.id}
+                    onPress={() => !alreadyAssigned && !assigning && assignPackage(pkg.id)}
+                    disabled={alreadyAssigned || assigning}
+                    style={{ padding: 16, borderRadius: 13, borderWidth: 1.5, borderColor: alreadyAssigned ? "#E8E8E8" : Colors.primary + "40", backgroundColor: alreadyAssigned ? "#F9F9F9" : "#FFF8F5", marginBottom: 12 }}
+                    activeOpacity={0.8}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: alreadyAssigned ? Colors.textLight : Colors.textPrimary }}>{pkg.name}</Text>
+                        {!!pkg.description && (
+                          <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 4, lineHeight: 18 }} numberOfLines={2}>{pkg.description}</Text>
+                        )}
+                        <View style={{ flexDirection: "row", gap: 12, marginTop: 8 }}>
+                          <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary }}>
+                            {phaseCount} phase{phaseCount !== 1 ? "s" : ""}
+                          </Text>
+                          {totalSessions > 0 && (
+                            <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary }}>
+                              {totalSessions} session{totalSessions !== 1 ? "s" : ""}
+                            </Text>
+                          )}
+                        </View>
+                      </View>
+                      {alreadyAssigned ? (
+                        <View style={{ paddingHorizontal: 10, paddingVertical: 4, backgroundColor: "#E8F5E9", borderRadius: 20 }}>
+                          <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#2E7D32" }}>Assigned</Text>
+                        </View>
+                      ) : assigning ? (
+                        <ActivityIndicator size="small" color={Colors.primary} />
+                      ) : (
+                        <Ionicons name="add-circle" size={26} color={Colors.primary} />
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })
+            )}
+          </ScrollView>
+        </View>
+      </Modal>
+    </View>
+  );
+}
 
 // ── Modal / Booking styles ────────────────────────────────────────────────────
 

@@ -571,6 +571,33 @@ function setupErrorHandler(app: express.Application) {
       } catch (e: any) {
         log("[system] admin_packages bootstrap error:", e?.message ?? e);
       }
+
+      // Patient package assignment tables
+      try {
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS patient_package_assignments (
+            id SERIAL PRIMARY KEY,
+            patient_id INTEGER NOT NULL REFERENCES expert_private_patients(id) ON DELETE CASCADE,
+            package_id INTEGER NOT NULL REFERENCES admin_packages(id) ON DELETE CASCADE,
+            assigned_by_doctor_id INTEGER NOT NULL REFERENCES doctors(id) ON DELETE CASCADE,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(patient_id, package_id)
+          )
+        `);
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS patient_package_phase_settings (
+            id SERIAL PRIMARY KEY,
+            assignment_id INTEGER NOT NULL REFERENCES patient_package_assignments(id) ON DELETE CASCADE,
+            phase_id INTEGER NOT NULL REFERENCES admin_package_phases(id) ON DELETE CASCADE,
+            is_active BOOLEAN DEFAULT TRUE,
+            is_locked BOOLEAN DEFAULT FALSE,
+            UNIQUE(assignment_id, phase_id)
+          )
+        `);
+        log("[system] patient_package_assignment tables ready");
+      } catch (e: any) {
+        log("[system] patient_package_assignment bootstrap error:", e?.message ?? e);
+      }
       // In production the app MUST refuse to start when PORTAL_SYNC_SECRET is
       // absent (unless the operator explicitly opts out with PORTAL_SYNC_ENABLED=false).
       // Silently running unsynced in production would create an invisible data gap
