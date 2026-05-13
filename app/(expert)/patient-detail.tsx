@@ -2700,56 +2700,56 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
   font-size:10px;color:#1a1a1a;background:#fff;
   -webkit-print-color-adjust:exact !important;
   print-color-adjust:exact !important;}
-.page{width:100%;max-width:794px;margin:0 auto;}
+/* Page table — thead repeats the header on every print page */
+.pt{width:100%;border-collapse:collapse;table-layout:fixed;}
+.pt-h{padding:0;vertical-align:top;}
+.pt-b{padding:0;vertical-align:top;}
 .top-bar{height:3px;background-color:#1a1a1a !important;width:100%;}
-.hdr{display:flex;justify-content:center;align-items:center;padding:20px 36px 16px;}
-.logo-img{width:80px;height:auto;display:block;}
-.logo-fallback{font-size:17px;font-weight:bold;color:#1a1a1a !important;letter-spacing:1px;}
+.hdr{display:flex;justify-content:center;align-items:center;padding:16px 36px 12px;}
+.logo-img{width:72px;height:auto;display:block;}
+.logo-fallback{font-size:16px;font-weight:bold;color:#1a1a1a !important;letter-spacing:1px;}
 .hdr-divider{height:1px;background-color:#ccc !important;margin:0 36px;}
-.patient-strip{background-color:#f5f5f5 !important;padding:14px 36px;
+.patient-strip{background-color:#f5f5f5 !important;padding:12px 36px;
   border-top:1.5px solid #1a1a1a !important;border-bottom:1.5px solid #1a1a1a !important;}
 .strip-inner{display:flex;justify-content:space-between;align-items:flex-start;}
-.strip-section-lbl{font-size:7px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;
+.strip-section-lbl{font-size:8px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;
   color:#1a1a1a !important;margin-bottom:8px;}
 .patient-cols{display:flex;gap:36px;}
 .pr{display:flex;margin-bottom:4px;}
-.pk{width:86px;font-size:9px;color:#666;flex-shrink:0;}
-.pv{font-size:9px;font-weight:700;color:#1a1a1a;}
+.pk{width:90px;font-size:9.5px;color:#666;flex-shrink:0;}
+.pv{font-size:9.5px;font-weight:700;color:#1a1a1a;}
 .cr-badge-wrap{text-align:right;flex-shrink:0;}
 .cr-num{font-size:14px;font-weight:bold;color:#1a1a1a !important;line-height:1.2;}
 .cr-date-line{font-size:9.5px;color:#444;margin-top:4px;font-weight:600;}
 .cr-time-line{font-size:8.5px;color:#777;margin-top:2px;}
-.body{padding:14px 36px 4px;}
-.sec-hdr{display:flex;align-items:center;gap:8px;margin:16px 0 8px;}
+.body{padding:18px 36px 8px;}
+.sec-hdr{display:flex;align-items:center;gap:10px;margin:24px 0 10px;}
 .sec-title{font-size:12px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;
   color:#1a1a1a !important;white-space:nowrap;}
 .sec-line{flex:1;height:1px;background-color:#ccc !important;}
-.sec-body{font-size:10px;line-height:1.8;color:#333;margin-bottom:4px;}
+.sec-body{font-size:10px;line-height:1.85;color:#333;margin-bottom:6px;}
 .sec-lbl{font-weight:700;color:#1a1a1a;}
 .two-col{display:flex;gap:28px;}
 .col{flex:1;}
-.footer{padding:16px 36px 10px;display:flex;justify-content:flex-end;
-  border-top:3px solid #1a1a1a !important;margin-top:28px;page-break-inside:avoid;}
-.sig-box{text-align:center;min-width:185px;}
-.sig-img{max-width:155px;height:68px;object-fit:contain;display:block;margin:0 auto 6px;}
-.sig-underline{border-top:1.5px solid #1a1a1a !important;padding-top:6px;margin-top:2px;}
-.sig-name{font-size:11.5px;font-weight:bold;color:#1a1a1a;}
-.sig-qual{font-size:8.5px;color:#555;margin-top:3px;line-height:1.6;}
-.sig-reg{font-size:8px;color:#888;margin-top:3px;}
-.disclaimer{padding:10px 36px;border-top:1px solid #ddd !important;}
-.disc-title{font-size:7.5px;font-weight:bold;color:#1a1a1a !important;
+.disclaimer{padding:12px 36px;border-top:1px solid #ddd !important;margin-top:20px;}
+.disc-title{font-size:8px;font-weight:bold;color:#1a1a1a !important;
   text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;}
-.disc-body{font-size:7.5px;color:#888;line-height:1.75;}
+.disc-body{font-size:8px;color:#888;line-height:1.75;}
 .co-foot{text-align:center;padding:8px 36px 16px;border-top:1px solid #ddd !important;}
 .co-name{font-size:10px;font-weight:bold;color:#1a1a1a !important;}
 .co-sub{font-size:8px;color:#aaa;margin-top:3px;}
 @media print{
   html,body{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}
-  @page{margin:14mm 12mm;size:A4 portrait;}
+  @page{margin:0;size:A4 portrait;}
+  thead{display:table-header-group;}
+  tbody{display:table-row-group;}
+  .top-bar{margin-top:14mm;}
   .sec-hdr{page-break-after:avoid;}
   .sec-body{page-break-before:avoid;page-break-inside:avoid;}
   .patient-strip{page-break-inside:avoid;}
   .rf-item{page-break-inside:avoid;}
+  .disclaimer{page-break-inside:avoid;}
+  .co-foot{page-break-inside:avoid;}
 }
 .rf-page{page-break-before:always;width:100%;max-width:794px;margin:0 auto;}
 .rf-body{padding:20px 36px 4px;}
@@ -2764,82 +2764,85 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
 .rf-item-body{font-size:10px;line-height:1.75;color:#444;}
 .rf-disclaimer{margin-top:28px;font-size:9px;font-style:italic;color:#888;line-height:1.65;border-top:1px solid #ddd !important;padding-top:12px;}
 </style></head><body>
-<div class="page">
 
-  <div class="top-bar"></div>
+<div class="top-bar"></div>
 
-  <!-- HEADER -->
-  <div class="hdr">
-    ${logoSrc
-      ? `<img src="${logoSrc}" class="logo-img" alt="Imperfectly"/>`
-      : `<div class="logo-fallback">IMPERFECTLY</div>`}
-  </div>
-  <div class="hdr-divider"></div>
-
-  <!-- PATIENT STRIP -->
-  <div class="patient-strip">
-    <div class="strip-inner">
-      <div>
-        <div class="strip-section-lbl">Patient &amp; Clinician Details</div>
-        <div class="patient-cols">
-          <div class="patient-col">
-            <div class="pr"><span class="pk">Patient Name</span><span class="pv">${safe(patient?.name)}</span></div>
-            <div class="pr"><span class="pk">Age</span><span class="pv">${patient?.age ? patient.age + " yrs" : "—"}</span></div>
-            <div class="pr"><span class="pk">Gender</span><span class="pv">${safe(patient?.gender) || "—"}</span></div>
+<table class="pt">
+  <!-- HEADER — repeats on every print page via thead -->
+  <thead>
+    <tr><td class="pt-h">
+      <div class="hdr">
+        ${logoSrc
+          ? `<img src="${logoSrc}" class="logo-img" alt="Imperfectly"/>`
+          : `<div class="logo-fallback">IMPERFECTLY</div>`}
+      </div>
+      <div class="hdr-divider"></div>
+      <div class="patient-strip">
+        <div class="strip-inner">
+          <div>
+            <div class="strip-section-lbl">Patient &amp; Clinician Details</div>
+            <div class="patient-cols">
+              <div class="patient-col">
+                <div class="pr"><span class="pk">Patient Name</span><span class="pv">${safe(patient?.name)}</span></div>
+                <div class="pr"><span class="pk">Age</span><span class="pv">${patient?.age ? patient.age + " yrs" : "—"}</span></div>
+                <div class="pr"><span class="pk">Gender</span><span class="pv">${safe(patient?.gender) || "—"}</span></div>
+              </div>
+              <div class="patient-col">
+                <div class="pr"><span class="pk">Clinician</span><span class="pv">${safe(doctorName)}</span></div>
+                <div class="pr"><span class="pk">Speciality</span><span class="pv">${safe(specialty)}</span></div>
+                <div class="pr"><span class="pk">Report Date</span><span class="pv">${safe(r.reportDate) || crDateStr}</span></div>
+              </div>
+            </div>
           </div>
-          <div class="patient-col">
-            <div class="pr"><span class="pk">Clinician</span><span class="pv">${safe(doctorName)}</span></div>
-            <div class="pr"><span class="pk">Speciality</span><span class="pv">${safe(specialty)}</span></div>
-            <div class="pr"><span class="pk">Report Date</span><span class="pv">${safe(r.reportDate) || crDateStr}</span></div>
+          <div class="cr-badge-wrap">
+            <div class="cr-num">${crNo}</div>
+            <div class="cr-date-line">${crDateStr}</div>
+            <div class="cr-time-line">${crTimeStr}</div>
           </div>
         </div>
       </div>
-      <div class="cr-badge-wrap">
-        <div class="cr-num">${crNo}</div>
-        <div class="cr-date-line">${crDateStr}</div>
-        <div class="cr-time-line">${crTimeStr}</div>
+    </td></tr>
+  </thead>
+
+  <!-- CONTENT — all sections flow here across pages -->
+  <tbody>
+    <tr><td class="pt-b">
+      <div class="body">
+
+        ${r.title && r.title !== r.reportDate ? sec("Brief Case History", safe(r.title)) : ""}
+
+        ${r.chiefComplaint ? sec("Chief Complaint", safe(r.chiefComplaint)) : ""}
+
+        ${r.diagnosis ? sec("Diagnosis", safe(r.diagnosis)) : ""}
+
+        ${r.clinicalImpression ? sec("Clinical Impression", renderClinicalImpression(r.clinicalImpression)) : ""}
+
+        ${r.assessmentScores ? sec("Assessment Scores", renderAssessmentScores(r.assessmentScores)) : ""}
+
+        ${r.behavioralObservations ? sec("Behavioral Observations", safe(r.behavioralObservations)) : ""}
+
+        ${r.riskScreening ? sec("Risk Screening", renderRiskScreening(r.riskScreening)) : ""}
+
+        ${r.treatmentPlan ? sec("Treatment Plan", safe(r.treatmentPlan)) : ""}
+
+        ${r.observations ? sec("Additional Observations", safe(r.observations)) : ""}
+
+        ${r.followUpDate ? sec("Follow-Up", `Next follow-up: <strong>${safe(r.followUpDate)}</strong>`) : ""}
+
       </div>
-    </div>
-  </div>
 
-  <!-- BODY -->
-  <div class="body">
+      <div class="disclaimer">
+        <div class="disc-title">Confidential Clinical Document</div>
+        <div class="disc-body">This case report is a confidential clinical document prepared by the treating clinician. It is intended solely for use by authorised healthcare professionals and the patient. Unauthorised disclosure, copying, or distribution is strictly prohibited. This document does not constitute a medico-legal certificate and has not been prepared for use in legal proceedings. The information herein reflects the clinical assessment at the time of consultation and may be subject to revision.</div>
+      </div>
 
-    ${r.title && r.title !== r.reportDate ? sec("Brief Case History", safe(r.title)) : ""}
-
-    ${r.chiefComplaint ? sec("Chief Complaint", safe(r.chiefComplaint)) : ""}
-
-    ${r.diagnosis ? sec("Diagnosis", safe(r.diagnosis)) : ""}
-
-    ${r.clinicalImpression ? sec("Clinical Impression", renderClinicalImpression(r.clinicalImpression)) : ""}
-
-    ${r.assessmentScores ? sec("Assessment Scores", renderAssessmentScores(r.assessmentScores)) : ""}
-
-    ${r.behavioralObservations ? sec("Behavioral Observations", safe(r.behavioralObservations)) : ""}
-
-    ${r.riskScreening ? sec("Risk Screening", renderRiskScreening(r.riskScreening)) : ""}
-
-    ${r.treatmentPlan ? sec("Treatment Plan", safe(r.treatmentPlan)) : ""}
-
-    ${r.observations ? sec("Additional Observations", safe(r.observations)) : ""}
-
-    ${r.followUpDate ? sec("Follow-Up", `Next follow-up: <strong>${safe(r.followUpDate)}</strong>`) : ""}
-
-  </div>
-
-  <!-- DISCLAIMER -->
-  <div class="disclaimer">
-    <div class="disc-title">Confidential Clinical Document</div>
-    <div class="disc-body">This case report is a confidential clinical document prepared by the treating clinician. It is intended solely for use by authorised healthcare professionals and the patient. Unauthorised disclosure, copying, or distribution is strictly prohibited. This document does not constitute a medico-legal certificate and has not been prepared for use in legal proceedings. The information herein reflects the clinical assessment at the time of consultation and may be subject to revision.</div>
-  </div>
-
-  <!-- COMPANY FOOTER -->
-  <div class="co-foot">
-    <div class="co-name">Imperfectly Tech Pvt. Ltd.</div>
-    <div class="co-sub">C-140, Sector 2, Palam Vihar, Gurugram, Haryana 122017 &nbsp;&middot;&nbsp; +91 8448073838 &nbsp;&middot;&nbsp; hello@imperfectly.co &nbsp;&middot;&nbsp; www.imperfectly.co</div>
-  </div>
-
-</div>
+      <div class="co-foot">
+        <div class="co-name">Imperfectly Tech Pvt. Ltd.</div>
+        <div class="co-sub">C-140, Sector 2, Palam Vihar, Gurugram, Haryana 122017 &nbsp;&middot;&nbsp; +91 8448073838 &nbsp;&middot;&nbsp; hello@imperfectly.co &nbsp;&middot;&nbsp; www.imperfectly.co</div>
+      </div>
+    </td></tr>
+  </tbody>
+</table>
 
 ${rfPageHtml}
 </body></html>`;
