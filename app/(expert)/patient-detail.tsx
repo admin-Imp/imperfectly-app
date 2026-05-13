@@ -2686,7 +2686,7 @@ async function generateAndShareCaseReportPdf(
     </div>
     <div class="rf-disclaimer">These recommendations are based on a brief screening and may be refined as more information emerges during the course of therapy.</div>
   </div>
-  <div class="footer-bar"></div>
+  <!-- SIGNATURE (below content) -->
   <div class="footer">
     <div class="sig-box">
       ${stampSrc ? `<img src="${stampSrc}" class="sig-img" alt="Signature &amp; Stamp"/>` : `<div style="height:64px;"></div>`}
@@ -2740,8 +2740,8 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
 .sec-lbl{font-weight:700;color:#1a1a1a;}
 .two-col{display:flex;gap:28px;}
 .col{flex:1;}
-.footer-bar{height:3px;background-color:#1a1a1a !important;margin-top:22px;}
-.footer{padding:16px 36px 10px;display:flex;justify-content:flex-end;}
+.footer{padding:16px 36px 10px;display:flex;justify-content:flex-end;
+  border-top:3px solid #1a1a1a !important;margin-top:28px;page-break-inside:avoid;}
 .sig-box{text-align:center;min-width:185px;}
 .sig-img{max-width:155px;height:68px;object-fit:contain;display:block;margin:0 auto 6px;}
 .sig-underline{border-top:1.5px solid #1a1a1a !important;padding-top:6px;margin-top:2px;}
@@ -2757,7 +2757,11 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
 .co-sub{font-size:8px;color:#aaa;margin-top:3px;}
 @media print{
   html,body{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}
-  @page{margin:10mm;size:A4;}
+  @page{margin:14mm 12mm;size:A4 portrait;}
+  .sec-hdr{page-break-after:avoid;}
+  .sec-body{page-break-before:avoid;page-break-inside:avoid;}
+  .patient-strip{page-break-inside:avoid;}
+  .rf-item{page-break-inside:avoid;}
 }
 .rf-page{page-break-before:always;width:100%;max-width:794px;margin:0 auto;}
 .rf-body{padding:20px 36px 4px;}
@@ -2833,8 +2837,7 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
 
   </div>
 
-  <!-- FOOTER -->
-  <div class="footer-bar"></div>
+  <!-- SIGNATURE (below content) -->
   <div class="footer">
     <div class="sig-box">
       ${stampSrc ? `<img src="${stampSrc}" class="sig-img" alt="Signature &amp; Stamp"/>` : `<div style="height:64px;"></div>`}
