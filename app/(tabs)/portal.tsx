@@ -1911,6 +1911,9 @@ export default function PortalScreen() {
       {/* Portal error card */}
       {!!portalError && (
         <View style={styles.portalErrorCard}>
+          <TouchableOpacity style={styles.portalErrorDismissBtn} onPress={() => setPortalError(null)} activeOpacity={0.7} hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}>
+            <Ionicons name="close" size={16} color="#9CA3AF" />
+          </TouchableOpacity>
           <View style={styles.portalErrorIconWrap}>
             <Ionicons name="cloud-offline-outline" size={22} color={Colors.primary} />
           </View>
@@ -2028,6 +2031,12 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3, borderLeftColor: Colors.primary,
     shadowColor: "#000", shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.07, shadowRadius: 8, elevation: 2,
+    position: "relative",
+  },
+  portalErrorDismissBtn: {
+    position: "absolute", top: 8, right: 8,
+    width: 22, height: 22, alignItems: "center", justifyContent: "center",
+    zIndex: 1,
   },
   portalErrorIconWrap: {
     width: 40, height: 40, borderRadius: 20,
