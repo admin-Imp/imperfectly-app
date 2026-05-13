@@ -692,17 +692,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doc = await storage.getDoctorById(doctorId);
       if (!doc?.userId) return res.status(400).json({ error: "Expert account not linked to a wallet" });
 
+      const patient = await storage.getUserById(existing.userId);
+      const patientLabel = patient?.fullName ? ` · ${patient.fullName}` : "";
+
       const SESSION_FEE_PAISE = 5000; // ₹50
       const result = await db.transaction(async (tx) => {
         const walletTx = await storage.deductFromWallet(
           doc.userId!, SESSION_FEE_PAISE,
-          `Session fee: appointment #${id}`,
+          `Session fee: appointment #${id}${patientLabel}`,
           id, tx
         );
         const appt = await storage.updateAppointment(id, { status: "Completed" }, tx);
         await enqueueEvent("wallet.transaction", "wallet_transaction", String(walletTx.id), {
           userId: doc.userId, type: "payment", amount: SESSION_FEE_PAISE,
-          description: `Session fee: appointment #${id}`,
+          description: `Session fee: appointment #${id}${patientLabel}`,
           newBalance: walletTx.newBalance,
         }, tx);
         await enqueueEvent("appointment.updated", "appointment", String(id), {
