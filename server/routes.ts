@@ -4309,6 +4309,79 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Admin: full patient data viewer
+  // id = userId (source=self) OR private patient id (source=expert)
+  app.get("/api/admin/patients/:id/data", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { source = "self" } = req.query as { source?: string };
+      const rawId = req.params.id;
+      let userId: string | null = null;
+      let privatePatientId: number | null = null;
+      let profile: any = null;
+
+      if (source === "expert") {
+        privatePatientId = parseInt(rawId, 10);
+        if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid patient id" });
+        const [pp] = await db.execute(
+          drizzleSql`SELECT epp.*, d.name as doctor_name FROM expert_private_patients epp
+            LEFT JOIN doctors d ON d.id = epp.doctor_id
+            WHERE epp.id = ${privatePatientId} LIMIT 1`
+        ) as any;
+        const row = Array.isArray(pp) ? pp[0] : pp;
+        if (!row) return res.status(404).json({ error: "Patient not found" });
+        userId = row.linked_user_id ?? null;
+        profile = {
+          id: row.id, source: "expert",
+          name: row.name, email: row.email, phone: row.phone,
+          age: row.age, gender: row.gender, notes: row.notes,
+          doctorName: row.doctor_name, createdAt: row.created_at,
+          linkedUserId: userId,
+        };
+      } else {
+        userId = rawId;
+        const user = await storage.getUserById(userId);
+        if (!user) return res.status(404).json({ error: "Patient not found" });
+        const { password: _, ...safeUser } = user as any;
+        profile = { ...safeUser, source: "self" };
+      }
+
+      const [moods, journals, assessments, appointments, homework] = await Promise.all([
+        userId ? storage.getMoodEntries(userId) : Promise.resolve([]),
+        userId ? storage.getJournalEntries(userId) : Promise.resolve([]),
+        userId ? db.select().from(assessmentSubmissions)
+            .where(eq(assessmentSubmissions.userId, userId))
+            .orderBy(desc(assessmentSubmissions.createdAt)) : Promise.resolve([]),
+        userId ? storage.getAppointmentsByUser(userId) : Promise.resolve([]),
+        userId ? storage.getHomeworkByUser(userId) : Promise.resolve([]),
+      ]);
+
+      // Prescriptions — linked via expert_private_patients
+      let prescriptionRows: any[] = [];
+      if (privatePatientId) {
+        const [rxResult] = await db.execute(
+          drizzleSql`SELECT p.*, d.name as doctor_name FROM prescriptions p
+            LEFT JOIN doctors d ON d.id = p.doctor_id
+            WHERE p.private_patient_id = ${privatePatientId}
+            ORDER BY p.created_at DESC`
+        ) as any;
+        prescriptionRows = Array.isArray(rxResult) ? rxResult : (rxResult ? [rxResult] : []);
+      } else if (userId) {
+        const [rxResult] = await db.execute(
+          drizzleSql`SELECT p.*, d.name as doctor_name FROM prescriptions p
+            JOIN expert_private_patients epp ON epp.id = p.private_patient_id
+            LEFT JOIN doctors d ON d.id = p.doctor_id
+            WHERE epp.linked_user_id = ${userId}
+            ORDER BY p.created_at DESC`
+        ) as any;
+        prescriptionRows = Array.isArray(rxResult) ? rxResult : (rxResult ? [rxResult] : []);
+      }
+
+      res.json({ profile, moods, journals, assessments, appointments, homework, prescriptions: prescriptionRows });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.get("/api/wallet/:userId", userAuth, async (req: Request, res: Response) => {
     try {
       const { userId } = req.params;

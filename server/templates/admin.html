@@ -65,6 +65,44 @@ table tr:hover{background:#fafafa}
 .modal-overlay.show{display:flex}
 .modal{background:#fff;border-radius:20px;padding:32px;width:100%;max-width:500px;max-height:80vh;overflow-y:auto}
 .modal h3{font-size:20px;margin-bottom:24px}
+.patient-panel-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:200}
+.patient-panel-overlay.show{display:block}
+.patient-panel{position:fixed;top:0;right:-780px;width:760px;max-width:100vw;height:100vh;background:#fff;box-shadow:-6px 0 30px rgba(0,0,0,0.12);z-index:201;display:flex;flex-direction:column;transition:right .3s ease}
+.patient-panel.open{right:0}
+.patient-panel-header{padding:20px 28px;border-bottom:1px solid #f0f0f0;display:flex;align-items:center;gap:14px;flex-shrink:0;background:#fff}
+.patient-panel-avatar{width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,#FF6B2C,#FF9A6C);display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px;font-weight:700;flex-shrink:0}
+.patient-panel-title{flex:1}
+.patient-panel-title h2{font-size:18px;font-weight:700;color:#1a1a1a;margin:0}
+.patient-panel-title p{font-size:13px;color:#888;margin:2px 0 0}
+.patient-panel-close{width:36px;height:36px;border-radius:10px;background:#f5f0ed;border:0;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#666;font-size:18px}
+.patient-panel-close:hover{background:#ffe0d0;color:#FF6B2C}
+.patient-panel-tabs{display:flex;gap:2px;padding:0 28px;border-bottom:1px solid #f0f0f0;flex-shrink:0;overflow-x:auto}
+.pt-tab{padding:12px 16px;border:0;background:transparent;cursor:pointer;font-size:13px;font-weight:600;color:#888;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;font-family:inherit;transition:color .15s}
+.pt-tab:hover{color:#FF6B2C}
+.pt-tab.active{color:#FF6B2C;border-bottom-color:#FF6B2C}
+.patient-panel-body{flex:1;overflow-y:auto;padding:24px 28px}
+.pt-section{margin-bottom:20px}
+.pt-section-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#aaa;margin-bottom:10px}
+.pt-info-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pt-info-item{background:#fafafa;border-radius:10px;padding:12px 14px;border:1px solid #f0f0f0}
+.pt-info-label{font-size:11px;font-weight:600;color:#aaa;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px}
+.pt-info-val{font-size:14px;font-weight:600;color:#1a1a1a}
+.pt-stat-row{display:flex;gap:10px;margin-bottom:20px}
+.pt-stat{flex:1;background:#fff;border:1px solid #f0f0f0;border-radius:12px;padding:14px;text-align:center}
+.pt-stat-num{font-size:26px;font-weight:700;color:#FF6B2C}
+.pt-stat-lbl{font-size:11px;font-weight:600;color:#aaa;text-transform:uppercase;letter-spacing:.04em;margin-top:2px}
+.pt-entry{background:#fafafa;border-radius:10px;padding:12px 14px;border:1px solid #f0f0f0;margin-bottom:8px}
+.pt-entry-meta{font-size:11px;color:#aaa;margin-bottom:4px;display:flex;align-items:center;gap:6px}
+.pt-entry-text{font-size:13px;color:#374151;line-height:1.5}
+.pt-badge{display:inline-block;padding:2px 9px;border-radius:8px;font-size:11px;font-weight:700}
+.pt-badge-mood-happy{background:#E8F5E9;color:#2E7D32}
+.pt-badge-mood-neutral{background:#FFF3E0;color:#E65100}
+.pt-badge-mood-sad{background:#E3F2FD;color:#1565C0}
+.pt-badge-mood-anxious{background:#F3E5F5;color:#6A1B9A}
+.pt-empty{text-align:center;padding:40px 20px;color:#aaa;font-size:14px}
+.pt-rx-item{background:#fafafa;border:1px solid #f0f0f0;border-radius:10px;padding:12px 14px;margin-bottom:8px}
+.pt-rx-name{font-size:14px;font-weight:700;color:#1a1a1a;margin-bottom:4px}
+.pt-rx-detail{font-size:12px;color:#666;line-height:1.6}
 .actions{display:flex;gap:8px}
 .kebab-wrap{position:relative;display:inline-block}
 .kebab-btn{background:transparent;border:1px solid #eee;border-radius:8px;width:32px;height:32px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;color:#6b6b6b;padding:0;font-size:18px;line-height:1}
@@ -196,6 +234,30 @@ table tr:hover{background:#fafafa}
 
 <div id="modal" class="modal-overlay">
 <div class="modal" id="modal-content"></div>
+</div>
+
+<div id="patient-panel-overlay" class="patient-panel-overlay" onclick="closePatientPanel()"></div>
+<div id="patient-panel" class="patient-panel">
+  <div class="patient-panel-header">
+    <div id="pp-avatar" class="patient-panel-avatar">P</div>
+    <div class="patient-panel-title">
+      <h2 id="pp-name">Patient</h2>
+      <p id="pp-sub">Loading…</p>
+    </div>
+    <button class="patient-panel-close" onclick="closePatientPanel()">✕</button>
+  </div>
+  <div class="patient-panel-tabs">
+    <button class="pt-tab active" onclick="ptTab('overview',this)">Overview</button>
+    <button class="pt-tab" onclick="ptTab('moods',this)">Moods</button>
+    <button class="pt-tab" onclick="ptTab('journals',this)">Journal</button>
+    <button class="pt-tab" onclick="ptTab('assessments',this)">Assessments</button>
+    <button class="pt-tab" onclick="ptTab('appointments',this)">Appointments</button>
+    <button class="pt-tab" onclick="ptTab('homework',this)">Homework</button>
+    <button class="pt-tab" onclick="ptTab('prescriptions',this)">Prescriptions</button>
+  </div>
+  <div id="patient-panel-body" class="patient-panel-body">
+    <div class="pt-empty">Loading patient data…</div>
+  </div>
 </div>
 
 <script>
@@ -535,6 +597,7 @@ async function loadPatients() {
         <td>${p.gender||'-'}</td>
         <td>${badge}</td>
         <td>${new Date(p.createdAt).toLocaleDateString()}</td>
+        <td><button class="btn btn-outline" style="padding:4px 12px;font-size:12px" onclick="openPatientDetail('${p.id}','${p.source}','${(p.name||'').replace(/'/g,"\\'")}')">View</button></td>
       </tr>`;
     }).join('') : '<tr><td colspan="7" class="empty-state">No patients yet</td></tr>'}</tbody></table></div>`;
 }
@@ -2855,6 +2918,202 @@ async function deleteWorksheet(id, title) {
 function closeModal() { document.getElementById('modal').classList.remove('show'); }
 document.getElementById('modal').addEventListener('click', e => { if (e.target === document.getElementById('modal')) closeModal(); });
 document.getElementById('admin-pass').addEventListener('keydown', e => { if (e.key === 'Enter') adminLogin(); });
+
+// ── Patient Detail Panel ─────────────────────────────────────────────────────
+let _ptData = null;
+let _ptTab  = 'overview';
+
+async function openPatientDetail(id, source, name) {
+  _ptData = null;
+  _ptTab  = 'overview';
+  document.getElementById('pp-name').textContent = name || 'Patient';
+  document.getElementById('pp-sub').textContent  = 'Loading…';
+  document.getElementById('pp-avatar').textContent = (name||'P')[0].toUpperCase();
+  document.getElementById('patient-panel-body').innerHTML = '<div class="pt-empty">Loading patient data…</div>';
+  document.querySelectorAll('.pt-tab').forEach((t,i) => t.classList.toggle('active', i === 0));
+  document.getElementById('patient-panel-overlay').classList.add('show');
+  document.getElementById('patient-panel').classList.add('open');
+
+  _ptData = await apiFetch(`${API}/patients/${encodeURIComponent(id)}/data?source=${source}`);
+  if (!_ptData) { document.getElementById('patient-panel-body').innerHTML = '<div class="pt-empty">Failed to load data.</div>'; return; }
+
+  const p = _ptData.profile;
+  document.getElementById('pp-sub').textContent = [p.email, p.phone].filter(Boolean).join(' · ') || source;
+  renderPtTab('overview');
+}
+
+function closePatientPanel() {
+  document.getElementById('patient-panel-overlay').classList.remove('show');
+  document.getElementById('patient-panel').classList.remove('open');
+}
+
+function ptTab(name, el) {
+  _ptTab = name;
+  document.querySelectorAll('.pt-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  renderPtTab(name);
+}
+
+function renderPtTab(name) {
+  const body = document.getElementById('patient-panel-body');
+  if (!_ptData) return;
+  if (name === 'overview')      body.innerHTML = renderPtOverview();
+  else if (name === 'moods')    body.innerHTML = renderPtMoods();
+  else if (name === 'journals') body.innerHTML = renderPtJournals();
+  else if (name === 'assessments') body.innerHTML = renderPtAssessments();
+  else if (name === 'appointments') body.innerHTML = renderPtAppointments();
+  else if (name === 'homework') body.innerHTML = renderPtHomework();
+  else if (name === 'prescriptions') body.innerHTML = renderPtPrescriptions();
+}
+
+function ptFmt(dt) {
+  if (!dt) return '—';
+  return new Date(dt).toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' });
+}
+function ptFmtTime(dt) {
+  if (!dt) return '—';
+  return new Date(dt).toLocaleString('en-IN', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
+}
+function ptInfoItem(label, val) {
+  return `<div class="pt-info-item"><div class="pt-info-label">${label}</div><div class="pt-info-val">${val||'—'}</div></div>`;
+}
+function ptEmpty(msg) { return `<div class="pt-empty">${msg}</div>`; }
+
+function renderPtOverview() {
+  const p = _ptData.profile;
+  const d = _ptData;
+  const name = p.fullName || p.name || '—';
+  return `
+    <div class="pt-stat-row">
+      <div class="pt-stat"><div class="pt-stat-num">${d.moods.length}</div><div class="pt-stat-lbl">Mood Entries</div></div>
+      <div class="pt-stat"><div class="pt-stat-num">${d.journals.length}</div><div class="pt-stat-lbl">Journal Entries</div></div>
+      <div class="pt-stat"><div class="pt-stat-num">${d.appointments.length}</div><div class="pt-stat-lbl">Appointments</div></div>
+      <div class="pt-stat"><div class="pt-stat-num">${d.homework.length}</div><div class="pt-stat-lbl">Homework</div></div>
+    </div>
+    <div class="pt-section">
+      <div class="pt-section-title">Personal Information</div>
+      <div class="pt-info-grid">
+        ${ptInfoItem('Full Name', name)}
+        ${ptInfoItem('Email', p.email)}
+        ${ptInfoItem('Phone', p.phone)}
+        ${ptInfoItem('Age', p.age)}
+        ${ptInfoItem('Gender', p.gender)}
+        ${ptInfoItem('Source', p.source === 'self' ? '🟢 Self-Registered' : '🟠 Expert-Registered')}
+        ${p.doctorName ? ptInfoItem('Assigned Expert', p.doctorName) : ''}
+        ${p.city ? ptInfoItem('City', p.city) : ''}
+        ${ptInfoItem('Joined', ptFmt(p.createdAt))}
+        ${p.notes ? ptInfoItem('Notes', p.notes) : ''}
+      </div>
+    </div>
+    ${d.moods.length ? `
+    <div class="pt-section">
+      <div class="pt-section-title">Recent Moods</div>
+      ${d.moods.slice(0,3).map(m => `
+        <div class="pt-entry">
+          <div class="pt-entry-meta">
+            <span class="pt-badge pt-badge-mood-${m.mood}">${m.mood}</span>
+            ${ptFmtTime(m.createdAt)}
+          </div>
+          ${m.note ? `<div class="pt-entry-text">${m.note}</div>` : ''}
+        </div>`).join('')}
+    </div>` : ''}
+    ${d.appointments.length ? `
+    <div class="pt-section">
+      <div class="pt-section-title">Recent Appointments</div>
+      ${d.appointments.slice(0,3).map(a => `
+        <div class="pt-entry">
+          <div class="pt-entry-meta">${a.appointmentDate||''} ${a.appointmentTime||''} · <span style="font-weight:600">${a.status||''}</span></div>
+          <div class="pt-entry-text">${a.doctorName||a.expertName||'Expert'} — ${a.serviceType||a.serviceName||'Session'}</div>
+        </div>`).join('')}
+    </div>` : ''}`;
+}
+
+function renderPtMoods() {
+  const moods = _ptData.moods;
+  if (!moods.length) return ptEmpty('No mood entries yet.');
+  return moods.map(m => `
+    <div class="pt-entry">
+      <div class="pt-entry-meta">
+        <span class="pt-badge pt-badge-mood-${m.mood}">${m.mood}</span>
+        ${ptFmtTime(m.createdAt)}
+      </div>
+      ${m.note ? `<div class="pt-entry-text">${m.note}</div>` : ''}
+    </div>`).join('');
+}
+
+function renderPtJournals() {
+  const journals = _ptData.journals;
+  if (!journals.length) return ptEmpty('No journal entries yet.');
+  return journals.map(j => `
+    <div class="pt-entry">
+      <div class="pt-entry-meta">${ptFmtTime(j.createdAt)}${j.tags ? ` · <span style="color:#FF6B2C">${j.tags}</span>` : ''}</div>
+      <div class="pt-entry-text">${(j.content||'').substring(0,300)}${j.content?.length>300?'…':''}</div>
+    </div>`).join('');
+}
+
+function renderPtAssessments() {
+  const assessments = _ptData.assessments;
+  if (!assessments.length) return ptEmpty('No assessments completed yet.');
+  return assessments.map(a => `
+    <div class="pt-entry">
+      <div class="pt-entry-meta">${a.assessmentType||'Assessment'} · ${ptFmtTime(a.createdAt)}</div>
+      <div class="pt-entry-text">
+        ${a.score != null ? `<strong>Score:</strong> ${a.score} &nbsp;` : ''}
+        ${a.result ? `<strong>Result:</strong> ${a.result}` : ''}
+      </div>
+    </div>`).join('');
+}
+
+function renderPtAppointments() {
+  const appts = _ptData.appointments;
+  if (!appts.length) return ptEmpty('No appointments found.');
+  const statusColor = { confirmed:'#2E7D32', pending:'#E65100', cancelled:'#C62828', completed:'#1565C0' };
+  return appts.map(a => `
+    <div class="pt-entry">
+      <div class="pt-entry-meta">
+        <span style="font-weight:700;color:${statusColor[a.status]||'#555'}">${(a.status||'').toUpperCase()}</span>
+        · ${a.appointmentDate||''} ${a.appointmentTime||''}
+      </div>
+      <div class="pt-entry-text">
+        <strong>${a.doctorName||a.expertName||'Expert'}</strong> — ${a.serviceType||a.serviceName||'Session'}
+        ${a.notes ? `<br><span style="color:#666">${a.notes}</span>` : ''}
+      </div>
+    </div>`).join('');
+}
+
+function renderPtHomework() {
+  const hw = _ptData.homework;
+  if (!hw.length) return ptEmpty('No homework assigned yet.');
+  const statusColor = { pending:'#E65100', submitted:'#1565C0', reviewed:'#2E7D32' };
+  return hw.map(h => `
+    <div class="pt-entry">
+      <div class="pt-entry-meta">
+        <span style="font-weight:700;color:${statusColor[h.status]||'#555'}">${(h.status||'').toUpperCase()}</span>
+        · Assigned ${ptFmt(h.assignedAt||h.createdAt)}
+      </div>
+      <div class="pt-entry-text">
+        <strong>${h.title||'Homework'}</strong>
+        ${h.description ? `<br><span style="color:#666">${h.description}</span>` : ''}
+        ${h.response ? `<br><span style="color:#2E7D32">Response: ${h.response}</span>` : ''}
+      </div>
+    </div>`).join('');
+}
+
+function renderPtPrescriptions() {
+  const rxs = _ptData.prescriptions;
+  if (!rxs.length) return ptEmpty('No prescriptions found.');
+  return rxs.map(rx => {
+    const meds = (() => { try { return JSON.parse(rx.medications||rx.medicine||'[]'); } catch { return []; } })();
+    return `
+    <div class="pt-rx-item">
+      <div class="pt-rx-name">${rx.title||rx.diagnosis||'Prescription'} <span style="font-size:11px;color:#aaa;font-weight:400">· ${ptFmt(rx.createdAt||rx.created_at)}</span></div>
+      ${rx.doctor_name||rx.doctorName ? `<div class="pt-rx-detail">By: <strong>${rx.doctor_name||rx.doctorName}</strong></div>` : ''}
+      ${rx.diagnosis||rx.notes ? `<div class="pt-rx-detail">${rx.diagnosis||rx.notes}</div>` : ''}
+      ${meds.length ? `<div class="pt-rx-detail" style="margin-top:6px"><strong>Medications:</strong><br>${meds.map(m=>`• ${m.name||m} ${m.dosage?'('+m.dosage+')':''} ${m.frequency||''}`).join('<br>')}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+// ─────────────────────────────────────────────────────────────────────────────
 </script>
 </body>
 </html>
