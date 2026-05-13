@@ -2255,6 +2255,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
   const [unlockError, setUnlockError] = useState("");
   const [generatingPdfId, setGeneratingPdfId] = useState<number | null>(null);
   const [downloadingPdfId, setDownloadingPdfId] = useState<number | null>(null);
+  const [approvingId, setApprovingId] = useState<number | null>(null);
   const [crPdfPreviewUrl, setCrPdfPreviewUrl] = useState<string | null>(null);
   const unlocked = !!patient?.caseReportsUnlocked;
 
@@ -2285,6 +2286,19 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
         Alert.alert("Error", "Could not generate PDF. Please try again.");
     } finally {
       setGeneratingPdfId(null);
+    }
+  };
+
+  const handleApprove = async (r: CaseReport) => {
+    if (approvingId) return;
+    setApprovingId(r.id);
+    try {
+      await apiRequest("PATCH", `/api/expert/private-patients/${patient?.id}/case-reports/${r.id}`, { status: "approved" });
+      onReportSaved();
+    } catch (e: any) {
+      Alert.alert("Error", e?.message || "Could not approve report.");
+    } finally {
+      setApprovingId(null);
     }
   };
 
@@ -2455,7 +2469,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
 
                     {/* Card footer — all buttons in one row */}
                     <View style={{ flexDirection: "row", gap: 8, borderTopWidth: 1, borderTopColor: "#f0f0f0", paddingTop: 10 }}>
-                      {r.status === "submitted" ? (
+                      {(r.status === "submitted" || r.status === "approved") ? (
                         <>
                           <TouchableOpacity
                             style={[rx.rxViewPdfBtn, { flex: 1, justifyContent: "center" }]}
@@ -2483,6 +2497,27 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
                               {downloadingPdfId === r.id ? "Saving…" : "Download"}
                             </Text>
                           </TouchableOpacity>
+                          {r.status === "submitted" && (
+                            <TouchableOpacity
+                              style={[rx.rxViewPdfBtn, { flex: 1, justifyContent: "center", backgroundColor: "#edfaf3", borderColor: "#34c47c" }]}
+                              onPress={() => handleApprove(r)}
+                              activeOpacity={0.75}
+                              disabled={approvingId === r.id}
+                            >
+                              {approvingId === r.id
+                                ? <ActivityIndicator size={14} color="#34c47c" />
+                                : <Ionicons name="checkmark-circle-outline" size={13} color="#34c47c" />}
+                              <Text style={[rx.rxViewPdfBtnText, { color: "#34c47c" }]}>
+                                {approvingId === r.id ? "Approving…" : "Approve"}
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+                          {r.status === "approved" && (
+                            <View style={[rx.rxViewPdfBtn, { flex: 1, justifyContent: "center", backgroundColor: "#edfaf3", borderColor: "#34c47c" }]}>
+                              <Ionicons name="checkmark-circle" size={13} color="#34c47c" />
+                              <Text style={[rx.rxViewPdfBtnText, { color: "#34c47c" }]}>Approved</Text>
+                            </View>
+                          )}
                         </>
                       ) : (
                         <TouchableOpacity
