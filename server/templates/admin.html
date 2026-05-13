@@ -1846,14 +1846,16 @@ function renderPackageCard(pkg) {
         <div style="text-align:center"><div style="font-size:20px;font-weight:700;color:#2E7D32">${totalSessions}</div><div style="font-size:11px;color:#aaa;text-transform:uppercase;letter-spacing:.04em">Sessions</div></div>
         <div style="flex:1"></div>
       </div>
-      <div style="display:flex;gap:8px;margin-top:12px">
-        <button class="btn btn-primary" style="flex:1" onclick="openPhaseBuilder(${pkg.id})">Manage Phases</button>
-        <button onclick="openExpertAccessModal(${pkg.id})" title="Manage expert access" style="display:flex;align-items:center;gap:5px;padding:8px 12px;border-radius:10px;border:2px solid ${isSpecific?'#6366F1':'#E0E0E0'};background:${isSpecific?'#EEF2FF':'#F9F9F9'};color:${isSpecific?'#4338CA':'#555'};font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          ${isSpecific ? assignedCount+' Expert'+(assignedCount!==1?'s':'') : 'All Experts'}
-        </button>
-        <button class="btn btn-outline btn-sm" onclick="editPackageMeta(${pkg.id})">Edit</button>
-        <button class="btn btn-danger btn-sm" onclick="deleteAdminPackage(${pkg.id})">Delete</button>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
+        <button class="btn btn-primary" style="width:100%" onclick="openPhaseBuilder(${pkg.id})">Manage Phases</button>
+        <div style="display:flex;gap:8px">
+          <button onclick="openExpertAccessModal(${pkg.id})" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;border-radius:10px;border:2px solid ${isSpecific?'#6366F1':'#E0E0E0'};background:${isSpecific?'#EEF2FF':'#FAFAFA'};color:${isSpecific?'#4338CA':'#555'};font-size:12px;font-weight:700;cursor:pointer">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            ${isSpecific ? assignedCount+' Expert'+(assignedCount!==1?'s':'') : 'All Experts'}
+          </button>
+          <button class="btn btn-outline btn-sm" onclick="editPackageMeta(${pkg.id})">Edit</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteAdminPackage(${pkg.id})">Delete</button>
+        </div>
       </div>
     </div>`;
 }
