@@ -2439,12 +2439,9 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
                       <View style={{ flex: 1 }}>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 }}>
                           <Ionicons name="document-text-outline" size={14} color={Colors.primary} />
-                          <Text style={rx.rxCardType}>{r.title || "Case Report"}</Text>
-                        </View>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 2 }}>
-                          <Text style={[rx.rxCardDate, { fontWeight: "600", color: "#333" }]}>{patient?.name}</Text>
-                          <Text style={{ fontSize: 10, color: "#aaa" }}>•</Text>
-                          <Text style={[rx.rxCardDate, { color: Colors.primary }]}>Report #{reports.length - idx}</Text>
+                          <Text style={[rx.rxCardType, { fontWeight: "600", color: "#333" }]}>{patient?.name}</Text>
+                          <Text style={{ fontSize: 11, color: "#aaa" }}>·</Text>
+                          <Text style={[rx.rxCardType, { color: Colors.primary }]}>Report #{reports.length - idx}</Text>
                         </View>
                         <Text style={rx.rxCardDate}>{r.reportDate}</Text>
                       </View>
