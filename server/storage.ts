@@ -7,7 +7,7 @@ import {
   doctorServices, doctorPackages,
   serviceCategories, serviceSubcategories,
   userPushTokens, corporateCompanies, corporateWellnessResults,
-  portalSsoTokens, portalTools, portalToolPurchases, caseReports, prescriptions,
+  portalSsoTokens, portalTools, portalToolPurchases, caseReports, prescriptions, prescriptionNotifications,
   patientDocuments, worksheets, worksheetShares, appointmentNotes, homeworkAssignments, homeworkSubmissions,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
@@ -2881,6 +2881,18 @@ export const storage = {
     await db.update(prescriptions)
       .set({ lastNotifiedAt: new Date() })
       .where(eq(prescriptions.id, id));
+  },
+
+  async logPrescriptionNotification(prescriptionId: number, sentToEmail: string) {
+    await db.insert(prescriptionNotifications).values({ prescriptionId, sentToEmail });
+  },
+
+  async getPrescriptionNotificationsByIds(prescriptionIds: number[]) {
+    if (prescriptionIds.length === 0) return [];
+    return db.select()
+      .from(prescriptionNotifications)
+      .where(inArray(prescriptionNotifications.prescriptionId, prescriptionIds))
+      .orderBy(desc(prescriptionNotifications.sentAt));
   },
 
   async createCaseReport(data: {

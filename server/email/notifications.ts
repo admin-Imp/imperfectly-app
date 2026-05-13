@@ -413,6 +413,7 @@ export function notifyPrescriptionSubmitted(args: {
       });
       if (result.ok) {
         await storage.markPrescriptionNotified(args.prescriptionId);
+        await storage.logPrescriptionNotification(args.prescriptionId, patient.email);
       }
       return result;
     })(),
@@ -489,6 +490,9 @@ export function notifyPrescriptionUpdated(args: {
         html: tpl.html,
         text: tpl.text,
       });
+      if (result.ok) {
+        await storage.logPrescriptionNotification(args.prescriptionId, patient.email);
+      }
       return result;
     })(),
     "email:prescription-updated",

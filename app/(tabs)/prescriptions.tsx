@@ -20,6 +20,8 @@ import { markPrescriptionsAsSeen } from "@/hooks/usePrescriptionBadge";
 
 type MedRow = { id?: number; name: string; strength?: string; dose?: string; frequency?: string; duration?: string; instructions?: string };
 
+type NotificationRecord = { sentAt: string; sentToEmail: string };
+
 type RxItem = {
   id: number;
   privatePatientId: number;
@@ -46,6 +48,7 @@ type RxItem = {
   patientName: string | null;
   patientAge: number | null;
   patientGender: string | null;
+  notificationHistory: NotificationRecord[];
 };
 
 function parseJson(v: string | null | undefined): any {
@@ -291,6 +294,38 @@ table.mt tr.alt td{background-color:#f9f9f9 !important;}
 
 // ── RxDetailModal (submitted prescriptions) ────────────────────────────────────
 
+function NotificationHistory({ history }: { history: NotificationRecord[] }) {
+  const [expanded, setExpanded] = useState(false);
+  if (history.length === 0) return null;
+  const last = history[0];
+  const lastDate = format(new Date(last.sentAt), "dd MMM yyyy");
+  const label = history.length === 1
+    ? `Notified once — ${lastDate}`
+    : `Notified ${history.length} times — last: ${lastDate}`;
+
+  return (
+    <View style={styles.notifHistoryContainer}>
+      <TouchableOpacity onPress={() => setExpanded((e) => !e)} activeOpacity={0.7} style={styles.notifHistoryToggle}>
+        <Ionicons name="mail-outline" size={15} color={Colors.primary} style={{ marginRight: 6 }} />
+        <Text style={styles.notifHistorySummary}>{label}</Text>
+        <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={14} color={Colors.textSecondary} style={{ marginLeft: "auto" }} />
+      </TouchableOpacity>
+      {expanded && (
+        <View style={styles.notifHistoryList}>
+          {history.map((n, i) => (
+            <View key={i} style={styles.notifHistoryRow}>
+              <Ionicons name="checkmark-circle-outline" size={14} color={Colors.primary} style={{ marginRight: 6, marginTop: 1 }} />
+              <Text style={styles.notifHistoryText}>
+                {format(new Date(n.sentAt), "dd MMM yyyy, hh:mm a")} → {n.sentToEmail}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
 function RxDetailModal({ rx, onClose }: { rx: RxItem; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const vitals = parseJson(rx.vitals);
@@ -315,9 +350,7 @@ function RxDetailModal({ rx, onClose }: { rx: RxItem; onClose: () => void }) {
             <DetailRow label="Type" value={rx.consultationType} />
             {rx.doctorName ? <DetailRow label="Doctor" value={rx.doctorName} /> : null}
             {rx.doctorExpertType ? <DetailRow label="Specialty" value={rx.doctorExpertType} /> : null}
-            {rx.lastNotifiedAt ? (
-              <DetailRow label="Notified" value={`Email sent ${format(new Date(rx.lastNotifiedAt), "dd MMM yyyy, hh:mm a")}`} />
-            ) : null}
+            <NotificationHistory history={rx.notificationHistory ?? []} />
           </View>
           {vitals && Object.values(vitals).some(Boolean) ? (
             <View style={styles.sectionCard}>
@@ -606,6 +639,13 @@ const styles = StyleSheet.create({
   medName: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   medDetail: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 18 },
   medDetailLight: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, lineHeight: 17, fontStyle: "italic" },
+
+  notifHistoryContainer: { borderTopWidth: 1, borderTopColor: Colors.borderLight, paddingTop: 8, marginTop: 4 },
+  notifHistoryToggle: { flexDirection: "row", alignItems: "center" },
+  notifHistorySummary: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary, flex: 1 },
+  notifHistoryList: { marginTop: 8, gap: 6 },
+  notifHistoryRow: { flexDirection: "row", alignItems: "flex-start" },
+  notifHistoryText: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, flex: 1, lineHeight: 17 },
 
   pdfContainer: { flex: 1, backgroundColor: "#fff" },
   pdfHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: Colors.primary, paddingHorizontal: 16, paddingBottom: 14 },

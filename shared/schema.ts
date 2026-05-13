@@ -474,6 +474,13 @@ export const prescriptions = pgTable("prescriptions", {
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+export const prescriptionNotifications = pgTable("prescription_notifications", {
+  id: serial("id").primaryKey(),
+  prescriptionId: integer("prescription_id").notNull().references(() => prescriptions.id, { onDelete: "cascade" }),
+  sentAt: timestamp("sent_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  sentToEmail: text("sent_to_email").notNull(),
+});
+
 export const worksheets = pgTable("worksheets", {
   id: serial("id").primaryKey(),
   title: text("title").notNull(),

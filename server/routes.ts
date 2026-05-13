@@ -1608,7 +1608,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = (req as any).userId as string;
       const rxList = await storage.getPatientPrescriptionsByUserId(userId);
-      res.json(rxList);
+      if (rxList.length === 0) return res.json([]);
+      const ids = rxList.map((r) => r.id);
+      const notifs = await storage.getPrescriptionNotificationsByIds(ids);
+      const notifMap: Record<number, { sentAt: Date; sentToEmail: string }[]> = {};
+      for (const n of notifs) {
+        if (!notifMap[n.prescriptionId]) notifMap[n.prescriptionId] = [];
+        notifMap[n.prescriptionId].push({ sentAt: n.sentAt, sentToEmail: n.sentToEmail });
+      }
+      res.json(rxList.map((rx) => ({ ...rx, notificationHistory: notifMap[rx.id] ?? [] })));
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 
