@@ -17,6 +17,7 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { queryClient } from "@/lib/query-client";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { registerAndroidNotificationChannels } from "@/lib/push";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -114,6 +115,14 @@ export default function RootLayout() {
         document.head.appendChild(style);
       }
     }
+  }, []);
+
+  // Register Android notification channels at startup, unconditionally — before
+  // any push-permission prompt. This ensures wallet and appointment alerts are
+  // displayed even when the user initially declines the push-token request,
+  // because channel registration does not require push permission on Android.
+  useEffect(() => {
+    registerAndroidNotificationChannels();
   }, []);
 
   // Wire React Query's focus manager to React Native's AppState. Without this

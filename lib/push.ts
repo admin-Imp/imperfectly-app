@@ -46,6 +46,31 @@ function getProjectId(): string | undefined {
   return fromExpo || fromEasConfig;
 }
 
+// Register all Android notification channels the server may target.
+// Must be called at app startup — independent of whether push permission has
+// been granted — so that Android can display notifications (including wallet
+// alerts) even when the user initially declined the push-token prompt.
+// Calling this more than once is safe: setNotificationChannelAsync is idempotent.
+export async function registerAndroidNotificationChannels(): Promise<void> {
+  if (Platform.OS !== "android") return;
+  try {
+    await Notifications.setNotificationChannelAsync("appointments", {
+      name: "Appointment reminders",
+      importance: Notifications.AndroidImportance.HIGH,
+      sound: "default",
+      vibrationPattern: [0, 250, 250, 250],
+    });
+    await Notifications.setNotificationChannelAsync("wallet", {
+      name: "Wallet & purchases",
+      importance: Notifications.AndroidImportance.HIGH,
+      sound: "default",
+      vibrationPattern: [0, 250, 250, 250],
+    });
+  } catch (err) {
+    console.warn("[push] failed to register Android notification channels:", err);
+  }
+}
+
 // Best-effort permission + token fetch. Returns the Expo push token string,
 // or null if any of:
 //   - running on web
@@ -69,23 +94,8 @@ export async function getExpoPushTokenSafe(): Promise<string | null> {
     }
     if (status !== "granted") return null;
 
-    // Android needs a notification channel before any notification will be
-    // surfaced — we set one up for each channelId the server may send so
-    // the OS knows how to display each notification category.
-    if (Platform.OS === "android") {
-      await Notifications.setNotificationChannelAsync("appointments", {
-        name: "Appointment reminders",
-        importance: Notifications.AndroidImportance.HIGH,
-        sound: "default",
-        vibrationPattern: [0, 250, 250, 250],
-      });
-      await Notifications.setNotificationChannelAsync("wallet", {
-        name: "Wallet & purchases",
-        importance: Notifications.AndroidImportance.HIGH,
-        sound: "default",
-        vibrationPattern: [0, 250, 250, 250],
-      });
-    }
+    // Ensure channels are registered (no-op if already done at startup).
+    await registerAndroidNotificationChannels();
 
     const projectId = getProjectId();
     const tokenResp = await Notifications.getExpoPushTokenAsync(
