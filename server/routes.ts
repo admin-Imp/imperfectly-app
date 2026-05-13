@@ -86,6 +86,31 @@ function generateToken(data: string): string {
   return createHash("sha256").update(data + _SESSION_SECRET + Date.now()).digest("hex");
 }
 
+// Admin tokens are HMAC-signed payloads so they survive server restarts.
+// Format: base64url(JSON{u,exp}) + "." + hmac_hex
+const ADMIN_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+function generateAdminToken(username: string): string {
+  const payload = Buffer.from(JSON.stringify({ u: username, exp: Date.now() + ADMIN_TOKEN_TTL_MS })).toString("base64url");
+  const sig = createHmac("sha256", _SESSION_SECRET).update(payload).digest("hex");
+  return `${payload}.${sig}`;
+}
+
+function verifyAdminToken(token: string): boolean {
+  try {
+    const lastDot = token.lastIndexOf(".");
+    if (lastDot < 1) return false;
+    const payload = token.slice(0, lastDot);
+    const sig = token.slice(lastDot + 1);
+    const expected = createHmac("sha256", _SESSION_SECRET).update(payload).digest("hex");
+    if (sig !== expected) return false;
+    const { exp } = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    return typeof exp === "number" && Date.now() < exp;
+  } catch {
+    return false;
+  }
+}
+
 function generateUserToken(userId: string): string {
   const ts  = Date.now().toString(36);
   const sig  = createHmac("sha256", _SESSION_SECRET).update(`${userId}:${ts}`).digest("hex");
@@ -2676,7 +2701,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { username, password } = req.body;
       const valid = await storage.validateAdmin(username, password);
       if (!valid) return res.status(401).json({ error: "Invalid credentials" });
-      const token = generateToken(username);
+      const token = generateAdminToken(username);
       adminTokens.add(token);
       res.json({ token });
     } catch (error: any) {
@@ -2825,7 +2850,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   const adminAuth = (req: Request, res: Response, next: NextFunction) => {
     const token = req.headers.authorization?.replace("Bearer ", "");
-    if (!token || !adminTokens.has(token)) {
+    if (!token || (!adminTokens.has(token) && !verifyAdminToken(token))) {
       return res.status(401).json({ error: "Unauthorized" });
     }
     next();
