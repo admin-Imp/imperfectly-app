@@ -2335,23 +2335,7 @@ export const storage = {
   },
 
   async getExpertPrivatePatients(doctorId: number) {
-    return db.select({
-      id: expertPrivatePatients.id,
-      doctorId: expertPrivatePatients.doctorId,
-      linkedUserId: expertPrivatePatients.linkedUserId,
-      name: expertPrivatePatients.name,
-      phone: expertPrivatePatients.phone,
-      email: expertPrivatePatients.email,
-      age: expertPrivatePatients.age,
-      gender: expertPrivatePatients.gender,
-      notes: expertPrivatePatients.notes,
-      address: expertPrivatePatients.address,
-      chiefComplaint: expertPrivatePatients.chiefComplaint,
-      caseReportsUnlocked: expertPrivatePatients.caseReportsUnlocked,
-      profilePhoto: expertPrivatePatients.profilePhoto,
-      registeredBy: expertPrivatePatients.registeredBy,
-      createdAt: expertPrivatePatients.createdAt,
-    }).from(expertPrivatePatients)
+    return db.select().from(expertPrivatePatients)
       .where(eq(expertPrivatePatients.doctorId, doctorId))
       .orderBy(desc(expertPrivatePatients.createdAt));
   },
