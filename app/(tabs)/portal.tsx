@@ -346,7 +346,7 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;font-size:10px;colo
 .page{width:100%;max-width:794px;margin:0 auto;}
 .top-bar{height:3px;background-color:#1a1a1a !important;width:100%;}
 .hdr{display:flex;justify-content:center;align-items:center;padding:20px 36px 16px;}
-.logo-img{width:48px;height:auto;display:block;}
+.logo-img{width:80px;height:auto;display:block;}
 .logo-fallback{font-size:17px;font-weight:bold;color:#1a1a1a !important;letter-spacing:1px;line-height:1.2;}
 .hdr-divider{height:1px;background-color:#ccc !important;margin:0 36px;}
 .patient-strip{background-color:#f5f5f5 !important;padding:14px 36px;border-top:1.5px solid #1a1a1a !important;border-bottom:1.5px solid #1a1a1a !important;}
@@ -1032,6 +1032,7 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;font-size:10px;colo
 .pt-b{padding:0;vertical-align:top;}
 .top-bar{height:3px;background-color:#1a1a1a !important;width:100%;}
 .hdr{display:flex;justify-content:center;align-items:center;padding:16px 36px 12px;}
+.logo-img{width:72px;height:auto;display:block;}
 .logo-fallback{font-size:16px;font-weight:bold;color:#1a1a1a !important;letter-spacing:1px;}
 .hdr-divider{height:1px;background-color:#ccc !important;margin:0 36px;}
 .patient-strip{background-color:#f5f5f5 !important;padding:12px 36px;
