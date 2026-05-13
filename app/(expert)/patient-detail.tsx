@@ -2588,7 +2588,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
                           ? <ActivityIndicator size={14} color={Colors.primary} />
                           : <Ionicons name="eye-outline" size={13} color={Colors.primary} />}
                         <Text style={rx.rxViewPdfBtnText}>
-                          {generatingPdfId === r.id ? "Generating…" : "View PDF"}
+                          {generatingPdfId === r.id ? "Generating…" : "View"}
                         </Text>
                       </TouchableOpacity>
 

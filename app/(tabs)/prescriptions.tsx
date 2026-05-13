@@ -509,7 +509,7 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
                     {viewingId === item.id
                       ? <ActivityIndicator size={13} color={Colors.primary} />
                       : <Ionicons name="eye-outline" size={13} color={Colors.primary} />}
-                    <Text style={styles.footerBtnText}>{viewingId === item.id ? "Loading…" : "View PDF"}</Text>
+                    <Text style={styles.footerBtnText}>{viewingId === item.id ? "Loading…" : "View"}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.footerBtnSolid}
