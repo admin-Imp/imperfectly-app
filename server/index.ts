@@ -772,6 +772,14 @@ function setupErrorHandler(app: express.Application) {
           ALTER TABLE expert_private_patients
             ADD COLUMN IF NOT EXISTS registered_by TEXT
         `);
+        // Backfill: rows with a linked_user_id but no registered_by were created
+        // via the admin register-patient flow before this column existed.
+        await db.execute(sql`
+          UPDATE expert_private_patients
+          SET registered_by = 'Imperfectly'
+          WHERE registered_by IS NULL
+            AND linked_user_id IS NOT NULL
+        `);
         log("[system] expert_private_patients.registered_by column ready");
       } catch (e: any) {
         log("[system] expert_private_patients.registered_by migration error:", e?.message ?? e);
