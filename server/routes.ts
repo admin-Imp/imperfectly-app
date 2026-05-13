@@ -4322,12 +4322,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (source === "expert") {
         privatePatientId = parseInt(rawId, 10);
         if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid patient id" });
-        const [pp] = await db.execute(
+        const ppResult = await db.execute(
           drizzleSql`SELECT epp.*, d.name as doctor_name FROM expert_private_patients epp
             LEFT JOIN doctors d ON d.id = epp.doctor_id
             WHERE epp.id = ${privatePatientId} LIMIT 1`
-        ) as any;
-        const row = Array.isArray(pp) ? pp[0] : pp;
+        );
+        const row = (ppResult as any).rows?.[0] ?? null;
         if (!row) return res.status(404).json({ error: "Patient not found" });
         userId = row.linked_user_id ?? null;
         profile = {
@@ -4358,22 +4358,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Prescriptions — linked via expert_private_patients
       let prescriptionRows: any[] = [];
       if (privatePatientId) {
-        const [rxResult] = await db.execute(
+        const rxResult = await db.execute(
           drizzleSql`SELECT p.*, d.name as doctor_name FROM prescriptions p
             LEFT JOIN doctors d ON d.id = p.doctor_id
             WHERE p.private_patient_id = ${privatePatientId}
             ORDER BY p.created_at DESC`
-        ) as any;
-        prescriptionRows = Array.isArray(rxResult) ? rxResult : (rxResult ? [rxResult] : []);
+        );
+        prescriptionRows = (rxResult as any).rows ?? [];
       } else if (userId) {
-        const [rxResult] = await db.execute(
+        const rxResult = await db.execute(
           drizzleSql`SELECT p.*, d.name as doctor_name FROM prescriptions p
             JOIN expert_private_patients epp ON epp.id = p.private_patient_id
             LEFT JOIN doctors d ON d.id = p.doctor_id
             WHERE epp.linked_user_id = ${userId}
             ORDER BY p.created_at DESC`
-        ) as any;
-        prescriptionRows = Array.isArray(rxResult) ? rxResult : (rxResult ? [rxResult] : []);
+        );
+        prescriptionRows = (rxResult as any).rows ?? [];
       }
 
       res.json({ profile, moods, journals, assessments, appointments, homework, prescriptions: prescriptionRows });
