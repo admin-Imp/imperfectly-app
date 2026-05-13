@@ -1781,9 +1781,14 @@ const PKG_SESSION_TYPES = [
   'Life Coach','Yoga Therapist','Custom'
 ];
 
+let _pkgAllDoctors = null;
 async function loadPackages() {
-  const data = await apiFetch(API + '/admin-packages');
+  const [data, docs] = await Promise.all([
+    apiFetch(API + '/admin-packages'),
+    _pkgAllDoctors ? Promise.resolve(_pkgAllDoctors) : apiFetch(API + '/doctors'),
+  ]);
   if (!data) return;
+  if (docs) _pkgAllDoctors = docs;
   _pkgList = data;
   _pkgBuilderPkgId = null;
   _pkgBuilderData = null;
@@ -1815,14 +1820,25 @@ function renderPackageCard(pkg) {
   const activePhases = (pkg.phases || []).filter(p => p.isActive !== false).length;
   const totalSessions = (pkg.phases || []).reduce((sum, ph) =>
     sum + (ph.sessions || []).reduce((s2, s) => s2 + (s.sessionCount || 0), 0), 0);
+  const isSpecific = pkg.visibility === 'specific';
+  const assignedCount = (pkg.assignedExperts || []).length;
+  const visLabel = isSpecific
+    ? `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:700;background:#EEF2FF;color:#3730A3">
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        ${assignedCount} Expert${assignedCount!==1?'s':''}
+      </span>`
+    : `<span style="padding:3px 9px;border-radius:20px;font-size:11px;font-weight:700;background:#F0FFF4;color:#276749">All Experts</span>`;
   return `
     <div class="pkg-card">
       <div class="pkg-card-header">
         <div style="flex:1;min-width:0">
           <div style="font-size:16px;font-weight:700;color:#1a1a1a;margin-bottom:4px">${pkg.name}</div>
           ${pkg.description ? `<div style="font-size:13px;color:#888;line-height:1.4;margin-top:2px">${pkg.description.substring(0,120)}${pkg.description.length>120?'…':''}</div>` : ''}
+          <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <span style="padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;background:${pkg.isActive!==false?'#E8F5E9':'#FFEBEE'};color:${pkg.isActive!==false?'#2E7D32':'#C62828'}">${pkg.isActive!==false?'Active':'Inactive'}</span>
+            ${visLabel}
+          </div>
         </div>
-        <span style="flex-shrink:0;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;background:${pkg.isActive!==false?'#E8F5E9':'#FFEBEE'};color:${pkg.isActive!==false?'#2E7D32':'#C62828'}">${pkg.isActive!==false?'Active':'Inactive'}</span>
       </div>
       <div style="display:flex;gap:14px;margin-top:12px;padding-top:12px;border-top:1px solid #f5f5f5">
         <div style="text-align:center"><div style="font-size:20px;font-weight:700;color:#FF6B2C">${phaseCount}</div><div style="font-size:11px;color:#aaa;text-transform:uppercase;letter-spacing:.04em">Phase${phaseCount!==1?'s':''}</div></div>
@@ -1838,11 +1854,55 @@ function renderPackageCard(pkg) {
     </div>`;
 }
 
+function _pkgExpertListHtml(currentVis, assignedIds) {
+  const vis = currentVis || 'all';
+  const assigned = assignedIds || [];
+  const doctors = _pkgAllDoctors || [];
+  const expertRows = doctors.map(d =>
+    `<label style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;cursor:pointer;font-size:13px;color:#333;background:${assigned.includes(d.id)?'#FFF4EE':'transparent'};border:1px solid ${assigned.includes(d.id)?'#FF6B2C33':'transparent'}">
+      <input type="checkbox" class="pkg-expert-cb" value="${d.id}" ${assigned.includes(d.id)?'checked':''} style="accent-color:#FF6B2C;width:15px;height:15px;cursor:pointer" onchange="_pkgExpertCheckChange()">
+      <span><strong>${d.name}</strong> <span style="color:#999;font-size:11px">${d.expertType||''}</span></span>
+    </label>`
+  ).join('');
+  return `
+    <div class="form-group" style="margin-top:4px">
+      <label>Visible To</label>
+      <select id="np-vis" style="width:100%;padding:12px;border:2px solid #eee;border-radius:12px;font-size:14px;font-family:inherit" onchange="_pkgVisChange()">
+        <option value="all"${vis==='all'?' selected':''}>All Experts</option>
+        <option value="specific"${vis==='specific'?' selected':''}>Specific Experts</option>
+      </select>
+    </div>
+    <div id="np-expert-wrap" style="display:${vis==='specific'?'block':'none'};margin-top:-4px">
+      <label style="font-size:13px;font-weight:600;color:#555;margin-bottom:6px;display:block">Select Experts <span id="np-expert-count" style="color:#FF6B2C;font-weight:700">${assigned.length ? '('+assigned.length+' selected)' : ''}</span></label>
+      <div style="max-height:200px;overflow-y:auto;border:2px solid #eee;border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:2px">
+        ${expertRows || '<div style="padding:12px;color:#aaa;font-size:13px">No experts found</div>'}
+      </div>
+    </div>`;
+}
+function _pkgVisChange() {
+  const vis = document.getElementById('np-vis')?.value;
+  const wrap = document.getElementById('np-expert-wrap');
+  if (wrap) wrap.style.display = vis === 'specific' ? 'block' : 'none';
+}
+function _pkgExpertCheckChange() {
+  const checked = document.querySelectorAll('.pkg-expert-cb:checked').length;
+  const el = document.getElementById('np-expert-count');
+  if (el) el.textContent = checked ? `(${checked} selected)` : '';
+  document.querySelectorAll('.pkg-expert-cb').forEach(cb => {
+    const row = cb.closest('label');
+    if (row) { row.style.background = cb.checked?'#FFF4EE':'transparent'; row.style.borderColor = cb.checked?'#FF6B2C33':'transparent'; }
+  });
+}
+function _pkgGetExpertIds() {
+  return Array.from(document.querySelectorAll('.pkg-expert-cb:checked')).map(cb => parseInt(cb.value));
+}
+
 function openNewPackageModal() {
   document.getElementById('modal-content').innerHTML = `
     <h3>New Package</h3>
     <div class="form-group"><label>Package Name *</label><input id="np-name" placeholder="e.g. Wellness Journey Programme"></div>
     <div class="form-group"><label>Description</label><textarea id="np-desc" style="width:100%;min-height:80px;padding:12px;border:2px solid #eee;border-radius:12px;font-size:14px;font-family:inherit;box-sizing:border-box" placeholder="What does this package offer?"></textarea></div>
+    ${_pkgExpertListHtml('all', [])}
     <div style="display:flex;gap:12px;margin-top:20px">
       <button class="btn btn-primary" onclick="createAdminPackage()">Create Package</button>
       <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
@@ -1853,6 +1913,7 @@ function openNewPackageModal() {
 function editPackageMeta(id) {
   const pkg = _pkgList.find(p => p.id === id);
   if (!pkg) return;
+  const assignedIds = (pkg.assignedExperts || []).map(e => e.doctor_id);
   document.getElementById('modal-content').innerHTML = `
     <h3>Edit Package</h3>
     <div class="form-group"><label>Package Name *</label><input id="np-name" value="${(pkg.name||'').replace(/"/g,'&quot;')}"></div>
@@ -1863,6 +1924,7 @@ function editPackageMeta(id) {
         <option value="false"${pkg.isActive===false?' selected':''}>Inactive</option>
       </select>
     </div>
+    ${_pkgExpertListHtml(pkg.visibility || 'all', assignedIds)}
     <div style="display:flex;gap:12px;margin-top:20px">
       <button class="btn btn-primary" onclick="updateAdminPackage(${id})">Save Changes</button>
       <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
@@ -1873,7 +1935,9 @@ function editPackageMeta(id) {
 async function createAdminPackage() {
   const name = document.getElementById('np-name').value.trim();
   if (!name) { alert('Package name is required'); return; }
-  const res = await apiFetch(API+'/admin-packages', { method:'POST', body:JSON.stringify({ name, description: document.getElementById('np-desc').value.trim()||null }) });
+  const visibility = document.getElementById('np-vis')?.value || 'all';
+  const expertIds = visibility === 'specific' ? _pkgGetExpertIds() : [];
+  const res = await apiFetch(API+'/admin-packages', { method:'POST', body:JSON.stringify({ name, description: document.getElementById('np-desc').value.trim()||null, visibility, expertIds }) });
   if (res?.error) { alert(res.error); return; }
   closeModal(); await loadPackages();
 }
@@ -1881,7 +1945,9 @@ async function createAdminPackage() {
 async function updateAdminPackage(id) {
   const name = document.getElementById('np-name').value.trim();
   if (!name) { alert('Package name is required'); return; }
-  const res = await apiFetch(API+'/admin-packages/'+id, { method:'PUT', body:JSON.stringify({ name, description:document.getElementById('np-desc').value.trim()||null, isActive:document.getElementById('np-active').value==='true' }) });
+  const visibility = document.getElementById('np-vis')?.value || 'all';
+  const expertIds = visibility === 'specific' ? _pkgGetExpertIds() : [];
+  const res = await apiFetch(API+'/admin-packages/'+id, { method:'PUT', body:JSON.stringify({ name, description:document.getElementById('np-desc').value.trim()||null, isActive:document.getElementById('np-active').value==='true', visibility, expertIds }) });
   if (res?.error) { alert(res.error); return; }
   closeModal(); await loadPackages();
 }

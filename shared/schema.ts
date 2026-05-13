@@ -685,6 +685,7 @@ export const adminPackages = pgTable("admin_packages", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   description: text("description"),
+  visibility: text("visibility").notNull().default("all"),
   isActive: boolean("is_active").default(true),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),

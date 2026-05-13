@@ -594,6 +594,18 @@ function setupErrorHandler(app: express.Application) {
             UNIQUE(assignment_id, phase_id)
           )
         `);
+        // Package visibility & expert assignment tables
+        await db.execute(sql`
+          ALTER TABLE admin_packages ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'all'
+        `);
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS admin_package_expert_assignments (
+            id SERIAL PRIMARY KEY,
+            package_id INTEGER NOT NULL REFERENCES admin_packages(id) ON DELETE CASCADE,
+            doctor_id INTEGER NOT NULL REFERENCES doctors(id) ON DELETE CASCADE,
+            UNIQUE(package_id, doctor_id)
+          )
+        `);
         log("[system] patient_package_assignment tables ready");
       } catch (e: any) {
         log("[system] patient_package_assignment bootstrap error:", e?.message ?? e);

@@ -3581,7 +3581,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           .where(eq(adminPhaseSessionTypes.phaseId, phase.id));
         return { ...phase, sessions };
       }));
-      return { ...pkg, phases: phasesWithSessions };
+      const assignedExperts = await db.execute(drizzleSql`
+        SELECT apea.doctor_id, d.name, d.expert_type
+        FROM admin_package_expert_assignments apea
+        JOIN doctors d ON d.id = apea.doctor_id
+        WHERE apea.package_id = ${pkg.id}
+      `);
+      return { ...pkg, phases: phasesWithSessions, assignedExperts: assignedExperts.rows };
     }));
   }
 
@@ -3592,24 +3598,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/admin/admin-packages", adminAuth, async (req: Request, res: Response) => {
     try {
-      const { name, description } = req.body;
+      const { name, description, visibility, expertIds } = req.body;
       if (!name?.trim()) return res.status(400).json({ error: "Package name is required" });
+      const vis = visibility === "specific" ? "specific" : "all";
       const [pkg] = await db.insert(adminPackages)
-        .values({ name: name.trim(), description: description?.trim() || null })
+        .values({ name: name.trim(), description: description?.trim() || null, visibility: vis })
         .returning();
-      res.status(201).json({ ...pkg, phases: [] });
+      if (vis === "specific" && Array.isArray(expertIds) && expertIds.length) {
+        for (const did of expertIds) {
+          await db.execute(drizzleSql`
+            INSERT INTO admin_package_expert_assignments(package_id, doctor_id) VALUES(${pkg.id}, ${did})
+            ON CONFLICT DO NOTHING
+          `);
+        }
+      }
+      res.status(201).json({ ...pkg, phases: [], assignedExperts: [] });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
   app.put("/api/admin/admin-packages/:id", adminAuth, async (req: Request, res: Response) => {
     try {
       const id = parseInt(req.params.id);
-      const { name, description, isActive } = req.body;
+      const { name, description, isActive, visibility, expertIds } = req.body;
       if (!name?.trim()) return res.status(400).json({ error: "Package name is required" });
+      const vis = visibility === "specific" ? "specific" : "all";
       const [pkg] = await db.update(adminPackages)
-        .set({ name: name.trim(), description: description?.trim() || null, isActive: isActive !== false, updatedAt: new Date() })
+        .set({ name: name.trim(), description: description?.trim() || null, isActive: isActive !== false, visibility: vis, updatedAt: new Date() })
         .where(eq(adminPackages.id, id)).returning();
       if (!pkg) return res.status(404).json({ error: "Package not found" });
+      // Replace expert assignments atomically
+      await db.execute(drizzleSql`DELETE FROM admin_package_expert_assignments WHERE package_id = ${id}`);
+      if (vis === "specific" && Array.isArray(expertIds) && expertIds.length) {
+        for (const did of expertIds) {
+          await db.execute(drizzleSql`
+            INSERT INTO admin_package_expert_assignments(package_id, doctor_id) VALUES(${id}, ${did})
+            ON CONFLICT DO NOTHING
+          `);
+        }
+      }
       res.json(pkg);
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
@@ -6094,10 +6120,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ── Patient Package Assignments (Expert) ─────────────────────────────────────
 
   // List active admin packages available for assignment
-  app.get("/api/expert/available-packages", expertAuth, async (_req: Request, res: Response) => {
+  app.get("/api/expert/available-packages", expertAuth, async (req: Request, res: Response) => {
     try {
+      const doctorId = (req as any).doctorId as number;
       const pkgs = await db.execute(drizzleSql`
-        SELECT id, name, description, is_active FROM admin_packages WHERE is_active = true ORDER BY created_at DESC
+        SELECT id, name, description, is_active, visibility FROM admin_packages
+        WHERE is_active = true
+          AND (
+            visibility = 'all'
+            OR EXISTS (
+              SELECT 1 FROM admin_package_expert_assignments
+              WHERE package_id = admin_packages.id AND doctor_id = ${doctorId}
+            )
+          )
+        ORDER BY created_at DESC
       `);
       const result = await Promise.all(pkgs.rows.map(async (pkg: any) => {
         const phases = await db.execute(drizzleSql`
