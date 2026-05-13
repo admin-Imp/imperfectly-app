@@ -1863,11 +1863,11 @@ function _pkgExpertListHtml(currentVis, assignedIds) {
   const assigned = assignedIds || [];
   const doctors = _pkgAllDoctors || [];
   const expertRows = doctors.map(d =>
-    `<label style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;cursor:pointer;font-size:13px;color:#333;background:${assigned.includes(d.id)?'#FFF4EE':'transparent'};border:1px solid ${assigned.includes(d.id)?'#FF6B2C33':'transparent'}">
+    `<label data-did="${d.id}" data-name="${(d.name||'').replace(/"/g,'')}" data-type="${(d.expertType||'').replace(/"/g,'')}" style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;cursor:pointer;font-size:13px;color:#333;background:${assigned.includes(d.id)?'#FFF4EE':'transparent'};border:1px solid ${assigned.includes(d.id)?'#FF6B2C33':'transparent'}">
       <input type="checkbox" class="pkg-expert-cb" value="${d.id}" ${assigned.includes(d.id)?'checked':''} style="accent-color:#FF6B2C;width:15px;height:15px;cursor:pointer" onchange="_pkgExpertCheckChange()">
-      <span><strong>${d.name}</strong> <span style="color:#999;font-size:11px">${d.expertType||''}</span></span>
+      <span><strong>${d.name}</strong> <span style="color:#999;font-size:11px">${d.expertType||''}</span> <span style="color:#ccc;font-size:10px">#${d.id}</span></span>
     </label>`
-  ).join('');
+  ).join('') + '<div class="pkg-no-result" style="display:none;padding:12px;color:#aaa;font-size:13px;text-align:center">No experts match your search</div>';
   return `
     <div class="form-group" style="margin-top:4px">
       <label>Visible To</label>
@@ -1877,8 +1877,14 @@ function _pkgExpertListHtml(currentVis, assignedIds) {
       </select>
     </div>
     <div id="np-expert-wrap" style="display:${vis==='specific'?'block':'none'};margin-top:-4px">
-      <label style="font-size:13px;font-weight:600;color:#555;margin-bottom:6px;display:block">Select Experts <span id="np-expert-count" style="color:#FF6B2C;font-weight:700">${assigned.length ? '('+assigned.length+' selected)' : ''}</span></label>
-      <div style="max-height:200px;overflow-y:auto;border:2px solid #eee;border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:2px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+        <label style="font-size:13px;font-weight:600;color:#555">Select Experts <span id="np-expert-count" style="color:#FF6B2C;font-weight:700">${assigned.length ? '('+assigned.length+' selected)' : ''}</span></label>
+      </div>
+      <div style="position:relative;margin-bottom:8px">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#aaa" stroke-width="2.5" style="position:absolute;left:11px;top:50%;transform:translateY(-50%);pointer-events:none"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        <input id="np-expert-search" placeholder="Search by name or ID…" oninput="_pkgExpertSearch()" style="width:100%;padding:9px 12px 9px 32px;border:2px solid #eee;border-radius:10px;font-size:13px;font-family:inherit;box-sizing:border-box;outline:none" onfocus="this.style.borderColor='#FF6B2C'" onblur="this.style.borderColor='#eee'">
+      </div>
+      <div id="np-expert-list" style="max-height:200px;overflow-y:auto;border:2px solid #eee;border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:2px">
         ${expertRows || '<div style="padding:12px;color:#aaa;font-size:13px">No experts found</div>'}
       </div>
     </div>`;
@@ -1899,6 +1905,20 @@ function _pkgExpertCheckChange() {
 }
 function _pkgGetExpertIds() {
   return Array.from(document.querySelectorAll('.pkg-expert-cb:checked')).map(cb => parseInt(cb.value));
+}
+function _pkgExpertSearch() {
+  const q = (document.getElementById('np-expert-search')?.value || '').toLowerCase().trim();
+  const list = document.getElementById('np-expert-list');
+  if (!list) return;
+  list.querySelectorAll('label[data-did]').forEach(row => {
+    const name = (row.dataset.name || '').toLowerCase();
+    const did = (row.dataset.did || '').toLowerCase();
+    const type = (row.dataset.type || '').toLowerCase();
+    row.style.display = (!q || name.includes(q) || did.includes(q) || type.includes(q)) ? '' : 'none';
+  });
+  const visible = list.querySelectorAll('label[data-did]:not([style*="none"])').length;
+  const noResult = list.querySelector('.pkg-no-result');
+  if (noResult) noResult.style.display = visible === 0 ? '' : 'none';
 }
 
 function openExpertAccessModal(id) {
