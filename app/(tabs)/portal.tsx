@@ -832,88 +832,259 @@ function MedicalHistoryTab() {
 }
 
 // ── Assessment (Case Reports) tab ─────────────────────────────────────────────
+function buildCaseReportHtml(r: any): string {
+  const s = (v: any) => !v ? "" : String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const quals = Array.isArray(r.doctorQualifications) ? (r.doctorQualifications as string[]).join(", ") : "";
+  const regNo = r.doctorRegistrationNumber || "";
+  const specialty = r.doctorExpertType || "";
+  const doctorName = r.doctorName || "";
+  const stampUrl = r.doctorStampUrl
+    ? (r.doctorStampUrl.startsWith("http") ? r.doctorStampUrl : `${getApiUrl()}/${r.doctorStampUrl.replace(/^\//, "")}`)
+    : "";
+  const sec = (label: string, val: string) => val
+    ? `<div class="sec"><div class="sec-lbl">${label}</div><div class="sec-val">${val}</div></div>` : "";
+
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:Arial,sans-serif;background:#525659;padding:20px 0;}
+.page{width:794px;max-width:794px;margin:0 auto;background:#fff;border-radius:2px;
+  box-shadow:0 6px 32px rgba(0,0,0,.5);overflow:hidden;}
+.hdr{background:#FF6B22;padding:22px 32px 18px;display:flex;align-items:center;justify-content:space-between;}
+.hdr-left{color:#fff;}
+.hdr-brand{font-size:22px;font-weight:800;letter-spacing:-0.5px;}
+.hdr-tag{font-size:11px;opacity:.85;margin-top:2px;}
+.hdr-badge{background:rgba(255,255,255,0.2);border-radius:8px;padding:8px 16px;text-align:center;color:#fff;}
+.hdr-badge-title{font-size:13px;font-weight:700;}
+.hdr-badge-date{font-size:11px;opacity:.85;margin-top:2px;}
+.patient-bar{background:#1a1a1a;padding:12px 32px;display:flex;justify-content:space-between;align-items:center;}
+.pb-name{color:#fff;font-size:15px;font-weight:700;}
+.pb-sub{color:rgba(255,255,255,.6);font-size:11px;margin-top:2px;}
+.pb-right{color:rgba(255,255,255,.7);font-size:12px;text-align:right;}
+.body{padding:28px 32px;}
+.sec{margin-bottom:18px;}
+.sec-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#888;margin-bottom:5px;}
+.sec-val{font-size:13px;color:#1a1a1a;line-height:1.75;}
+.divider{height:1px;background:#f0f0f0;margin:4px 0 20px;}
+.footer{padding:18px 32px;display:flex;justify-content:flex-end;border-top:2px solid #1a1a1a;}
+.sig-box{text-align:center;min-width:180px;}
+.sig-img{max-width:150px;height:64px;object-fit:contain;display:block;margin:0 auto 6px;}
+.sig-line{border-top:1.5px solid #1a1a1a;padding-top:6px;}
+.sig-name{font-size:12px;font-weight:700;color:#1a1a1a;}
+.sig-sub{font-size:9px;color:#666;margin-top:3px;}
+.approved-tag{display:inline-block;background:#edfaf3;border:1px solid #34c47c;border-radius:6px;
+  padding:2px 10px;font-size:10px;font-weight:700;color:#1c7c47;margin-bottom:14px;}
+@media print{@page{margin:0;size:A4;}body{background:#fff;padding:0;}
+  .page{box-shadow:none;max-width:100%;}}
+</style></head><body>
+<div class="page">
+  <div class="hdr">
+    <div class="hdr-left">
+      <div class="hdr-brand">imperfectly</div>
+      <div class="hdr-tag">Mental Wellness Platform</div>
+    </div>
+    <div class="hdr-badge">
+      <div class="hdr-badge-title">Case Report</div>
+      <div class="hdr-badge-date">${s(r.reportDate)}</div>
+    </div>
+  </div>
+  <div class="patient-bar">
+    <div>
+      <div class="pb-name">${s(r.patientName || "Patient")}</div>
+      <div class="pb-sub">Assessment Report</div>
+    </div>
+    <div class="pb-right">
+      ${doctorName ? `<div>${s(doctorName)}</div>` : ""}
+      ${specialty ? `<div>${s(specialty)}</div>` : ""}
+    </div>
+  </div>
+  <div class="body">
+    <span class="approved-tag">✓ Approved</span>
+    ${sec("Chief Complaint", s(r.chiefComplaint))}
+    ${sec("Diagnosis", s(r.diagnosis))}
+    ${sec("Clinical Impression", s(r.clinicalImpression))}
+    ${sec("Behavioural Observations", s(r.behavioralObservations))}
+    ${sec("Risk Screening", s(r.riskScreening))}
+    ${sec("Treatment Plan", s(r.treatmentPlan))}
+    ${sec("Psychotherapy Plan", s(r.psychotherapyPlan))}
+    ${sec("Additional Observations", s(r.observations))}
+    ${r.followUpDate ? sec("Follow-Up", `Next follow-up: <strong>${s(r.followUpDate)}</strong>`) : ""}
+  </div>
+  <div class="footer">
+    <div class="sig-box">
+      ${stampUrl ? `<img src="${stampUrl}" class="sig-img" alt="Stamp"/>` : `<div style="height:64px;"></div>`}
+      <div class="sig-line">
+        <div class="sig-name">${s(doctorName)}</div>
+        ${quals ? `<div class="sig-sub">${s(quals)}</div>` : ""}
+        ${specialty ? `<div class="sig-sub">${s(specialty)}</div>` : ""}
+        ${regNo ? `<div class="sig-sub">Reg. No.: ${s(regNo)}</div>` : ""}
+      </div>
+    </div>
+  </div>
+</div>
+</body></html>`;
+}
+
 function AssessmentTab() {
-  const [expanded, setExpanded] = useState<number | null>(null);
+  const insets = useSafeAreaInsets();
+  const [viewingId, setViewingId] = useState<number | null>(null);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
 
   const { data: reports = [], isLoading, isError, error, refetch } = useQuery<any[]>({
     queryKey: ["/api/patient/case-reports"],
     refetchInterval: 20_000,
   });
 
+  const closePdfPreview = () => {
+    if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
+    setPdfPreviewUrl(null);
+  };
+
+  const handleView = async (r: any) => {
+    if (viewingId) return;
+    setViewingId(r.id);
+    try {
+      const html = buildCaseReportHtml(r);
+      if (Platform.OS === "web") {
+        const blob = new Blob([html], { type: "text/html" });
+        setPdfPreviewUrl(URL.createObjectURL(blob));
+      } else {
+        const { uri } = await Print.printToFileAsync({ html });
+        if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: "application/pdf" });
+        else Alert.alert("Saved", "Report saved to device.");
+      }
+    } catch (e: any) {
+      if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not open report.");
+    } finally {
+      setViewingId(null);
+    }
+  };
+
+  const handleDownload = async (r: any) => {
+    if (downloadingId) return;
+    setDownloadingId(r.id);
+    try {
+      const html = buildCaseReportHtml(r);
+      if (Platform.OS === "web") {
+        const blob = new Blob([html], { type: "text/html" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = `case-report-${r.reportDate || r.id}.html`;
+        a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+      } else {
+        const { uri } = await Print.printToFileAsync({ html });
+        if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: "Save Report" });
+        else Alert.alert("Saved", "Report saved to device.");
+      }
+    } catch (e: any) {
+      if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not download report.");
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
   if (isLoading) return <View style={ph.wrap}><ActivityIndicator color={Colors.primary} /></View>;
   if (isError) return <TabLoadError onRetry={refetch} error={error} />;
   if (reports.length === 0) {
-    return <TabEmptyState icon="document-outline" title="No reports yet" sub="Assessment reports from your doctor will appear here once submitted." />;
+    return <TabEmptyState icon="document-outline" title="No approved reports" sub="Your assessment reports will appear here once your doctor approves them." />;
   }
 
   return (
-    <ScrollView
-      contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
-      showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} tintColor={Colors.primary} colors={[Colors.primary]} />}
-    >
-      {reports.map((r: any) => {
-        const isOpen = expanded === r.id;
-        return (
-          <TouchableOpacity
-            key={r.id}
-            style={ca.card}
-            onPress={() => setExpanded(isOpen ? null : r.id)}
-            activeOpacity={0.85}
-          >
+    <View style={{ flex: 1 }}>
+      <ScrollView
+        contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refetch} tintColor={Colors.primary} colors={[Colors.primary]} />}
+      >
+        {reports.map((r: any) => (
+          <View key={r.id} style={ca.card}>
+            {/* Card header */}
             <View style={ca.cardTop}>
               <View style={ca.iconWrap}>
                 <Ionicons name="document-text-outline" size={17} color={Colors.primary} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={ca.cardTitle} numberOfLines={1}>{r.title}</Text>
+                <Text style={ca.cardTitle} numberOfLines={1}>
+                  {r.title && r.title !== r.reportDate ? r.title : "Case Report"}
+                </Text>
                 <Text style={ca.cardSub}>{r.reportDate}{r.doctorName ? ` · ${r.doctorName}` : ""}</Text>
               </View>
-              <View style={[ca.badge, r.status === "finalized" ? ca.badgeFinal : ca.badgeSub]}>
-                <Text style={[ca.badgeText, r.status === "finalized" ? ca.badgeTextFinal : ca.badgeTextSub]}>
-                  {r.status === "finalized" ? "Finalized" : "Submitted"}
+              <View style={ca.badgeApproved}>
+                <Ionicons name="checkmark-circle" size={11} color="#1c7c47" />
+                <Text style={ca.badgeApprovedText}>Approved</Text>
+              </View>
+            </View>
+
+            {/* Button row */}
+            <View style={ca.btnRow}>
+              <TouchableOpacity
+                style={[ca.btn, ca.btnOutline]}
+                onPress={() => handleView(r)}
+                activeOpacity={0.75}
+                disabled={viewingId === r.id}
+              >
+                {viewingId === r.id
+                  ? <ActivityIndicator size={13} color={Colors.primary} />
+                  : <Ionicons name="eye-outline" size={14} color={Colors.primary} />}
+                <Text style={[ca.btnText, { color: Colors.primary }]}>
+                  {viewingId === r.id ? "Opening…" : "View Report"}
                 </Text>
-              </View>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[ca.btn, ca.btnFilled]}
+                onPress={() => handleDownload(r)}
+                activeOpacity={0.75}
+                disabled={downloadingId === r.id}
+              >
+                {downloadingId === r.id
+                  ? <ActivityIndicator size={13} color="#fff" />
+                  : <Ionicons name="download-outline" size={14} color="#fff" />}
+                <Text style={[ca.btnText, { color: "#fff" }]}>
+                  {downloadingId === r.id ? "Saving…" : "Download"}
+                </Text>
+              </TouchableOpacity>
             </View>
-            {isOpen && (
-              <View style={ca.detail}>
-                <View style={ca.divider} />
-                {r.chiefComplaint ? <View style={ca.field}><Text style={ca.fieldLabel}>Chief Complaint</Text><Text style={ca.fieldVal}>{r.chiefComplaint}</Text></View> : null}
-                {r.diagnosis ? <View style={ca.field}><Text style={ca.fieldLabel}>Diagnosis</Text><Text style={ca.fieldVal}>{r.diagnosis}</Text></View> : null}
-                {r.clinicalImpression ? <View style={ca.field}><Text style={ca.fieldLabel}>Clinical Impression</Text><Text style={ca.fieldVal}>{r.clinicalImpression}</Text></View> : null}
-                {r.treatmentPlan ? <View style={ca.field}><Text style={ca.fieldLabel}>Treatment Plan</Text><Text style={ca.fieldVal}>{r.treatmentPlan}</Text></View> : null}
-                {r.psychotherapyPlan ? <View style={ca.field}><Text style={ca.fieldLabel}>Psychotherapy Plan</Text><Text style={ca.fieldVal}>{r.psychotherapyPlan}</Text></View> : null}
-                {r.observations ? <View style={ca.field}><Text style={ca.fieldLabel}>Observations</Text><Text style={ca.fieldVal}>{r.observations}</Text></View> : null}
-                {r.followUpDate ? <View style={ca.field}><Text style={ca.fieldLabel}>Follow-Up</Text><Text style={ca.fieldVal}>{r.followUpDate}</Text></View> : null}
-              </View>
-            )}
-            <View style={ca.chevronRow}>
-              <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={15} color={Colors.textSecondary} />
-            </View>
-          </TouchableOpacity>
-        );
-      })}
-    </ScrollView>
+          </View>
+        ))}
+      </ScrollView>
+
+      {/* PDF Preview Modal (web only) */}
+      <Modal visible={!!pdfPreviewUrl} animationType="slide" transparent={false} onRequestClose={closePdfPreview} statusBarTranslucent>
+        <View style={ca.pdfContainer}>
+          <View style={[ca.pdfHeader, { paddingTop: Platform.OS === "web" ? 67 : insets.top + 14 }]}>
+            <Text style={ca.pdfTitle}>Assessment Report</Text>
+            <TouchableOpacity style={ca.pdfClose} onPress={closePdfPreview} activeOpacity={0.75}>
+              <Ionicons name="close" size={20} color="#fff" />
+            </TouchableOpacity>
+          </View>
+          {pdfPreviewUrl && Platform.OS === "web"
+            // @ts-ignore
+            ? <iframe src={pdfPreviewUrl} style={{ flex: 1, border: "none", width: "100%", height: "100%" }} title="Report Preview" />
+            : null}
+        </View>
+      </Modal>
+    </View>
   );
 }
 const ca = StyleSheet.create({
-  card:       { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
-  cardTop:    { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  iconWrap:   { width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.primary + "12", alignItems: "center", justifyContent: "center", marginTop: 2 },
-  cardTitle:  { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 3 },
-  cardSub:    { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  badge:      { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20 },
-  badgeSub:   { backgroundColor: "#FFF8E1" },
-  badgeFinal: { backgroundColor: "#E8F5E9" },
-  badgeText:  { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  badgeTextSub:   { color: "#F57F17" },
-  badgeTextFinal: { color: "#2E7D32" },
-  detail:     { marginTop: 12 },
-  divider:    { height: 1, backgroundColor: "#F0F0F0", marginBottom: 12 },
-  field:      { marginBottom: 10 },
-  fieldLabel: { fontSize: 11, fontFamily: "Inter_700Bold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.7, marginBottom: 4 },
-  fieldVal:   { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 20 },
-  chevronRow: { alignItems: "center", marginTop: 8 },
+  card:             { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2, borderWidth: 1, borderColor: "#f0f0f0" },
+  cardTop:          { flexDirection: "row", alignItems: "flex-start", gap: 12, marginBottom: 14 },
+  iconWrap:         { width: 38, height: 38, borderRadius: 12, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center", marginTop: 2 },
+  cardTitle:        { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 3 },
+  cardSub:          { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  badgeApproved:    { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#edfaf3", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 20, borderWidth: 1, borderColor: "#34c47c40" },
+  badgeApprovedText:{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#1c7c47" },
+  btnRow:           { flexDirection: "row", gap: 10, borderTopWidth: 1, borderTopColor: "#f5f5f5", paddingTop: 14 },
+  btn:              { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 10, borderRadius: 10 },
+  btnOutline:       { borderWidth: 1.5, borderColor: Colors.primary + "60", backgroundColor: Colors.primary + "08" },
+  btnFilled:        { backgroundColor: Colors.primary },
+  btnText:          { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  pdfContainer:     { flex: 1, backgroundColor: "#1a1a1a" },
+  pdfHeader:        { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 14, backgroundColor: "#1a1a1a" },
+  pdfTitle:         { fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff" },
+  pdfClose:         { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
 });
 
 // ── Main component ───────────────────────────────────────────────────────────

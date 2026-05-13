@@ -2755,13 +2755,16 @@ export const storage = {
         createdAt: caseReports.createdAt,
         doctorName: doctors.name,
         doctorExpertType: doctors.expertType,
+        doctorQualifications: doctors.qualifications,
+        doctorRegistrationNumber: doctors.registrationNumber,
+        doctorStampUrl: doctors.stampUrl,
       })
       .from(caseReports)
       .leftJoin(doctors, eq(caseReports.doctorId, doctors.id))
       .where(
         and(
           inArray(caseReports.privatePatientId, patientIds),
-          not(eq(caseReports.status, "draft")),
+          eq(caseReports.status, "approved"),
         ),
       )
       .orderBy(desc(caseReports.createdAt));
