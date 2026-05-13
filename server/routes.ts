@@ -2,8 +2,8 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "node:http";
 import { storage, hashPassword, isSyntheticDoctorEmail } from "./storage";
 import { db } from "./db";
-import { sql as drizzleSql } from "drizzle-orm";
-import { users } from "@shared/schema";
+import { sql as drizzleSql, eq, desc } from "drizzle-orm";
+import { users, assessmentSubmissions } from "@shared/schema";
 import { createHash, createHmac, randomBytes } from "crypto";
 import {
   enqueueEvent,

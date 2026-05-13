@@ -100,6 +100,9 @@ table tr:hover{background:#fafafa}
 .pt-badge-mood-sad{background:#E3F2FD;color:#1565C0}
 .pt-badge-mood-anxious{background:#F3E5F5;color:#6A1B9A}
 .pt-empty{text-align:center;padding:40px 20px;color:#aaa;font-size:14px}
+@keyframes ppPulse{0%,100%{opacity:1}50%{opacity:.4}}
+@keyframes ppSpin{to{transform:rotate(360deg)}}
+.pp-spinning{display:inline-block;animation:ppSpin .7s linear infinite}
 .pt-rx-item{background:#fafafa;border:1px solid #f0f0f0;border-radius:10px;padding:12px 14px;margin-bottom:8px}
 .pt-rx-name{font-size:14px;font-weight:700;color:#1a1a1a;margin-bottom:4px}
 .pt-rx-detail{font-size:12px;color:#666;line-height:1.6}
@@ -243,6 +246,10 @@ table tr:hover{background:#fafafa}
     <div class="patient-panel-title">
       <h2 id="pp-name">Patient</h2>
       <p id="pp-sub">Loading…</p>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;margin-left:auto">
+      <span id="pp-live-dot" title="Live — auto-refreshes every 30s" style="display:none;width:8px;height:8px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 2px #dcfce7;animation:ppPulse 2s infinite"></span>
+      <button id="pp-refresh-btn" onclick="refreshPatientPanel()" title="Refresh now" style="background:none;border:1px solid #e5e7eb;border-radius:8px;padding:5px 10px;cursor:pointer;font-size:13px;color:#555;display:flex;align-items:center;gap:5px"><span id="pp-refresh-icon">↻</span> Refresh</button>
     </div>
     <button class="patient-panel-close" onclick="closePatientPanel()">✕</button>
   </div>
@@ -2920,31 +2927,78 @@ document.getElementById('modal').addEventListener('click', e => { if (e.target =
 document.getElementById('admin-pass').addEventListener('keydown', e => { if (e.key === 'Enter') adminLogin(); });
 
 // ── Patient Detail Panel ─────────────────────────────────────────────────────
-let _ptData = null;
-let _ptTab  = 'overview';
+let _ptData   = null;
+let _ptTab    = 'overview';
+let _ptId     = null;
+let _ptSource = null;
+let _ptPollTimer = null;
+
+async function _fetchPatientData(id, source) {
+  return apiFetch(`${API}/patients/${encodeURIComponent(id)}/data?source=${source}`);
+}
 
 async function openPatientDetail(id, source, name) {
-  _ptData = null;
-  _ptTab  = 'overview';
+  // Stop any existing poll
+  clearInterval(_ptPollTimer);
+  _ptData   = null;
+  _ptTab    = 'overview';
+  _ptId     = id;
+  _ptSource = source;
+
   document.getElementById('pp-name').textContent = name || 'Patient';
   document.getElementById('pp-sub').textContent  = 'Loading…';
   document.getElementById('pp-avatar').textContent = (name||'P')[0].toUpperCase();
   document.getElementById('patient-panel-body').innerHTML = '<div class="pt-empty">Loading patient data…</div>';
   document.querySelectorAll('.pt-tab').forEach((t,i) => t.classList.toggle('active', i === 0));
+  document.getElementById('pp-live-dot').style.display = 'none';
   document.getElementById('patient-panel-overlay').classList.add('show');
   document.getElementById('patient-panel').classList.add('open');
 
-  _ptData = await apiFetch(`${API}/patients/${encodeURIComponent(id)}/data?source=${source}`);
-  if (!_ptData) { document.getElementById('patient-panel-body').innerHTML = '<div class="pt-empty">Failed to load data.</div>'; return; }
-
+  const data = await _fetchPatientData(id, source);
+  if (!data) {
+    document.getElementById('patient-panel-body').innerHTML = '<div class="pt-empty">Failed to load data. Check that this patient record exists.</div>';
+    return;
+  }
+  _ptData = data;
   const p = _ptData.profile;
   document.getElementById('pp-sub').textContent = [p.email, p.phone].filter(Boolean).join(' · ') || source;
+  document.getElementById('pp-live-dot').style.display = 'inline-block';
   renderPtTab('overview');
+
+  // Start polling every 30 seconds
+  _ptPollTimer = setInterval(silentRefreshPatientPanel, 30000);
+}
+
+async function silentRefreshPatientPanel() {
+  if (!_ptId) return;
+  const data = await _fetchPatientData(_ptId, _ptSource);
+  if (!data) return; // keep showing stale data on network hiccup
+  _ptData = data;
+  const p = _ptData.profile;
+  document.getElementById('pp-sub').textContent = [p.email, p.phone].filter(Boolean).join(' · ') || _ptSource;
+  // Preserve scroll position
+  const body = document.getElementById('patient-panel-body');
+  const scrollTop = body.scrollTop;
+  renderPtTab(_ptTab);
+  body.scrollTop = scrollTop;
+}
+
+async function refreshPatientPanel() {
+  if (!_ptId) return;
+  const icon = document.getElementById('pp-refresh-icon');
+  icon.className = 'pp-spinning';
+  icon.textContent = '↻';
+  await silentRefreshPatientPanel();
+  icon.className = '';
 }
 
 function closePatientPanel() {
+  clearInterval(_ptPollTimer);
+  _ptPollTimer = null;
+  _ptId = null;
   document.getElementById('patient-panel-overlay').classList.remove('show');
   document.getElementById('patient-panel').classList.remove('open');
+  document.getElementById('pp-live-dot').style.display = 'none';
 }
 
 function ptTab(name, el) {
