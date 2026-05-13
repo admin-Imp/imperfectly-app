@@ -2705,6 +2705,21 @@ async function generateAndShareCaseReportPdf(
   const crTimeStr = format(crDate, "hh:mm a");
 
   const rfItems = renderRecommendations(r.psychotherapyPlan);
+
+  // Shared footer — same on every page
+  const sigFooter = `
+  <div class="footer">
+    <div class="sig-box">
+      ${stampSrc ? `<img src="${stampSrc}" class="sig-img" alt="Signature &amp; Stamp"/>` : `<div style="height:64px;"></div>`}
+      <div class="sig-underline">
+        <div class="sig-name">${safe(doctorName)}</div>
+        ${quals ? `<div class="sig-qual">${safe(quals)}</div>` : ""}
+        <div class="sig-qual">${safe(specialty)}</div>
+        ${regNo ? `<div class="sig-reg">Reg. No.: ${safe(regNo)}</div>` : ""}
+      </div>
+    </div>
+  </div>`;
+
   const rfPageHtml = rfItems.length > 0
     ? `<div class="rf-page">
   <div class="top-bar"></div>
@@ -2730,17 +2745,7 @@ async function generateAndShareCaseReportPdf(
     </div>
     <div class="rf-disclaimer">These recommendations are based on a brief screening and may be refined as more information emerges during the course of therapy.</div>
   </div>
-  <div class="rf-footer">
-    <div class="sig-box">
-      ${stampSrc ? `<img src="${stampSrc}" class="sig-img" alt="Signature &amp; Stamp"/>` : `<div style="height:64px;"></div>`}
-      <div class="sig-underline">
-        <div class="sig-name">${safe(doctorName)}</div>
-        ${quals ? `<div class="sig-qual">${safe(quals)}</div>` : ""}
-        <div class="sig-qual">${safe(specialty)}</div>
-        ${regNo ? `<div class="sig-reg">Reg. No.: ${safe(regNo)}</div>` : ""}
-      </div>
-    </div>
-  </div>
+  ${sigFooter}
 </div>`
     : "";
 
@@ -2872,6 +2877,11 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
     </td></tr>
   </thead>
 
+  <!-- FOOTER — same on every print page via tfoot -->
+  <tfoot>
+    <tr><td class="pt-f">${sigFooter}</td></tr>
+  </tfoot>
+
   <!-- CONTENT — all sections flow here across pages -->
   <tbody>
     <tr><td class="pt-b">
@@ -2908,19 +2918,6 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
         <div class="co-name">Imperfectly Tech Pvt. Ltd.</div>
         <div class="co-sub">C-140, Sector 2, Palam Vihar, Gurugram, Haryana 122017 &nbsp;&middot;&nbsp; +91 8448073838 &nbsp;&middot;&nbsp; hello@imperfectly.co &nbsp;&middot;&nbsp; www.imperfectly.co</div>
       </div>
-
-      ${rfItems.length === 0 ? `
-      <div class="footer">
-        <div class="sig-box">
-          ${stampSrc ? `<img src="${stampSrc}" class="sig-img" alt="Signature &amp; Stamp"/>` : `<div style="height:64px;"></div>`}
-          <div class="sig-underline">
-            <div class="sig-name">${safe(doctorName)}</div>
-            ${quals ? `<div class="sig-qual">${safe(quals)}</div>` : ""}
-            <div class="sig-qual">${safe(specialty)}</div>
-            ${regNo ? `<div class="sig-reg">Reg. No.: ${safe(regNo)}</div>` : ""}
-          </div>
-        </div>
-      </div>` : ""}
     </td></tr>
   </tbody>
 </table>
