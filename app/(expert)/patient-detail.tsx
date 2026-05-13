@@ -2428,7 +2428,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
             {/* Reports list — eRx style cards */}
             {reports.length > 0 && (
               <View style={{ marginTop: 12, gap: 8 }}>
-                {reports.map(r => (
+                {reports.map((r, idx) => (
                   <TouchableOpacity
                     key={r.id}
                     style={rx.rxCard}
@@ -2440,6 +2440,11 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 }}>
                           <Ionicons name="document-text-outline" size={14} color={Colors.primary} />
                           <Text style={rx.rxCardType}>{r.title || "Case Report"}</Text>
+                        </View>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 2 }}>
+                          <Text style={[rx.rxCardDate, { fontWeight: "600", color: "#333" }]}>{patient?.name}</Text>
+                          <Text style={{ fontSize: 10, color: "#aaa" }}>•</Text>
+                          <Text style={[rx.rxCardDate, { color: Colors.primary }]}>Report #{reports.length - idx}</Text>
                         </View>
                         <Text style={rx.rxCardDate}>{r.reportDate}</Text>
                       </View>
