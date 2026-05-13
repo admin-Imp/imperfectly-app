@@ -51,6 +51,16 @@ type RxItem = {
   notificationHistory: NotificationRecord[];
 };
 
+type WebShareData = { files?: File[]; title?: string; text?: string; url?: string };
+interface WebNavigatorWithShare extends Navigator {
+  share(data?: WebShareData): Promise<void>;
+  canShare(data?: WebShareData): boolean;
+}
+function hasWebShare(nav: Navigator): nav is WebNavigatorWithShare {
+  return "share" in nav && typeof (nav as Record<string, unknown>).share === "function"
+    && "canShare" in nav && typeof (nav as Record<string, unknown>).canShare === "function";
+}
+
 function parseJson(v: string | null | undefined): any {
   try { return v ? JSON.parse(v) : null; } catch { return null; }
 }
@@ -78,7 +88,7 @@ function DetailRow({ label, value }: { label: string; value?: string | null }) {
 async function generatePrescriptionPdf(
   item: RxItem,
   mode: "view" | "download" = "view",
-  onHtml?: (html: string) => void,
+  onHtml?: (html: string) => void | Promise<void>,
 ): Promise<void> {
   const parseJ = (v: string | null | undefined) => { try { return v ? JSON.parse(v) : null; } catch { return null; } };
   const vitals = parseJ(item.vitals);
@@ -284,7 +294,7 @@ table.mt tr.alt td{background-color:#f9f9f9 !important;}
       document.body.appendChild(a); a.click();
       document.body.removeChild(a); URL.revokeObjectURL(url);
     } else if (onHtml) {
-      onHtml(html);
+      await onHtml(html);
     }
   } else {
     const { uri } = await Print.printToFileAsync({ html, base64: false });
@@ -396,6 +406,7 @@ export default function PrescriptionsScreen() {
   const [selectedRx, setSelectedRx] = useState<RxItem | null>(null);
   const [viewingId, setViewingId] = useState<number | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [sharingId, setSharingId] = useState<number | null>(null);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
 
   const { data: rxList = [], isLoading, isError, refetch } = useQuery<RxItem[]>({
@@ -441,6 +452,40 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
       if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not download prescription.");
     } finally {
       setDownloadingId(null);
+    }
+  };
+
+  const handleShare = async (item: RxItem) => {
+    if (sharingId) return;
+    setSharingId(item.id);
+    try {
+      if (Platform.OS === "web") {
+        await generatePrescriptionPdf(item, "view", async (html) => {
+          const rxYear = new Date(item.createdAt).getFullYear();
+          const rxNo = `IMP-${rxYear}-${String(item.id).padStart(4, "0")}`;
+          const blob = new Blob([html], { type: "text/html" });
+          if (typeof navigator !== "undefined" && hasWebShare(navigator)) {
+            try {
+              const file = new File([blob], `prescription-${rxNo}.html`, { type: "text/html" });
+              if (navigator.canShare({ files: [file] })) {
+                await navigator.share({ files: [file], title: `Prescription ${rxNo}`, text: "My prescription from Imperfectly" });
+                return;
+              }
+            } catch { /* fall through to download */ }
+          }
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url; a.download = `prescription-${rxNo}.html`;
+          document.body.appendChild(a); a.click();
+          document.body.removeChild(a); URL.revokeObjectURL(url);
+        });
+      } else {
+        await generatePrescriptionPdf(item, "view");
+      }
+    } catch (e: any) {
+      if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not share prescription.");
+    } finally {
+      setSharingId(null);
     }
   };
 
@@ -545,6 +590,18 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
                     <Text style={styles.footerBtnText}>{viewingId === item.id ? "Loading…" : "View"}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
+                    style={styles.footerBtnShare}
+                    onPress={() => handleShare(item)}
+                    disabled={sharingId === item.id}
+                    activeOpacity={0.75}
+                    testID={`rx-share-${item.id}`}
+                  >
+                    {sharingId === item.id
+                      ? <ActivityIndicator size={13} color={Colors.primary} />
+                      : <Ionicons name="share-social-outline" size={13} color={Colors.primary} />}
+                    <Text style={styles.footerBtnText}>{sharingId === item.id ? "Sharing…" : "Share"}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
                     style={styles.footerBtnSolid}
                     onPress={() => handleDownload(item)}
                     disabled={downloadingId === item.id}
@@ -619,6 +676,7 @@ const styles = StyleSheet.create({
   rxCardFooterActions: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: Colors.borderLight, marginTop: 4 },
   footerBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 9, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primary + "10" },
   footerBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  footerBtnShare: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 9, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primary + "10" },
   footerBtnSolid: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 9, borderRadius: 10, backgroundColor: Colors.primary },
   footerBtnSolidText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
