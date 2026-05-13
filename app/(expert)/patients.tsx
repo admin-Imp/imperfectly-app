@@ -633,12 +633,10 @@ export default function ExpertPatients() {
 
           {isAssigned ? (
             <View style={styles.assignBadge}>
-              <Ionicons name="shield-checkmark-outline" size={11} color={Colors.primary} />
               <Text style={styles.assignBadgeText}>{assignerName}</Text>
             </View>
           ) : (
             <View style={styles.selfBadge}>
-              <Ionicons name="person-add-outline" size={11} color="#2E7D32" />
               <Text style={styles.selfBadgeText}>Self Registered</Text>
             </View>
           )}
