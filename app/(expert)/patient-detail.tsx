@@ -2333,6 +2333,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
   const [generatingPdfId, setGeneratingPdfId] = useState<number | null>(null);
   const [downloadingPdfId, setDownloadingPdfId] = useState<number | null>(null);
   const [approvingId, setApprovingId] = useState<number | null>(null);
+  const [submittingId, setSubmittingId] = useState<number | null>(null);
   const [crPdfPreviewUrl, setCrPdfPreviewUrl] = useState<string | null>(null);
   const unlocked = !!patient?.caseReportsUnlocked;
 
@@ -2376,6 +2377,19 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
       Alert.alert("Error", e?.message || "Could not approve report.");
     } finally {
       setApprovingId(null);
+    }
+  };
+
+  const handleSubmit = async (r: CaseReport) => {
+    if (submittingId) return;
+    setSubmittingId(r.id);
+    try {
+      await apiRequest("PATCH", `/api/expert/private-patients/${patient?.id}/case-reports/${r.id}`, { status: "submitted" });
+      onReportSaved();
+    } catch (e: any) {
+      Alert.alert("Error", e?.message || "Could not submit report.");
+    } finally {
+      setSubmittingId(null);
     }
   };
 
@@ -2535,70 +2549,53 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
               <View style={{ marginTop: 12, gap: 8 }}>
                 {reports.map((r, idx) => (
                   <View key={r.id} style={rx.rxCard}>
-                    {/* Card header — info row */}
+                    {/* Card header — info row + status pill */}
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 }}>
                       <Ionicons name="document-text-outline" size={14} color={Colors.primary} />
                       <Text style={[rx.rxCardType, { fontWeight: "600", color: "#333" }]}>{patient?.name}</Text>
                       <Text style={{ fontSize: 11, color: "#aaa" }}>·</Text>
                       <Text style={[rx.rxCardType, { color: Colors.primary }]}>Report #{reports.length - idx}</Text>
+                      <View style={{ flex: 1 }} />
+                      <View style={[
+                        { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, borderWidth: 1 },
+                        r.status === "draft"     && { backgroundColor: "#FFF8E1", borderColor: "#F9A825" },
+                        r.status === "submitted" && { backgroundColor: "#E3F2FD", borderColor: "#1565C0" },
+                        r.status === "approved"  && { backgroundColor: "#edfaf3", borderColor: "#34c47c" },
+                      ]}>
+                        <Text style={[
+                          { fontSize: 10, fontFamily: "Inter_600SemiBold" },
+                          r.status === "draft"     && { color: "#F9A825" },
+                          r.status === "submitted" && { color: "#1565C0" },
+                          r.status === "approved"  && { color: "#1c7c47" },
+                        ]}>
+                          {r.status === "draft" ? "Draft" : r.status === "submitted" ? "Submitted" : "Approved"}
+                        </Text>
+                      </View>
                     </View>
                     <Text style={[rx.rxCardDate, { marginBottom: 10 }]}>{r.reportDate}</Text>
 
-                    {/* Card footer — all buttons in one row */}
-                    <View style={{ flexDirection: "row", gap: 8, borderTopWidth: 1, borderTopColor: "#f0f0f0", paddingTop: 10 }}>
-                      {(r.status === "submitted" || r.status === "approved") ? (
-                        <>
-                          <TouchableOpacity
-                            style={[rx.rxViewPdfBtn, { flex: 1, justifyContent: "center" }]}
-                            onPress={() => handleViewPdf(r)}
-                            activeOpacity={0.75}
-                            disabled={generatingPdfId === r.id}
-                          >
-                            {generatingPdfId === r.id
-                              ? <ActivityIndicator size={14} color={Colors.primary} />
-                              : <Ionicons name="eye-outline" size={13} color={Colors.primary} />}
-                            <Text style={rx.rxViewPdfBtnText}>
-                              {generatingPdfId === r.id ? "Generating…" : "View PDF"}
-                            </Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={[rx.rxViewPdfBtn, { flex: 1, justifyContent: "center" }]}
-                            onPress={() => handleDownloadPdf(r)}
-                            activeOpacity={0.75}
-                            disabled={downloadingPdfId === r.id}
-                          >
-                            {downloadingPdfId === r.id
-                              ? <ActivityIndicator size={14} color={Colors.primary} />
-                              : <Ionicons name="download-outline" size={13} color={Colors.primary} />}
-                            <Text style={rx.rxViewPdfBtnText}>
-                              {downloadingPdfId === r.id ? "Saving…" : "Download"}
-                            </Text>
-                          </TouchableOpacity>
-                          {r.status === "submitted" && (
-                            <TouchableOpacity
-                              style={[rx.rxViewPdfBtn, { flex: 1, justifyContent: "center", backgroundColor: "#edfaf3", borderColor: "#34c47c" }]}
-                              onPress={() => handleApprove(r)}
-                              activeOpacity={0.75}
-                              disabled={approvingId === r.id}
-                            >
-                              {approvingId === r.id
-                                ? <ActivityIndicator size={14} color="#34c47c" />
-                                : <Ionicons name="checkmark-circle-outline" size={13} color="#34c47c" />}
-                              <Text style={[rx.rxViewPdfBtnText, { color: "#34c47c" }]}>
-                                {approvingId === r.id ? "Approving…" : "Approve"}
-                              </Text>
-                            </TouchableOpacity>
-                          )}
-                          {r.status === "approved" && (
-                            <View style={[rx.rxViewPdfBtn, { flex: 1, justifyContent: "center", backgroundColor: "#edfaf3", borderColor: "#34c47c" }]}>
-                              <Ionicons name="checkmark-circle" size={13} color="#34c47c" />
-                              <Text style={[rx.rxViewPdfBtnText, { color: "#34c47c" }]}>Approved</Text>
-                            </View>
-                          )}
-                        </>
-                      ) : (
+                    {/* Card footer — buttons per status */}
+                    <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap", borderTopWidth: 1, borderTopColor: "#f0f0f0", paddingTop: 10 }}>
+
+                      {/* ── View PDF (draft + submitted + approved) ── */}
+                      <TouchableOpacity
+                        style={[rx.rxViewPdfBtn, { flex: 1, minWidth: 90, justifyContent: "center" }]}
+                        onPress={() => handleViewPdf(r)}
+                        activeOpacity={0.75}
+                        disabled={generatingPdfId === r.id}
+                      >
+                        {generatingPdfId === r.id
+                          ? <ActivityIndicator size={14} color={Colors.primary} />
+                          : <Ionicons name="eye-outline" size={13} color={Colors.primary} />}
+                        <Text style={rx.rxViewPdfBtnText}>
+                          {generatingPdfId === r.id ? "Generating…" : "View PDF"}
+                        </Text>
+                      </TouchableOpacity>
+
+                      {/* ── Edit (draft + submitted only) ── */}
+                      {(r.status === "draft" || r.status === "submitted") && (
                         <TouchableOpacity
-                          style={[rx.rxEditBtn, { flex: 1, justifyContent: "center" }]}
+                          style={[rx.rxEditBtn, { flex: 1, minWidth: 90, justifyContent: "center" }]}
                           onPress={() => handleEdit(r)}
                           activeOpacity={0.75}
                         >
@@ -2606,6 +2603,58 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
                           <Text style={rx.rxViewPdfBtnText}>Edit</Text>
                         </TouchableOpacity>
                       )}
+
+                      {/* ── Download (approved only) ── */}
+                      {r.status === "approved" && (
+                        <TouchableOpacity
+                          style={[rx.rxViewPdfBtn, { flex: 1, minWidth: 90, justifyContent: "center" }]}
+                          onPress={() => handleDownloadPdf(r)}
+                          activeOpacity={0.75}
+                          disabled={downloadingPdfId === r.id}
+                        >
+                          {downloadingPdfId === r.id
+                            ? <ActivityIndicator size={14} color={Colors.primary} />
+                            : <Ionicons name="download-outline" size={13} color={Colors.primary} />}
+                          <Text style={rx.rxViewPdfBtnText}>
+                            {downloadingPdfId === r.id ? "Saving…" : "Download"}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+
+                      {/* ── Submit (draft only) ── */}
+                      {r.status === "draft" && (
+                        <TouchableOpacity
+                          style={[rx.rxViewPdfBtn, { flex: 1, minWidth: 90, justifyContent: "center", backgroundColor: "#FFF3E0", borderColor: Colors.primary }]}
+                          onPress={() => handleSubmit(r)}
+                          activeOpacity={0.75}
+                          disabled={submittingId === r.id}
+                        >
+                          {submittingId === r.id
+                            ? <ActivityIndicator size={14} color={Colors.primary} />
+                            : <Ionicons name="send-outline" size={13} color={Colors.primary} />}
+                          <Text style={[rx.rxViewPdfBtnText, { color: Colors.primary }]}>
+                            {submittingId === r.id ? "Submitting…" : "Submit"}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+
+                      {/* ── Approve (submitted only) ── */}
+                      {r.status === "submitted" && (
+                        <TouchableOpacity
+                          style={[rx.rxViewPdfBtn, { flex: 1, minWidth: 90, justifyContent: "center", backgroundColor: "#edfaf3", borderColor: "#34c47c" }]}
+                          onPress={() => handleApprove(r)}
+                          activeOpacity={0.75}
+                          disabled={approvingId === r.id}
+                        >
+                          {approvingId === r.id
+                            ? <ActivityIndicator size={14} color="#34c47c" />
+                            : <Ionicons name="checkmark-circle-outline" size={13} color="#34c47c" />}
+                          <Text style={[rx.rxViewPdfBtnText, { color: "#34c47c" }]}>
+                            {approvingId === r.id ? "Approving…" : "Approve"}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+
                     </View>
                   </View>
                 ))}
