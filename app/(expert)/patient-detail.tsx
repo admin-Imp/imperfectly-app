@@ -5723,17 +5723,17 @@ function ExpertPackageTab({ patient }: { patient: PrivatePatient }) {
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: patientActive ? Colors.textPrimary : "#999" }}>{ph.name}</Text>
-                      {!!ph.description && (
+                      {patientActive && !!ph.description && (
                         <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 3, lineHeight: 17 }}>{ph.description}</Text>
                       )}
                       {!!ph.price && (
-                        <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary, marginTop: 3 }}>₹{Number(ph.price).toLocaleString()}</Text>
+                        <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: patientActive ? Colors.primary : "#BBB", marginTop: 3 }}>₹{Number(ph.price).toLocaleString()}</Text>
                       )}
                     </View>
                   </View>
 
-                  {/* Session cards grid */}
-                  {sessionCards.length > 0 && (
+                  {/* Session cards grid — only when active */}
+                  {patientActive && sessionCards.length > 0 && (
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12, marginLeft: 36 }}>
                       {sessionCards.map((card, ci) => (
                         <View key={ci} style={{ width: 72, height: 72, borderRadius: 12, backgroundColor: patientActive ? "#FFF8F5" : "#F9F9F9", borderWidth: 1.5, borderColor: patientActive ? Colors.primary + "50" : "#E8E8E8", alignItems: "center", justifyContent: "center", padding: 6 }}>
