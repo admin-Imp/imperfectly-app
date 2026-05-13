@@ -2555,50 +2555,50 @@ function PatientPackagePortalTab({ user }: { user: any }) {
           {/* Phases */}
           {(a.phases || []).map((ph: any, pi: number) => {
             const patientActive = ph.patient_is_active !== false;
-            const patientLocked = ph.patient_is_locked === true;
-            const totalSessions = (ph.sessions || []).reduce((s: number, x: any) => s + (x.session_count || x.sessionCount || 0), 0);
+            // Build flat list of individual session cards
+            const sessionCards: { type: string; index: number }[] = [];
+            (ph.sessions || []).forEach((s: any) => {
+              const count = s.session_count || s.sessionCount || 0;
+              const type = s.session_type || s.sessionType || "Session";
+              for (let i = 0; i < count; i++) sessionCards.push({ type, index: i + 1 });
+            });
             return (
               <View key={ph.id} style={{ padding: 14, borderTopWidth: 1, borderTopColor: "#F5F5F5" }}>
-                <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
-                  {/* Phase number badge */}
+                {/* Phase header row */}
+                <View style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 10 }}>
                   <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: patientActive ? Colors.primary + "18" : "#F0F0F0", alignItems: "center", justifyContent: "center", marginRight: 10, marginTop: 1 }}>
                     <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: patientActive ? Colors.primary : "#BBB" }}>{pi + 1}</Text>
                   </View>
                   <View style={{ flex: 1 }}>
-                    {/* Phase name + status badges */}
-                    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 4 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 4 }}>
                       <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: patientActive ? "#1A1A1A" : "#999", flexShrink: 1 }}>{ph.name}</Text>
                       <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 20, backgroundColor: patientActive ? "#E8F5E9" : "#F5F5F5" }}>
                         <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: patientActive ? "#2E7D32" : "#999" }}>
                           {patientActive ? "Active" : "Inactive"}
                         </Text>
                       </View>
-                      {patientLocked && (
-                        <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 20, backgroundColor: "#FFEBEE", flexDirection: "row", alignItems: "center", gap: 3 }}>
-                          <Ionicons name="lock-closed" size={10} color="#C62828" />
-                          <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: "#C62828" }}>Locked</Text>
-                        </View>
-                      )}
                     </View>
                     {!!ph.description && (
                       <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "#666", lineHeight: 18, marginBottom: 4 }}>{ph.description}</Text>
                     )}
                     {!!ph.price && (
-                      <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary, marginBottom: 6 }}>₹{Number(ph.price).toLocaleString()}</Text>
-                    )}
-                    {totalSessions > 0 && (
-                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                        {(ph.sessions || []).map((s: any, si: number) => (
-                          <View key={si} style={{ paddingHorizontal: 8, paddingVertical: 3, backgroundColor: "#FFF0E6", borderRadius: 8, borderWidth: 1, borderColor: "#FFCBA4" }}>
-                            <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#E55A1B" }}>
-                              {s.session_type || s.sessionType} × {s.session_count || s.sessionCount}
-                            </Text>
-                          </View>
-                        ))}
-                      </View>
+                      <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary }}>{`₹${Number(ph.price).toLocaleString()}`}</Text>
                     )}
                   </View>
                 </View>
+
+                {/* Session cards grid */}
+                {sessionCards.length > 0 && (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginLeft: 38 }}>
+                    {sessionCards.map((card, ci) => (
+                      <View key={ci} style={{ width: 72, height: 72, borderRadius: 12, backgroundColor: patientActive ? "#FFF8F5" : "#F9F9F9", borderWidth: 1.5, borderColor: patientActive ? Colors.primary + "50" : "#E8E8E8", alignItems: "center", justifyContent: "center", padding: 6 }}>
+                        <Ionicons name="calendar-outline" size={20} color={patientActive ? Colors.primary : "#BBB"} />
+                        <Text style={{ fontSize: 9, fontFamily: "Inter_600SemiBold", color: patientActive ? Colors.primary : "#BBB", marginTop: 4, textAlign: "center" }} numberOfLines={2}>{card.type}</Text>
+                        <Text style={{ fontSize: 9, fontFamily: "Inter_400Regular", color: patientActive ? "#888" : "#CCC" }}>#{card.index}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
               </View>
             );
           })}
