@@ -359,33 +359,6 @@ export function notifyPrescriptionSubmitted(args: {
       const doctor = await storage.getDoctorById(args.doctorId);
       const expertName = doctor?.name || "Your Expert";
 
-      if (patient.linkedUserId) {
-        const tokens = await storage.getUserPushTokens(patient.linkedUserId);
-        if (tokens.length > 0) {
-          const messages = tokens.map((to) => ({
-            to,
-            title: "New Prescription Ready",
-            body: `${expertName} has submitted a prescription for you.`,
-            data: {
-              type: "prescription-submitted",
-              prescriptionId: args.prescriptionId,
-              deepLink: "/(tabs)/prescriptions",
-            },
-            sound: "default" as const,
-            priority: "high" as const,
-            channelId: "prescriptions",
-          }));
-          const pushResult = await sendExpoPushMessages(messages).catch((err: unknown) => {
-            const msg = err instanceof Error ? err.message : String(err);
-            console.error(`[push:prescription-submitted] send threw: ${msg}`);
-            return { ok: false as const, error: msg };
-          });
-          if (!pushResult.ok) {
-            console.error(`[push:prescription-submitted] delivery failed: ${(pushResult as { ok: false; error?: string }).error ?? "unknown"}`);
-          }
-        }
-      }
-
       if (!patient.email) return { ok: false, skipped: true } as const;
 
       const date = args.createdAt.toLocaleDateString("en-IN", {
@@ -414,6 +387,35 @@ export function notifyPrescriptionSubmitted(args: {
       if (result.ok) {
         await storage.markPrescriptionNotified(args.prescriptionId);
         await storage.logPrescriptionNotification(args.prescriptionId, patient.email);
+
+        if (patient.linkedUserId) {
+          const tokens = await storage.getUserPushTokens(patient.linkedUserId);
+          if (tokens.length > 0) {
+            const messages = tokens.map((to) => ({
+              to,
+              title: "New Prescription Ready",
+              body: "Your expert has submitted a new prescription for you.",
+              data: {
+                type: "prescription-submitted",
+                prescriptionId: args.prescriptionId,
+                deepLink: "/(tabs)/prescriptions",
+              },
+              sound: "default" as const,
+              priority: "high" as const,
+              channelId: "prescriptions",
+            }));
+            const pushResult = await sendExpoPushMessages(messages).catch((err: unknown) => {
+              const msg = err instanceof Error ? err.message : String(err);
+              console.error(`[push:prescription-submitted] send threw: ${msg}`);
+              return { ok: false as const, error: msg };
+            });
+            if (!pushResult.ok) {
+              console.error(`[push:prescription-submitted] delivery failed: ${(pushResult as { ok: false; error?: string }).error ?? "unknown"}`);
+            } else {
+              console.log(`[push:prescription-submitted] sent ${pushResult.delivered}/${tokens.length} for patient ${patient.linkedUserId}`);
+            }
+          }
+        }
       }
       return result;
     })(),
