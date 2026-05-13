@@ -365,7 +365,7 @@ export const medicalRecords = pgTable("medical_records", {
   userId: varchar("user_id").notNull().references(() => users.id),
   title: text("title").notNull(),
   fileType: text("file_type").notNull(),
-  fileData: text("file_data").notNull(),
+  fileUrl: text("file_url").notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
@@ -479,7 +479,7 @@ export const worksheets = pgTable("worksheets", {
   description: text("description").notNull().default(""),
   fileName: text("file_name").notNull(),
   fileType: text("file_type").notNull(),
-  fileData: text("file_data").notNull(),
+  fileUrl: text("file_url").notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

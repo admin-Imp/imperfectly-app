@@ -8,7 +8,7 @@ import { db } from "./db";
 import { sql } from "drizzle-orm";
 import * as fs from "fs";
 import * as path from "path";
-import { uploadPrivateFile, isCloudEnabled } from "./lib/objectStorage";
+import { uploadPrivateFile, uploadPublicSubdirFile, isCloudEnabled } from "./lib/objectStorage";
 
 const app = express();
 const log = console.log;
@@ -269,6 +269,163 @@ function setupErrorHandler(app: express.Application) {
   setupWellKnown(app);
 
   configureExpoAndLanding(app);
+
+  // ── worksheets: migrate file_data → file_url ─────────────────────────────
+  try {
+    interface WsBackfillRow { id: number; file_name: string; file_type: string; file_data: string; }
+    interface CountRow { cnt: string | number; }
+
+    await db.execute(sql`
+      ALTER TABLE worksheets ADD COLUMN IF NOT EXISTS file_url TEXT
+    `);
+
+    const wsColCheck = await db.execute(sql`
+      SELECT 1 FROM information_schema.columns
+      WHERE table_name = 'worksheets' AND column_name = 'file_data' LIMIT 1
+    `);
+    if (wsColCheck.rows.length > 0) {
+      const pending = await db.execute(sql`
+        SELECT id, file_name, file_type, file_data FROM worksheets
+        WHERE file_url IS NULL AND file_data IS NOT NULL
+      `);
+      const rows = pending.rows as WsBackfillRow[];
+      let failCount = 0;
+      if (rows.length > 0) {
+        log(`[migrate] backfilling ${rows.length} worksheets rows to disk`);
+        const wsDir = path.join(process.cwd(), "uploads", "worksheets");
+        fs.mkdirSync(wsDir, { recursive: true });
+        for (const row of rows) {
+          try {
+            const ext = String(row.file_name ?? "bin").split(".").pop() ?? "bin";
+            const safeExt = ext.replace(/[^a-z0-9]/gi, "").slice(0, 10);
+            const diskName = `ws_migrated_${row.id}.${safeExt}`;
+            const raw: string = row.file_data ?? "";
+            const rawBase64 = raw.includes(",") ? raw.split(",")[1] : raw;
+            const fileBuffer = Buffer.from(rawBase64, "base64");
+            const fileUrl = await uploadPublicSubdirFile("worksheets", diskName, fileBuffer, row.file_type ?? "application/octet-stream");
+            await db.execute(sql`UPDATE worksheets SET file_url = ${fileUrl} WHERE id = ${row.id}`);
+          } catch (rowErr: unknown) {
+            failCount++;
+            log(`[migrate] failed to migrate worksheet row ${row.id}:`, rowErr instanceof Error ? rowErr.message : rowErr);
+          }
+        }
+        log("[migrate] worksheets backfill complete");
+      }
+      if (failCount === 0) {
+        const remaining = await db.execute(sql`SELECT COUNT(*) AS cnt FROM worksheets WHERE file_url IS NULL`);
+        const cnt = Number((remaining.rows[0] as CountRow).cnt ?? 0);
+        if (cnt === 0) {
+          await db.execute(sql`ALTER TABLE worksheets DROP COLUMN IF EXISTS file_data`);
+          await db.execute(sql`ALTER TABLE worksheets ALTER COLUMN file_url SET NOT NULL`);
+          log("[migrate] worksheets.file_data dropped; file_url set NOT NULL");
+        } else {
+          log(`[migrate] WARNING: ${cnt} worksheet rows still have no file_url — skipping file_data drop`);
+        }
+      } else {
+        log(`[migrate] WARNING: ${failCount} worksheet rows failed backfill — retaining file_data column for retry`);
+      }
+    }
+    log("[migrate] worksheets.file_url ready");
+  } catch (e: unknown) {
+    log("[migrate] worksheets migration error:", e instanceof Error ? e.message : e);
+  }
+
+  // ── medical_records: migrate file_data → file_url ────────────────────────
+  try {
+    interface MrBackfillRow { id: number; user_id: string; file_type: string; file_data: string; }
+    interface CountRow { cnt: string | number; }
+
+    await db.execute(sql`
+      ALTER TABLE medical_records ADD COLUMN IF NOT EXISTS file_url TEXT
+    `);
+
+    const mrColCheck = await db.execute(sql`
+      SELECT 1 FROM information_schema.columns
+      WHERE table_name = 'medical_records' AND column_name = 'file_data' LIMIT 1
+    `);
+    if (mrColCheck.rows.length > 0) {
+      const pending = await db.execute(sql`
+        SELECT id, user_id, file_type, file_data FROM medical_records
+        WHERE file_url IS NULL AND file_data IS NOT NULL
+      `);
+      const rows = pending.rows as MrBackfillRow[];
+      let failCount = 0;
+      if (rows.length > 0) {
+        log(`[migrate] backfilling ${rows.length} medical_records rows to private storage`);
+        const privateDir = path.join(process.cwd(), "private-docs");
+        if (!isCloudEnabled) fs.mkdirSync(privateDir, { recursive: true });
+        for (const row of rows) {
+          try {
+            const extMap: Record<string, string> = { "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg" };
+            const ext = extMap[row.file_type] ?? "bin";
+            const diskName = `mr_migrated_${row.id}.${ext}`;
+            const raw: string = row.file_data ?? "";
+            const rawBase64 = raw.includes(",") ? raw.split(",")[1] : raw;
+            const fileBuffer = Buffer.from(rawBase64, "base64");
+            const fileUrl = await uploadPrivateFile(diskName, fileBuffer, row.file_type ?? "application/octet-stream");
+            await db.execute(sql`UPDATE medical_records SET file_url = ${fileUrl} WHERE id = ${row.id}`);
+          } catch (rowErr: unknown) {
+            failCount++;
+            log(`[migrate] failed to migrate medical_record row ${row.id}:`, rowErr instanceof Error ? rowErr.message : rowErr);
+          }
+        }
+        log("[migrate] medical_records backfill complete");
+      }
+      if (failCount === 0) {
+        const remaining = await db.execute(sql`SELECT COUNT(*) AS cnt FROM medical_records WHERE file_url IS NULL`);
+        const cnt = Number((remaining.rows[0] as CountRow).cnt ?? 0);
+        if (cnt === 0) {
+          await db.execute(sql`ALTER TABLE medical_records DROP COLUMN IF EXISTS file_data`);
+          await db.execute(sql`ALTER TABLE medical_records ALTER COLUMN file_url SET NOT NULL`);
+          log("[migrate] medical_records.file_data dropped; file_url set NOT NULL");
+        } else {
+          log(`[migrate] WARNING: ${cnt} medical_record rows still have no file_url — skipping file_data drop`);
+        }
+      } else {
+        log(`[migrate] WARNING: ${failCount} medical_record rows failed backfill — retaining file_data column for retry`);
+      }
+    }
+
+    // Relocate any rows that were inadvertently stored under the public
+    // uploads/medical-records/ path to private storage instead.
+    interface MrRelocateRow { id: number; file_url: string; file_type: string; }
+    const publicMrResult = await db.execute(sql`
+      SELECT id, file_url, file_type FROM medical_records
+      WHERE file_url LIKE '/uploads/medical-records/%' OR file_url LIKE 'uploads/medical-records/%'
+    `);
+    const publicMrRows = publicMrResult.rows as MrRelocateRow[];
+    if (publicMrRows.length > 0) {
+      log(`[migrate] relocating ${publicMrRows.length} medical_records from public to private storage`);
+      if (!isCloudEnabled) {
+        const privateDir = path.join(process.cwd(), "private-docs");
+        fs.mkdirSync(privateDir, { recursive: true });
+      }
+      for (const row of publicMrRows) {
+        try {
+          const oldRelative = row.file_url.replace(/^\//, "");
+          const oldPath = path.join(process.cwd(), oldRelative);
+          const diskName = path.basename(oldPath);
+          let newUrl: string;
+          if (fs.existsSync(oldPath)) {
+            const fileBuffer = fs.readFileSync(oldPath);
+            newUrl = await uploadPrivateFile(diskName, fileBuffer, row.file_type ?? "application/octet-stream");
+            fs.unlinkSync(oldPath);
+          } else {
+            log(`[migrate] skipping missing public medical_record file for row ${row.id}: ${oldPath}`);
+            continue;
+          }
+          await db.execute(sql`UPDATE medical_records SET file_url = ${newUrl} WHERE id = ${row.id}`);
+        } catch (rowErr: unknown) {
+          log(`[migrate] failed to relocate medical_record row ${row.id}:`, rowErr instanceof Error ? rowErr.message : rowErr);
+        }
+      }
+      log("[migrate] medical_records public→private relocation complete");
+    }
+
+    log("[migrate] medical_records.file_url ready");
+  } catch (e: unknown) {
+    log("[migrate] medical_records migration error:", e instanceof Error ? e.message : e);
+  }
 
   // ── patient_documents: migrate file_data → file_url ──────────────────────
   // Must run before routes are registered so Drizzle's `file_url` column

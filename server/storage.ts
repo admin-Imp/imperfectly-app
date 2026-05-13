@@ -1817,7 +1817,7 @@ export const storage = {
   },
 
   async getMedicalRecords(userId: string) {
-    return db.select({ id: medicalRecords.id, userId: medicalRecords.userId, title: medicalRecords.title, fileType: medicalRecords.fileType, createdAt: medicalRecords.createdAt }).from(medicalRecords).where(eq(medicalRecords.userId, userId)).orderBy(desc(medicalRecords.createdAt));
+    return db.select({ id: medicalRecords.id, userId: medicalRecords.userId, title: medicalRecords.title, fileType: medicalRecords.fileType, fileUrl: medicalRecords.fileUrl, createdAt: medicalRecords.createdAt }).from(medicalRecords).where(eq(medicalRecords.userId, userId)).orderBy(desc(medicalRecords.createdAt));
   },
 
   async getMedicalRecordById(id: number) {
@@ -1825,7 +1825,7 @@ export const storage = {
     return rec;
   },
 
-  async createMedicalRecord(data: { userId: string; title: string; fileType: string; fileData: string }) {
+  async createMedicalRecord(data: { userId: string; title: string; fileType: string; fileUrl: string }) {
     const [rec] = await db.insert(medicalRecords).values(data).returning();
     return rec;
   },
@@ -2903,15 +2903,15 @@ export const storage = {
   },
 
   async createWorksheet(data: {
-    title: string; description: string; fileName: string; fileType: string; fileData: string;
+    title: string; description: string; fileName: string; fileType: string; fileUrl: string;
   }): Promise<Worksheet> {
     const [ws] = await db.insert(worksheets).values(data).returning();
     return ws;
   },
 
-  async getWorksheets(): Promise<Omit<Worksheet, "fileData">[]> {
+  async getWorksheets(): Promise<Omit<Worksheet, never>[]> {
     return db
-      .select({ id: worksheets.id, title: worksheets.title, description: worksheets.description, fileName: worksheets.fileName, fileType: worksheets.fileType, createdAt: worksheets.createdAt })
+      .select({ id: worksheets.id, title: worksheets.title, description: worksheets.description, fileName: worksheets.fileName, fileType: worksheets.fileType, fileUrl: worksheets.fileUrl, createdAt: worksheets.createdAt })
       .from(worksheets)
       .orderBy(desc(worksheets.createdAt));
   },

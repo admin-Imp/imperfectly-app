@@ -20,6 +20,7 @@ import {
   uploadPrivateFile,
   uploadPublicSubdirFile,
   resolveDownloadUrl,
+  deleteObject,
   isCloudEnabled,
 } from "./lib/objectStorage";
 import {
@@ -5381,11 +5382,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
       const ws = await storage.getWorksheetById(id);
       if (!ws) return res.status(404).json({ error: "Worksheet not found" });
-      const buffer = Buffer.from(ws.fileData, "base64");
+      const resolved = await resolveDownloadUrl(ws.fileUrl);
+      if (resolved.kind === "presigned" || resolved.kind === "redirect") {
+        return res.redirect(302, resolved.url);
+      }
+      if (!fs.existsSync(resolved.diskPath)) return res.status(404).json({ error: "File not found on disk" });
       res.set("Content-Type", ws.fileType);
       res.set("Content-Disposition", `attachment; filename="${ws.fileName}"`);
-      res.set("Content-Length", String(buffer.length));
-      res.send(buffer);
+      res.sendFile(resolved.diskPath);
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
@@ -5395,15 +5399,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!title || !fileName || !fileType || !fileData) {
         return res.status(400).json({ error: "title, fileName, fileType, fileData are required" });
       }
-      if (fileData.length > 34 * 1024 * 1024) {
+      const rawBase64 = fileData.includes(",") ? fileData.split(",")[1] : fileData;
+      const fileBuffer = Buffer.from(rawBase64, "base64");
+      if (fileBuffer.length > 25 * 1024 * 1024) {
         return res.status(400).json({ error: "File too large (max 25 MB)" });
       }
       const allowed = ["application/pdf", "image/png", "image/jpeg", "image/jpg", "image/x-png"];
       if (!allowed.includes(fileType)) {
         return res.status(400).json({ error: "Only PDF, PNG and JPEG are allowed" });
       }
-      const ws = await storage.createWorksheet({ title, description: description || "", fileName, fileType: fileType === "image/x-png" ? "image/png" : fileType, fileData });
-      res.status(201).json({ id: ws.id, title: ws.title, description: ws.description, fileName: ws.fileName, fileType: ws.fileType, createdAt: ws.createdAt });
+      const normalizedType = fileType === "image/x-png" ? "image/png" : fileType;
+      const extMap: Record<string, string> = { "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/x-png": "png" };
+      const ext = extMap[fileType] ?? "bin";
+      const diskName = `ws_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const fileUrl = await uploadPublicSubdirFile("worksheets", diskName, fileBuffer, normalizedType);
+      const ws = await storage.createWorksheet({ title, description: description || "", fileName, fileType: normalizedType, fileUrl });
+      res.status(201).json({ id: ws.id, title: ws.title, description: ws.description, fileName: ws.fileName, fileType: ws.fileType, fileUrl: ws.fileUrl, createdAt: ws.createdAt });
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
@@ -5411,6 +5422,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const id = parseInt(req.params.id, 10);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const ws = await storage.getWorksheetById(id);
+      if (ws) {
+        try {
+          if (ws.fileUrl.startsWith("s3:")) {
+            await deleteObject(ws.fileUrl.slice(3));
+          } else if (ws.fileUrl.startsWith("http://") || ws.fileUrl.startsWith("https://")) {
+            // Public cloud URL — extract the S3 key by finding uploads/worksheets/ segment
+            const match = ws.fileUrl.match(/uploads\/worksheets\/[^?#]+/);
+            if (match) await deleteObject(match[0]);
+          } else {
+            const resolved = await resolveDownloadUrl(ws.fileUrl);
+            if (resolved.kind === "local" && fs.existsSync(resolved.diskPath)) {
+              fs.unlinkSync(resolved.diskPath);
+            }
+          }
+        } catch { /* best-effort */ }
+      }
       await storage.deleteWorksheet(id);
       res.status(204).send();
     } catch (error: any) { res.status(500).json({ error: error.message }); }
@@ -5799,7 +5827,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
       const rec = await storage.getMedicalRecordById(parseInt(req.params.id));
       if (!rec || rec.userId !== userId) return res.status(404).json({ error: "Not found" });
-      res.json({ fileData: rec.fileData, fileType: rec.fileType, title: rec.title });
+      const resolved = await resolveDownloadUrl(rec.fileUrl);
+      if (resolved.kind === "presigned" || resolved.kind === "redirect") {
+        return res.redirect(302, resolved.url);
+      }
+      if (!fs.existsSync(resolved.diskPath)) return res.status(404).json({ error: "File not found on disk" });
+      res.set("Content-Type", rec.fileType);
+      res.set("Content-Disposition", `attachment; filename="${rec.title.replace(/[^a-z0-9._-]/gi, "_")}"`);
+      res.sendFile(resolved.diskPath);
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
@@ -5809,10 +5844,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
       const { title, fileType, fileData } = req.body;
       if (!title || !fileType || !fileData) return res.status(400).json({ error: "title, fileType, fileData required" });
-      if (fileData.length > 5 * 1024 * 1024) return res.status(400).json({ error: "File too large (max 5MB)" });
-      const rec = await storage.createMedicalRecord({ userId, title, fileType, fileData });
-      const { fileData: _, ...safe } = rec;
-      res.status(201).json(safe);
+      const rawBase64 = fileData.includes(",") ? fileData.split(",")[1] : fileData;
+      const fileBuffer = Buffer.from(rawBase64, "base64");
+      if (fileBuffer.length > 5 * 1024 * 1024) return res.status(400).json({ error: "File too large (max 5MB)" });
+      const extMap: Record<string, string> = { "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg" };
+      const ext = extMap[fileType] ?? "bin";
+      const diskName = `mr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const fileUrl = await uploadPrivateFile(diskName, fileBuffer, fileType);
+      const rec = await storage.createMedicalRecord({ userId, title, fileType, fileUrl });
+      res.status(201).json(rec);
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
@@ -5825,8 +5865,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { title } = req.body;
       if (!title) return res.status(400).json({ error: "title required" });
       const updated = await storage.updateMedicalRecord(parseInt(req.params.id), userId, title);
-      const { fileData: _, ...safe } = updated;
-      res.json(safe);
+      res.json(updated);
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
@@ -5836,6 +5875,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
       const rec = await storage.getMedicalRecordById(parseInt(req.params.id));
       if (!rec || rec.userId !== userId) return res.status(404).json({ error: "Not found" });
+      try {
+        if (rec.fileUrl.startsWith("s3:")) {
+          await deleteObject(rec.fileUrl.slice(3));
+        } else {
+          const resolved = await resolveDownloadUrl(rec.fileUrl);
+          if (resolved.kind === "local" && fs.existsSync(resolved.diskPath)) {
+            fs.unlinkSync(resolved.diskPath);
+          }
+        }
+      } catch { /* best-effort */ }
       await storage.deleteMedicalRecord(parseInt(req.params.id));
       res.status(204).send();
     } catch (error: any) { res.status(500).json({ error: error.message }); }
