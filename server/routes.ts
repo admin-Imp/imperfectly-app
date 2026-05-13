@@ -4384,6 +4384,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/admin/appointments", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { userId, doctorId, appointmentDate, appointmentTime, mode, notes, status } = req.body;
+      if (!userId || !appointmentDate || !appointmentTime || !mode) {
+        return res.status(400).json({ error: "userId, appointmentDate, appointmentTime, and mode are required" });
+      }
+      const appt = await db.transaction(async (tx) => {
+        const a = await storage.createAppointment({
+          userId: String(userId),
+          doctorId: doctorId ? parseInt(doctorId) : null,
+          appointmentDate: String(appointmentDate),
+          appointmentTime: String(appointmentTime),
+          mode: String(mode),
+          notes: notes ? String(notes) : null,
+          status: status || "Confirmed",
+          paymentStatus: "Paid",
+        }, tx);
+        await enqueueEvent("appointment.created", "appointment", String(a.id), {
+          id: a.id, userId: a.userId, doctorId: a.doctorId ?? null,
+          appointmentDate: a.appointmentDate, appointmentTime: a.appointmentTime,
+          mode: a.mode, status: a.status, paymentStatus: a.paymentStatus,
+          notes: a.notes ?? null, createdAt: (a.createdAt as Date | null)?.toISOString?.() ?? null,
+        }, tx);
+        return a;
+      });
+      res.status(201).json(appt);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.get("/api/admin/private-patients", adminAuth, async (_req: Request, res: Response) => {
     try {
       const expertPatients = await storage.getAllExpertPrivatePatients();
