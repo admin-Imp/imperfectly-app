@@ -22,6 +22,7 @@ import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
 import { getAuthToken } from "@/lib/auth-token";
 import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { QueryError } from "@/components/QueryError";
+import DocumentViewer, { type ViewerDoc } from "@/components/DocumentViewer";
 
 const LOCK_KEY = "portal_lock_password_v1";
 
@@ -1355,8 +1356,6 @@ type SharedWorksheetItem = {
   expertName: string;
 };
 
-type DocViewer = { title: string; url: string; isImage: boolean } | null;
-
 // ── HomeworkTab (patient portal) ─────────────────────────────────────────────
 function HomeworkTab({ user }: { user: any }) {
   const [submitting, setSubmitting] = useState<any | null>(null);
@@ -1801,7 +1800,7 @@ function PatientDocumentsTab() {
   const [downloadingWs, setDownloadingWs] = useState<number | null>(null);
   const [viewingDoc, setViewingDoc] = useState<number | null>(null);
   const [viewingWs, setViewingWs] = useState<number | null>(null);
-  const [viewer, setViewer] = useState<DocViewer>(null);
+  const [viewerDoc, setViewerDoc] = useState<ViewerDoc | null>(null);
 
   const { data: docs = [], isLoading: docsLoading } = useQuery<PatientDocItem[]>({
     queryKey: ["/api/patient/documents"],
@@ -1840,11 +1839,12 @@ function PatientDocumentsTab() {
       const cacheKey = `doc_view_${doc.id}.${doc.fileName.split(".").pop() ?? "bin"}`;
       const { uri, fileType, fileName } = await streamDocToLocalFile(doc.id, cacheKey, doc.fileType);
       if (Platform.OS === "web") {
-        setViewer({ title: doc.title, url: uri, isImage: fileType.startsWith("image/") });
-      } else if (fileType.startsWith("image/")) {
-        setViewer({ title: doc.title, url: uri, isImage: true });
+        const link = document.createElement("a");
+        link.href = uri; link.download = doc.fileName;
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        URL.revokeObjectURL(uri);
       } else {
-        await Linking.openURL(uri);
+        setViewerDoc({ uri, fileType, title: doc.title, fileName: fileName || doc.fileName });
       }
     } catch (e: any) {
       Alert.alert("Error", "Could not open file.");
@@ -1878,16 +1878,15 @@ function PatientDocumentsTab() {
     try {
       const url = new URL(`/api/worksheets/${ws.id}/download`, getApiUrl()).toString();
       if (Platform.OS === "web") {
-        setViewer({ title: ws.title, url, isImage: ws.fileType.startsWith("image/") });
+        const a = document.createElement("a");
+        a.href = url; a.download = ws.fileName; a.target = "_blank";
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
       } else {
         const ext = ws.fileName.split(".").pop() ?? "pdf";
         const localUri = `${FileSystem.cacheDirectory ?? ""}ws_view_${ws.id}.${ext}`;
-        const { uri } = await FileSystem.downloadAsync(url, localUri);
-        if (ws.fileType.startsWith("image/")) {
-          setViewer({ title: ws.title, url: uri, isImage: true });
-        } else {
-          await Linking.openURL(uri);
-        }
+        const token = getAuthToken();
+        const { uri } = await FileSystem.downloadAsync(url, localUri, token ? { headers: { Authorization: `Bearer ${token}` } } : {});
+        setViewerDoc({ uri, fileType: ws.fileType, title: ws.title, fileName: ws.fileName });
       }
     } catch (e: any) {
       Alert.alert("Error", "Could not open worksheet.");
@@ -1907,7 +1906,8 @@ function PatientDocumentsTab() {
       } else {
         const ext = ws.fileName.split(".").pop() ?? "pdf";
         const localUri = `${FileSystem.cacheDirectory ?? ""}ws_dl_${ws.id}.${ext}`;
-        const { uri } = await FileSystem.downloadAsync(url, localUri);
+        const token = getAuthToken();
+        const { uri } = await FileSystem.downloadAsync(url, localUri, token ? { headers: { Authorization: `Bearer ${token}` } } : {});
         await Sharing.shareAsync(uri, { mimeType: ws.fileType, dialogTitle: ws.title });
       }
     } catch (e: any) {
@@ -2052,41 +2052,7 @@ function PatientDocumentsTab() {
         )}
       </ScrollView>
 
-      {/* Viewer Modal */}
-      <Modal visible={!!viewer} animationType="slide" transparent={false} onRequestClose={() => setViewer(null)} statusBarTranslucent>
-        <View style={{ flex: 1, backgroundColor: "#000" }}>
-          <View style={{
-            flexDirection: "row", alignItems: "center", justifyContent: "space-between",
-            paddingTop: Platform.OS === "web" ? 67 : insets.top + 14,
-            paddingHorizontal: 16, paddingBottom: 14,
-            backgroundColor: "#111",
-          }}>
-            <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff", flex: 1 }} numberOfLines={1}>
-              {viewer?.title ?? ""}
-            </Text>
-            <TouchableOpacity onPress={() => setViewer(null)} activeOpacity={0.75}
-              style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: "#ffffff20", alignItems: "center", justifyContent: "center", marginLeft: 12 }}>
-              <Ionicons name="close" size={20} color="#fff" />
-            </TouchableOpacity>
-          </View>
-          {viewer?.isImage ? (
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#000" }}>
-              <Image
-                source={{ uri: viewer.url }}
-                style={{ width: "100%", height: "100%" }}
-                resizeMode="contain"
-              />
-            </View>
-          ) : Platform.OS === "web" && viewer ? (
-            // @ts-ignore
-            <iframe src={viewer.url} style={{ flex: 1, border: "none", width: "100%", height: "100%" }} title={viewer.title} />
-          ) : (
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ color: "#aaa", fontFamily: "Inter_400Regular", fontSize: 14 }}>Opening with system viewer…</Text>
-            </View>
-          )}
-        </View>
-      </Modal>
+      <DocumentViewer doc={viewerDoc} onClose={() => setViewerDoc(null)} />
     </>
   );
 }
