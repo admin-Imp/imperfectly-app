@@ -844,6 +844,62 @@ function buildCaseReportHtml(r: any): string {
   const sec = (label: string, val: string) => val
     ? `<div class="sec"><div class="sec-lbl">${label}</div><div class="sec-val">${val}</div></div>` : "";
 
+  const parseClinicalImpression = (raw: string | null | undefined): string => {
+    if (!raw) return "";
+    try {
+      const ci = JSON.parse(raw);
+      const lines: string[] = [];
+      if (ci.ciSeverity || ci.ciDuration || ci.ciFunctioningArea)
+        lines.push(`The patient presents with <strong>${s(ci.ciSeverity)}</strong> severity of symptoms`
+          + (ci.ciDuration ? `, <strong>${s(ci.ciDuration)}</strong> in duration` : "")
+          + (ci.ciFunctioningArea ? `. Primary area of functioning affected: <strong>${s(ci.ciFunctioningArea)}</strong>` : "") + ".");
+      if (ci.ciDiagnosis) lines.push(`Clinical impression: <strong>${s(ci.ciDiagnosis)}</strong>.`);
+      return lines.join(" ");
+    } catch { return s(raw); }
+  };
+
+  const parseRiskScreening = (raw: string | null | undefined): string => {
+    if (!raw) return "";
+    try {
+      const rs = JSON.parse(raw);
+      const rows: string[] = [];
+      if (rs.suicidalIdeation) rows.push(`<strong>Suicidal Ideation:</strong> ${s(rs.suicidalIdeation)}`);
+      if (rs.selfHarmRisk) rows.push(`<strong>Self-Harm Risk:</strong> ${s(rs.selfHarmRisk)}`);
+      if (rs.immediateConcerns) rows.push(`<strong>Immediate Concerns:</strong> ${s(rs.immediateConcerns)}`);
+      return rows.length ? rows.join("<br/>") : s(raw);
+    } catch { return s(raw); }
+  };
+
+  const parsePsychotherapy = (raw: string | null | undefined): string => {
+    if (!raw) return "";
+    try {
+      const pp = JSON.parse(raw);
+      const parts: string[] = [];
+      if (pp.include === "Yes") {
+        const sessions = pp.sessionPlan ? s(pp.sessionPlan) : "10–12 Sessions";
+        parts.push(`<strong>Psychotherapy:</strong> Recommended — ${sessions}.`);
+      }
+      if (pp.furtherEvaluation === "Yes") parts.push("<strong>Further Evaluation:</strong> A detailed psychological assessment is advised.");
+      if (pp.psychiatricConsult === "Yes") parts.push(`<strong>Psychiatric Consultation:</strong> ${pp.psychiatricOption ? s(pp.psychiatricOption) : "Recommended"}.`);
+      if (pp.familyInvolvement === "Yes") parts.push("<strong>Family Involvement:</strong> Involvement of family members is suggested where appropriate.");
+      if (pp.riskSupport === "Yes") parts.push("<strong>Risk &amp; Support:</strong> Seek immediate professional support if distress increases significantly.");
+      if (pp.progressReview === "Yes") parts.push("<strong>Progress Review:</strong> Progress to be reviewed periodically and plan adjusted accordingly.");
+      return parts.length ? parts.join("<br/>") : s(raw);
+    } catch { return s(raw); }
+  };
+
+  const parseAssessmentScores = (raw: string | null | undefined): string => {
+    if (!raw) return "";
+    try {
+      const scores = JSON.parse(raw);
+      if (typeof scores !== "object" || Array.isArray(scores)) return s(raw);
+      return Object.entries(scores)
+        .filter(([, v]) => v !== null && v !== undefined && v !== "")
+        .map(([k, v]) => `<strong>${s(k)}:</strong> ${s(String(v))}`)
+        .join("<br/>");
+    } catch { return s(raw); }
+  };
+
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <style>
@@ -903,11 +959,12 @@ body{font-family:Arial,sans-serif;background:#525659;padding:20px 0;}
     <span class="approved-tag">✓ Approved</span>
     ${sec("Chief Complaint", s(r.chiefComplaint))}
     ${sec("Diagnosis", s(r.diagnosis))}
-    ${sec("Clinical Impression", s(r.clinicalImpression))}
+    ${sec("Clinical Impression", parseClinicalImpression(r.clinicalImpression))}
+    ${sec("Assessment Scores", parseAssessmentScores(r.assessmentScores))}
     ${sec("Behavioural Observations", s(r.behavioralObservations))}
-    ${sec("Risk Screening", s(r.riskScreening))}
+    ${sec("Risk Screening", parseRiskScreening(r.riskScreening))}
     ${sec("Treatment Plan", s(r.treatmentPlan))}
-    ${sec("Psychotherapy Plan", s(r.psychotherapyPlan))}
+    ${sec("Psychotherapy Recommendations", parsePsychotherapy(r.psychotherapyPlan))}
     ${sec("Additional Observations", s(r.observations))}
     ${r.followUpDate ? sec("Follow-Up", `Next follow-up: <strong>${s(r.followUpDate)}</strong>`) : ""}
   </div>
