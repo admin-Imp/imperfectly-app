@@ -16,6 +16,13 @@ import * as fs from "fs";
 import * as path from "path";
 import multer from "multer";
 import {
+  uploadPublicFile,
+  uploadPrivateFile,
+  uploadPublicSubdirFile,
+  resolveDownloadUrl,
+  isCloudEnabled,
+} from "./lib/objectStorage";
+import {
   notifyWelcome,
   notifyBookingCreated,
   notifyBookingRescheduled,
@@ -1445,11 +1452,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!req.file) return res.status(400).json({ error: "No file uploaded" });
       const ext = req.file.mimetype === "image/png" ? "png" : req.file.mimetype === "image/webp" ? "webp" : "jpg";
       const filename = `patient_photo_${id}_${Date.now()}.${ext}`;
-      const filepath = path.join(process.cwd(), "uploads", filename);
-      const { writeFileSync, mkdirSync } = await import("fs");
-      mkdirSync(path.join(process.cwd(), "uploads"), { recursive: true });
-      writeFileSync(filepath, req.file.buffer);
-      const photoUrl = `/uploads/${filename}`;
+      const photoUrl = await uploadPublicFile(filename, req.file.buffer, req.file.mimetype);
       const updated = await storage.updateExpertPrivatePatient(id, doctorId, { profilePhoto: photoUrl });
       if (!updated) return res.status(404).json({ error: "Patient not found" });
       res.json({ url: photoUrl, patient: updated });
@@ -1464,11 +1467,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!req.file) return res.status(400).json({ error: "No file uploaded" });
       const ext = req.file.mimetype === "image/png" ? "png" : req.file.mimetype === "image/webp" ? "webp" : "jpg";
       const filename = `expert_stamp_${doctorId}_${Date.now()}.${ext}`;
-      const filepath = path.join(process.cwd(), "uploads", filename);
-      const { writeFileSync, mkdirSync } = await import("fs");
-      mkdirSync(path.join(process.cwd(), "uploads"), { recursive: true });
-      writeFileSync(filepath, req.file.buffer);
-      const stampUrl = `/uploads/${filename}`;
+      const stampUrl = await uploadPublicFile(filename, req.file.buffer, req.file.mimetype);
       await storage.updateDoctor(doctorId, { stampUrl });
       res.json({ url: stampUrl });
     } catch (error: any) {
@@ -1549,8 +1548,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doc = await storage.getPatientDocumentByIdForUser(docId, userId);
       if (!doc) return res.status(404).json({ error: "Document not found" });
       if (!doc.fileUrl) return res.status(409).json({ error: "Document has no file path — migration may be incomplete" });
+
+      const resolved = await resolveDownloadUrl(doc.fileUrl);
+      if (resolved.kind === "presigned" || resolved.kind === "redirect") {
+        res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(doc.fileName)}"`);
+        return res.redirect(302, resolved.url);
+      }
+
       const privateRoot = path.join(process.cwd(), "private-docs") + path.sep;
-      const diskPath = path.resolve(process.cwd(), doc.fileUrl.replace(/^\//, ""));
+      const diskPath = resolved.diskPath;
       if (!diskPath.startsWith(privateRoot)) {
         return res.status(403).json({ error: "Access denied" });
       }
@@ -1611,12 +1617,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const ext = fileName.split(".").pop() ?? "bin";
       const safeExt = ext.replace(/[^a-z0-9]/gi, "").slice(0, 10);
       const diskName = `doc_${doctorId}_${privatePatientId}_${Date.now()}.${safeExt}`;
-      const privateDir = path.join(process.cwd(), "private-docs");
-      fs.mkdirSync(privateDir, { recursive: true });
-      const diskPath = path.join(privateDir, diskName);
       const rawBase64 = fileData.includes(",") ? fileData.split(",")[1] : fileData;
-      fs.writeFileSync(diskPath, Buffer.from(rawBase64, "base64"));
-      const fileUrl = `private-docs/${diskName}`;
+      const fileBuffer = Buffer.from(rawBase64, "base64");
+      const fileUrl = await uploadPrivateFile(diskName, fileBuffer, fileType);
       const doc = await storage.createPatientDocument({ privatePatientId, doctorId, title, fileName, fileType, fileUrl });
       res.status(201).json({
         id: doc.id, title: doc.title, fileName: doc.fileName, fileType: doc.fileType, createdAt: doc.createdAt,
@@ -1645,8 +1648,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doc = await storage.getPatientDocumentByIdForDoctor(docId, privatePatientId, doctorId);
       if (!doc) return res.status(404).json({ error: "Document not found" });
       if (!doc.fileUrl) return res.status(409).json({ error: "Document has no file path — migration may be incomplete" });
+
+      const resolved = await resolveDownloadUrl(doc.fileUrl);
+      if (resolved.kind === "presigned" || resolved.kind === "redirect") {
+        res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(doc.fileName)}"`);
+        return res.redirect(302, resolved.url);
+      }
+
       const privateRoot = path.join(process.cwd(), "private-docs") + path.sep;
-      const diskPath = path.resolve(process.cwd(), doc.fileUrl.replace(/^\//, ""));
+      const diskPath = resolved.diskPath;
       if (!diskPath.startsWith(privateRoot)) {
         return res.status(403).json({ error: "Access denied" });
       }
@@ -1669,9 +1679,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await storage.deletePatientDocument(docId, doctorId);
       if (doc?.fileUrl) {
         try {
-          const privateRoot = path.join(process.cwd(), "private-docs") + path.sep;
-          const diskPath = path.resolve(process.cwd(), doc.fileUrl.replace(/^\//, ""));
-          if (diskPath.startsWith(privateRoot) && fs.existsSync(diskPath)) fs.unlinkSync(diskPath);
+          if (doc.fileUrl.startsWith("s3:")) {
+            const { deleteObject } = await import("./lib/objectStorage");
+            await deleteObject(doc.fileUrl.slice(3));
+          } else {
+            const privateRoot = path.join(process.cwd(), "private-docs") + path.sep;
+            const diskPath = path.resolve(process.cwd(), doc.fileUrl.replace(/^\//, ""));
+            if (diskPath.startsWith(privateRoot) && fs.existsSync(diskPath)) fs.unlinkSync(diskPath);
+          }
         } catch { }
       }
       res.status(204).send();
@@ -5912,11 +5927,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (!ext) return res.status(400).json({ error: "Unsupported file type" });
         const safeId = String(parseInt(String(id), 10));
         const filename = `hw_${safeId}_${Date.now()}.${ext}`;
-        const { mkdirSync, writeFileSync } = await import("fs");
-        const dir = path.join(process.cwd(), "uploads", "homework");
-        mkdirSync(dir, { recursive: true });
-        writeFileSync(path.join(dir, filename), req.file.buffer);
-        fileUrl = `/uploads/homework/${filename}`;
+        fileUrl = await uploadPublicSubdirFile("homework", filename, req.file.buffer, req.file.mimetype);
       }
       const hw = await storage.submitHomework(id, userId, response, fileUrl);
       if (!hw) return res.status(404).json({ error: "Assignment not found or not yours" });
@@ -5937,11 +5948,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (!ext) return res.status(400).json({ error: "Unsupported file type" });
         const safeId = String(parseInt(String(id), 10));
         const filename = `hws_${safeId}_${Date.now()}.${ext}`;
-        const { mkdirSync, writeFileSync } = await import("fs");
-        const dir = path.join(process.cwd(), "uploads", "homework");
-        mkdirSync(dir, { recursive: true });
-        writeFileSync(path.join(dir, filename), req.file.buffer);
-        fileUrl = `/uploads/homework/${filename}`;
+        fileUrl = await uploadPublicSubdirFile("homework", filename, req.file.buffer, req.file.mimetype);
       }
       const result = await storage.addHomeworkSubmission(id, userId, response, fileUrl);
       if (!result) return res.status(404).json({ error: "Assignment not found, not yours, or multiple submissions not allowed" });

@@ -8,6 +8,7 @@ import { db } from "./db";
 import { sql } from "drizzle-orm";
 import * as fs from "fs";
 import * as path from "path";
+import { uploadPrivateFile, isCloudEnabled } from "./lib/objectStorage";
 
 const app = express();
 const log = console.log;
@@ -302,20 +303,21 @@ function setupErrorHandler(app: express.Application) {
 
       let failCount = 0;
       if (pendingRows.length > 0) {
-        log(`[migrate] backfilling ${pendingRows.length} patient_documents rows to disk`);
-        const privateDir = path.join(process.cwd(), "private-docs");
-        fs.mkdirSync(privateDir, { recursive: true });
+        log(`[migrate] backfilling ${pendingRows.length} patient_documents rows to ${isCloudEnabled ? "cloud storage" : "disk"}`);
+        if (!isCloudEnabled) {
+          const privateDir = path.join(process.cwd(), "private-docs");
+          fs.mkdirSync(privateDir, { recursive: true });
+        }
 
         for (const row of pendingRows) {
           try {
             const ext = String(row.file_name ?? "bin").split(".").pop() ?? "bin";
             const safeExt = ext.replace(/[^a-z0-9]/gi, "").slice(0, 10);
             const diskName = `doc_${row.doctor_id}_${row.private_patient_id}_${row.id}.${safeExt}`;
-            const diskPath = path.join(privateDir, diskName);
             const raw: string = row.file_data ?? "";
             const rawBase64 = raw.includes(",") ? raw.split(",")[1] : raw;
-            fs.writeFileSync(diskPath, Buffer.from(rawBase64, "base64"));
-            const fileUrl = `private-docs/${diskName}`;
+            const fileBuffer = Buffer.from(rawBase64, "base64");
+            const fileUrl = await uploadPrivateFile(diskName, fileBuffer, "application/octet-stream");
             await db.execute(sql`
               UPDATE patient_documents SET file_url = ${fileUrl} WHERE id = ${row.id}
             `);
@@ -347,24 +349,38 @@ function setupErrorHandler(app: express.Application) {
     }
 
     // 4. Relocate any files still under uploads/documents/ (old public path)
-    //    to private-docs/ so they are no longer served by express.static.
+    //    to private-docs/ (local) or cloud storage so they are no longer served publicly.
     const publicResult = await db.execute(sql`
       SELECT id, file_url FROM patient_documents
       WHERE file_url LIKE '/uploads/documents/%' OR file_url LIKE 'uploads/documents/%'
     `);
     const publicRows = publicResult.rows as RelocateRow[];
     if (publicRows.length > 0) {
-      log(`[migrate] relocating ${publicRows.length} patient_documents files to private-docs/`);
-      const privateDir = path.join(process.cwd(), "private-docs");
-      fs.mkdirSync(privateDir, { recursive: true });
+      log(`[migrate] relocating ${publicRows.length} patient_documents files to ${isCloudEnabled ? "cloud storage" : "private-docs/"}`);
+      if (!isCloudEnabled) {
+        const privateDir = path.join(process.cwd(), "private-docs");
+        fs.mkdirSync(privateDir, { recursive: true });
+      }
       for (const row of publicRows) {
         try {
           const oldRelative = row.file_url.replace(/^\//, "");
           const oldPath = path.join(process.cwd(), oldRelative);
           const diskName = path.basename(oldPath);
-          const newPath = path.join(privateDir, diskName);
-          if (fs.existsSync(oldPath)) fs.renameSync(oldPath, newPath);
-          const newUrl = `private-docs/${diskName}`;
+          let newUrl: string;
+          if (isCloudEnabled) {
+            if (fs.existsSync(oldPath)) {
+              const fileBuffer = fs.readFileSync(oldPath);
+              newUrl = await uploadPrivateFile(diskName, fileBuffer, "application/octet-stream");
+            } else {
+              log(`[migrate] skipping missing file for doc row ${row.id}: ${oldPath}`);
+              continue;
+            }
+          } else {
+            const privateDir = path.join(process.cwd(), "private-docs");
+            const newPath = path.join(privateDir, diskName);
+            if (fs.existsSync(oldPath)) fs.renameSync(oldPath, newPath);
+            newUrl = `private-docs/${diskName}`;
+          }
           await db.execute(sql`UPDATE patient_documents SET file_url = ${newUrl} WHERE id = ${row.id}`);
         } catch (rowErr: unknown) {
           log(`[migrate] failed to relocate doc row ${row.id}:`, rowErr instanceof Error ? rowErr.message : rowErr);
