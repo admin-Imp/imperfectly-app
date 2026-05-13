@@ -2254,17 +2254,31 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
   const [walletBalance, setWalletBalance] = useState(0);
   const [unlockError, setUnlockError] = useState("");
   const [generatingPdfId, setGeneratingPdfId] = useState<number | null>(null);
+  const [crPdfPreviewUrl, setCrPdfPreviewUrl] = useState<string | null>(null);
   const unlocked = !!patient?.caseReportsUnlocked;
 
   const { data: expertProfile } = useQuery<ExpertProfile>({ queryKey: ["/api/expert/me"] });
 
   const handleEdit = (r: CaseReport) => { setEditReport(r); setFormVisible(true); };
 
+  const closeCrPdfPreview = () => {
+    if (crPdfPreviewUrl) URL.revokeObjectURL(crPdfPreviewUrl);
+    setCrPdfPreviewUrl(null);
+  };
+
   const handleViewPdf = async (r: CaseReport) => {
     if (generatingPdfId) return;
     setGeneratingPdfId(r.id);
     try {
-      await generateAndShareCaseReportPdf(r, patient, expertProfile, "view");
+      if (Platform.OS === "web") {
+        await generateAndShareCaseReportPdf(r, patient, expertProfile, "view", (html) => {
+          const blob = new Blob([html], { type: "text/html" });
+          const url = URL.createObjectURL(blob);
+          setCrPdfPreviewUrl(url);
+        });
+      } else {
+        await generateAndShareCaseReportPdf(r, patient, expertProfile, "view");
+      }
     } catch (e: any) {
       if (!String(e?.message).toLowerCase().includes("cancel"))
         Alert.alert("Error", "Could not generate PDF. Please try again.");
@@ -2473,9 +2487,38 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
           onSaved={() => { setFormVisible(false); setEditReport(null); onReportSaved(); }}
         />
       )}
+
+      {/* In-app PDF preview modal (web) */}
+      <Modal visible={!!crPdfPreviewUrl} animationType="slide" transparent={false} onRequestClose={closeCrPdfPreview} statusBarTranslucent>
+        <View style={cr2.pdfContainer}>
+          <View style={cr2.pdfHeader}>
+            <Text style={cr2.pdfTitle}>Case Report</Text>
+            <TouchableOpacity style={cr2.pdfClose} onPress={closeCrPdfPreview} activeOpacity={0.75}>
+              <Ionicons name="close" size={20} color="#fff" />
+            </TouchableOpacity>
+          </View>
+          {crPdfPreviewUrl && Platform.OS === "web" ? (
+            // @ts-ignore — iframe is web-only
+            <iframe src={crPdfPreviewUrl} style={{ flex: 1, border: "none", width: "100%", height: "100%" }} title="Case Report Preview" />
+          ) : null}
+        </View>
+      </Modal>
     </>
   );
 }
+
+const cr2 = StyleSheet.create({
+  pdfContainer: { flex: 1, backgroundColor: "#fff" },
+  pdfHeader: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    backgroundColor: Colors.primary, paddingHorizontal: 16, paddingVertical: 14, paddingTop: 48,
+  },
+  pdfTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" },
+  pdfClose: {
+    width: 34, height: 34, borderRadius: 17,
+    backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center",
+  },
+});
 
 // ── Case Report PDF Generator ─────────────────────────────────────────────────
 
@@ -2484,6 +2527,7 @@ async function generateAndShareCaseReportPdf(
   patient: PrivatePatient | null,
   expertProfile: ExpertProfile | undefined,
   mode: "view" | "download" = "view",
+  onHtml?: (html: string) => void,
 ): Promise<void> {
   const safe = (v: string | null | undefined) =>
     (v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -2858,6 +2902,15 @@ ${rfPageHtml}
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+    } else if (onHtml) {
+      // Inject viewport + scale script so the A4 page fits the mobile-width iframe
+      const viewerHtml = html
+        .replace('<meta charset="utf-8"/>', '<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>')
+        .replace("</head>", `<style>
+html,body{margin:0!important;padding:0!important;background:#525659!important;overflow-x:hidden!important;overflow-y:auto!important;}
+table.pt{width:794px!important;background:#fff!important;box-shadow:0 6px 32px rgba(0,0,0,.5)!important;border-radius:2px!important;}
+</style><script>(function(){function fit(){var p=document.querySelector('table.pt');if(!p)return;var vw=window.innerWidth;var s=Math.min(1,(vw-16)/794);p.style.transform='scale('+s+')';p.style.transformOrigin='top left';p.style.marginLeft=Math.round((vw-794*s)/2)+'px';p.style.marginBottom=Math.round(p.scrollHeight*(s-1))+'px';p.style.marginTop='20px';}window.addEventListener('DOMContentLoaded',fit);window.addEventListener('load',fit);window.addEventListener('resize',fit);})();</script></head>`);
+      onHtml(viewerHtml);
     } else {
       const win = window.open("", "_blank");
       if (win) { win.document.write(html); win.document.close(); }
@@ -2866,7 +2919,7 @@ ${rfPageHtml}
     const { uri } = await Print.printToFileAsync({ html, base64: false });
     await Sharing.shareAsync(uri, {
       mimeType: "application/pdf",
-      dialogTitle: "View Case Report",
+      dialogTitle: "Case Report",
       UTI: "com.adobe.pdf",
     });
   }
