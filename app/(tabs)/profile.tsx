@@ -9,7 +9,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { queryClient } from "@/lib/query-client";
-import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 import TopBar from "@/components/TopBar";
 import { QueryError } from "@/components/QueryError";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
@@ -116,6 +116,11 @@ export default function ProfileScreen() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/emergency-contact", user?.id] });
       setEcEditing(false);
+    },
+    onError: (e: any) => {
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : "Failed to save contact. Please try again.";
+      if (Platform.OS === "web") window.alert(msg);
+      else Alert.alert("Error", msg);
     },
   });
 

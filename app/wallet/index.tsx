@@ -11,7 +11,7 @@ import { format } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { queryClient } from "@/lib/query-client";
-import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS, BOOKING_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS, BOOKING_TIMEOUT_MS, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 import { openInvoiceDownload } from "@/lib/invoice-download";
 import { QueryError } from "@/components/QueryError";
 
@@ -150,7 +150,7 @@ export default function WalletScreen() {
       setPaymentStep("checkout");
     },
     onError: (e: any) => {
-      const msg = e?.message || "Could not initiate payment. Try again.";
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Could not initiate payment. Try again.");
       if (Platform.OS === "web") window.alert(msg);
       else Alert.alert("Error", msg);
     },
@@ -179,7 +179,7 @@ export default function WalletScreen() {
       // has already closed. Fall back to amount selection so the user can retry cleanly.
       const liveMode = !!orderInfo && !orderInfo.demo;
       setPaymentStep(liveMode ? "select" : "checkout");
-      const msg = e?.message || "Payment failed. Please retry.";
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Payment failed. Please retry.");
       if (Platform.OS === "web") window.alert(msg);
       else Alert.alert("Payment Failed", msg);
     },

@@ -11,7 +11,7 @@ import { format, addDays, getDay } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { queryClient, getApiUrl } from "@/lib/query-client";
-import { mergeSignals, apiRequestWithTimeout, DEFAULT_TIMEOUT_MS, BOOKING_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
+import { mergeSignals, apiRequestWithTimeout, DEFAULT_TIMEOUT_MS, BOOKING_TIMEOUT_MS, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 import { expertDisplayLabel } from "@/lib/expert";
 import { openInvoiceDownload } from "@/lib/invoice-download";
 import { QueryError } from "@/components/QueryError";
@@ -361,8 +361,9 @@ export default function BookAppointmentScreen() {
       return res.json();
     },
     onSuccess: (data: any) => buildSuccessActions(data, data?.id),
-    onError: () => {
-      Alert.alert("Error", "Failed to book appointment. Please try again.");
+    onError: (e: any) => {
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : "Failed to book appointment. Please try again.";
+      Alert.alert("Error", msg);
     },
   });
 
@@ -403,7 +404,8 @@ export default function BookAppointmentScreen() {
       buildSuccessActions(data, data.appointment?.id);
     },
     onError: (e: any) => {
-      Alert.alert("Error", e?.message || "Payment failed. Please try again.");
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Payment failed. Please try again.");
+      Alert.alert("Error", msg);
     },
   });
 
@@ -463,7 +465,7 @@ export default function BookAppointmentScreen() {
         signature: undefined,
       });
     } catch (err: any) {
-      const msg = err?.message || "Could not initiate payment. Please try again.";
+      const msg = isTimeoutError(err) ? TIMEOUT_MESSAGE : (err?.message || "Could not initiate payment. Please try again.");
       if (Platform.OS === "web") window.alert(msg);
       else Alert.alert("Error", msg);
     } finally {

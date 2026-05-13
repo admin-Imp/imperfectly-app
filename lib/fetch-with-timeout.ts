@@ -3,6 +3,15 @@ import { apiRequest } from "@/lib/query-client";
 export const DEFAULT_TIMEOUT_MS = 9_000;
 export const BOOKING_TIMEOUT_MS = 15_000;
 
+export const TIMEOUT_MESSAGE =
+  "Request timed out. Please check your connection and try again.";
+
+export function isTimeoutError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { name?: string; code?: string };
+  return e.name === "AbortError" || e.name === "TimeoutError" || e.code === "ABORT_ERR";
+}
+
 /**
  * Combines two or more AbortSignals so that aborting any one also aborts
  * the merged signal.  Pass an `undefined` or `null` value to skip a signal.
