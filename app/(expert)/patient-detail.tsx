@@ -2686,18 +2686,6 @@ async function generateAndShareCaseReportPdf(
     </div>
     <div class="rf-disclaimer">These recommendations are based on a brief screening and may be refined as more information emerges during the course of therapy.</div>
   </div>
-  <!-- SIGNATURE (below content) -->
-  <div class="footer">
-    <div class="sig-box">
-      ${stampSrc ? `<img src="${stampSrc}" class="sig-img" alt="Signature &amp; Stamp"/>` : `<div style="height:64px;"></div>`}
-      <div class="sig-underline">
-        <div class="sig-name">${safe(doctorName)}</div>
-        ${quals ? `<div class="sig-qual">${safe(quals)}</div>` : ""}
-        <div class="sig-qual">${safe(specialty)}</div>
-        ${regNo ? `<div class="sig-reg">Reg. No.: ${safe(regNo)}</div>` : ""}
-      </div>
-    </div>
-  </div>
 </div>`
     : "";
 
@@ -2733,7 +2721,7 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
 .cr-time-line{font-size:8.5px;color:#777;margin-top:2px;}
 .body{padding:14px 36px 4px;}
 .sec-hdr{display:flex;align-items:center;gap:8px;margin:16px 0 8px;}
-.sec-title{font-size:7.5px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;
+.sec-title{font-size:12px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;
   color:#1a1a1a !important;white-space:nowrap;}
 .sec-line{flex:1;height:1px;background-color:#ccc !important;}
 .sec-body{font-size:10px;line-height:1.8;color:#333;margin-bottom:4px;}
@@ -2767,7 +2755,7 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
 .rf-body{padding:20px 36px 4px;}
 .rf-sec-bar{display:flex;align-items:center;gap:10px;margin:0 0 22px;padding-bottom:10px;border-bottom:1px solid #eee !important;}
 .rf-sec-accent{width:4px;height:20px;background-color:#FF6B22 !important;border-radius:2px;flex-shrink:0;}
-.rf-sec-title{font-size:8px;font-weight:bold;letter-spacing:2.5px;text-transform:uppercase;color:#1a1a1a !important;}
+.rf-sec-title{font-size:12px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;color:#1a1a1a !important;}
 .rf-list{display:flex;flex-direction:column;gap:18px;}
 .rf-item{display:flex;gap:10px;align-items:flex-start;}
 .rf-item-num{font-size:10.5px;font-weight:700;color:#1a1a1a;min-width:16px;padding-top:1px;flex-shrink:0;}
@@ -2817,6 +2805,8 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
   <!-- BODY -->
   <div class="body">
 
+    ${r.title && r.title !== r.reportDate ? sec("Brief Case History", safe(r.title)) : ""}
+
     ${r.chiefComplaint ? sec("Chief Complaint", safe(r.chiefComplaint)) : ""}
 
     ${r.diagnosis ? sec("Diagnosis", safe(r.diagnosis)) : ""}
@@ -2835,19 +2825,6 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
 
     ${r.followUpDate ? sec("Follow-Up", `Next follow-up: <strong>${safe(r.followUpDate)}</strong>`) : ""}
 
-  </div>
-
-  <!-- SIGNATURE (below content) -->
-  <div class="footer">
-    <div class="sig-box">
-      ${stampSrc ? `<img src="${stampSrc}" class="sig-img" alt="Signature &amp; Stamp"/>` : `<div style="height:64px;"></div>`}
-      <div class="sig-underline">
-        <div class="sig-name">${safe(doctorName)}</div>
-        ${quals ? `<div class="sig-qual">${safe(quals)}</div>` : ""}
-        <div class="sig-qual">${safe(specialty)}</div>
-        ${regNo ? `<div class="sig-reg">Reg. No.: ${safe(regNo)}</div>` : ""}
-      </div>
-    </div>
   </div>
 
   <!-- DISCLAIMER -->
