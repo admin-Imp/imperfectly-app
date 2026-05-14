@@ -4,6 +4,7 @@ import { sendExpoPushMessages } from "../push/notifications";
 import {
   welcomePatient,
   welcomeAdminNotice,
+  welcomeExpert,
   expertPatientWelcome,
   bookingPatient,
   bookingExpert,
@@ -229,6 +230,21 @@ export function notifyBookingRescheduled(args: NotifyBookingRescheduledArgs): vo
       return { ok: true } as const;
     })(),
     "email:booking-rescheduled",
+  );
+}
+
+export function notifyWelcomeExpert(expert: {
+  name: string;
+  email: string;
+  password: string;
+}): void {
+  fireAndForget(
+    (async () => {
+      const w = welcomeExpert({ name: expert.name, email: expert.email, password: expert.password });
+      await sendMail({ to: expert.email, subject: w.subject, html: w.html, text: w.text });
+      return { ok: true } as const;
+    })(),
+    "email:welcome-expert",
   );
 }
 

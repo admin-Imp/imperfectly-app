@@ -25,6 +25,7 @@ import {
 } from "./lib/objectStorage";
 import {
   notifyWelcome,
+  notifyWelcomeExpert,
   notifyBookingCreated,
   notifyBookingRescheduled,
   notifyWalletRecharge,
@@ -3315,6 +3316,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return d;
       });
       res.status(201).json(doc);
+      // Fire-and-forget welcome email with login credentials
+      if (doc.email) {
+        notifyWelcomeExpert({ name: doc.name, email: doc.email, password: rawPassword });
+      }
     } catch (error: any) {
       // Differentiate the two unique constraints so the admin gets an
       // actionable message instead of a generic "Doctor ID already exists"

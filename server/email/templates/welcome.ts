@@ -128,6 +128,90 @@ export function expertPatientWelcome(p: ExpertPatientWelcomePayload) {
   return { subject, html, text };
 }
 
+export type WelcomeExpertPayload = {
+  name: string;
+  email: string;
+  password: string;
+};
+
+export function welcomeExpert(p: WelcomeExpertPayload) {
+  const subject = `Welcome to ${BRAND.name} — Your Expert Account Details`;
+
+  const html = layout(
+    `
+    <h1 style="margin:0 0 12px;font-size:24px;font-weight:700;color:${BRAND.text};">
+      Welcome, ${escapeHtml(p.name.split(" ")[0])}! 🎉
+    </h1>
+    <p style="margin:0 0 20px;color:${BRAND.muted};font-size:15px;line-height:1.6;">
+      Your expert account on <strong style="color:${BRAND.text};">${BRAND.name}</strong> is ready.
+      Here are your login credentials — please keep them safe and change your password after your first login.
+    </p>
+
+    <h3 style="margin:0 0 8px;font-size:15px;font-weight:600;color:${BRAND.text};">Your Login Details</h3>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
+      style="border:1px solid ${BRAND.border};border-radius:12px;border-collapse:separate;overflow:hidden;margin:0 0 24px;">
+      <tr>
+        <td style="padding:12px 16px;background:#FAFAFA;font-size:13px;color:${BRAND.muted};width:38%;border-bottom:1px solid ${BRAND.border};">Expert Name</td>
+        <td style="padding:12px 16px;background:#FAFAFA;font-size:14px;font-weight:600;color:${BRAND.text};border-bottom:1px solid ${BRAND.border};">${escapeHtml(p.name)}</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 16px;font-size:13px;color:${BRAND.muted};border-bottom:1px solid ${BRAND.border};">User ID (Email)</td>
+        <td style="padding:12px 16px;font-size:14px;color:${BRAND.text};border-bottom:1px solid ${BRAND.border};">${escapeHtml(p.email)}</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 16px;background:#FAFAFA;font-size:13px;color:${BRAND.muted};">Password</td>
+        <td style="padding:12px 16px;background:#FAFAFA;font-size:15px;font-weight:700;color:${BRAND.primary};font-family:monospace,monospace;letter-spacing:1px;">${escapeHtml(p.password)}</td>
+      </tr>
+    </table>
+
+    <h3 style="margin:0 0 12px;font-size:15px;font-weight:600;color:${BRAND.text};">Download the App</h3>
+    <table role="presentation" border="0" cellspacing="0" cellpadding="0" style="margin:0 0 24px;">
+      <tr>
+        <td style="padding-right:12px;">
+          <a href="https://apps.apple.com/in/app/imperfectly/id6761806990"
+            style="display:inline-block;background:${BRAND.text};color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;padding:10px 18px;border-radius:8px;">
+            🍎 Download on App Store
+          </a>
+        </td>
+        <td>
+          <a href="https://play.google.com/store/apps/details?id=com.imperfectly.app&pcampaignid=web_share"
+            style="display:inline-block;background:${BRAND.text};color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;padding:10px 18px;border-radius:8px;">
+            🤖 Download on Google Play
+          </a>
+        </td>
+      </tr>
+    </table>
+
+    <p style="margin:0;color:${BRAND.muted};font-size:13px;line-height:1.6;">
+      Log in with your email and password above. We recommend updating your password from the Profile screen after your first login.
+    </p>
+    `,
+    {
+      preheader: `Your Imperfectly expert account is ready. Here are your login credentials.`,
+    },
+  );
+
+  const text = textWrap([
+    `Welcome to ${BRAND.name}, ${p.name}!`,
+    ``,
+    `Your expert account is ready. Here are your login credentials:`,
+    ``,
+    `Expert Name  : ${p.name}`,
+    `User ID      : ${p.email}`,
+    `Password     : ${p.password}`,
+    ``,
+    `Download the app:`,
+    `iOS     → https://apps.apple.com/in/app/imperfectly/id6761806990`,
+    `Android → https://play.google.com/store/apps/details?id=com.imperfectly.app`,
+    ``,
+    `We recommend changing your password after your first login.`,
+    ``,
+    `— The Imperfectly Team`,
+  ]);
+
+  return { subject, html, text };
+}
+
 export function welcomeAdminNotice(p: WelcomePatientPayload & { phone?: string; city?: string }) {
   const subject = `New patient signup: ${p.fullName}`;
   const html = layout(
