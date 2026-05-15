@@ -138,6 +138,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
   const [infoOpen, setInfoOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<{ date: Date; label: string; weekday: string } | null>(null);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
+  const [selectedMode, setSelectedMode] = useState<string | null>(null);
 
   const photo = resolveUrl(expert.photoUrl) || demoPhotoFor(expert);
   const initials = getInitials(expert);
@@ -259,6 +260,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
       setExpanded(false);
       setSelectedDate(null);
       setSelectedTime(null);
+      setSelectedMode(null);
       setUseWalletBalance(true);
       // Clear coupon entry so the next booking on this card doesn't silently
       // re-apply a stale code. Server enforces one-redemption-per-user, but
@@ -290,7 +292,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
         doctorId: expert.id,
         appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
         appointmentTime: selectedTime!,
-        mode: defaultMode,
+        mode: selectedMode ?? defaultMode,
         paymentMethod: "wallet",
         amount: finalPaise,
         // User explicitly chose wallet payment, so this is always true here.
@@ -353,7 +355,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
           doctorId: expert.id,
           appointmentDate: format(selectedDate.date, "yyyy-MM-dd"),
           appointmentTime: selectedTime,
-          mode: defaultMode,
+          mode: selectedMode ?? defaultMode,
           paymentMethod: "razorpay",
           amount: finalPaise,
           // Hybrid: wallet covers part, Razorpay covers the rest.
@@ -635,6 +637,38 @@ export default function ExpertCard({ expert }: { expert: any }) {
                   })}
                 </View>
               )}
+            </>
+          )}
+
+          {selectedDate && selectedTime && (
+            <>
+              <Text style={[s.stepLabel, { marginTop: 16 }]}>Select Mode</Text>
+              <View style={{ gap: 8 }}>
+                {([
+                  { label: "Online Consultation", detail: "Video / Audio / Chat session", icon: "videocam-outline" as const, value: "Online" },
+                  { label: "In-Person / At Location", detail: "Clinic visit or home visit", icon: "business-outline" as const, value: "Offline" },
+                ]).map((opt) => {
+                  const active = (selectedMode ?? defaultMode) === opt.value;
+                  return (
+                    <TouchableOpacity
+                      key={opt.value}
+                      style={[s.modeCard, active && s.modeCardActive]}
+                      onPress={() => setSelectedMode(opt.value)}
+                      activeOpacity={0.8}
+                      testID={`mode-${expert.id}-${opt.value.toLowerCase()}`}
+                    >
+                      <View style={[s.modeIcon, active && s.modeIconActive]}>
+                        <Ionicons name={opt.icon} size={20} color={active ? "#fff" : Colors.primary} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[s.modeLabel, active && s.modeLabelActive]}>{opt.label}</Text>
+                        <Text style={s.modeDetail}>{opt.detail}</Text>
+                      </View>
+                      {active && <Ionicons name="checkmark-circle" size={20} color={Colors.primary} />}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
             </>
           )}
 
@@ -1058,6 +1092,21 @@ const s = StyleSheet.create({
   },
   couponBtnGhostText: { fontSize: 11, fontFamily: "Inter_700Bold", color: "#C62828" },
   couponMsg: { fontSize: 11, fontFamily: "Inter_500Medium", marginTop: 4, marginLeft: 2 },
+
+  modeCard: {
+    flexDirection: "row", alignItems: "center", gap: 10, padding: 12,
+    borderRadius: 12, borderWidth: 1.5, borderColor: "#E5E7EB",
+    backgroundColor: "#fff",
+  },
+  modeCardActive: { borderColor: Colors.primary, backgroundColor: "#FFF5EF" },
+  modeIcon: {
+    width: 40, height: 40, borderRadius: 10, backgroundColor: "#F5F0ED",
+    alignItems: "center", justifyContent: "center",
+  },
+  modeIconActive: { backgroundColor: Colors.primary },
+  modeLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  modeLabelActive: { color: Colors.primary },
+  modeDetail: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 1 },
 
   modalBg: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
   modalSheet: { backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 20, maxHeight: "90%" },
