@@ -23,7 +23,7 @@ import {
   deleteObject,
   isCloudEnabled,
 } from "./lib/objectStorage";
-import { tryCreateMeetLink } from "./lib/googleMeet";
+import { tryCreateMeetLink, buildGoogleOAuthUrl, exchangeGoogleAuthCode, hasGoogleCredentials } from "./lib/googleMeet";
 import {
   notifyWelcome,
   notifyWelcomeExpert,
@@ -2882,6 +2882,83 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
     next();
   };
+
+  // ── Google Meet OAuth one-time setup ──────────────────────────────────────
+  // Step 1: admin visits this URL in a browser — it redirects to Google consent
+  app.get("/api/admin/google-meet-setup", (req: Request, res: Response) => {
+    const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID;
+    if (!clientId) {
+      return res.status(400).send(`
+        <h2 style="font-family:sans-serif">Missing GOOGLE_OAUTH_CLIENT_ID</h2>
+        <p style="font-family:sans-serif">Please add <strong>GOOGLE_OAUTH_CLIENT_ID</strong> and
+        <strong>GOOGLE_OAUTH_CLIENT_SECRET</strong> as Replit Secrets first, then revisit this page.</p>
+      `);
+    }
+    const proto       = (req.headers["x-forwarded-proto"] as string) || req.protocol;
+    const host        = req.get("host") || "";
+    const redirectUri = process.env.GOOGLE_OAUTH_REDIRECT_URI
+      || `${proto}://${host}/api/admin/google-meet-setup/callback`;
+    const state = Date.now().toString(36);
+    try {
+      const authUrl = buildGoogleOAuthUrl(redirectUri, state);
+      return res.redirect(authUrl);
+    } catch (err: any) {
+      return res.status(500).send(`<p style="font-family:sans-serif">Error: ${err.message}</p>`);
+    }
+  });
+
+  // Step 2: Google redirects here with ?code= — we exchange it for a refresh token
+  app.get("/api/admin/google-meet-setup/callback", async (req: Request, res: Response) => {
+    const { code, error } = req.query as Record<string, string>;
+    if (error) {
+      return res.status(400).send(`
+        <h2 style="font-family:sans-serif;color:#c0392b">Google authorisation denied</h2>
+        <p style="font-family:sans-serif">Error: ${error}</p>
+      `);
+    }
+    if (!code) {
+      return res.status(400).send(`<p style="font-family:sans-serif">No code received from Google.</p>`);
+    }
+    try {
+      const proto       = (req.headers["x-forwarded-proto"] as string) || req.protocol;
+      const host        = req.get("host") || "";
+      const redirectUri = process.env.GOOGLE_OAUTH_REDIRECT_URI
+        || `${proto}://${host}/api/admin/google-meet-setup/callback`;
+      const tokens = await exchangeGoogleAuthCode(code, redirectUri);
+      const alreadyConfigured = hasGoogleCredentials();
+      return res.send(`
+        <!DOCTYPE html><html><head><title>Google Meet Setup</title>
+        <style>
+          body{font-family:sans-serif;max-width:700px;margin:40px auto;padding:0 20px;color:#222}
+          h2{color:#1a7340}code{background:#f5f5f5;padding:4px 8px;border-radius:4px;font-size:13px;word-break:break-all}
+          .box{background:#f0faf4;border:1px solid #a3d9b1;border-radius:8px;padding:20px;margin:20px 0}
+          .step{margin:12px 0;font-size:15px}b{color:#1a7340}
+        </style></head><body>
+        <h2>✅ Google authorisation successful!</h2>
+        <p>Copy the refresh token below and save it as a Replit Secret:</p>
+        <div class="box">
+          <div class="step">1. Go to your <b>Replit project → Secrets</b></div>
+          <div class="step">2. Add a new secret:<br>
+            &nbsp;&nbsp;• Name: <code>GOOGLE_OAUTH_REFRESH_TOKEN</code><br>
+            &nbsp;&nbsp;• Value: <code>${tokens.refresh_token}</code>
+          </div>
+          <div class="step">3. Restart the backend server</div>
+          <div class="step">4. Google Meet links will now be generated for every online appointment ✅</div>
+        </div>
+        ${alreadyConfigured ? `<p style="color:#888;font-size:13px">Note: Google credentials are already configured — this will update them.</p>` : ""}
+        </body></html>
+      `);
+    } catch (err: any) {
+      return res.status(500).send(`
+        <h2 style="font-family:sans-serif;color:#c0392b">Token exchange failed</h2>
+        <pre style="background:#fef;padding:16px;border-radius:6px">${err.message}</pre>
+        <p style="font-family:sans-serif">Make sure you added the redirect URI
+        <code>${(req.headers["x-forwarded-proto"] || req.protocol)}://${req.get("host")}/api/admin/google-meet-setup/callback</code>
+        to your OAuth client's Authorised redirect URIs in Google Cloud Console.</p>
+      `);
+    }
+  });
+  // ─────────────────────────────────────────────────────────────────────────
 
   app.get("/api/settings", (_req: Request, res: Response) => {
     res.json(appSettings);

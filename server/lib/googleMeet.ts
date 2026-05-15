@@ -6,7 +6,7 @@ function base64url(input: Buffer | string): string {
 }
 
 /**
- * Mints a Google OAuth2 access token for a service account.
+ * Mints a Google OAuth2 access token for a service account (JWT flow).
  *
  * Two modes are supported:
  *   1. **Shared calendar** (default): leave `subject` unset. Share a specific
@@ -22,7 +22,7 @@ function base64url(input: Buffer | string): string {
  *      left unset (defaults to `primary`, which resolves to the impersonated
  *      user's primary calendar).
  */
-async function getGoogleAccessToken(
+async function getServiceAccountAccessToken(
   key: { client_email: string; private_key: string },
   subject?: string,
 ): Promise<string> {
@@ -60,37 +60,136 @@ async function getGoogleAccessToken(
 }
 
 /**
+ * Exchanges a stored OAuth2 refresh token for a short-lived access token.
+ * Uses GOOGLE_OAUTH_CLIENT_ID + GOOGLE_OAUTH_CLIENT_SECRET + GOOGLE_OAUTH_REFRESH_TOKEN.
+ * This is the alternative to a service-account JSON key when the organisation
+ * policy blocks service-account key downloads.
+ */
+async function getOAuthAccessToken(): Promise<string> {
+  const clientId     = process.env.GOOGLE_OAUTH_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET;
+  const refreshToken = process.env.GOOGLE_OAUTH_REFRESH_TOKEN;
+
+  if (!clientId || !clientSecret || !refreshToken) {
+    throw new Error("GOOGLE_OAUTH_CLIENT_ID / CLIENT_SECRET / REFRESH_TOKEN not all set");
+  }
+
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method:  "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body:    new URLSearchParams({
+      client_id:     clientId,
+      client_secret: clientSecret,
+      refresh_token: refreshToken,
+      grant_type:    "refresh_token",
+    }).toString(),
+  });
+  const data = (await res.json()) as any;
+  if (!data.access_token) {
+    throw new Error("OAuth token refresh failed: " + JSON.stringify(data));
+  }
+  return data.access_token as string;
+}
+
+/**
+ * Returns true when any set of Google credentials are present in env.
+ * Used by tryCreateMeetLink to decide whether to attempt Google Meet.
+ */
+export function hasGoogleCredentials(): boolean {
+  const hasServiceAccount = !!process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
+  const hasOAuth =
+    !!process.env.GOOGLE_OAUTH_CLIENT_ID &&
+    !!process.env.GOOGLE_OAUTH_CLIENT_SECRET &&
+    !!process.env.GOOGLE_OAUTH_REFRESH_TOKEN;
+  return hasServiceAccount || hasOAuth;
+}
+
+/**
+ * Builds the Google OAuth consent URL for the one-time setup flow.
+ * Admin visits this URL, authorises Google Calendar access, and the
+ * callback endpoint receives the refresh token.
+ *
+ * @param redirectUri  - The full callback URL registered in the OAuth client
+ * @param state        - CSRF state token
+ */
+export function buildGoogleOAuthUrl(redirectUri: string, state: string): string {
+  const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID;
+  if (!clientId) throw new Error("GOOGLE_OAUTH_CLIENT_ID is not set");
+
+  const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  url.searchParams.set("client_id",     clientId);
+  url.searchParams.set("redirect_uri",  redirectUri);
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("scope",         "https://www.googleapis.com/auth/calendar.events");
+  url.searchParams.set("access_type",   "offline");
+  url.searchParams.set("prompt",        "consent");
+  url.searchParams.set("state",         state);
+  return url.toString();
+}
+
+/**
+ * Exchanges an authorisation code for OAuth tokens.
+ * Returns { access_token, refresh_token }.
+ */
+export async function exchangeGoogleAuthCode(
+  code:        string,
+  redirectUri: string,
+): Promise<{ access_token: string; refresh_token: string }> {
+  const clientId     = process.env.GOOGLE_OAUTH_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
+    throw new Error("GOOGLE_OAUTH_CLIENT_ID / CLIENT_SECRET not set");
+  }
+
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method:  "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body:    new URLSearchParams({
+      code,
+      client_id:     clientId,
+      client_secret: clientSecret,
+      redirect_uri:  redirectUri,
+      grant_type:    "authorization_code",
+    }).toString(),
+  });
+  const data = (await res.json()) as any;
+  if (!data.refresh_token) {
+    throw new Error("No refresh_token in response: " + JSON.stringify(data));
+  }
+  return { access_token: data.access_token, refresh_token: data.refresh_token };
+}
+
+/**
  * Creates a Google Meet-enabled Calendar event and returns the Meet join URL.
  * Throws on failure — callers that need a safe no-throw wrapper should use
  * `tryCreateMeetLink`.
  *
- * Env vars consumed:
- *   - `GOOGLE_SERVICE_ACCOUNT_KEY`  — required; full service-account JSON
- *   - `GOOGLE_CALENDAR_ID`          — optional; calendar to create events in.
- *       Set to the ID of a calendar that has been shared with the service
- *       account. Defaults to `primary`, which only works when
- *       `GOOGLE_CALENDAR_SUBJECT` is also set (domain-wide delegation).
- *   - `GOOGLE_CALENDAR_SUBJECT`     — optional; a Google Workspace user email
- *       to impersonate via domain-wide delegation. When set, events are
- *       created in that user's calendar (or `GOOGLE_CALENDAR_ID` within it).
+ * Credential priority (first set wins):
+ *   1. Service-account JSON   — GOOGLE_SERVICE_ACCOUNT_KEY
+ *   2. OAuth refresh token    — GOOGLE_OAUTH_CLIENT_ID + _CLIENT_SECRET + _REFRESH_TOKEN
  *
- * @param summary   - Calendar event title
- * @param startIso  - ISO-8601 start datetime string (e.g. "2026-05-15T10:00:00Z")
- * @param endIso    - ISO-8601 end datetime string   (e.g. "2026-05-15T11:00:00Z")
+ * Optional env vars:
+ *   - GOOGLE_CALENDAR_ID      — calendar to write events into (default: "primary")
+ *   - GOOGLE_CALENDAR_SUBJECT — Workspace email to impersonate (service-account only)
  */
 export async function createMeetLink(
   summary:  string,
   startIso: string,
   endIso:   string,
 ): Promise<string> {
-  const keyRaw = process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
-  if (!keyRaw) throw new Error("GOOGLE_SERVICE_ACCOUNT_KEY is not set");
+  let accessToken: string;
 
-  const key        = JSON.parse(keyRaw) as { client_email: string; private_key: string };
-  const subject    = process.env.GOOGLE_CALENDAR_SUBJECT || undefined;
-  const calendarId = encodeURIComponent(process.env.GOOGLE_CALENDAR_ID || "primary");
+  if (process.env.GOOGLE_SERVICE_ACCOUNT_KEY) {
+    const key     = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_KEY) as { client_email: string; private_key: string };
+    const subject = process.env.GOOGLE_CALENDAR_SUBJECT || undefined;
+    accessToken   = await getServiceAccountAccessToken(key, subject);
+    console.log("[googleMeet] Using service-account credentials");
+  } else {
+    accessToken = await getOAuthAccessToken();
+    console.log("[googleMeet] Using OAuth refresh-token credentials");
+  }
 
-  const accessToken = await getGoogleAccessToken(key, subject);
+  const calendarId  = encodeURIComponent(process.env.GOOGLE_CALENDAR_ID || "primary");
   const requestId   = Date.now().toString(36) + Math.random().toString(36).slice(2, 11);
 
   const apiUrl = `https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events?conferenceDataVersion=1`;
@@ -141,12 +240,16 @@ function jitsiFallbackLink(): string {
   return `https://meet.jit.si/${room}`;
 }
 
+/**
+ * Safe wrapper around `createMeetLink` — parses an appointment date/time pair
+ * into ISO strings, delegates to `createMeetLink`, and returns a Jitsi fallback
+ * URL on any failure (including missing credentials) so bookings never fail.
+ */
 export async function tryCreateMeetLink(
   appointmentDate: string,
   appointmentTime: string,
 ): Promise<string | null> {
-  // If a Google service account is available, prefer Google Meet.
-  if (process.env.GOOGLE_SERVICE_ACCOUNT_KEY) {
+  if (hasGoogleCredentials()) {
     try {
       const [year, month, day] = appointmentDate.split("-").map(Number);
       const match = appointmentTime.match(/^(\d+):(\d+)\s*(AM|PM)$/i);
@@ -168,10 +271,8 @@ export async function tryCreateMeetLink(
       );
     } catch (err: any) {
       console.error("[googleMeet] Failed to create Google Meet link:", err?.message ?? err);
-      // Fall through to Jitsi so bookings never fail due to Meet errors.
     }
   }
 
-  // No Google credentials — use Jitsi Meet (free, zero-config).
   return jitsiFallbackLink();
 }
