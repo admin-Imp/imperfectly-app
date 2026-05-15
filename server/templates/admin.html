@@ -2403,9 +2403,35 @@ async function loadStorageHealth() {
     ? `Bucket: <code>${escapeHtml(modeRes.bucket || '')}</code> &middot; Endpoint: <code>${escapeHtml(modeRes.endpoint || '')}</code>`
     : 'Files are stored on the local server disk (<code>uploads/</code> and <code>private-docs/</code>). Set <code>STORAGE_ENDPOINT</code>, <code>STORAGE_BUCKET</code>, <code>STORAGE_KEY</code> and <code>STORAGE_SECRET</code> to switch to cloud storage.';
 
+  const prodWarningBanner = (!modeRes.enabled && modeRes.isProduction) ? `
+    <div style="background:#FFF3E0;border:1px solid #FF9800;border-radius:8px;padding:14px 16px;margin-bottom:20px;display:flex;gap:12px;align-items:flex-start">
+      <span style="font-size:20px;line-height:1">⚠️</span>
+      <div>
+        <strong style="color:#E65100">Production risk: uploaded files will be lost on restart</strong>
+        <p style="margin:6px 0 0;font-size:13px;color:#6b6b6b">
+          Cloud object storage is not configured. Worksheets, medical records, thumbnails and other
+          uploads are saved to the container's local disk which is wiped whenever the server
+          restarts or redeploys. To fix this, set the following environment variables and restart:
+        </p>
+        <ul style="margin:8px 0 0;padding-left:18px;font-size:13px;font-family:monospace;color:#333;line-height:1.8">
+          <li><code>STORAGE_ENDPOINT</code> — e.g. <code>https://&lt;accountid&gt;.r2.cloudflarestorage.com</code></li>
+          <li><code>STORAGE_BUCKET</code> — bucket name</li>
+          <li><code>STORAGE_KEY</code> — access key ID</li>
+          <li><code>STORAGE_SECRET</code> — secret access key</li>
+          <li><code>STORAGE_PUBLIC_URL</code> — (optional) CDN or public bucket URL</li>
+          <li><code>STORAGE_REGION</code> — (optional) defaults to <code>auto</code></li>
+        </ul>
+        <p style="margin:8px 0 0;font-size:13px;color:#6b6b6b">
+          After enabling cloud storage, run <code>npx tsx scripts/migrate-to-cloud.ts</code> once to
+          upload any existing local files to the bucket.
+        </p>
+      </div>
+    </div>` : '';
+
   container.innerHTML = `
     <div class="header"><h2>Storage</h2></div>
     <div class="card" style="max-width:900px">
+      ${prodWarningBanner}
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
         <span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${modeColor}"></span>
         <strong>${modeLabel}</strong>

@@ -790,6 +790,21 @@ function setupErrorHandler(app: express.Application) {
       } catch (e: any) {
         log("[system] expert_private_patients.registered_by migration error:", e?.message ?? e);
       }
+      // Warn when cloud object storage is not configured in production.
+      // Uploaded files (worksheets, medical records, thumbnails) are stored on the
+      // container's local disk which is wiped on every restart/redeploy, causing
+      // silent data loss.  Set all four STORAGE_* vars to enable cloud mode.
+      if (process.env.NODE_ENV === "production" && !isCloudEnabled) {
+        console.warn(
+          "[WARN] Cloud object storage is NOT configured. " +
+          "Uploaded files (worksheets, medical records, thumbnails) are stored on " +
+          "the local container disk and will be LOST on the next server restart. " +
+          "Set STORAGE_ENDPOINT, STORAGE_BUCKET, STORAGE_KEY and STORAGE_SECRET to " +
+          "enable durable cloud storage (S3/R2/MinIO). " +
+          "Run `npx tsx scripts/migrate-to-cloud.ts` after enabling to migrate existing files.",
+        );
+      }
+
       // In production the app MUST refuse to start when PORTAL_SYNC_SECRET is
       // absent (unless the operator explicitly opts out with PORTAL_SYNC_ENABLED=false).
       // Silently running unsynced in production would create an invisible data gap

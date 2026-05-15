@@ -3140,15 +3140,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // POST /health – does a live probe write/delete and reports success/failure.
 
   app.get("/api/admin/storage/mode", adminAuth, (_req: Request, res: Response) => {
+    const isProduction = process.env.NODE_ENV === "production";
     if (isCloudEnabled) {
       res.json({
         enabled: true,
         mode: "cloud",
         bucket: process.env.STORAGE_BUCKET ?? "",
         endpoint: process.env.STORAGE_ENDPOINT ?? "",
+        isProduction,
       });
     } else {
-      res.json({ enabled: false, mode: "local" });
+      res.json({ enabled: false, mode: "local", isProduction });
     }
   });
 
