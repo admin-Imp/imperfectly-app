@@ -5,12 +5,10 @@ import {
   StyleSheet,
   Modal,
   TouchableOpacity,
-  Image,
   ActivityIndicator,
   Platform,
   StatusBar,
   Dimensions,
-  ScrollView,
   Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -18,6 +16,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Sharing from "expo-sharing";
 import Colors from "@/constants/colors";
 import { WebView } from "react-native-webview";
+import {
+  Gesture,
+  GestureDetector,
+} from "react-native-gesture-handler";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+  clamp,
+} from "react-native-reanimated";
 
 export type ViewerDoc = {
   uri: string;
@@ -34,12 +42,106 @@ type Props = {
 const SCREEN_WIDTH = Dimensions.get("window").width;
 const SCREEN_HEIGHT = Dimensions.get("window").height;
 
+const MIN_SCALE = 1;
+const MAX_SCALE = 5;
+
 function isImage(fileType: string) {
   return fileType.startsWith("image/");
 }
 
 function isPdf(fileType: string) {
   return fileType === "application/pdf";
+}
+
+function ZoomableImage({ uri, onLoadEnd }: { uri: string; onLoadEnd: () => void }) {
+  const scale = useSharedValue(1);
+  const savedScale = useSharedValue(1);
+  const translateX = useSharedValue(0);
+  const translateY = useSharedValue(0);
+  const savedTranslateX = useSharedValue(0);
+  const savedTranslateY = useSharedValue(0);
+
+  function getMaxPan(currentScale: number) {
+    const maxX = (SCREEN_WIDTH * (currentScale - 1)) / 2;
+    const maxY = (SCREEN_HEIGHT * 0.8 * (currentScale - 1)) / 2;
+    return { maxX, maxY };
+  }
+
+  const pinchGesture = Gesture.Pinch()
+    .onUpdate((e) => {
+      scale.value = clamp(savedScale.value * e.scale, MIN_SCALE, MAX_SCALE);
+    })
+    .onEnd(() => {
+      savedScale.value = scale.value;
+      if (scale.value <= MIN_SCALE) {
+        translateX.value = withSpring(0, { damping: 15 });
+        translateY.value = withSpring(0, { damping: 15 });
+        savedTranslateX.value = 0;
+        savedTranslateY.value = 0;
+      } else {
+        const { maxX, maxY } = getMaxPan(scale.value);
+        const clampedX = clamp(translateX.value, -maxX, maxX);
+        const clampedY = clamp(translateY.value, -maxY, maxY);
+        if (clampedX !== translateX.value) {
+          translateX.value = withSpring(clampedX, { damping: 15 });
+        }
+        if (clampedY !== translateY.value) {
+          translateY.value = withSpring(clampedY, { damping: 15 });
+        }
+        savedTranslateX.value = clampedX;
+        savedTranslateY.value = clampedY;
+      }
+    });
+
+  const panGesture = Gesture.Pan()
+    .averageTouches(true)
+    .onUpdate((e) => {
+      if (scale.value <= MIN_SCALE) return;
+      const { maxX, maxY } = getMaxPan(scale.value);
+      translateX.value = clamp(savedTranslateX.value + e.translationX, -maxX, maxX);
+      translateY.value = clamp(savedTranslateY.value + e.translationY, -maxY, maxY);
+    })
+    .onEnd(() => {
+      savedTranslateX.value = translateX.value;
+      savedTranslateY.value = translateY.value;
+    });
+
+  const doubleTapGesture = Gesture.Tap()
+    .numberOfTaps(2)
+    .onEnd(() => {
+      scale.value = withSpring(MIN_SCALE, { damping: 15 });
+      savedScale.value = MIN_SCALE;
+      translateX.value = withSpring(0, { damping: 15 });
+      translateY.value = withSpring(0, { damping: 15 });
+      savedTranslateX.value = 0;
+      savedTranslateY.value = 0;
+    });
+
+  const composed = Gesture.Simultaneous(
+    Gesture.Simultaneous(pinchGesture, panGesture),
+    doubleTapGesture
+  );
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      { scale: scale.value },
+      { translateX: translateX.value },
+      { translateY: translateY.value },
+    ],
+  }));
+
+  return (
+    <GestureDetector gesture={composed}>
+      <View style={styles.zoomContainer}>
+        <Animated.Image
+          source={{ uri }}
+          style={[styles.image, animatedStyle]}
+          resizeMode="contain"
+          onLoadEnd={onLoadEnd}
+        />
+      </View>
+    </GestureDetector>
+  );
 }
 
 export default function DocumentViewer({ doc, onClose }: Props) {
@@ -135,12 +237,7 @@ export default function DocumentViewer({ doc, onClose }: Props) {
 
         <View style={styles.content}>
           {isImage(doc.fileType) && (
-            <ScrollView
-              contentContainerStyle={styles.imageContainer}
-              maximumZoomScale={4}
-              minimumZoomScale={1}
-              centerContent
-            >
+            <View style={styles.imageWrapper}>
               {imageLoading && (
                 <ActivityIndicator
                   size="large"
@@ -148,13 +245,14 @@ export default function DocumentViewer({ doc, onClose }: Props) {
                   style={StyleSheet.absoluteFillObject}
                 />
               )}
-              <Image
-                source={{ uri: doc.uri }}
-                style={styles.image}
-                resizeMode="contain"
+              <ZoomableImage
+                uri={doc.uri}
                 onLoadEnd={() => setImageLoading(false)}
               />
-            </ScrollView>
+              {!imageLoading && (
+                <Text style={styles.zoomHint}>Pinch to zoom · Double-tap to reset</Text>
+              )}
+            </View>
           )}
 
           {showPdfNative && (
@@ -238,15 +336,27 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
   },
-  imageContainer: {
-    flexGrow: 1,
+  imageWrapper: {
+    flex: 1,
+    backgroundColor: "#111",
+  },
+  zoomContainer: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    minHeight: SCREEN_HEIGHT * 0.7,
+    overflow: "hidden",
   },
   image: {
     width: SCREEN_WIDTH,
     height: SCREEN_HEIGHT * 0.8,
+  },
+  zoomHint: {
+    position: "absolute",
+    bottom: 16,
+    alignSelf: "center",
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    color: "rgba(255,255,255,0.45)",
   },
   webView: {
     flex: 1,
