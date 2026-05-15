@@ -196,6 +196,52 @@ export async function deleteObject(key: string): Promise<void> {
   }
 }
 
+/**
+ * Probe the bucket by writing and immediately deleting a tiny sentinel object.
+ * Returns a structured result so the admin panel can surface it cleanly.
+ */
+export async function probeStorageHealth(): Promise<{
+  enabled: boolean;
+  mode: "cloud" | "local";
+  bucket?: string;
+  endpoint?: string;
+  ok: boolean;
+  detail?: string;
+}> {
+  if (!isCloudEnabled) {
+    return { enabled: false, mode: "local", ok: true };
+  }
+
+  const probeKey = `_health-probe-${Date.now()}.txt`;
+  try {
+    await s3!.send(
+      new PutObjectCommand({
+        Bucket: BUCKET!,
+        Key: probeKey,
+        Body: Buffer.from("ok"),
+        ContentType: "text/plain",
+      }),
+    );
+    await s3!.send(new DeleteObjectCommand({ Bucket: BUCKET!, Key: probeKey }));
+    return {
+      enabled: true,
+      mode: "cloud",
+      bucket: BUCKET!,
+      endpoint: ENDPOINT!,
+      ok: true,
+    };
+  } catch (err: any) {
+    return {
+      enabled: true,
+      mode: "cloud",
+      bucket: BUCKET!,
+      endpoint: ENDPOINT!,
+      ok: false,
+      detail: err?.message ?? String(err),
+    };
+  }
+}
+
 // ── Private helpers ───────────────────────────────────────────────────────────
 
 function buildPublicUrl(key: string): string {

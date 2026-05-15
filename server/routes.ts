@@ -22,6 +22,7 @@ import {
   resolveDownloadUrl,
   deleteObject,
   isCloudEnabled,
+  probeStorageHealth,
 } from "./lib/objectStorage";
 import { tryCreateMeetLink, buildGoogleOAuthUrl, exchangeGoogleAuthCode, hasGoogleCredentials } from "./lib/googleMeet";
 import {
@@ -3125,6 +3126,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const data = await buildDnsHealth();
       dnsHealthCache = { at: now, data };
       res.json({ ...data, cached: false });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Storage configuration & health check
+  // ---------------------------------------------------------------------------
+  // GET /mode  – returns the current storage mode (local vs cloud) without
+  //              touching the bucket, so the admin panel can render instantly.
+  // POST /health – does a live probe write/delete and reports success/failure.
+
+  app.get("/api/admin/storage/mode", adminAuth, (_req: Request, res: Response) => {
+    if (isCloudEnabled) {
+      res.json({
+        enabled: true,
+        mode: "cloud",
+        bucket: process.env.STORAGE_BUCKET ?? "",
+        endpoint: process.env.STORAGE_ENDPOINT ?? "",
+      });
+    } else {
+      res.json({ enabled: false, mode: "local" });
+    }
+  });
+
+  app.post("/api/admin/storage/health", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const result = await probeStorageHealth();
+      res.json(result);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

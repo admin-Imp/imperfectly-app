@@ -222,6 +222,7 @@ table tr:hover{background:#fafafa}
 <a href="#" onclick="showSection('worksheets')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/><polyline points="10 9 9 9 8 9"/></svg><span>Worksheets</span></a>
 <a href="#" onclick="showSection('transactions')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Wallet</span></a>
 <a href="#" onclick="showSection('email')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg><span>Email Health</span></a>
+<a href="#" onclick="showSection('storage')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4.03 3-9 3S3 13.66 3 12"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/></svg><span>Storage</span></a>
 <a href="#" onclick="showSection('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span></a>
 </nav>
 <nav class="bottom-nav">
@@ -248,6 +249,7 @@ table tr:hover{background:#fafafa}
 <div id="section-portal-sync" style="display:none"></div>
 <div id="section-transactions" style="display:none"></div>
 <div id="section-email" style="display:none"></div>
+<div id="section-storage" style="display:none"></div>
 <div id="section-settings" style="display:none"></div>
 </div>
 </div>
@@ -533,7 +535,7 @@ function _stopSyncPolling() {
 
 async function showSection(name) {
   if (name !== 'portal-sync') _stopSyncPolling();
-  ['overview','users','patients','moods','journals','music','assessments','doctors','catalogue','services','packages','appointments','coupons','corporate','worksheets','portal-tools','portal-sync','transactions','email','settings'].forEach(s => {
+  ['overview','users','patients','moods','journals','music','assessments','doctors','catalogue','services','packages','appointments','coupons','corporate','worksheets','portal-tools','portal-sync','transactions','email','storage','settings'].forEach(s => {
     document.getElementById('section-'+s).style.display = s === name ? 'block' : 'none';
   });
   document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
@@ -558,6 +560,7 @@ async function showSection(name) {
   if (name === 'portal-sync') await loadPortalSync();
   if (name === 'transactions') await loadTransactions();
   if (name === 'email') await loadEmailHealth();
+  if (name === 'storage') loadStorageHealth();
   if (name === 'settings') await loadSettings();
 }
 
@@ -2383,6 +2386,69 @@ async function loadEmailHealth(opts) {
         </tbody>
       </table>
     </div>`;
+}
+
+async function loadStorageHealth() {
+  const container = document.getElementById('section-storage');
+  container.innerHTML = `
+    <div class="header"><h2>Storage</h2></div>
+    <div class="card" style="max-width:900px"><div class="empty-state">Loading storage configuration...</div></div>`;
+
+  const modeRes = await apiFetch(API+'/storage/mode');
+  if (!modeRes) return;
+
+  const modeColor = modeRes.enabled ? '#1976D2' : '#43A047';
+  const modeLabel = modeRes.enabled ? 'Cloud storage (S3-compatible)' : 'Local disk';
+  const modeDesc = modeRes.enabled
+    ? `Bucket: <code>${escapeHtml(modeRes.bucket || '')}</code> &middot; Endpoint: <code>${escapeHtml(modeRes.endpoint || '')}</code>`
+    : 'Files are stored on the local server disk (<code>uploads/</code> and <code>private-docs/</code>). Set <code>STORAGE_ENDPOINT</code>, <code>STORAGE_BUCKET</code>, <code>STORAGE_KEY</code> and <code>STORAGE_SECRET</code> to switch to cloud storage.';
+
+  container.innerHTML = `
+    <div class="header"><h2>Storage</h2></div>
+    <div class="card" style="max-width:900px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+        <span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${modeColor}"></span>
+        <strong>${modeLabel}</strong>
+      </div>
+      <p style="color:#6b6b6b;font-size:13px;margin:0 0 20px">${modeDesc}</p>
+      ${modeRes.enabled ? `
+      <div>
+        <button class="btn btn-primary" id="storage-probe-btn" onclick="runStorageProbe()">Test connectivity</button>
+        <div id="storage-probe-result" style="margin-top:16px"></div>
+      </div>` : ''}
+    </div>`;
+}
+
+async function runStorageProbe() {
+  const btn = document.getElementById('storage-probe-btn');
+  const resultEl = document.getElementById('storage-probe-result');
+  btn.disabled = true;
+  btn.textContent = 'Testing…';
+  resultEl.innerHTML = '';
+
+  try {
+    const data = await apiFetch(API+'/storage/health', { method: 'POST' });
+    if (data === null) {
+      resultEl.innerHTML = `<div style="color:#E53935"><strong>Request failed (session expired).</strong></div>`;
+      return;
+    }
+    if (data.ok) {
+      resultEl.innerHTML = `<div style="display:flex;align-items:center;gap:10px;color:#43A047">
+        <span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:#43A047;color:#fff;text-align:center;line-height:14px;font-size:10px">&#10003;</span>
+        <strong>Bucket is reachable.</strong> Probe write/delete succeeded.
+      </div>`;
+    } else {
+      resultEl.innerHTML = `<div style="display:flex;align-items:flex-start;gap:10px;color:#E53935">
+        <span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:#E53935;color:#fff;text-align:center;line-height:14px;font-size:10px;flex-shrink:0">&#10007;</span>
+        <div><strong>Connectivity check failed.</strong><div style="font-size:12px;margin-top:4px;font-family:monospace;word-break:break-all">${escapeHtml(data.detail || 'Unknown error')}</div></div>
+      </div>`;
+    }
+  } catch (e) {
+    resultEl.innerHTML = `<div style="color:#E53935"><strong>Request failed:</strong> ${escapeHtml(String(e))}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Test connectivity';
+  }
 }
 
 function escapeHtml(s) {
