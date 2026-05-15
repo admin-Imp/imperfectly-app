@@ -154,13 +154,21 @@ function AppointmentsTab({ user }: { user: any }) {
                       <View style={[ap.badge, { backgroundColor: sc.bg }]}>
                         <Text style={[ap.badgeText, { color: sc.text }]}>{item.status}</Text>
                       </View>
-                      {item.meetingLink && !!item.mode && /online|video|audio|chat|phone/i.test(item.mode) && (item.status === "Pending" || item.status === "Confirmed") && (
+                      {!!item.mode && /online|video|audio|chat|phone/i.test(item.mode) && (item.status === "Pending" || item.status === "Confirmed") && (
                         <TouchableOpacity
                           style={[ap.actionChip, { borderColor: "#1A73E8", backgroundColor: "#E8F0FE" }]}
-                          onPress={() => Linking.openURL(item.meetingLink)}
+                          onPress={() => {
+                            if (item.meetingLink) {
+                              Linking.openURL(item.meetingLink);
+                            } else if (Platform.OS === "web") {
+                              window.alert("Meeting link not ready yet. It will be shared before your session.");
+                            } else {
+                              Alert.alert("Link not ready", "Your Google Meet link will be available closer to the session time.");
+                            }
+                          }}
                         >
                           <Ionicons name="videocam-outline" size={12} color="#1A73E8" />
-                          <Text style={[ap.actionChipText, { color: "#1A73E8" }]}>Join Meeting</Text>
+                          <Text style={[ap.actionChipText, { color: "#1A73E8" }]}>Join Now</Text>
                         </TouchableOpacity>
                       )}
                       {(item.status === "Pending" || item.status === "Confirmed") && (

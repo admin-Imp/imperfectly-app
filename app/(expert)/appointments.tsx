@@ -365,14 +365,22 @@ export default function ExpertAppointments() {
                 ) : null}
 
                 <View style={styles.actionsRow}>
-                  {a.meetingLink && !!a.mode && /online|video|audio|chat|phone/i.test(a.mode) && (a.status === "Pending" || a.status === "Confirmed") && (
+                  {!!a.mode && /online|video|audio|chat|phone/i.test(a.mode) && (a.status === "Pending" || a.status === "Confirmed") && (
                     <TouchableOpacity
                       style={[styles.actionBtn, styles.actionMeet]}
-                      onPress={() => Linking.openURL(a.meetingLink)}
+                      onPress={() => {
+                        if (a.meetingLink) {
+                          Linking.openURL(a.meetingLink);
+                        } else if (Platform.OS === "web") {
+                          window.alert("Meeting link not ready yet. It will be shared before your session.");
+                        } else {
+                          Alert.alert("Link not ready", "Your Google Meet link will be available closer to the session time.");
+                        }
+                      }}
                       activeOpacity={0.85}
                     >
                       <Ionicons name="videocam-outline" size={14} color="#1A73E8" />
-                      <Text style={styles.actionMeetText}>Join Meeting</Text>
+                      <Text style={styles.actionMeetText}>Join Now</Text>
                     </TouchableOpacity>
                   )}
                   {a.status === "Pending" && (
