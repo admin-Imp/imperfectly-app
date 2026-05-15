@@ -179,7 +179,15 @@ export async function createMeetLink(
 ): Promise<string> {
   let accessToken: string;
 
-  if (process.env.GOOGLE_SERVICE_ACCOUNT_KEY) {
+  const hasOAuthToken =
+    !!process.env.GOOGLE_OAUTH_CLIENT_ID &&
+    !!process.env.GOOGLE_OAUTH_CLIENT_SECRET &&
+    !!process.env.GOOGLE_OAUTH_REFRESH_TOKEN;
+
+  if (hasOAuthToken) {
+    accessToken = await getOAuthAccessToken();
+    console.log("[googleMeet] Using OAuth refresh-token credentials");
+  } else if (process.env.GOOGLE_SERVICE_ACCOUNT_KEY) {
     const key     = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_KEY) as { client_email: string; private_key: string };
     const subject = process.env.GOOGLE_CALENDAR_SUBJECT || undefined;
     accessToken   = await getServiceAccountAccessToken(key, subject);
