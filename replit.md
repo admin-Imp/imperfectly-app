@@ -80,3 +80,4 @@ Partial integrations for Replit AI services exist, including chat completions, s
 - **`@expo-google-fonts/inter`:** Inter typeface.
 - **`date-fns`:** Date formatting and arithmetic.
 - **`nodemailer` + `node-cron`:** Transactional email delivery and scheduling.
+- **Google Calendar API (`GOOGLE_SERVICE_ACCOUNT_KEY`):** Automatically creates Google Meet links for online appointments. Set this env var to the full JSON of a Google service account that has the Calendar API enabled and `https://www.googleapis.com/auth/calendar.events` scope. When unset the booking flow continues normally without a Meet link.

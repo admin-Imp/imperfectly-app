@@ -96,7 +96,7 @@ export default function BookAppointmentScreen() {
   const subcategoryId  = params.subcategoryId;
   const bookingTarget: "doctor" | "service" | "package" | "subcategory" =
     subcategoryId ? "subcategory" : serviceId ? "service" : packageId ? "package" : "doctor";
-  const STEP_LABELS = bookingTarget === "doctor" ? DOCTOR_STEPS : CATALOG_STEPS;
+  const STEP_LABELS = bookingTarget === "package" ? CATALOG_STEPS : DOCTOR_STEPS;
 
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -104,9 +104,7 @@ export default function BookAppointmentScreen() {
   const [step, setStep] = useState(0);
   const [selectedDate, setSelectedDate] = useState<{ date: Date; label: string; weekday: string } | null>(null);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
-  const [selectedMode, setSelectedMode] = useState<string | null>(
-    bookingTarget === "doctor" || bookingTarget === "subcategory" ? null : "Online",
-  );
+  const [selectedMode, setSelectedMode] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [couponCode, setCouponCode] = useState("");
   const [couponResult, setCouponResult] = useState<{ valid: boolean; discountPercent?: number; maxDiscountAmount?: number | null; error?: string } | null>(null);
@@ -478,12 +476,11 @@ export default function BookAppointmentScreen() {
   const canNext = () => {
     if (currentStep === "Date") return !!selectedDate;
     if (currentStep === "Time") return !!selectedTime;
-    if (currentStep === "Mode") return !!selectedMode || consultationModes.length === 0;
+    if (currentStep === "Mode") return !!selectedMode;
     return true;
   };
 
   const goNext = () => {
-    if (currentStep === "Mode" && consultationModes.length === 0) setSelectedMode("Online");
     if (step < STEP_LABELS.length - 1) setStep((s) => s + 1);
   };
 
@@ -616,8 +613,27 @@ export default function BookAppointmentScreen() {
             <Text style={styles.stepTitle}>Select Mode</Text>
             <Text style={styles.stepHint}>How would you like to consult?</Text>
             {consultationModes.length === 0 ? (
-              <View style={styles.emptyBox}>
-                <Text style={styles.emptyText}>No specific mode required. Will proceed as Online.</Text>
+              <View style={{ gap: 10 }}>
+                {([
+                  { label: "Online Consultation", detail: "Video / Audio / Chat session", icon: "videocam-outline" as const, value: "Online" },
+                  { label: "In-Person / At Location", detail: "Clinic visit or home visit", icon: "business-outline" as const, value: "Offline" },
+                ] as { label: string; detail: string; icon: keyof typeof Ionicons.glyphMap; value: string }[]).map((m) => (
+                  <TouchableOpacity
+                    key={m.value}
+                    style={[styles.modeCard, selectedMode === m.value && styles.modeCardActive]}
+                    onPress={() => setSelectedMode(m.value)}
+                    activeOpacity={0.8}
+                  >
+                    <View style={[styles.modeIcon, selectedMode === m.value && styles.modeIconActive]}>
+                      <Ionicons name={m.icon} size={22} color={selectedMode === m.value ? "#fff" : Colors.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.modeLabel, selectedMode === m.value && styles.modeLabelActive]}>{m.label}</Text>
+                      <Text style={styles.modeDetail}>{m.detail}</Text>
+                    </View>
+                    {selectedMode === m.value && <Ionicons name="checkmark-circle" size={22} color={Colors.primary} />}
+                  </TouchableOpacity>
+                ))}
               </View>
             ) : (
               consultationModes.map((m, i) => (
@@ -665,6 +681,7 @@ export default function BookAppointmentScreen() {
                     { icon: "person-outline" as const,   label: "Expert",    value: "Assigned by admin" },
                     { icon: "calendar-outline" as const, label: "Preferred Date", value: selectedDate?.label || "-" },
                     { icon: "time-outline" as const,     label: "Preferred Time", value: selectedTime || "-" },
+                    { icon: "videocam-outline" as const, label: "Mode",      value: selectedMode || "Online" },
                   ]
                 : bookingTarget === "subcategory"
                 ? [

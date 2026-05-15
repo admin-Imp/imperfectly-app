@@ -365,7 +365,7 @@ export default function ExpertAppointments() {
                 ) : null}
 
                 <View style={styles.actionsRow}>
-                  {a.meetingLink && (a.status === "Pending" || a.status === "Confirmed") && (
+                  {a.meetingLink && ["Online","Video Call","Audio Call","Chat"].includes(a.mode) && (a.status === "Pending" || a.status === "Confirmed") && (
                     <TouchableOpacity
                       style={[styles.actionBtn, styles.actionMeet]}
                       onPress={() => Linking.openURL(a.meetingLink)}

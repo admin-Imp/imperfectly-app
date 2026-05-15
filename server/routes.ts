@@ -85,6 +85,12 @@ function generatePortalSsoJwt(payload: object): string {
   return `${header}.${body}.${sig}`;
 }
 
+function isOnlineMode(mode: string | null | undefined): boolean {
+  if (!mode) return false;
+  const m = mode.toLowerCase();
+  return m === "online" || m.includes("video") || m.includes("audio") || m.includes("chat");
+}
+
 function generateToken(data: string): string {
   return createHash("sha256").update(data + _SESSION_SECRET + Date.now()).digest("hex");
 }
@@ -1373,7 +1379,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       let finalExpertAppt: typeof appt = appt;
-      if (mode === "Online") {
+      if (isOnlineMode(mode)) {
         const meetLink = await tryCreateMeetLink(appointmentDate, appointmentTime);
         if (meetLink) {
           const updated = await storage.updateAppointment(appt.id, { meetingLink: meetLink });
@@ -3957,7 +3963,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       let finalAppt: typeof appt = appt;
-      if (mode === "Online") {
+      if (isOnlineMode(mode)) {
         const meetLink = await tryCreateMeetLink(appointmentDate, appointmentTime);
         if (meetLink) {
           const updated = await storage.updateAppointment(appt.id, { meetingLink: meetLink });
@@ -4228,7 +4234,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (couponId) couponFinalized = true;
 
         let finalApptPay: typeof appt = appt;
-        if (mode === "Online") {
+        if (isOnlineMode(mode)) {
           const meetLink = await tryCreateMeetLink(appointmentDate, appointmentTime);
           if (meetLink) {
             const updated = await storage.updateAppointment(appt.id, { meetingLink: meetLink });
