@@ -154,7 +154,7 @@ function AppointmentsTab({ user }: { user: any }) {
                       <View style={[ap.badge, { backgroundColor: sc.bg }]}>
                         <Text style={[ap.badgeText, { color: sc.text }]}>{item.status}</Text>
                       </View>
-                      {!!item.mode && /online|video|audio|chat|phone/i.test(item.mode) && (item.status === "Pending" || item.status === "Confirmed") && (
+                      {!!item.mode && /online|video|audio|chat|phone/i.test(item.mode) && item.status === "Confirmed" && (
                         <TouchableOpacity
                           style={[ap.actionChip, { borderColor: "#1A73E8", backgroundColor: "#E8F0FE" }]}
                           onPress={() => {

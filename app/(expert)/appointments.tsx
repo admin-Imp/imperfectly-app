@@ -365,7 +365,7 @@ export default function ExpertAppointments() {
                 ) : null}
 
                 <View style={styles.actionsRow}>
-                  {!!a.mode && /online|video|audio|chat|phone/i.test(a.mode) && (a.status === "Pending" || a.status === "Confirmed") && (
+                  {!!a.mode && /online|video|audio|chat|phone/i.test(a.mode) && a.status === "Confirmed" && (
                     <TouchableOpacity
                       style={[styles.actionBtn, styles.actionMeet]}
                       onPress={() => {

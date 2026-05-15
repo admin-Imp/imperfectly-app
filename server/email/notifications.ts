@@ -94,6 +94,7 @@ export async function buildBookingPayload(
     appointmentDate: appt.appointmentDate,
     appointmentTime: appt.appointmentTime,
     mode: appt.mode,
+    status: appt.status,
     meetingLink: appt.meetingLink,
     notes: appt.notes,
     paymentMethod: args.paymentMethod,

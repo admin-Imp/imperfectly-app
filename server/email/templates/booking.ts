@@ -15,6 +15,8 @@ export type BookingPayload = {
   appointmentDate: string;
   appointmentTime: string;
   mode: string;
+  // Appointment status — "Join Now" CTA is only shown when Confirmed.
+  status?: string | null;
   // For online sessions, the join URL surfaced in the "starting soon" reminder
   // as a prominent CTA. Optional — in-person/offline appointments won't have one.
   meetingLink?: string | null;
@@ -71,20 +73,21 @@ function paymentRows(p: BookingPayload) {
 export function bookingPatient(p: BookingPayload) {
   const subject = `Your ${kindLabel(p.kind).toLowerCase()} is confirmed — #${p.bookingId}`;
   const isOnline = /online|video|audio|chat|phone/i.test(p.mode ?? "");
-  const meetCta = p.meetingLink
+  const isConfirmed = p.status === "Confirmed";
+  const meetCta = isConfirmed && p.meetingLink
     ? `<div style="margin:20px 0 0;text-align:center;">
         <a href="${escapeHtml(p.meetingLink)}" target="_blank"
            style="display:inline-block;padding:12px 28px;background-color:${BRAND.primary};color:#fff;text-decoration:none;border-radius:8px;font-weight:700;font-size:15px;">
           Join Now
         </a>
         <p style="margin:8px 0 0;color:${BRAND.muted};font-size:12px;">
-          Your Google Meet link for this session. Save it or use it when the time comes.
+          Your meeting link for this session. Save it or use it when the time comes.
         </p>
       </div>`
     : isOnline
       ? `<div style="margin:20px 0 0;padding:12px 16px;background-color:#E8F0FE;border-radius:8px;border-left:4px solid #1A73E8;">
           <p style="margin:0;font-size:13px;color:#1A73E8;font-weight:600;">Online session</p>
-          <p style="margin:4px 0 0;font-size:12px;color:#444;">Your Google Meet link will be sent to you before the session starts.</p>
+          <p style="margin:4px 0 0;font-size:12px;color:#444;">${isConfirmed ? "Your meeting link will be available in the app." : "Your meeting link will be shared once the expert confirms your appointment."}</p>
         </div>`
       : "";
   const html = layout(
@@ -120,7 +123,7 @@ export function bookingPatient(p: BookingPayload) {
     ``,
     ...(paymentRows(p).length ? ["Payment:", ...paymentRows(p).map((r) => `  ${r.label}: ${r.value}`), ""] : []),
     p.notes ? `Notes: ${p.notes}` : "",
-    p.meetingLink ? `\nJoin Now: ${p.meetingLink}` : (isOnline ? "\nThis is an online session. Your Google Meet link will be sent before the session." : ""),
+    (isConfirmed && p.meetingLink) ? `\nJoin Now: ${p.meetingLink}` : (isOnline ? `\nThis is an online session.${isConfirmed ? " Your meeting link is available in the app." : " Your meeting link will be shared once the expert confirms."}` : ""),
     ``,
     `A calendar invite (.ics) is attached — tap it to add this appointment to your calendar.`,
   ]);
@@ -130,20 +133,21 @@ export function bookingPatient(p: BookingPayload) {
 export function bookingExpert(p: BookingPayload) {
   const subject = `New booking from ${p.patientName} — #${p.bookingId}`;
   const isOnline = /online|video|audio|chat|phone/i.test(p.mode ?? "");
-  const meetCta = p.meetingLink
+  const isConfirmed = p.status === "Confirmed";
+  const meetCta = isConfirmed && p.meetingLink
     ? `<div style="margin:20px 0 0;text-align:center;">
         <a href="${escapeHtml(p.meetingLink)}" target="_blank"
            style="display:inline-block;padding:12px 28px;background-color:${BRAND.primary};color:#fff;text-decoration:none;border-radius:8px;font-weight:700;font-size:15px;">
           Join Now
         </a>
         <p style="margin:8px 0 0;color:${BRAND.muted};font-size:12px;">
-          Google Meet link for this online session.
+          Meeting link for this online session.
         </p>
       </div>`
     : isOnline
       ? `<div style="margin:20px 0 0;padding:12px 16px;background-color:#E8F0FE;border-radius:8px;border-left:4px solid #1A73E8;">
           <p style="margin:0;font-size:13px;color:#1A73E8;font-weight:600;">Online session</p>
-          <p style="margin:4px 0 0;font-size:12px;color:#444;">A Google Meet link will be generated and shared before the session starts.</p>
+          <p style="margin:4px 0 0;font-size:12px;color:#444;">${isConfirmed ? "Meeting link available in the app." : "Confirm this appointment to activate the meeting link."}</p>
         </div>`
       : "";
   const html = layout(
@@ -182,7 +186,7 @@ export function bookingExpert(p: BookingPayload) {
     `Date: ${p.appointmentDate} ${p.appointmentTime}`,
     `Mode: ${p.mode}`,
     p.notes ? `Notes: ${p.notes}` : "",
-    p.meetingLink ? `\nJoin Now: ${p.meetingLink}` : (isOnline ? "\nThis is an online session. A Google Meet link will be generated and shared before the session." : ""),
+    (isConfirmed && p.meetingLink) ? `\nJoin Now: ${p.meetingLink}` : (isOnline ? `\nThis is an online session.${isConfirmed ? " Meeting link available in the app." : " Confirm this appointment to activate the meeting link."}` : ""),
     ``,
     `A calendar invite (.ics) is attached — open it to add the session to your calendar.`,
   ]);
