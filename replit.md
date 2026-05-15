@@ -80,4 +80,7 @@ Partial integrations for Replit AI services exist, including chat completions, s
 - **`@expo-google-fonts/inter`:** Inter typeface.
 - **`date-fns`:** Date formatting and arithmetic.
 - **`nodemailer` + `node-cron`:** Transactional email delivery and scheduling.
-- **Google Calendar API (`GOOGLE_SERVICE_ACCOUNT_KEY`):** Automatically creates Google Meet links for online appointments. Set this env var to the full JSON of a Google service account that has the Calendar API enabled and `https://www.googleapis.com/auth/calendar.events` scope. When unset the booking flow continues normally without a Meet link.
+- **Google Calendar API — Meet link generation:** Three env vars control automatic Meet link creation for online appointments. When `GOOGLE_SERVICE_ACCOUNT_KEY` is unset the booking flow continues without a Meet link (safe default).
+  - `GOOGLE_SERVICE_ACCOUNT_KEY` — full JSON of a Google service account with the Calendar API enabled.
+  - `GOOGLE_CALENDAR_ID` — ID of a Google Calendar that has been shared with the service account (grant "Make changes to events"). Defaults to `primary`, which only works when domain-wide delegation is also configured via `GOOGLE_CALENDAR_SUBJECT`.
+  - `GOOGLE_CALENDAR_SUBJECT` — (optional) a Google Workspace user email to impersonate via domain-wide delegation. When set, the service account creates events in that user's calendar (or the `GOOGLE_CALENDAR_ID` calendar within it). Requires the service account to be granted DWD in Google Workspace Admin with the `calendar.events` scope. Leave unset when using a shared calendar approach instead.
