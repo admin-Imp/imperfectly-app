@@ -365,10 +365,13 @@ export default function ExpertAppointments() {
                 ) : null}
 
                 <View style={styles.actionsRow}>
-                  {!!a.meetingLink && !!a.mode && /online|video|audio|chat|phone/i.test(a.mode) && (a.status === "Pending" || a.status === "Confirmed") && (
+                  {!!a.mode && /online|video|audio|chat|phone/i.test(a.mode) && (a.status === "Pending" || a.status === "Confirmed") && (
                     <TouchableOpacity
                       style={[styles.actionBtn, styles.actionMeet]}
-                      onPress={() => Linking.openURL(a.meetingLink)}
+                      onPress={() => {
+                        const link = a.meetingLink || `https://meet.jit.si/Imperfectly-Appt-${a.id}`;
+                        Linking.openURL(link);
+                      }}
                       activeOpacity={0.85}
                     >
                       <Ionicons name="videocam-outline" size={14} color="#1A73E8" />

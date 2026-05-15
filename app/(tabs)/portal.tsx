@@ -154,10 +154,13 @@ function AppointmentsTab({ user }: { user: any }) {
                       <View style={[ap.badge, { backgroundColor: sc.bg }]}>
                         <Text style={[ap.badgeText, { color: sc.text }]}>{item.status}</Text>
                       </View>
-                      {!!item.meetingLink && !!item.mode && /online|video|audio|chat|phone/i.test(item.mode) && (item.status === "Pending" || item.status === "Confirmed") && (
+                      {!!item.mode && /online|video|audio|chat|phone/i.test(item.mode) && (item.status === "Pending" || item.status === "Confirmed") && (
                         <TouchableOpacity
                           style={[ap.actionChip, { borderColor: "#1A73E8", backgroundColor: "#E8F0FE" }]}
-                          onPress={() => Linking.openURL(item.meetingLink)}
+                          onPress={() => {
+                            const link = item.meetingLink || `https://meet.jit.si/Imperfectly-Appt-${item.id}`;
+                            Linking.openURL(link);
+                          }}
                         >
                           <Ionicons name="videocam-outline" size={12} color="#1A73E8" />
                           <Text style={[ap.actionChipText, { color: "#1A73E8" }]}>Join Now</Text>
