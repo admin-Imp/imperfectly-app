@@ -88,7 +88,7 @@ function generatePortalSsoJwt(payload: object): string {
 function isOnlineMode(mode: string | null | undefined): boolean {
   if (!mode) return false;
   const m = mode.toLowerCase();
-  return m === "online" || m.includes("video") || m.includes("audio") || m.includes("chat");
+  return m.includes("online") || /video|audio|chat|phone/.test(m);
 }
 
 function generateToken(data: string): string {
@@ -1357,6 +1357,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const combinedNotes = notes?.trim()
         ? `[For: ${patient.name}] ${notes.trim()}`
         : `[For: ${patient.name}]`;
+      const meetLinkExpert = isOnlineMode(mode)
+        ? await tryCreateMeetLink(appointmentDate, appointmentTime)
+        : null;
+
       const appt = await db.transaction(async (tx) => {
         const a = await storage.createAppointment({
           userId: doctor.userId,
@@ -1367,6 +1371,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           notes: combinedNotes,
           status: "Confirmed",
           paymentStatus: "Paid",
+          ...(meetLinkExpert ? { meetingLink: meetLinkExpert } : {}),
         }, tx);
         await enqueueEvent("appointment.created", "appointment", String(a.id), {
           id: a.id, userId: a.userId, doctorId: a.doctorId ?? null,
@@ -1378,16 +1383,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return a;
       });
 
-      let finalExpertAppt: typeof appt = appt;
-      if (isOnlineMode(mode)) {
-        const meetLink = await tryCreateMeetLink(appointmentDate, appointmentTime);
-        if (meetLink) {
-          const updated = await storage.updateAppointment(appt.id, { meetingLink: meetLink });
-          if (updated) finalExpertAppt = updated as typeof appt;
-        }
-      }
-
-      res.status(201).json({ appointment: finalExpertAppt });
+      res.status(201).json({ appointment: appt });
 
       // Fire-and-forget: push new appointment into the portal so the expert
       // sees it there immediately. Requires PORTAL_BRIDGE_SECRET configured and
@@ -3939,6 +3935,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (pk?.doctorId) resolvedDoctorId = (pk as any).doctorId;
       }
 
+      const meetLinkFree = isOnlineMode(mode)
+        ? await tryCreateMeetLink(appointmentDate, appointmentTime)
+        : null;
+
       const appt = await db.transaction(async (tx) => {
         const a = await storage.createAppointment({
           userId,
@@ -3952,6 +3952,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           notes: notes || null,
           status: "Pending",
           paymentStatus: "Paid", // free booking — nothing to collect
+          ...(meetLinkFree ? { meetingLink: meetLinkFree } : {}),
         }, tx);
         await enqueueEvent("appointment.created", "appointment", String(a.id), {
           id: a.id, userId: a.userId, doctorId: a.doctorId ?? null,
@@ -3962,17 +3963,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return a;
       });
 
-      let finalAppt: typeof appt = appt;
-      if (isOnlineMode(mode)) {
-        const meetLink = await tryCreateMeetLink(appointmentDate, appointmentTime);
-        if (meetLink) {
-          const updated = await storage.updateAppointment(appt.id, { meetingLink: meetLink });
-          if (updated) finalAppt = updated as typeof appt;
-        }
-      }
-
-      notifyBookingCreated({ appointmentId: finalAppt.id, paymentMethod: "free" });
-      res.status(201).json({ appointment: finalAppt, bookingWhatsApp: appSettings.bookingWhatsApp });
+      notifyBookingCreated({ appointmentId: appt.id, paymentMethod: "free" });
+      res.status(201).json({ appointment: appt, bookingWhatsApp: appSettings.bookingWhatsApp });
       // Fire-and-forget: activate portal for this patient on first booking
       void storage.updateUser(userId, { portalActivated: true }).catch(() => {});
     } catch (error: any) {
@@ -4152,7 +4144,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         : expectedRzpAmount > 0                      ? "razorpay"
         :                                              "wallet";
 
-      // 6. Single atomic transaction: appointment + wallet deduction + invoice +
+      // 6. Pre-generate Meet link (external API call) before the DB transaction
+      //    so the link is included atomically in the initial appointment insert.
+      const meetLinkPay = isOnlineMode(mode)
+        ? await tryCreateMeetLink(appointmentDate, appointmentTime)
+        : null;
+
+      // 7. Single atomic transaction: appointment + wallet deduction + invoice +
       //    coupon finalization + paymentStatus + outbox events. All succeed or
       //    all roll back, so there is no window where business writes exist
       //    without a matching outbox event (or vice-versa).
@@ -4166,6 +4164,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             subcategoryId: subcategoryId ? parseInt(subcategoryId) : null,
             appointmentDate, appointmentTime,
             mode, notes: notes || null, status: "Pending", paymentStatus: "Pending",
+            ...(meetLinkPay ? { meetingLink: meetLinkPay } : {}),
           }, tx);
 
           let walletTxRow: { id?: number; newBalance: number } | null = null;
@@ -4233,23 +4232,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Coupon was finalized atomically inside the transaction above.
         if (couponId) couponFinalized = true;
 
-        let finalApptPay: typeof appt = appt;
-        if (isOnlineMode(mode)) {
-          const meetLink = await tryCreateMeetLink(appointmentDate, appointmentTime);
-          if (meetLink) {
-            const updated = await storage.updateAppointment(appt.id, { meetingLink: meetLink });
-            if (updated) finalApptPay = updated as typeof appt;
-          }
-        }
-
         notifyBookingCreated({
-          appointmentId: finalApptPay.id,
+          appointmentId: appt.id,
           paymentMethod: (expectedRzpAmount > 0 ? "razorpay" : "wallet") as "wallet" | "razorpay",
           amount, discount, finalAmount,
           transactionId: expectedRzpAmount > 0 ? paymentId : `wallet-tx-${appt.id}`,
         });
         res.status(201).json({
-          success: true, appointment: finalApptPay, invoice, finalAmount, discount,
+          success: true, appointment: appt, invoice, finalAmount, discount,
           amount, walletDeduction, razorpayAmount: expectedRzpAmount,
           walletBalance: newWalletBalance,
           bookingWhatsApp: appSettings.bookingWhatsApp,
