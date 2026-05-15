@@ -278,6 +278,17 @@ export function bookingRescheduledExpert(
 
 export function bookingAdmin(p: BookingPayload) {
   const subject = `[Ops] ${kindLabel(p.kind)} booked — #${p.bookingId}`;
+  const adminMeetCta = p.meetingLink
+    ? `<div style="margin:16px 0 0;text-align:center;">
+        <a href="${escapeHtml(p.meetingLink)}" target="_blank"
+           style="display:inline-block;padding:10px 24px;background-color:${BRAND.primary};color:#fff;text-decoration:none;border-radius:8px;font-weight:700;font-size:14px;">
+          Join Meeting
+        </a>
+        <p style="margin:6px 0 0;color:${BRAND.muted};font-size:12px;">
+          Google Meet link for this session · <a href="${escapeHtml(p.meetingLink)}" style="color:${BRAND.muted};">${escapeHtml(p.meetingLink)}</a>
+        </p>
+      </div>`
+    : "";
   const html = layout(
     `
     <h2 style="margin:0 0 12px;font-size:20px;font-weight:700;">Booking summary</h2>
@@ -291,9 +302,9 @@ export function bookingAdmin(p: BookingPayload) {
       { label: "Date", value: p.appointmentDate },
       { label: "Time", value: p.appointmentTime },
       { label: "Mode", value: p.mode },
-      ...(p.meetingLink ? [{ label: "Meet Link", value: p.meetingLink }] : []),
       ...paymentRows(p),
     ])}
+    ${adminMeetCta}
     `,
     { preheader: `${kindLabel(p.kind)} booked by ${p.patientName}` },
   );

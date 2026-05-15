@@ -154,7 +154,7 @@ function AppointmentsTab({ user }: { user: any }) {
                       <View style={[ap.badge, { backgroundColor: sc.bg }]}>
                         <Text style={[ap.badgeText, { color: sc.text }]}>{item.status}</Text>
                       </View>
-                      {item.meetingLink && ["Online","Video Call","Audio Call","Chat"].includes(item.mode) && (item.status === "Pending" || item.status === "Confirmed") && (
+                      {item.meetingLink && !!item.mode && (item.mode.toLowerCase() === "online" || /video|audio|chat/i.test(item.mode)) && (item.status === "Pending" || item.status === "Confirmed") && (
                         <TouchableOpacity
                           style={[ap.actionChip, { borderColor: "#1A73E8", backgroundColor: "#E8F0FE" }]}
                           onPress={() => Linking.openURL(item.meetingLink)}
