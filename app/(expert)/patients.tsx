@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { format, addDays } from "date-fns";
 import Colors from "@/constants/colors";
-import { apiRequest } from "@/lib/query-client";
+import { apiRequestWithTimeout, BOOKING_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -114,8 +114,8 @@ function PatientFormModal({
         notes: form.notes.trim() || undefined,
       };
       const res = isEdit
-        ? await apiRequest("PUT", `/api/expert/private-patients/${editPatient!.privateId}`, body)
-        : await apiRequest("POST", "/api/expert/private-patients", body);
+        ? await apiRequestWithTimeout("PUT", `/api/expert/private-patients/${editPatient!.privateId}`, body)
+        : await apiRequestWithTimeout("POST", "/api/expert/private-patients", body);
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error((data as any).error || "Failed to save patient");
@@ -311,13 +311,13 @@ function BookingModal({
       if (!date) throw new Error("Please select a date");
       if (!time) throw new Error("Please select a time slot");
       if (!mode) throw new Error("Please select a consultation mode");
-      const res = await apiRequest("POST", "/api/expert/book-for-patient", {
+      const res = await apiRequestWithTimeout("POST", "/api/expert/book-for-patient", {
         privatePatientId: patient!.privateId,
         appointmentDate: date,
         appointmentTime: time,
         mode,
         notes: notes.trim() || undefined,
-      });
+      }, BOOKING_TIMEOUT_MS);
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new Error((body as any).error || "Failed to book appointment");
@@ -515,7 +515,7 @@ export default function ExpertPatients() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
-      const res = await apiRequest("DELETE", `/api/expert/private-patients/${id}`);
+      const res = await apiRequestWithTimeout("DELETE", `/api/expert/private-patients/${id}`);
       if (!res.ok && res.status !== 204) throw new Error("Failed to delete");
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] }),
@@ -552,7 +552,7 @@ export default function ExpertPatients() {
   const openRegister = async () => {
     setPreConfirmLoading(true);
     try {
-      const res = await apiRequest("GET", "/api/expert/wallet");
+      const res = await apiRequestWithTimeout("GET", "/api/expert/wallet");
       const data = await res.json();
       setWalletBalance(data.balance ?? 0);
     } catch {}

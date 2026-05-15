@@ -16,7 +16,8 @@ import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system";
 import { Asset } from "expo-asset";
 import Colors from "@/constants/colors";
-import { apiRequest, getApiUrl } from "@/lib/query-client";
+import { getApiUrl } from "@/lib/query-client";
+import { apiRequestWithTimeout, BOOKING_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import AppointmentNotesModal, { type ApptNoteMode } from "./AppointmentNotesModal";
 import AssignHomeworkModal from "./AssignHomeworkModal";
 import { getAuthToken } from "@/lib/auth-token";
@@ -195,7 +196,7 @@ function EditModal({ visible, patient, onClose, onSaved }: {
         occupation: form.occupation.trim() || undefined,
         preferredLanguage: form.preferredLanguage || undefined,
       };
-      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient!.id}`, body);
+      const res = await apiRequestWithTimeout("PUT", `/api/expert/private-patients/${patient!.id}`, body);
       if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error((d as any).error || "Failed to save"); }
       return res.json() as Promise<PrivatePatient>;
     },
@@ -374,9 +375,9 @@ function BookingModal({ visible, patientId, patientName, onClose, onBooked }: {
       if (!date) throw new Error("Please select a date");
       if (!time) throw new Error("Please select a time slot");
       if (!mode) throw new Error("Please select a mode");
-      const res = await apiRequest("POST", "/api/expert/book-for-patient", {
+      const res = await apiRequestWithTimeout("POST", "/api/expert/book-for-patient", {
         privatePatientId: patientId, appointmentDate: date, appointmentTime: time, mode, notes: notes.trim() || undefined,
-      });
+      }, BOOKING_TIMEOUT_MS);
       if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error((b as any).error || "Failed to book"); }
       return res.json();
     },
@@ -471,7 +472,7 @@ function RescheduleModal({ visible, appt, onClose, onSaved }: {
       if (!time) throw new Error("Please select a new time slot");
       if (!mode) throw new Error("Please select a mode");
       if (!appt) throw new Error("No appointment selected");
-      const res = await apiRequest("PUT", `/api/expert/appointments/${appt.id}`, {
+      const res = await apiRequestWithTimeout("PUT", `/api/expert/appointments/${appt.id}`, {
         appointmentDate: date, appointmentTime: time, mode,
       });
       if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error((b as any).error || "Failed to reschedule"); }
@@ -895,7 +896,7 @@ export default function PatientDetail() {
     if (!patient) return;
     setComplaintEditing(false);
     try {
-      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { chiefComplaint: complaint });
+      const res = await apiRequestWithTimeout("PUT", `/api/expert/private-patients/${patient.id}`, { chiefComplaint: complaint });
       if (res.ok) {
         qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
         setComplaintSaved(true);
@@ -910,7 +911,7 @@ export default function PatientDetail() {
     if (!patient) return;
     setHistoryEditing(false);
     try {
-      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { historyOfIllness: history });
+      const res = await apiRequestWithTimeout("PUT", `/api/expert/private-patients/${patient.id}`, { historyOfIllness: history });
       if (res.ok) {
         qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
         setHistorySaved(true);
@@ -923,7 +924,7 @@ export default function PatientDetail() {
     if (!patient) return;
     setTreatmentEditing(false);
     try {
-      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { treatmentPlan: treatment });
+      const res = await apiRequestWithTimeout("PUT", `/api/expert/private-patients/${patient.id}`, { treatmentPlan: treatment });
       if (res.ok) {
         qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
         setTreatmentSaved(true);
@@ -936,7 +937,7 @@ export default function PatientDetail() {
     if (!patient) return;
     setCurrentDxEditing(false);
     try {
-      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { currentDiagnosis: currentDx });
+      const res = await apiRequestWithTimeout("PUT", `/api/expert/private-patients/${patient.id}`, { currentDiagnosis: currentDx });
       if (res.ok) {
         qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
         setCurrentDxSaved(true);
@@ -949,7 +950,7 @@ export default function PatientDetail() {
     if (!patient) return;
     setMedHistEditField(null);
     try {
-      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { [field]: medHist[field] });
+      const res = await apiRequestWithTimeout("PUT", `/api/expert/private-patients/${patient.id}`, { [field]: medHist[field] });
       if (res.ok) {
         qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
         setMedHistSavedField(field);
@@ -962,7 +963,7 @@ export default function PatientDetail() {
     if (!patient) return;
     setMhExtraEditField(null);
     try {
-      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { [field]: mhExtra[field] });
+      const res = await apiRequestWithTimeout("PUT", `/api/expert/private-patients/${patient.id}`, { [field]: mhExtra[field] });
       if (res.ok) {
         qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
         setMhExtraSavedField(field);
@@ -975,7 +976,7 @@ export default function PatientDetail() {
     if (!patient) return;
     setSuicidalIdeation(value);
     try {
-      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { suicidalIdeation: value });
+      const res = await apiRequestWithTimeout("PUT", `/api/expert/private-patients/${patient.id}`, { suicidalIdeation: value });
       if (res.ok) {
         qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
         setSuicidalIdeationSaved(true);
@@ -988,7 +989,7 @@ export default function PatientDetail() {
     if (!patient) return;
     setSelfHarmHistory(value);
     try {
-      const res = await apiRequest("PUT", `/api/expert/private-patients/${patient.id}`, { selfHarmHistory: value });
+      const res = await apiRequestWithTimeout("PUT", `/api/expert/private-patients/${patient.id}`, { selfHarmHistory: value });
       if (res.ok) {
         qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
         setSelfHarmHistorySaved(true);
@@ -1005,7 +1006,7 @@ export default function PatientDetail() {
 
   const apptUpdateMutation = useMutation({
     mutationFn: async ({ id, status }: { id: number; status: string }) => {
-      const res = await apiRequest("PUT", `/api/expert/appointments/${id}`, { status });
+      const res = await apiRequestWithTimeout("PUT", `/api/expert/appointments/${id}`, { status });
       return res.json();
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["/api/expert/appointments"] }); },
@@ -1018,7 +1019,7 @@ export default function PatientDetail() {
 
   const deleteMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest("DELETE", `/api/expert/private-patients/${patientId}`);
+      const res = await apiRequestWithTimeout("DELETE", `/api/expert/private-patients/${patientId}`);
       if (!res.ok && res.status !== 204) throw new Error("Failed to delete");
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] }); router.back(); },
@@ -1760,7 +1761,7 @@ function HomeworkTab({ patient }: { patient: PrivatePatient }) {
   async function markReviewed(id: number) {
     setReviewingId(id);
     try {
-      await apiRequest("PATCH", `/api/expert/homework/${id}`, {});
+      await apiRequestWithTimeout("PATCH", `/api/expert/homework/${id}`, {});
       qc.invalidateQueries({ queryKey: [`/api/expert/private-patients/${patient.id}/homework`] });
     } catch (e: any) {
       Alert.alert("Error", e.message ?? "Could not mark as reviewed.");
@@ -1777,7 +1778,7 @@ function HomeworkTab({ patient }: { patient: PrivatePatient }) {
         onPress: async () => {
           setDeletingId(id);
           try {
-            await apiRequest("DELETE", `/api/expert/homework/${id}`);
+            await apiRequestWithTimeout("DELETE", `/api/expert/homework/${id}`);
             qc.invalidateQueries({ queryKey: [`/api/expert/private-patients/${patient.id}/homework`] });
           } catch (e: any) {
             Alert.alert("Error", e.message ?? "Could not delete.");
@@ -2181,7 +2182,7 @@ function DocumentsTab({ patient }: { patient: PrivatePatient }) {
 
   const deleteMut = useMutation({
     mutationFn: (docId: number) =>
-      apiRequest("DELETE", new URL(`/api/expert/private-patients/${patient.id}/documents/${docId}`, getApiUrl()).toString()),
+      apiRequestWithTimeout("DELETE", new URL(`/api/expert/private-patients/${patient.id}/documents/${docId}`, getApiUrl()).toString()),
     onSuccess: () =>
       qc.invalidateQueries({ queryKey: [`/api/expert/private-patients/${patient.id}/documents`] }),
   });
@@ -2220,7 +2221,7 @@ function DocumentsTab({ patient }: { patient: PrivatePatient }) {
     if (!pickedFile || !docTitle.trim()) return;
     setUploading(true);
     try {
-      await apiRequest("POST", new URL(`/api/expert/private-patients/${patient.id}/documents`, getApiUrl()).toString(), {
+      await apiRequestWithTimeout("POST", new URL(`/api/expert/private-patients/${patient.id}/documents`, getApiUrl()).toString(), {
         title: docTitle.trim(),
         fileName: pickedFile.name,
         fileType: pickedFile.type,
@@ -2480,7 +2481,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
     if (approvingId) return;
     setApprovingId(r.id);
     try {
-      await apiRequest("PATCH", `/api/expert/private-patients/${patient?.id}/case-reports/${r.id}`, { status: "approved" });
+      await apiRequestWithTimeout("PATCH", `/api/expert/private-patients/${patient?.id}/case-reports/${r.id}`, { status: "approved" });
       onReportSaved();
     } catch (e: any) {
       Alert.alert("Error", e?.message || "Could not approve report.");
@@ -2493,7 +2494,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
     if (submittingId) return;
     setSubmittingId(r.id);
     try {
-      await apiRequest("PATCH", `/api/expert/private-patients/${patient?.id}/case-reports/${r.id}`, { status: "submitted" });
+      await apiRequestWithTimeout("PATCH", `/api/expert/private-patients/${patient?.id}/case-reports/${r.id}`, { status: "submitted" });
       onReportSaved();
     } catch (e: any) {
       Alert.alert("Error", e?.message || "Could not submit report.");
@@ -2520,7 +2521,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
     setUnlockError("");
     setLoading(true);
     try {
-      const res = await apiRequest("GET", "/api/expert/wallet");
+      const res = await apiRequestWithTimeout("GET", "/api/expert/wallet");
       const data = await res.json();
       setWalletBalance(data.balance ?? 0);
     } catch {}
@@ -2533,7 +2534,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
     setUnlockError("");
     setLoading(true);
     try {
-      await apiRequest(
+      await apiRequestWithTimeout(
         "POST",
         `/api/expert/private-patients/${patient.id}/unlock-feature`,
         { feature: "caseReports" }
@@ -3896,7 +3897,7 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
     if (approvingId) return;
     setApprovingId(item.id);
     try {
-      await apiRequest("PATCH", `/api/expert/prescriptions/${item.id}`, { status: "approved" });
+      await apiRequestWithTimeout("PATCH", `/api/expert/prescriptions/${item.id}`, { status: "approved" });
       qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"] });
       setDetailRx(null);
     } catch (e: any) {
@@ -3910,7 +3911,7 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
     if (deletingRxId) return;
     setDeletingRxId(item.id);
     try {
-      await apiRequest("DELETE", `/api/expert/prescriptions/${item.id}`);
+      await apiRequestWithTimeout("DELETE", `/api/expert/prescriptions/${item.id}`);
       qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"] });
       setDetailRx(null);
     } catch (e: any) {
@@ -4194,9 +4195,9 @@ function PrescriptionModal({ visible, patient, editRx, onClose, onSaved }: {
     try {
       let res;
       if (editRx) {
-        res = await apiRequest("PATCH", `/api/expert/prescriptions/${editRx.id}`, buildPayload(status));
+        res = await apiRequestWithTimeout("PATCH", `/api/expert/prescriptions/${editRx.id}`, buildPayload(status));
       } else {
-        res = await apiRequest("POST", `/api/expert/private-patients/${patient.id}/prescriptions`, buildPayload(status));
+        res = await apiRequestWithTimeout("POST", `/api/expert/private-patients/${patient.id}/prescriptions`, buildPayload(status));
       }
       if (res.ok) { reset(); onSaved(); }
       else { const d = await res.json(); setError(d?.error || "Failed to save."); }
@@ -5030,11 +5031,11 @@ function CaseReportModal({ visible, patientId, patient, editReport, onClose, onS
     };
     try {
       if (editReport) {
-        await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
+        await apiRequestWithTimeout("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
           ...payload, _reportId: editReport.id,
         });
       } else {
-        await apiRequest("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
+        await apiRequestWithTimeout("POST", `/api/expert/private-patients/${patientId}/case-reports`, {
           ...payload, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate,
         });
       }
@@ -5589,7 +5590,7 @@ function ExpertPackageTab({ patient }: { patient: PrivatePatient }) {
   const { data: assignments = [], isLoading, refetch } = useQuery<any[]>({
     queryKey: ["/api/expert/private-patients", patient.id, "packages"],
     queryFn: async () => {
-      const res = await apiRequest("GET", `/api/expert/private-patients/${patient.id}/packages`);
+      const res = await apiRequestWithTimeout("GET", `/api/expert/private-patients/${patient.id}/packages`);
       return res.json();
     },
   });
@@ -5597,7 +5598,7 @@ function ExpertPackageTab({ patient }: { patient: PrivatePatient }) {
   const { data: availablePackages = [], isLoading: loadingAvailable } = useQuery<any[]>({
     queryKey: ["/api/expert/available-packages"],
     queryFn: async () => {
-      const res = await apiRequest("GET", "/api/expert/available-packages");
+      const res = await apiRequestWithTimeout("GET", "/api/expert/available-packages");
       return res.json();
     },
     enabled: showAssignModal,
@@ -5608,7 +5609,7 @@ function ExpertPackageTab({ patient }: { patient: PrivatePatient }) {
   async function assignPackage(pkgId: number) {
     setAssigning(true);
     try {
-      const res = await apiRequest("POST", `/api/expert/private-patients/${patient.id}/packages`, { packageId: pkgId });
+      const res = await apiRequestWithTimeout("POST", `/api/expert/private-patients/${patient.id}/packages`, { packageId: pkgId });
       const json = await res.json();
       if (!res.ok) { Alert.alert("Error", json.error || "Failed to assign"); return; }
       await refetch();
@@ -5629,7 +5630,7 @@ function ExpertPackageTab({ patient }: { patient: PrivatePatient }) {
   }
 
   async function doRemove(assignmentId: number) {
-    await apiRequest("DELETE", `/api/expert/private-patients/${patient.id}/packages/${assignmentId}`);
+    await apiRequestWithTimeout("DELETE", `/api/expert/private-patients/${patient.id}/packages/${assignmentId}`);
     await refetch();
   }
 
@@ -5637,7 +5638,7 @@ function ExpertPackageTab({ patient }: { patient: PrivatePatient }) {
     const key = `${assignmentId}-${phaseId}-${field}`;
     setTogglingPhase(key);
     try {
-      await apiRequest("PATCH", `/api/expert/private-patients/${patient.id}/packages/${assignmentId}/phases/${phaseId}`, { [field]: value });
+      await apiRequestWithTimeout("PATCH", `/api/expert/private-patients/${patient.id}/packages/${assignmentId}/phases/${phaseId}`, { [field]: value });
       await refetch();
     } finally { setTogglingPhase(null); }
   }

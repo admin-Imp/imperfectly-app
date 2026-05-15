@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { parseISO, isToday, isTomorrow, format, addDays } from "date-fns";
 import Colors from "@/constants/colors";
-import { apiRequest } from "@/lib/query-client";
+import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
 import AppointmentNotesModal, { type ApptNoteMode } from "./AppointmentNotesModal";
 
 type StatusFilter = "All" | "Pending" | "Confirmed" | "Completed" | "Cancelled";
@@ -64,7 +64,7 @@ function RescheduleModal({ visible, appt, onClose, onSaved }: {
       if (!time) throw new Error("Please select a new time slot");
       if (!mode) throw new Error("Please select a mode");
       if (!appt) throw new Error("No appointment selected");
-      const res = await apiRequest("PUT", `/api/expert/appointments/${appt.id}`, {
+      const res = await apiRequestWithTimeout("PUT", `/api/expert/appointments/${appt.id}`, {
         appointmentDate: date, appointmentTime: time, mode,
       });
       if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error((b as any).error || "Failed to reschedule"); }
@@ -166,7 +166,7 @@ export default function ExpertAppointments() {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, status }: { id: number; status: string }) => {
-      const res = await apiRequest("PUT", `/api/expert/appointments/${id}`, { status });
+      const res = await apiRequestWithTimeout("PUT", `/api/expert/appointments/${id}`, { status });
       return res.json();
     },
     onSuccess: () => {
@@ -181,7 +181,7 @@ export default function ExpertAppointments() {
 
   const completeMutation = useMutation({
     mutationFn: async (id: number) => {
-      const res = await apiRequest("POST", `/api/expert/appointments/${id}/complete`, {});
+      const res = await apiRequestWithTimeout("POST", `/api/expert/appointments/${id}/complete`, {});
       if (!res.ok) {
         const b = await res.json().catch(() => ({}));
         throw new Error((b as any).error || "Failed to complete session");

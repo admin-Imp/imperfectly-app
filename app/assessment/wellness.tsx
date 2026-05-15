@@ -9,7 +9,8 @@ import { useMutation } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest, queryClient } from "@/lib/query-client";
+import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
+import { queryClient } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
 
 const LIKERT_OPTIONS = [
@@ -256,7 +257,7 @@ export default function WellnessAssessmentScreen() {
     mutationFn: async (r: WellnessResults) => {
       const userEmail = (user as any)?.email;
       if (!userEmail) throw new Error("No email on file");
-      await apiRequest("POST", "/api/assessment/wellness-email", {
+      await apiRequestWithTimeout("POST", "/api/assessment/wellness-email", {
         to: userEmail,
         name: (user as any)?.fullName || (user as any)?.name || "User",
         overallPct: r.overallPct,
@@ -276,7 +277,7 @@ export default function WellnessAssessmentScreen() {
 
   const submitMutation = useMutation({
     mutationFn: async (r: WellnessResults) => {
-      await apiRequest("POST", "/api/assessment", {
+      await apiRequestWithTimeout("POST", "/api/assessment", {
         userId: user?.id,
         assessmentType: "corporate-wellness",
         answers: JSON.stringify(answers),
@@ -284,7 +285,7 @@ export default function WellnessAssessmentScreen() {
         result: r.overallLabel,
       });
       if (companyId) {
-        await apiRequest("POST", "/api/corporate/wellness-result", {
+        await apiRequestWithTimeout("POST", "/api/corporate/wellness-result", {
           companyId,
           userName: user?.fullName || (user as any)?.name || "Anonymous",
           userEmail: (user as any)?.email || null,

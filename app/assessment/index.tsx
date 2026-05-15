@@ -5,7 +5,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest, queryClient } from "@/lib/query-client";
+import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
+import { queryClient } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
 
 interface ScoringBand {
@@ -327,7 +328,7 @@ export default function AssessmentScreen() {
       if (selectedAssessment?.isCustom) {
         body.assessmentId = selectedAssessment.id;
       }
-      await apiRequest("POST", "/api/assessment", body);
+      await apiRequestWithTimeout("POST", "/api/assessment", body);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/assessment", user?.id] });

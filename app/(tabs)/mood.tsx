@@ -11,7 +11,8 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, isToday, subDays, subMonths, isAfter } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest, queryClient } from "@/lib/query-client";
+import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
+import { queryClient } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
 
 const MOODS = [
@@ -411,7 +412,7 @@ export default function MoodScreen() {
   const logMood = useMutation({
     mutationFn: async () => {
       if (!selectedMood) return;
-      await apiRequest("POST", "/api/mood", { userId: user?.id, mood: selectedMood, note: note.trim() || undefined });
+      await apiRequestWithTimeout("POST", "/api/mood", { userId: user?.id, mood: selectedMood, note: note.trim() || undefined });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/mood", user?.id] });
@@ -422,7 +423,7 @@ export default function MoodScreen() {
 
   const saveJournal = useMutation({
     mutationFn: async () => {
-      await apiRequest("POST", "/api/journal", {
+      await apiRequestWithTimeout("POST", "/api/journal", {
         userId:  user?.id,
         content: journalContent.trim(),
         tags:    journalTags.trim() || undefined,

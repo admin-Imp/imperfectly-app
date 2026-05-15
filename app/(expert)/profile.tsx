@@ -11,7 +11,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { getApiUrl, apiRequest } from "@/lib/query-client";
+import { getApiUrl } from "@/lib/query-client";
+import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { SwitchHintBanner } from "@/components/SwitchHintBanner";
 
@@ -286,7 +287,7 @@ function SectionEditModal({
         if (regNum) payload.registrationNumber = regNum;
         else payload.registrationNumber = null;
       }
-      const res = await apiRequest("PUT", "/api/expert/profile", payload);
+      const res = await apiRequestWithTimeout("PUT", "/api/expert/profile", payload);
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
         throw new Error((d as any).error || "Failed to save");
@@ -535,7 +536,7 @@ export default function ExpertProfile() {
           availability[d] = list;
         }
       }
-      const res = await apiRequest("PUT", "/api/expert/availability", { availability });
+      const res = await apiRequestWithTimeout("PUT", "/api/expert/availability", { availability });
       return res.json();
     },
     onSuccess: (data: any) => {

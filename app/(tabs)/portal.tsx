@@ -77,7 +77,7 @@ function AppointmentsTab({ user }: { user: any }) {
 
   const cancelAppointment = useMutation({
     mutationFn: async (id: number) => {
-      await apiRequest("DELETE", `/api/appointments/${id}?userId=${user?.id}`);
+      await apiRequestWithTimeout("DELETE", `/api/appointments/${id}?userId=${user?.id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });

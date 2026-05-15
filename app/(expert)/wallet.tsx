@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { format } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest } from "@/lib/query-client";
+import { apiRequestWithTimeout, BOOKING_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { openInvoiceDownload } from "@/lib/invoice-download";
 
 const TOPUP_AMOUNTS = [100, 200, 500, 1000, 2000];
@@ -100,7 +100,7 @@ export default function ExpertWalletScreen() {
   const createOrderMutation = useMutation({
     mutationFn: async (amountRs: number) => {
       const amountPaise = amountRs * 100;
-      const res   = await apiRequest("POST", "/api/expert/payment/create-order", { amount: amountPaise });
+      const res   = await apiRequestWithTimeout("POST", "/api/expert/payment/create-order", { amount: amountPaise }, BOOKING_TIMEOUT_MS);
       const order = await res.json();
       if (!order.orderId) throw new Error(order.error || "Failed to create order");
       const keyId = (order.keyId as string | null) ?? null;
@@ -131,7 +131,7 @@ export default function ExpertWalletScreen() {
 
   const verifyMutation = useMutation({
     mutationFn: async ({ orderId, paymentId, signature, amountPaise }: { orderId: string; paymentId: string; signature?: string; amountPaise: number }) => {
-      const res  = await apiRequest("POST", "/api/expert/wallet/topup", { orderId, paymentId, signature, amount: amountPaise });
+      const res  = await apiRequestWithTimeout("POST", "/api/expert/wallet/topup", { orderId, paymentId, signature, amount: amountPaise }, BOOKING_TIMEOUT_MS);
       const data = await res.json();
       if (!data.success) throw new Error(data.error || "Verification failed");
       return { ...data, paymentId };

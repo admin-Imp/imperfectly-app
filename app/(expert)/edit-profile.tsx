@@ -7,7 +7,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest, getApiUrl } from "@/lib/query-client";
+import { getApiUrl } from "@/lib/query-client";
+import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
 
 const EXPERT_TYPES = ["Psychiatrist", "Psychologist", "Therapist", "Counselor", "Coach"];
 const MODE_OPTIONS = ["Video Call", "Audio Call", "Chat", "In Clinic", "Home Visit"];
@@ -103,7 +104,7 @@ export default function ExpertEditProfile() {
       if (!Number.isNaN(yrs)) payload.experienceYears = yrs;
       const fee = parseInt(consultationFee, 10);
       if (!Number.isNaN(fee)) payload.consultationFee = fee;
-      const res = await apiRequest("PUT", "/api/expert/profile", payload);
+      const res = await apiRequestWithTimeout("PUT", "/api/expert/profile", payload);
       return res.json();
     },
     onSuccess: (data: any) => {
@@ -118,7 +119,7 @@ export default function ExpertEditProfile() {
 
   const emailMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest("PATCH", "/api/expert/me", { email: email.trim() });
+      const res = await apiRequestWithTimeout("PATCH", "/api/expert/me", { email: email.trim() });
       return res.json();
     },
     onSuccess: (data: any) => {
@@ -135,7 +136,7 @@ export default function ExpertEditProfile() {
 
   const passwordMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest("PUT", "/api/expert/password", {
+      const res = await apiRequestWithTimeout("PUT", "/api/expert/password", {
         currentPassword,
         newPassword,
       });

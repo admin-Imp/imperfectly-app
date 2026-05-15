@@ -8,7 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format, parse, isValid } from "date-fns";
 import Colors from "@/constants/colors";
-import { apiRequest } from "@/lib/query-client";
+import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -224,7 +224,7 @@ export default function AppointmentNotesModal({
   const saveNotesMutation = useMutation({
     mutationFn: async () => {
       if (!appt) throw new Error("No appointment");
-      const res = await apiRequest("POST", `/api/expert/appointments/${appt.id}/notes`, {
+      const res = await apiRequestWithTimeout("POST", `/api/expert/appointments/${appt.id}/notes`, {
         sessionDate: fmtDateStore(sessionDate),
         sessionTime: fmtTimeStore(sessionTime),
         concernTargeted: concernTargeted.trim() || null,
@@ -243,7 +243,7 @@ export default function AppointmentNotesModal({
   const completeApptMutation = useMutation({
     mutationFn: async () => {
       if (!appt) throw new Error("No appointment");
-      const res = await apiRequest("PUT", `/api/expert/appointments/${appt.id}`, { status: "Completed" });
+      const res = await apiRequestWithTimeout("PUT", `/api/expert/appointments/${appt.id}`, { status: "Completed" });
       if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error((b as any).error || "Failed to mark complete"); }
       return res.json();
     },

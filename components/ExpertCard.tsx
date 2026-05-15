@@ -10,6 +10,7 @@ import { format, addDays, getDay } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
+import { apiRequestWithTimeout, BOOKING_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { expertDisplayLabel } from "@/lib/expert";
 import { openInvoiceDownload } from "@/lib/invoice-download";
 
@@ -285,7 +286,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
 
   const bookMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest("POST", "/api/appointments/book-and-pay", {
+      const res = await apiRequestWithTimeout("POST", "/api/appointments/book-and-pay", {
         doctorId: expert.id,
         appointmentDate: format(selectedDate!.date, "yyyy-MM-dd"),
         appointmentTime: selectedTime!,
@@ -297,7 +298,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
         // Server re-validates and re-applies the discount; this is just so
         // the redemption record is tied to the right coupon.
         couponCode: couponResult?.valid ? couponCode.trim() : undefined,
-      });
+      }, BOOKING_TIMEOUT_MS);
       const data = await res.json();
       if (!data.success) throw new Error(data.error || "Booking failed");
       return data;
@@ -340,15 +341,15 @@ export default function ExpertCard({ expert }: { expert: any }) {
       // Create order — must match the actual backend route shape
       // (POST /api/payment/create-order returns { orderId, keyId, mock, ... }
       // with no `success` field).
-      const orderRes = await apiRequest("POST", "/api/payment/create-order", {
+      const orderRes = await apiRequestWithTimeout("POST", "/api/payment/create-order", {
         amount: rzpAmount,
-      });
+      }, BOOKING_TIMEOUT_MS);
       const orderData = await orderRes.json();
       if (!orderData.orderId) throw new Error(orderData.error || "Could not start payment");
       const { orderId, keyId, mock } = orderData;
 
       const finalizeBooking = async (payment: { paymentId: string; orderId: string; signature?: string }) => {
-        const res = await apiRequest("POST", "/api/appointments/book-and-pay", {
+        const res = await apiRequestWithTimeout("POST", "/api/appointments/book-and-pay", {
           doctorId: expert.id,
           appointmentDate: format(selectedDate.date, "yyyy-MM-dd"),
           appointmentTime: selectedTime,
@@ -367,7 +368,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
           orderId: payment.orderId,
           paymentId: payment.paymentId,
           signature: payment.signature,
-        });
+        }, BOOKING_TIMEOUT_MS);
         const data = await res.json();
         if (!data.success) throw new Error(data.error || "Booking failed");
         // Pass the booking response so successAndReset can offer the

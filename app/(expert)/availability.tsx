@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest } from "@/lib/query-client";
+import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const TIME_SLOTS = [
@@ -63,7 +63,7 @@ export default function ExpertAvailability() {
           availability[d] = list;
         }
       }
-      const res = await apiRequest("PUT", "/api/expert/availability", { availability });
+      const res = await apiRequestWithTimeout("PUT", "/api/expert/availability", { availability });
       return res.json();
     },
     onSuccess: (data: any) => {
