@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from "react";
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform, ActivityIndicator, Alert, Modal, KeyboardAvoidingView } from "react-native";
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform, ActivityIndicator, Alert, Modal, KeyboardAvoidingView, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -365,6 +365,16 @@ export default function ExpertAppointments() {
                 ) : null}
 
                 <View style={styles.actionsRow}>
+                  {a.meetingLink && (a.status === "Pending" || a.status === "Confirmed") && (
+                    <TouchableOpacity
+                      style={[styles.actionBtn, styles.actionMeet]}
+                      onPress={() => Linking.openURL(a.meetingLink)}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="videocam-outline" size={14} color="#1A73E8" />
+                      <Text style={styles.actionMeetText}>Join Meeting</Text>
+                    </TouchableOpacity>
+                  )}
                   {a.status === "Pending" && (
                     <TouchableOpacity
                       style={[styles.actionBtn, styles.actionConfirm]}
@@ -499,6 +509,8 @@ const styles = StyleSheet.create({
   actionCancelText: { color: "#C62828", fontSize: 12, fontFamily: "Inter_600SemiBold" },
   actionNotes: { backgroundColor: "#fff", borderColor: "#1565C0" },
   actionNotesText: { color: "#1565C0", fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  actionMeet: { backgroundColor: "#E8F0FE", borderColor: "#1A73E8" },
+  actionMeetText: { color: "#1A73E8", fontSize: 12, fontFamily: "Inter_600SemiBold" },
 });
 
 const rm = StyleSheet.create({

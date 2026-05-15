@@ -150,10 +150,19 @@ function AppointmentsTab({ user }: { user: any }) {
                   <View style={{ flex: 1 }}>
                     <Text style={ap.apptName} numberOfLines={1}>{label(item)}</Text>
                     <Text style={ap.apptSub}>{item.appointmentDate} · {item.appointmentTime} · {item.mode}</Text>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
                       <View style={[ap.badge, { backgroundColor: sc.bg }]}>
                         <Text style={[ap.badgeText, { color: sc.text }]}>{item.status}</Text>
                       </View>
+                      {item.meetingLink && (item.status === "Pending" || item.status === "Confirmed") && (
+                        <TouchableOpacity
+                          style={[ap.actionChip, { borderColor: "#1A73E8", backgroundColor: "#E8F0FE" }]}
+                          onPress={() => Linking.openURL(item.meetingLink)}
+                        >
+                          <Ionicons name="videocam-outline" size={12} color="#1A73E8" />
+                          <Text style={[ap.actionChipText, { color: "#1A73E8" }]}>Join Meeting</Text>
+                        </TouchableOpacity>
+                      )}
                       {(item.status === "Pending" || item.status === "Confirmed") && (
                         <>
                           <TouchableOpacity

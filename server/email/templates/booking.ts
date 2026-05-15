@@ -70,6 +70,17 @@ function paymentRows(p: BookingPayload) {
 
 export function bookingPatient(p: BookingPayload) {
   const subject = `Your ${kindLabel(p.kind).toLowerCase()} is confirmed — #${p.bookingId}`;
+  const meetCta = p.meetingLink
+    ? `<div style="margin:20px 0 0;text-align:center;">
+        <a href="${escapeHtml(p.meetingLink)}" target="_blank"
+           style="display:inline-block;padding:12px 28px;background-color:${BRAND.primary};color:#fff;text-decoration:none;border-radius:8px;font-weight:700;font-size:15px;">
+          Join Meeting
+        </a>
+        <p style="margin:8px 0 0;color:${BRAND.muted};font-size:12px;">
+          Your Google Meet link for this session. Save it or use it when the time comes.
+        </p>
+      </div>`
+    : "";
   const html = layout(
     `
     <h1 style="margin:0 0 8px;font-size:22px;font-weight:700;">Booking confirmed ✅</h1>
@@ -80,6 +91,7 @@ export function bookingPatient(p: BookingPayload) {
     ${detailsTable(commonRows(p))}
     ${paymentRows(p).length ? `<h3 style="margin:20px 0 8px;font-size:15px;color:${BRAND.text};">Payment receipt</h3>${detailsTable(paymentRows(p))}` : ""}
     ${p.notes ? `<p style="margin:8px 0 0;color:${BRAND.muted};font-size:13px;"><strong>Your notes:</strong> ${escapeHtml(p.notes)}</p>` : ""}
+    ${meetCta}
     <p style="margin:16px 0 0;color:${BRAND.muted};font-size:13px;">
       We've attached a calendar invite (.ics) — tap it to add this appointment to Apple Calendar, Google Calendar,
       or Outlook so your phone reminds you on the day.
@@ -102,6 +114,7 @@ export function bookingPatient(p: BookingPayload) {
     ``,
     ...(paymentRows(p).length ? ["Payment:", ...paymentRows(p).map((r) => `  ${r.label}: ${r.value}`), ""] : []),
     p.notes ? `Notes: ${p.notes}` : "",
+    p.meetingLink ? `\nJoin Meeting: ${p.meetingLink}` : "",
     ``,
     `A calendar invite (.ics) is attached — tap it to add this appointment to your calendar.`,
   ]);
@@ -110,6 +123,17 @@ export function bookingPatient(p: BookingPayload) {
 
 export function bookingExpert(p: BookingPayload) {
   const subject = `New booking from ${p.patientName} — #${p.bookingId}`;
+  const meetCta = p.meetingLink
+    ? `<div style="margin:20px 0 0;text-align:center;">
+        <a href="${escapeHtml(p.meetingLink)}" target="_blank"
+           style="display:inline-block;padding:12px 28px;background-color:${BRAND.primary};color:#fff;text-decoration:none;border-radius:8px;font-weight:700;font-size:15px;">
+          Join Meeting
+        </a>
+        <p style="margin:8px 0 0;color:${BRAND.muted};font-size:12px;">
+          Google Meet link for this online session.
+        </p>
+      </div>`
+    : "";
   const html = layout(
     `
     <h1 style="margin:0 0 8px;font-size:22px;font-weight:700;">New patient booking 🩺</h1>
@@ -128,6 +152,7 @@ export function bookingExpert(p: BookingPayload) {
       { label: "Mode", value: p.mode },
     ])}
     ${p.notes ? `<p style="margin:8px 0 0;color:${BRAND.muted};font-size:13px;"><strong>Patient notes:</strong> ${escapeHtml(p.notes)}</p>` : ""}
+    ${meetCta}
     <p style="margin:16px 0 0;color:${BRAND.muted};font-size:13px;">
       A calendar invite (.ics) is attached — open it to add the session to your calendar.
     </p>
@@ -145,6 +170,7 @@ export function bookingExpert(p: BookingPayload) {
     `Date: ${p.appointmentDate} ${p.appointmentTime}`,
     `Mode: ${p.mode}`,
     p.notes ? `Notes: ${p.notes}` : "",
+    p.meetingLink ? `\nJoin Meeting: ${p.meetingLink}` : "",
     ``,
     `A calendar invite (.ics) is attached — open it to add the session to your calendar.`,
   ]);
@@ -265,6 +291,7 @@ export function bookingAdmin(p: BookingPayload) {
       { label: "Date", value: p.appointmentDate },
       { label: "Time", value: p.appointmentTime },
       { label: "Mode", value: p.mode },
+      ...(p.meetingLink ? [{ label: "Meet Link", value: p.meetingLink }] : []),
       ...paymentRows(p),
     ])}
     `,
@@ -278,6 +305,7 @@ export function bookingAdmin(p: BookingPayload) {
     `Expert: ${p.expertName}${p.expertEmail ? ` <${p.expertEmail}>` : ""}`,
     `Date: ${p.appointmentDate} ${p.appointmentTime}`,
     `Mode: ${p.mode}`,
+    p.meetingLink ? `Meet Link: ${p.meetingLink}` : "",
     ...paymentRows(p).map((r) => `${r.label}: ${r.value}`),
   ]);
   return { subject, html, text };
