@@ -20,6 +20,7 @@ import {
   uploadPrivateFile,
   uploadPublicSubdirFile,
   resolveDownloadUrl,
+  streamPrivateObject,
   deleteObject,
   isCloudEnabled,
   probeStorageHealth,
@@ -5978,15 +5979,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (userId !== req.params.userId) return res.status(403).json({ error: "Forbidden" });
       const rec = await storage.getMedicalRecordById(parseInt(req.params.id));
       if (!rec || rec.userId !== userId) return res.status(404).json({ error: "Not found" });
-      const resolved = await resolveDownloadUrl(rec.fileUrl);
-      if (resolved.kind === "presigned" || resolved.kind === "redirect") {
-        return res.redirect(302, resolved.url);
-      }
-      if (!fs.existsSync(resolved.diskPath)) return res.status(404).json({ error: "File not found on disk" });
+      const safeFilename = rec.title.replace(/[^a-z0-9._-]/gi, "_");
       res.set("Content-Type", rec.fileType);
-      res.set("Content-Disposition", `attachment; filename="${rec.title.replace(/[^a-z0-9._-]/gi, "_")}"`);
-      res.sendFile(resolved.diskPath);
-    } catch (error: any) { res.status(500).json({ error: error.message }); }
+      res.set("Content-Disposition", `attachment; filename="${safeFilename}"`);
+      const { stream, contentType } = await streamPrivateObject(rec.fileUrl);
+      if (contentType && !rec.fileType) res.set("Content-Type", contentType);
+      stream.on("error", (streamErr: Error) => {
+        console.error("[medical-records] stream error:", streamErr.message);
+        if (!res.headersSent) res.status(500).json({ error: "File read error" });
+        else res.destroy();
+      });
+      stream.pipe(res);
+    } catch (error: any) {
+      const msg: string = error?.message ?? String(error);
+      const code: string = error?.code ?? error?.name ?? "";
+      const isNotFound =
+        code === "ENOENT" ||
+        code === "NoSuchKey" ||
+        msg.includes("not found") ||
+        msg.includes("NoSuchKey") ||
+        msg.includes("ENOENT");
+      console.error("[medical-records] download error:", msg);
+      if (!res.headersSent) res.status(isNotFound ? 404 : 500).json({ error: isNotFound ? "File not found" : "Could not retrieve file" });
+    }
   });
 
   app.post("/api/medical-records/:userId", userAuth, async (req: Request, res: Response) => {

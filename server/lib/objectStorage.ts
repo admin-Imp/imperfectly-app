@@ -32,6 +32,7 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import * as fs from "fs";
 import * as path from "path";
+import type { Readable } from "stream";
 
 // ── Configuration ────────────────────────────────────────────────────────────
 
@@ -181,6 +182,83 @@ export async function resolveDownloadUrl(
   // Local disk path (private-docs/<name> or /uploads/...)
   const diskPath = path.resolve(process.cwd(), fileUrl.replace(/^\//, ""));
   return { kind: "local", diskPath };
+}
+
+/**
+ * Stream a private file directly to a Node.js response without exposing any
+ * signed or public URL to the client.
+ *
+ * - "s3:<key>" → fetches from S3 and returns a Readable stream + contentType.
+ * - "private-docs/<name>" or similar local path → returns a fs.ReadStream.
+ * - "http(s)://..." → fetches the remote resource server-side and pipes it
+ *   through (handles any legacy public-URL rows that weren't yet migrated).
+ *
+ * Throws if the object is not found.
+ */
+export async function streamPrivateObject(
+  fileUrl: string,
+): Promise<{ stream: Readable; contentType: string | undefined }> {
+  if (fileUrl.startsWith("s3:")) {
+    const key = fileUrl.slice(3);
+    const response = await s3!.send(
+      new GetObjectCommand({ Bucket: BUCKET!, Key: key }),
+    );
+    return {
+      stream: response.Body as Readable,
+      contentType: response.ContentType,
+    };
+  }
+
+  if (fileUrl.startsWith("http://") || fileUrl.startsWith("https://")) {
+    // Legacy rows: file was previously stored at a public cloud/CDN URL.
+    // Guard against SSRF by only allowing URLs whose hostname matches the
+    // configured storage endpoint or public CDN URL.
+    const allowedHosts = new Set<string>();
+    for (const base of [ENDPOINT, PUBLIC_URL]) {
+      if (base) {
+        try { allowedHosts.add(new URL(base).hostname); } catch { /* skip */ }
+      }
+    }
+    let targetHostname: string;
+    try { targetHostname = new URL(fileUrl).hostname; } catch {
+      throw new Error("Invalid file URL");
+    }
+    // Fail-closed: if no storage domain is configured, reject all remote fetches
+    // rather than permitting arbitrary hosts.
+    if (allowedHosts.size === 0 || !allowedHosts.has(targetHostname)) {
+      throw new Error("File URL hostname is not in the allowed storage domain list");
+    }
+
+    // Fetch server-side so the client never receives the raw URL.
+    const FETCH_TIMEOUT_MS = 15_000;
+    const { default: httpModule } = await import(
+      fileUrl.startsWith("https://") ? "https" : "http"
+    );
+    type IncomingMessage = import("http").IncomingMessage;
+    const response = await new Promise<IncomingMessage>((resolve, reject) => {
+      const req = httpModule.get(fileUrl, resolve);
+      req.on("error", reject);
+      req.setTimeout(FETCH_TIMEOUT_MS, () => {
+        req.destroy(new Error("Remote file fetch timed out"));
+      });
+    });
+    if (!response.statusCode || response.statusCode === 404) {
+      response.resume();
+      throw Object.assign(new Error("Remote file not found"), { code: "ENOENT" });
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      response.resume(); // drain so the socket is freed
+      throw new Error(`Remote file unavailable (status ${response.statusCode})`);
+    }
+    return { stream: response as Readable, contentType: response.headers["content-type"] };
+  }
+
+  // Local disk (private-docs/<name>)
+  const diskPath = path.resolve(process.cwd(), fileUrl.replace(/^\//, ""));
+  if (!fs.existsSync(diskPath)) {
+    throw new Error(`File not found on disk: ${diskPath}`);
+  }
+  return { stream: fs.createReadStream(diskPath), contentType: undefined };
 }
 
 /**
