@@ -6276,7 +6276,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doctorId = (req as any).doctorId as number;
       const id = parseInt(req.params.id, 10);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+
+      // Collect all file URLs to clean up before the cascade delete removes submissions
+      const [assignment, submissions] = await Promise.all([
+        storage.getHomeworkAssignmentByIdForDoctor(id, doctorId),
+        storage.getHomeworkSubmissionsForExpert(id, doctorId),
+      ]);
+
       await storage.deleteHomeworkAssignment(id, doctorId);
+
+      // Best-effort cleanup of uploaded files (public homework uploads and legacy patientFileUrl)
+      const fileUrls: string[] = [
+        ...(assignment?.patientFileUrl ? [assignment.patientFileUrl] : []),
+        ...submissions.map(s => s.fileUrl).filter(Boolean) as string[],
+      ];
+      for (const fileUrl of fileUrls) {
+        try {
+          if (fileUrl.startsWith("s3:")) {
+            await deleteObject(fileUrl.slice(3));
+          } else if (fileUrl.startsWith("http://") || fileUrl.startsWith("https://")) {
+            const match = fileUrl.match(/uploads\/homework\/[^?#]+/);
+            if (match) await deleteObject(match[0]);
+          } else {
+            const resolved = await resolveDownloadUrl(fileUrl);
+            if (resolved.kind === "local" && fs.existsSync(resolved.diskPath)) {
+              fs.unlinkSync(resolved.diskPath);
+            }
+          }
+        } catch { /* best-effort */ }
+      }
+
       res.json({ ok: true });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });

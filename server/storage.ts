@@ -3119,6 +3119,13 @@ export const storage = {
       .orderBy(desc(homeworkSubmissions.submittedAt));
   },
 
+  async getHomeworkAssignmentByIdForDoctor(id: number, doctorId: number): Promise<HomeworkAssignment | null> {
+    const [row] = await db.select().from(homeworkAssignments)
+      .where(and(eq(homeworkAssignments.id, id), eq(homeworkAssignments.doctorId, doctorId)))
+      .limit(1);
+    return row ?? null;
+  },
+
   async deleteHomeworkAssignment(id: number, doctorId: number): Promise<void> {
     await db.delete(homeworkAssignments)
       .where(and(eq(homeworkAssignments.id, id), eq(homeworkAssignments.doctorId, doctorId)));
