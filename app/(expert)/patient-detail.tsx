@@ -2053,31 +2053,78 @@ function DocumentsTab({ patient }: { patient: PrivatePatient }) {
     queryKey: [`/api/expert/private-patients/${patient.id}/worksheet-shares`],
   });
 
+  async function downloadWsToCache(ws: SharedWorksheetItem): Promise<string> {
+    const apiUrl = new URL(`/api/worksheets/${ws.worksheetId}/download`, getApiUrl()).toString();
+    const token = getAuthToken();
+    const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
+    const ext = ws.fileName.split(".").pop() ?? "bin";
+    const localPath = `${FileSystem.cacheDirectory}ws_${ws.worksheetId}.${ext}`;
+    const { uri } = await FileSystem.downloadAsync(apiUrl, localPath, { headers: authHeaders });
+    return uri;
+  }
+
   async function openWorksheet(ws: SharedWorksheetItem) {
+    if (wsViewingId !== null) return;
+    if (Platform.OS === "web") {
+      setWsViewingId(ws.shareId);
+      try {
+        const apiUrl = new URL(`/api/worksheets/${ws.worksheetId}/download`, getApiUrl()).toString();
+        const token = getAuthToken();
+        const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
+        const resp = await fetch(apiUrl, { headers: authHeaders, credentials: "include" });
+        if (!resp.ok) throw new Error(`${resp.status}: ${resp.statusText}`);
+        const blob = await resp.blob();
+        await webShareOrDownload(blob, ws.fileName, ws.fileType, ws.title);
+      } catch (e: any) {
+        Alert.alert("Error", e.message ?? "Could not open worksheet.");
+      } finally {
+        setWsViewingId(null);
+      }
+      return;
+    }
+    setWsViewingId(ws.shareId);
     try {
-      const url = new URL(`/api/worksheets/${ws.worksheetId}/download`, getApiUrl()).toString();
+      const uri = await downloadWsToCache(ws);
+      setViewerDoc({ uri, fileType: ws.fileType, title: ws.title, fileName: ws.fileName });
+    } catch (e: any) {
+      Alert.alert("Error", e.message ?? "Could not open worksheet.");
+    } finally {
+      setWsViewingId(null);
+    }
+  }
+
+  async function shareWorksheet(ws: SharedWorksheetItem) {
+    if (wsSharingId !== null) return;
+    setWsSharingId(ws.shareId);
+    try {
       if (Platform.OS === "web") {
-        const a = document.createElement("a");
-        a.href = url; a.download = ws.fileName; a.target = "_blank";
-        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        const apiUrl = new URL(`/api/worksheets/${ws.worksheetId}/download`, getApiUrl()).toString();
+        const token = getAuthToken();
+        const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
+        const resp = await fetch(apiUrl, { headers: authHeaders, credentials: "include" });
+        if (!resp.ok) throw new Error(`${resp.status}: ${resp.statusText}`);
+        const blob = await resp.blob();
+        await webShareOrDownload(blob, ws.fileName, ws.fileType, ws.title);
         return;
       }
-      const ext = ws.fileName.split(".").pop() ?? "pdf";
-      const localPath = `${FileSystem.cacheDirectory}ws_${ws.worksheetId}.${ext}`;
-      const { uri } = await FileSystem.downloadAsync(url, localPath);
+      const uri = await downloadWsToCache(ws);
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, { mimeType: ws.fileType, UTI: ws.fileType });
       } else {
         Alert.alert("Saved", uri);
       }
-    } catch {
-      Alert.alert("Error", "Could not open worksheet.");
+    } catch (e: any) {
+      Alert.alert("Error", e.message ?? "Could not share worksheet.");
+    } finally {
+      setWsSharingId(null);
     }
   }
 
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [sharingId, setSharingId] = useState<number | null>(null);
   const [viewerDoc, setViewerDoc] = useState<ViewerDoc | null>(null);
+  const [wsViewingId, setWsViewingId] = useState<number | null>(null);
+  const [wsSharingId, setWsSharingId] = useState<number | null>(null);
 
   interface NavigatorShare {
     share?: (data: { title?: string; files?: File[]; url?: string }) => Promise<void>;
@@ -2336,12 +2383,30 @@ function DocumentsTab({ patient }: { patient: PrivatePatient }) {
                     <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 2 }} numberOfLines={1}>{ws.description}</Text>
                   )}
                 </View>
-                <TouchableOpacity
-                  onPress={() => openWorksheet(ws)}
-                  style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1.5, borderColor: Colors.primary }}
-                >
-                  <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary }}>View</Text>
-                </TouchableOpacity>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+                  <TouchableOpacity
+                    onPress={() => openWorksheet(ws)}
+                    hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                    disabled={wsViewingId === ws.shareId || wsSharingId === ws.shareId}
+                  >
+                    {wsViewingId === ws.shareId ? (
+                      <ActivityIndicator size="small" color={Colors.primary} />
+                    ) : (
+                      <Ionicons name="eye-outline" size={20} color={Colors.primary} />
+                    )}
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => shareWorksheet(ws)}
+                    hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                    disabled={wsViewingId === ws.shareId || wsSharingId === ws.shareId}
+                  >
+                    {wsSharingId === ws.shareId ? (
+                      <ActivityIndicator size="small" color={Colors.textSecondary} />
+                    ) : (
+                      <Ionicons name="share-outline" size={20} color={Colors.textSecondary} />
+                    )}
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
           ))}
