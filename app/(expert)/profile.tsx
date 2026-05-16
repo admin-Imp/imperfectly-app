@@ -12,7 +12,7 @@ import * as ImagePicker from "expo-image-picker";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { getApiUrl } from "@/lib/query-client";
-import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { SwitchHintBanner } from "@/components/SwitchHintBanner";
 
@@ -299,7 +299,7 @@ function SectionEditModal({
       qc.invalidateQueries({ queryKey: ["/api/expert/me"] });
       onSaved(safe);
     },
-    onError: (e: any) => setError(e.message || "Something went wrong"),
+    onError: (e: any) => setError(isTimeoutError(e) ? TIMEOUT_MESSAGE : (e.message || "Something went wrong")),
   });
 
   const sectionTitle: Record<EditSection, string> = {
@@ -546,7 +546,7 @@ export default function ExpertProfile() {
       else Alert.alert("Saved", "Your schedule has been updated.");
     },
     onError: (e: any) => {
-      const msg = e?.message || "Failed to save schedule";
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Failed to save schedule");
       if (Platform.OS === "web") window.alert(msg);
       else Alert.alert("Error", msg);
     },

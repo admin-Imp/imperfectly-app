@@ -129,11 +129,12 @@ export default function ProfileScreen() {
     try {
       await updateProfile(form);
       setEditing(false);
-    } catch {
+    } catch (e: any) {
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : "Failed to update profile";
       if (Platform.OS === "web") {
-        window.alert("Failed to update profile");
+        window.alert(msg);
       } else {
-        Alert.alert("Error", "Failed to update profile");
+        Alert.alert("Error", msg);
       }
     }
   };

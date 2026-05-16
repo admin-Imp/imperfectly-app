@@ -17,7 +17,7 @@ import * as FileSystem from "expo-file-system";
 import { Asset } from "expo-asset";
 import Colors from "@/constants/colors";
 import { getApiUrl, apiRequest } from "@/lib/query-client";
-import { apiRequestWithTimeout, BOOKING_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, BOOKING_TIMEOUT_MS, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 import AppointmentNotesModal, { type ApptNoteMode } from "./AppointmentNotesModal";
 import AssignHomeworkModal from "./AssignHomeworkModal";
 import { getAuthToken } from "@/lib/auth-token";
@@ -204,7 +204,7 @@ function EditModal({ visible, patient, onClose, onSaved }: {
       qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
       onSaved(updated);
     },
-    onError: (e: any) => setError(e.message || "Something went wrong"),
+    onError: (e: any) => setError(isTimeoutError(e) ? TIMEOUT_MESSAGE : (e.message || "Something went wrong")),
   });
 
   const photoUrl = localPhotoUri
@@ -382,7 +382,7 @@ function BookingModal({ visible, patientId, patientName, onClose, onBooked }: {
       return res.json();
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["/api/expert/appointments"] }); onBooked(); },
-    onError: (e: any) => setError(e.message || "Something went wrong"),
+    onError: (e: any) => setError(isTimeoutError(e) ? TIMEOUT_MESSAGE : (e.message || "Something went wrong")),
   });
 
   return (
@@ -482,7 +482,7 @@ function RescheduleModal({ visible, appt, onClose, onSaved }: {
       qc.invalidateQueries({ queryKey: ["/api/expert/appointments"] });
       onSaved();
     },
-    onError: (e: any) => setError(e.message || "Something went wrong"),
+    onError: (e: any) => setError(isTimeoutError(e) ? TIMEOUT_MESSAGE : (e.message || "Something went wrong")),
   });
 
   return (
@@ -1011,7 +1011,7 @@ export default function PatientDetail() {
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["/api/expert/appointments"] }); },
     onError: (e: any) => {
-      const msg = e?.message || "Failed to update";
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Failed to update");
       if (Platform.OS === "web") window.alert(msg);
       else Alert.alert("Error", msg);
     },
@@ -1024,7 +1024,7 @@ export default function PatientDetail() {
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] }); router.back(); },
     onError: (e: any) => {
-      const msg = e?.message || "Could not delete patient";
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Could not delete patient");
       if (Platform.OS === "web") window.alert(msg);
       else Alert.alert("Error", msg);
     },
@@ -1781,7 +1781,7 @@ function HomeworkTab({ patient }: { patient: PrivatePatient }) {
       await apiRequestWithTimeout("PATCH", `/api/expert/homework/${id}`, {});
       qc.invalidateQueries({ queryKey: [`/api/expert/private-patients/${patient.id}/homework`] });
     } catch (e: any) {
-      Alert.alert("Error", e.message ?? "Could not mark as reviewed.");
+      Alert.alert("Error", isTimeoutError(e) ? TIMEOUT_MESSAGE : (e.message ?? "Could not mark as reviewed."));
     } finally {
       setReviewingId(null);
     }
@@ -1798,7 +1798,7 @@ function HomeworkTab({ patient }: { patient: PrivatePatient }) {
             await apiRequestWithTimeout("DELETE", `/api/expert/homework/${id}`);
             qc.invalidateQueries({ queryKey: [`/api/expert/private-patients/${patient.id}/homework`] });
           } catch (e: any) {
-            Alert.alert("Error", e.message ?? "Could not delete.");
+            Alert.alert("Error", isTimeoutError(e) ? TIMEOUT_MESSAGE : (e.message ?? "Could not delete."));
           } finally {
             setDeletingId(null);
           }
@@ -2296,7 +2296,7 @@ function DocumentsTab({ patient }: { patient: PrivatePatient }) {
       setDocTitle("");
       setPickedFile(null);
     } catch (e: any) {
-      Alert.alert("Upload failed", e.message);
+      Alert.alert("Upload failed", isTimeoutError(e) ? TIMEOUT_MESSAGE : e.message);
     } finally {
       setUploading(false);
     }
@@ -2566,7 +2566,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
       await apiRequestWithTimeout("PATCH", `/api/expert/private-patients/${patient?.id}/case-reports/${r.id}`, { status: "approved" });
       onReportSaved();
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Could not approve report.");
+      Alert.alert("Error", isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Could not approve report."));
     } finally {
       setApprovingId(null);
     }
@@ -2579,7 +2579,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
       await apiRequestWithTimeout("PATCH", `/api/expert/private-patients/${patient?.id}/case-reports/${r.id}`, { status: "submitted" });
       onReportSaved();
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Could not submit report.");
+      Alert.alert("Error", isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Could not submit report."));
     } finally {
       setSubmittingId(null);
     }
@@ -2624,14 +2624,18 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
       setConfirming(false);
       onUnlocked();
     } catch (err: any) {
-      const msg = String(err?.message ?? "");
-      if (msg.includes("402")) {
-        setUnlockError("Insufficient wallet balance. Please top up and try again.");
-      } else if (msg.includes("409")) {
-        setConfirming(false);
-        onUnlocked();
+      if (isTimeoutError(err)) {
+        setUnlockError(TIMEOUT_MESSAGE);
       } else {
-        setUnlockError("Could not unlock. Please try again.");
+        const msg = String(err?.message ?? "");
+        if (msg.includes("402")) {
+          setUnlockError("Insufficient wallet balance. Please top up and try again.");
+        } else if (msg.includes("409")) {
+          setConfirming(false);
+          onUnlocked();
+        } else {
+          setUnlockError("Could not unlock. Please try again.");
+        }
       }
     } finally {
       setLoading(false);
@@ -3991,7 +3995,7 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
       qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"] });
       setDetailRx(null);
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Could not approve prescription.");
+      Alert.alert("Error", isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Could not approve prescription."));
     } finally {
       setApprovingId(null);
     }
@@ -4005,7 +4009,7 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
       qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"] });
       setDetailRx(null);
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Could not delete prescription.");
+      Alert.alert("Error", isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Could not delete prescription."));
     } finally {
       setDeletingRxId(null);
     }
@@ -4291,7 +4295,7 @@ function PrescriptionModal({ visible, patient, editRx, onClose, onSaved }: {
       }
       if (res.ok) { reset(); onSaved(); }
       else { const d = await res.json(); setError(d?.error || "Failed to save."); }
-    } catch { setError("Could not save. Please try again."); }
+    } catch (e: any) { setError(isTimeoutError(e) ? TIMEOUT_MESSAGE : "Could not save. Please try again."); }
     finally { setSaving(false); }
   };
 
@@ -5155,9 +5159,8 @@ function CaseReportModal({ visible, patientId, patient, editReport, onClose, onS
       reset();
       onSaved();
     } catch (e: any) {
-      const msg = e?.message || "";
-      const clean = msg.replace(/^\d+:\s*/, "");
-      setError(clean || "Could not save report.");
+      const clean = isTimeoutError(e) ? TIMEOUT_MESSAGE : ((e?.message || "").replace(/^\d+:\s*/, "") || "Could not save report.");
+      setError(clean);
     } finally { setSaving(false); }
   };
 

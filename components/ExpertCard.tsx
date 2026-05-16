@@ -10,7 +10,7 @@ import { format, addDays, getDay } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
-import { apiRequestWithTimeout, BOOKING_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, BOOKING_TIMEOUT_MS, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 import { expertDisplayLabel } from "@/lib/expert";
 import { openInvoiceDownload } from "@/lib/invoice-download";
 
@@ -307,8 +307,8 @@ export default function ExpertCard({ expert }: { expert: any }) {
     },
     onSuccess: (data: any) => successAndReset(data),
     onError: (e: any) => {
-      const msg = e?.message || "Could not book appointment";
-      const low = /insufficient/i.test(msg);
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Could not book appointment");
+      const low = !isTimeoutError(e) && /insufficient/i.test(msg);
       if (low) promptLowBalance();
       else Alert.alert("Error", msg);
     },
@@ -434,7 +434,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
       }
     } catch (e: any) {
       setRzpLoading(false);
-      const msg = e?.message || "Payment failed";
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Payment failed");
       if (Platform.OS === "web") window.alert(msg); else Alert.alert("Error", msg);
     }
   };

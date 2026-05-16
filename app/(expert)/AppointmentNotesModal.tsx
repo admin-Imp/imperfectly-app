@@ -8,7 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format, parse, isValid } from "date-fns";
 import Colors from "@/constants/colors";
-import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -258,7 +258,7 @@ export default function AppointmentNotesModal({
       qc.invalidateQueries({ queryKey: [`/api/expert/appointments/${appt?.id}/notes`] });
       onSaved(andComplete);
     } catch (e: any) {
-      setError(e.message || "Something went wrong");
+      setError(isTimeoutError(e) ? TIMEOUT_MESSAGE : (e.message || "Something went wrong"));
     }
   };
 

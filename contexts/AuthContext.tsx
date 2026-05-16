@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiRequest, getApiUrl, queryClient } from "@/lib/query-client";
+import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
 import { setAuthToken } from "@/lib/auth-token";
 import { registerDeviceForPush, unregisterDeviceForPush } from "@/lib/push";
 
@@ -379,7 +380,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const updateProfile = useCallback(async (data: Partial<User>) => {
     if (!user) return;
-    const res     = await apiRequest("PUT", `/api/users/${user.id}`, data);
+    const res     = await apiRequestWithTimeout("PUT", `/api/users/${user.id}`, data);
     const updated = await res.json();
     setUser(updated);
     await AsyncStorage.setItem(KEY_USER, JSON.stringify(updated));

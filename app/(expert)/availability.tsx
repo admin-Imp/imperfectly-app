@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const TIME_SLOTS = [
@@ -73,7 +73,7 @@ export default function ExpertAvailability() {
       else Alert.alert("Saved", "Your schedule has been updated.");
     },
     onError: (e: any) => {
-      const msg = e?.message || "Failed to save schedule";
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Failed to save schedule");
       if (Platform.OS === "web") window.alert(msg);
       else Alert.alert("Error", msg);
     },

@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { parseISO, isToday, isTomorrow, format, addDays } from "date-fns";
 import Colors from "@/constants/colors";
-import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 import AppointmentNotesModal, { type ApptNoteMode } from "./AppointmentNotesModal";
 
 type StatusFilter = "All" | "Pending" | "Confirmed" | "Completed" | "Cancelled";
@@ -74,7 +74,7 @@ function RescheduleModal({ visible, appt, onClose, onSaved }: {
       qc.invalidateQueries({ queryKey: ["/api/expert/appointments"] });
       onSaved();
     },
-    onError: (e: any) => setError(e.message || "Something went wrong"),
+    onError: (e: any) => setError(isTimeoutError(e) ? TIMEOUT_MESSAGE : (e.message || "Something went wrong")),
   });
 
   return (
@@ -173,7 +173,7 @@ export default function ExpertAppointments() {
       qc.invalidateQueries({ queryKey: ["/api/expert/appointments"] });
     },
     onError: (e: any) => {
-      const msg = e?.message || "Failed to update";
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Failed to update");
       if (Platform.OS === "web") window.alert(msg);
       else Alert.alert("Error", msg);
     },
@@ -208,7 +208,7 @@ export default function ExpertAppointments() {
       }
     },
     onError: (e: any) => {
-      const msg = e?.message || "Failed to complete session";
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Failed to complete session");
       if (Platform.OS === "web") window.alert(msg);
       else Alert.alert("Error", msg);
     },

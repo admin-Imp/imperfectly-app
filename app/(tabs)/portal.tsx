@@ -20,7 +20,7 @@ import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
 import { getAuthToken } from "@/lib/auth-token";
-import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 import { QueryError } from "@/components/QueryError";
 import DocumentViewer, { type ViewerDoc } from "@/components/DocumentViewer";
 
@@ -2205,11 +2205,10 @@ export default function PortalScreen() {
         await Linking.openURL(url);
       }
     } catch (err: any) {
-      const isTimeout = err?.name === "AbortError";
       if (Platform.OS === "web") {
         window.open(PORTAL_URL, "_blank", "noopener,noreferrer");
-      } else if (isTimeout) {
-        setPortalError("Connection timed out. Check your network and try again, or open the portal directly.");
+      } else if (isTimeoutError(err)) {
+        setPortalError(TIMEOUT_MESSAGE);
       } else {
         setPortalError("Couldn't connect to the portal. Please try again.");
       }

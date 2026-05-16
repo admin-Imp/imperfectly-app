@@ -11,7 +11,7 @@ import { format, subDays, parseISO, isToday, isTomorrow } from "date-fns";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system";
 import Colors from "@/constants/colors";
-import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 import { getApiUrl, apiRequest } from "@/lib/query-client";
 import { generateAndSharePrescriptionPdf } from "@/lib/prescription-pdf";
 import type { RxItem, ExpertProfile } from "@/lib/prescription-pdf";
@@ -879,7 +879,7 @@ function ReferredCaseReportsTab({ userId }: { userId: string }) {
       resetForm(); setModalVisible(false);
       qc.invalidateQueries({ queryKey });
     } catch (e: any) {
-      setFormError(e?.message?.replace(/^\d+:\s*/, "") || "Could not save report.");
+      setFormError(isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message?.replace(/^\d+:\s*/, "") || "Could not save report."));
     } finally { setSaving(false); }
   };
 
@@ -1134,7 +1134,7 @@ function ReferredDocumentsTab({ userId }: { userId: string }) {
       setDocTitle("");
       setPickedFile(null);
     } catch (e: any) {
-      Alert.alert("Upload failed", e.message);
+      Alert.alert("Upload failed", isTimeoutError(e) ? TIMEOUT_MESSAGE : e.message);
     } finally {
       setUploading(false);
     }

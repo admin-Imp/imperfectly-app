@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { format, addDays } from "date-fns";
 import Colors from "@/constants/colors";
-import { apiRequestWithTimeout, BOOKING_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, BOOKING_TIMEOUT_MS, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -137,7 +137,7 @@ function PatientFormModal({
       qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] });
       onSaved();
     },
-    onError: (e: any) => setError(e.message || "Something went wrong"),
+    onError: (e: any) => setError(isTimeoutError(e) ? TIMEOUT_MESSAGE : (e.message || "Something went wrong")),
   });
 
   const set = (key: keyof FormState) => (val: string) =>
@@ -339,7 +339,7 @@ function BookingModal({
       qc.invalidateQueries({ queryKey: ["/api/expert/appointments"] });
       onBooked();
     },
-    onError: (e: any) => setError(e.message || "Something went wrong"),
+    onError: (e: any) => setError(isTimeoutError(e) ? TIMEOUT_MESSAGE : (e.message || "Something went wrong")),
   });
 
   if (!patient) return null;
@@ -537,7 +537,7 @@ export default function ExpertPatients() {
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["/api/expert/private-patients"] }),
     onError: (e: any) => {
-      const msg = e?.message || "Could not delete patient";
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Could not delete patient");
       if (Platform.OS === "web") window.alert(msg);
       else Alert.alert("Error", msg);
     },

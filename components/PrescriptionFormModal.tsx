@@ -7,7 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { format } from "date-fns";
 import Colors from "@/constants/colors";
-import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 import type { BasicPatientInfo, RxItem, MedRow } from "@/lib/prescription-pdf";
 
 export type { BasicPatientInfo, RxItem, MedRow };
@@ -246,7 +246,7 @@ export function PrescriptionFormModal({ visible, patientInfo, editRx, createUrl,
       }
       if (res.ok) { reset(); onSaved(); }
       else { const d = await res.json(); setError(d?.error || "Failed to save."); }
-    } catch { setError("Could not save. Please try again."); }
+    } catch (e: any) { setError(isTimeoutError(e) ? TIMEOUT_MESSAGE : "Could not save. Please try again."); }
     finally { setSaving(false); }
   };
 

@@ -8,7 +8,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { getApiUrl } from "@/lib/query-client";
-import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 
 const EXPERT_TYPES = ["Psychiatrist", "Psychologist", "Therapist", "Counselor", "Coach"];
 const MODE_OPTIONS = ["Video Call", "Audio Call", "Chat", "In Clinic", "Home Visit"];
@@ -114,7 +114,7 @@ export default function ExpertEditProfile() {
       showAlert("Saved", "Your profile has been updated.");
       router.back();
     },
-    onError: (e: any) => showAlert("Error", extractErrorMessage(e, "Failed to save profile")),
+    onError: (e: any) => showAlert("Error", isTimeoutError(e) ? TIMEOUT_MESSAGE : extractErrorMessage(e, "Failed to save profile")),
   });
 
   const emailMutation = useMutation({
@@ -131,7 +131,7 @@ export default function ExpertEditProfile() {
       if (typeof safe.email === "string") setEmail(safe.email);
       showAlert("Email Updated", "Password-reset links will now go to this address.");
     },
-    onError: (e: any) => showAlert("Error", extractErrorMessage(e, "Failed to update email")),
+    onError: (e: any) => showAlert("Error", isTimeoutError(e) ? TIMEOUT_MESSAGE : extractErrorMessage(e, "Failed to update email")),
   });
 
   const passwordMutation = useMutation({
@@ -148,7 +148,7 @@ export default function ExpertEditProfile() {
       setConfirmPassword("");
       showAlert("Password Updated", "Your password has been changed.");
     },
-    onError: (e: any) => showAlert("Error", extractErrorMessage(e, "Failed to change password")),
+    onError: (e: any) => showAlert("Error", isTimeoutError(e) ? TIMEOUT_MESSAGE : extractErrorMessage(e, "Failed to change password")),
   });
 
   const handleSaveProfile = () => {

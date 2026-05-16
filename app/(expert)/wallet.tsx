@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { format } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequestWithTimeout, BOOKING_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, BOOKING_TIMEOUT_MS, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 import { openInvoiceDownload } from "@/lib/invoice-download";
 
 const TOPUP_AMOUNTS = [100, 200, 500, 1000, 2000];
@@ -123,7 +123,7 @@ export default function ExpertWalletScreen() {
       setPaymentStep("checkout");
     },
     onError: (e: any) => {
-      const msg = e?.message || "Could not initiate payment. Try again.";
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Could not initiate payment. Try again.");
       if (Platform.OS === "web") window.alert(msg);
       else Alert.alert("Error", msg);
     },
@@ -148,7 +148,7 @@ export default function ExpertWalletScreen() {
     },
     onError: (e: any) => {
       setPaymentStep("select");
-      const msg = e?.message || "Payment failed. Please retry.";
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Payment failed. Please retry.");
       if (Platform.OS === "web") window.alert(msg);
       else Alert.alert("Payment Failed", msg);
     },
