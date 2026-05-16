@@ -2652,7 +2652,7 @@ let _selectedConvId = null;
 async function loadChat() {
   const el = document.getElementById('section-chat');
   el.innerHTML = `
-    <div class="header"><h2>Chat Conversations</h2><button class="btn btn-outline btn-sm" onclick="loadChat()">↻ Refresh</button></div>
+    <div class="header"><h2>Chat Conversations</h2><button class="btn btn-outline btn-sm" onclick="loadChat()">&#8635; Refresh</button></div>
     <div class="chat-shell">
       <div class="chat-list">
         <div class="chat-list-search"><input type="text" id="chat-search" placeholder="Search by patient or expert…" oninput="_filterChatList()" /></div>
@@ -2665,10 +2665,18 @@ async function loadChat() {
         </div>
       </div>
     </div>`;
-  const data = await apiFetch(API+'/dm/conversations');
-  if (!data) return;
-  _chatConvs = data;
-  _renderChatList(_chatConvs);
+  try {
+    const data = await apiFetch(API+'/dm/conversations');
+    const listEl = document.getElementById('chat-list-items');
+    if (!listEl) return;
+    if (!data) { listEl.innerHTML = '<div style="padding:24px;text-align:center;color:#e57373;font-size:13px">Could not load conversations. Please refresh.</div>'; return; }
+    if (!Array.isArray(data)) { listEl.innerHTML = '<div style="padding:24px;text-align:center;color:#e57373;font-size:13px">Unexpected response. Please refresh.</div>'; return; }
+    _chatConvs = data;
+    _renderChatList(_chatConvs);
+  } catch(err) {
+    const listEl = document.getElementById('chat-list-items');
+    if (listEl) listEl.innerHTML = '<div style="padding:24px;text-align:center;color:#e57373;font-size:13px">Error loading conversations. Please refresh.</div>';
+  }
 }
 
 function _renderChatList(convs) {
