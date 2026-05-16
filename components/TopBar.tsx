@@ -14,9 +14,10 @@ interface TopBarProps {
   title?: string;
   showBack?: boolean;
   onBack?: () => void;
+  rightElement?: React.ReactNode;
 }
 
-export default function TopBar({ title, showBack, onBack }: TopBarProps) {
+export default function TopBar({ title, showBack, onBack, rightElement }: TopBarProps) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const topInset = Platform.OS === "web" ? 0 : insets.top;
@@ -48,6 +49,7 @@ export default function TopBar({ title, showBack, onBack }: TopBarProps) {
           <Text style={styles.logoText}>{title || "Imperfectly"}</Text>
         </View>
         <View style={styles.topBarRight}>
+          {rightElement}
           {/* Chat button */}
           <TouchableOpacity
             style={styles.notifBtn}
