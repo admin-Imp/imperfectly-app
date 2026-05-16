@@ -236,8 +236,6 @@ export default function HomeScreen() {
                     </View>
                     <View style={styles.apptDivider} />
                     <View style={styles.apptInfo}>
-                      <Text style={styles.apptDoctor} numberOfLines={1}>{label}</Text>
-                      {sub ? <Text style={styles.apptType} numberOfLines={1}>{sub}</Text> : null}
                       <View style={styles.apptModeRow}>
                         <Ionicons name={modeIcon(a.mode)} size={12} color={Colors.textSecondary} />
                         <Text style={styles.apptMode}>{a.mode ?? "Online"}</Text>
