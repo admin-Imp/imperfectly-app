@@ -6,10 +6,10 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatDistanceToNow } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest, getApiUrl, queryClient } from "@/lib/query-client";
-import TopBar from "@/components/TopBar";
 
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -42,6 +42,7 @@ type Doctor = {
 
 export default function PatientMessagesScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [pickerVisible, setPickerVisible] = useState(false);
 
   const { data: conversations = [], isLoading, refetch } = useQuery<ConvItem[]>({
@@ -120,14 +121,14 @@ export default function PatientMessagesScreen() {
 
   return (
     <View style={styles.container}>
-      <TopBar
-        title="Messages"
-        rightElement={
-          <TouchableOpacity style={styles.composeBtn} onPress={() => setPickerVisible(true)}>
-            <Ionicons name="create-outline" size={22} color={Colors.primary} />
-          </TouchableOpacity>
-        }
-      />
+      {/* Custom header — title left, compose pencil right */}
+      <View style={[styles.header, { paddingTop: Platform.OS === "web" ? 16 : insets.top + 12 }]}>
+        <Text style={styles.headerTitle}>Messages</Text>
+        <TouchableOpacity style={styles.composeBtn} onPress={() => setPickerVisible(true)} activeOpacity={0.75}>
+          <Ionicons name="create-outline" size={22} color={Colors.primary} />
+        </TouchableOpacity>
+      </View>
+      <View style={styles.divider} />
 
       {isLoading ? (
         <View style={styles.center}>
@@ -213,7 +214,10 @@ export default function PatientMessagesScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
-  composeBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 12, backgroundColor: "#FBF7F4" },
+  headerTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  composeBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
+  divider: { height: 1, backgroundColor: Colors.border, marginHorizontal: 20, marginBottom: 4 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   convItem: {
     flexDirection: "row", alignItems: "center", backgroundColor: "#fff",
