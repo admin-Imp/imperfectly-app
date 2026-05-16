@@ -5253,7 +5253,56 @@ export async function registerRoutes(app: Express): Promise<Server> {
         );
       }
 
-      res.json({ profile, moods, journals, assessments, appointments, homework, prescriptions: prescriptionRows, referrals, allDoctors });
+      // Package assignments (only available when patient has an expert_private_patients record)
+      let packageAssignments: any[] = [];
+      let availablePackages: any[] = [];
+      if (privatePatientId) {
+        const pkgRes = await db.execute(drizzleSql`
+          SELECT ppa.id, ppa.package_id as "packageId", ppa.created_at as "createdAt", ap.name, ap.description
+          FROM patient_package_assignments ppa
+          JOIN admin_packages ap ON ap.id = ppa.package_id
+          WHERE ppa.patient_id = ${privatePatientId}
+          ORDER BY ppa.created_at DESC
+        `);
+        packageAssignments = (pkgRes as any).rows ?? [];
+        const avRes = await db.execute(drizzleSql`SELECT id, name FROM admin_packages WHERE is_active = true OR is_active IS NULL ORDER BY name`);
+        availablePackages = (avRes as any).rows ?? [];
+      }
+
+      res.json({ profile, moods, journals, assessments, appointments, homework, prescriptions: prescriptionRows, referrals, allDoctors, packageAssignments, availablePackages });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // ── Admin Patient Package Assignments ────────────────────────────────────────
+  app.post("/api/admin/patients/:id/packages", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const privatePatientId = parseInt(req.params.id, 10);
+      const { packageId } = req.body || {};
+      if (isNaN(privatePatientId) || !packageId) return res.status(400).json({ error: "Invalid request" });
+      const existing = await db.execute(drizzleSql`SELECT id FROM patient_package_assignments WHERE patient_id = ${privatePatientId} AND package_id = ${packageId}`);
+      if ((existing as any).rows?.length) return res.status(409).json({ error: "Package already assigned to this patient" });
+      const inserted = await db.execute(drizzleSql`INSERT INTO patient_package_assignments (patient_id, package_id) VALUES (${privatePatientId}, ${packageId}) RETURNING id`);
+      const assignId = (inserted as any).rows?.[0]?.id;
+      if (assignId) {
+        const phases = await db.execute(drizzleSql`SELECT id FROM admin_package_phases WHERE package_id = ${packageId} ORDER BY sort_order`);
+        for (const ph of ((phases as any).rows ?? [])) {
+          await db.execute(drizzleSql`INSERT INTO patient_package_phase_settings (assignment_id, phase_id, is_active, is_locked) VALUES (${assignId}, ${ph.id}, true, false) ON CONFLICT DO NOTHING`);
+        }
+      }
+      res.json({ id: assignId });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/admin/patients/:id/packages/:assignmentId", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const assignmentId = parseInt(req.params.assignmentId, 10);
+      if (isNaN(assignmentId)) return res.status(400).json({ error: "Invalid assignment id" });
+      await db.execute(drizzleSql`DELETE FROM patient_package_assignments WHERE id = ${assignmentId}`);
+      res.status(204).send();
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
