@@ -402,7 +402,6 @@ export function notifyPrescriptionSubmitted(args: {
         text: tpl.text,
       });
       if (result.ok) {
-        await storage.markPrescriptionNotified(args.prescriptionId);
         await storage.logPrescriptionNotification(args.prescriptionId, patient.email);
 
         if (patient.linkedUserId) {
