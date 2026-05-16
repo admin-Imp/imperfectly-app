@@ -5320,25 +5320,54 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let assignedTeam: any[] = [];
       if (privatePatientId) {
         const teamRes = await db.execute(drizzleSql`
-          SELECT d.id, d.name, d.expert_type as specialization, d.photo_url, 'primary' as role
+          SELECT d.id, d.name, d.expert_type as specialization, d.photo_url, 'primary' as role, NULL::integer as referral_id
           FROM expert_private_patients epp JOIN doctors d ON d.id = epp.doctor_id
           WHERE epp.id = ${privatePatientId} AND epp.doctor_id IS NOT NULL
           UNION ALL
-          SELECT d.id, d.name, d.expert_type as specialization, d.photo_url, 'referred' as role
+          SELECT d.id, d.name, d.expert_type as specialization, d.photo_url, 'referred' as role, pr.id as referral_id
           FROM patient_referrals pr JOIN doctors d ON d.id = pr.doctor_id
           WHERE pr.patient_user_id = ${userId || ''} AND pr.status = 'active'
         `);
         assignedTeam = (teamRes as any).rows ?? [];
       } else if (userId) {
         const teamRes = await db.execute(drizzleSql`
-          SELECT d.id, d.name, d.expert_type as specialization, d.photo_url, 'referred' as role
+          SELECT d.id, d.name, d.expert_type as specialization, d.photo_url, 'referred' as role, pr.id as referral_id
           FROM patient_referrals pr JOIN doctors d ON d.id = pr.doctor_id
           WHERE pr.patient_user_id = ${userId} AND pr.status = 'active'
         `);
         assignedTeam = (teamRes as any).rows ?? [];
       }
 
-      res.json({ packageAssignments, availablePackages, assignedTeam, privatePatientId });
+      // All active doctors for the assign-team dropdown
+      const allDoctorsRes = await db.execute(drizzleSql`SELECT id, name, expert_type FROM doctors WHERE is_active = true OR is_active IS NULL ORDER BY name`);
+      const allDoctors = (allDoctorsRes as any).rows ?? [];
+
+      res.json({ packageAssignments, availablePackages, assignedTeam, privatePatientId, patientUserId: userId, allDoctors });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // ── Set / clear primary doctor for a patient ──────────────────────────────────
+  app.post("/api/admin/patients/:id/primary-doctor", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const privatePatientId = parseInt(req.params.id, 10);
+      if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid id" });
+      const { doctorId } = req.body || {};
+      if (!doctorId) return res.status(400).json({ error: "doctorId is required" });
+      await db.execute(drizzleSql`UPDATE expert_private_patients SET doctor_id = ${doctorId} WHERE id = ${privatePatientId}`);
+      res.json({ ok: true });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/admin/patients/:id/primary-doctor/clear", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const privatePatientId = parseInt(req.params.id, 10);
+      if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid id" });
+      await db.execute(drizzleSql`UPDATE expert_private_patients SET doctor_id = NULL WHERE id = ${privatePatientId}`);
+      res.json({ ok: true });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
