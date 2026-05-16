@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -10,6 +10,8 @@ import {
   StatusBar,
   Dimensions,
   Alert,
+  AppState,
+  AppStateStatus,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -26,7 +28,26 @@ import Animated, {
   useAnimatedStyle,
   withSpring,
   clamp,
+  runOnJS,
 } from "react-native-reanimated";
+
+type ZoomState = { scale: number; translateX: number; translateY: number };
+const zoomCache = new Map<string, ZoomState>();
+
+let _listenersRegistered = false;
+if (!_listenersRegistered) {
+  _listenersRegistered = true;
+  AppState.addEventListener("change", (state: AppStateStatus) => {
+    if (state === "background" || state === "inactive") {
+      zoomCache.clear();
+    }
+  });
+  if (Platform.OS === "ios") {
+    AppState.addEventListener("memoryWarning" as AppStateStatus, () => {
+      zoomCache.clear();
+    });
+  }
+}
 
 export type ViewerDoc = {
   uri: string;
@@ -98,12 +119,24 @@ function ZoomablePdf({ uri }: { uri: string }) {
 }
 
 function ZoomableImage({ uri, onLoadEnd }: { uri: string; onLoadEnd: () => void }) {
-  const scale = useSharedValue(1);
-  const savedScale = useSharedValue(1);
-  const translateX = useSharedValue(0);
-  const translateY = useSharedValue(0);
-  const savedTranslateX = useSharedValue(0);
-  const savedTranslateY = useSharedValue(0);
+  const cached = zoomCache.get(uri);
+  const scale = useSharedValue(cached?.scale ?? 1);
+  const savedScale = useSharedValue(cached?.scale ?? 1);
+  const translateX = useSharedValue(cached?.translateX ?? 0);
+  const translateY = useSharedValue(cached?.translateY ?? 0);
+  const savedTranslateX = useSharedValue(cached?.translateX ?? 0);
+  const savedTranslateY = useSharedValue(cached?.translateY ?? 0);
+
+  const uriRef = useRef(uri);
+  uriRef.current = uri;
+
+  function persistCache() {
+    zoomCache.set(uriRef.current, {
+      scale: savedScale.value,
+      translateX: savedTranslateX.value,
+      translateY: savedTranslateY.value,
+    });
+  }
 
   function getMaxPan(currentScale: number) {
     const maxX = (SCREEN_WIDTH * (currentScale - 1)) / 2;
@@ -135,6 +168,7 @@ function ZoomableImage({ uri, onLoadEnd }: { uri: string; onLoadEnd: () => void 
         savedTranslateX.value = clampedX;
         savedTranslateY.value = clampedY;
       }
+      runOnJS(persistCache)();
     });
 
   const panGesture = Gesture.Pan()
@@ -148,6 +182,7 @@ function ZoomableImage({ uri, onLoadEnd }: { uri: string; onLoadEnd: () => void 
     .onEnd(() => {
       savedTranslateX.value = translateX.value;
       savedTranslateY.value = translateY.value;
+      runOnJS(persistCache)();
     });
 
   const doubleTapGesture = Gesture.Tap()
@@ -159,6 +194,7 @@ function ZoomableImage({ uri, onLoadEnd }: { uri: string; onLoadEnd: () => void 
       translateY.value = withSpring(0, { damping: 15 });
       savedTranslateX.value = 0;
       savedTranslateY.value = 0;
+      runOnJS(persistCache)();
     });
 
   const composed = Gesture.Simultaneous(
@@ -290,6 +326,7 @@ export default function DocumentViewer({ doc, onClose }: Props) {
                 />
               )}
               <ZoomableImage
+                key={doc.uri}
                 uri={doc.uri}
                 onLoadEnd={() => setImageLoading(false)}
               />
