@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import { storage, hashPassword, isSyntheticDoctorEmail } from "./storage";
 import { db } from "./db";
 import { sql as drizzleSql, eq, desc, and } from "drizzle-orm";
-import { users, assessmentSubmissions, adminPackages, adminPackagePhases, adminPhaseSessionTypes, patientReferrals } from "@shared/schema";
+import { users, assessmentSubmissions, adminPackages, adminPackagePhases, adminPhaseSessionTypes, patientReferrals, expertPrivatePatients, homeworkAssignments, prescriptions, patientDocuments } from "@shared/schema";
 import { createHash, createHmac, randomBytes } from "crypto";
 import {
   enqueueEvent,
@@ -2047,6 +2047,122 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
+  });
+
+  // ── Referred-patient read-only data endpoints ────────────────────────────────
+  // Returns MH History + Medical History fields from the primary expert's private-patient record
+  app.get("/api/expert/referred-patients/:userId/profile", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { userId } = req.params;
+      const [referral] = await db.select().from(patientReferrals)
+        .where(and(eq(patientReferrals.patientUserId, userId), eq(patientReferrals.doctorId, doctorId), eq(patientReferrals.status, "active")));
+      if (!referral) return res.status(403).json({ error: "No active referral for this patient" });
+      const profile = await storage.getPatientProfileByUserId(userId);
+      if (!profile) return res.json(null);
+      const { chiefComplaint, historyOfIllness, treatmentPlan, currentDiagnosis,
+        previousHospitalizations, traumaHistory, sleepPatterns, appetiteChanges,
+        substanceAbuseHistory, copingMechanisms, supportSystem, currentStressors,
+        treatmentGoals, suicidalIdeation, selfHarmHistory,
+        pastPsychiatricHistory, medicalConditions, allergies, currentMedications,
+        familyHistory, substanceUseHistory } = profile;
+      res.json({ chiefComplaint, historyOfIllness, treatmentPlan, currentDiagnosis,
+        previousHospitalizations, traumaHistory, sleepPatterns, appetiteChanges,
+        substanceAbuseHistory, copingMechanisms, supportSystem, currentStressors,
+        treatmentGoals, suicidalIdeation, selfHarmHistory,
+        pastPsychiatricHistory, medicalConditions, allergies, currentMedications,
+        familyHistory, substanceUseHistory });
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  // Returns all homework assignments for the referred patient (linked by userId)
+  app.get("/api/expert/referred-patients/:userId/homework", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { userId } = req.params;
+      const [referral] = await db.select().from(patientReferrals)
+        .where(and(eq(patientReferrals.patientUserId, userId), eq(patientReferrals.doctorId, doctorId), eq(patientReferrals.status, "active")));
+      if (!referral) return res.status(403).json({ error: "No active referral for this patient" });
+      const rows = await storage.getHomeworkByUser(userId);
+      res.json(rows);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  // Returns all prescriptions for the referred patient (reads across all private-patient records for this user)
+  app.get("/api/expert/referred-patients/:userId/prescriptions", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { userId } = req.params;
+      const [referral] = await db.select().from(patientReferrals)
+        .where(and(eq(patientReferrals.patientUserId, userId), eq(patientReferrals.doctorId, doctorId), eq(patientReferrals.status, "active")));
+      if (!referral) return res.status(403).json({ error: "No active referral for this patient" });
+      const privatePatients = await db.select({ id: expertPrivatePatients.id })
+        .from(expertPrivatePatients).where(eq(expertPrivatePatients.linkedUserId, userId));
+      if (!privatePatients.length) return res.json([]);
+      const ids = privatePatients.map((p) => p.id);
+      const rxList = await db.select().from(prescriptions)
+        .where(drizzleSql`${prescriptions.privatePatientId} = ANY(ARRAY[${drizzleSql.join(ids.map((id) => drizzleSql`${id}`), drizzleSql`, `)}]::int[])`)
+        .orderBy(desc(prescriptions.createdAt));
+      res.json(rxList);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  // Returns all documents for the referred patient (reads across all private-patient records for this user)
+  app.get("/api/expert/referred-patients/:userId/documents", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { userId } = req.params;
+      const [referral] = await db.select().from(patientReferrals)
+        .where(and(eq(patientReferrals.patientUserId, userId), eq(patientReferrals.doctorId, doctorId), eq(patientReferrals.status, "active")));
+      if (!referral) return res.status(403).json({ error: "No active referral for this patient" });
+      const privatePatients = await db.select({ id: expertPrivatePatients.id })
+        .from(expertPrivatePatients).where(eq(expertPrivatePatients.linkedUserId, userId));
+      if (!privatePatients.length) return res.json([]);
+      const ids = privatePatients.map((p) => p.id);
+      const docs = await db.select({
+        id: patientDocuments.id, privatePatientId: patientDocuments.privatePatientId,
+        doctorId: patientDocuments.doctorId, title: patientDocuments.title,
+        fileName: patientDocuments.fileName, fileType: patientDocuments.fileType,
+        createdAt: patientDocuments.createdAt,
+      }).from(patientDocuments)
+        .where(drizzleSql`${patientDocuments.privatePatientId} = ANY(ARRAY[${drizzleSql.join(ids.map((id) => drizzleSql`${id}`), drizzleSql`, `)}]::int[])`)
+        .orderBy(desc(patientDocuments.createdAt));
+      res.json(docs);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  // Returns all package assignments for the referred patient
+  app.get("/api/expert/referred-patients/:userId/packages", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { userId } = req.params;
+      const [referral] = await db.select().from(patientReferrals)
+        .where(and(eq(patientReferrals.patientUserId, userId), eq(patientReferrals.doctorId, doctorId), eq(patientReferrals.status, "active")));
+      if (!referral) return res.status(403).json({ error: "No active referral for this patient" });
+      const privatePatients = await db.select({ id: expertPrivatePatients.id })
+        .from(expertPrivatePatients).where(eq(expertPrivatePatients.linkedUserId, userId));
+      if (!privatePatients.length) return res.json([]);
+      const ids = privatePatients.map((p) => p.id);
+      const assignments = await db.execute(drizzleSql`
+        SELECT ppa.id, ppa.package_id, ppa.created_at, ap.name, ap.description, ap.is_active
+        FROM patient_package_assignments ppa
+        JOIN admin_packages ap ON ap.id = ppa.package_id
+        WHERE ppa.patient_id = ANY(ARRAY[${drizzleSql.join(ids.map((id) => drizzleSql`${id}`), drizzleSql`, `)}]::int[])
+        ORDER BY ppa.created_at DESC
+      `);
+      const result = await Promise.all(assignments.rows.map(async (a: any) => {
+        const phases = await db.execute(drizzleSql`
+          SELECT ph.id, ph.name, ph.description, ph.price, ph.is_active, ph.sort_order,
+                 COALESCE(ps.is_active, true) as patient_is_active, COALESCE(ps.is_locked, false) as patient_is_locked
+          FROM admin_package_phases ph
+          LEFT JOIN patient_package_phase_settings ps ON ps.phase_id = ph.id AND ps.assignment_id = ${a.id}
+          WHERE ph.package_id = ${a.package_id}
+          ORDER BY ph.sort_order
+        `);
+        return { id: a.id, packageId: a.package_id, packageName: a.name, packageDescription: a.description, packageIsActive: a.is_active, createdAt: a.created_at, phases: phases.rows };
+      }));
+      res.json(result);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
   // ── Expert Wallet ────────────────────────────────────────────────────────────

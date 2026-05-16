@@ -81,19 +81,6 @@ function EmptyCard({ icon, title, desc }: { icon: any; title: string; desc: stri
   );
 }
 
-/** Shown for tabs whose data lives in the primary expert's private-patient record */
-function ReadOnlyNotice({ icon, label }: { icon: any; label: string }) {
-  return (
-    <View style={s.noticeCard}>
-      <Ionicons name={icon} size={26} color={Colors.primary} style={{ marginBottom: 10 }} />
-      <Text style={s.noticeTitle}>{label}</Text>
-      <Text style={s.noticeDesc}>
-        This section is managed by the patient's primary expert and is not available for referred patients.
-      </Text>
-    </View>
-  );
-}
-
 // ── Appointments Tab ──────────────────────────────────────────────────────────
 
 function ReferredAppointmentsTab({ userId, patientName }: { userId: string; patientName: string }) {
@@ -406,6 +393,336 @@ function ReferredAssessmentsTab({ userId }: { userId: string }) {
   );
 }
 
+// ── MH History + Medical History Tab ─────────────────────────────────────────
+
+function InfoField({ label, value }: { label: string; value?: string | null }) {
+  if (!value) return null;
+  return (
+    <View style={{ marginBottom: 14 }}>
+      <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 4 }}>{label}</Text>
+      <Text style={{ fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 21 }}>{value}</Text>
+    </View>
+  );
+}
+
+function ReferredProfileTab({ userId, section }: { userId: string; section: "mh" | "medical" }) {
+  const { data, isLoading } = useQuery<any>({
+    queryKey: [`/api/expert/referred-patients/${userId}/profile`],
+    enabled: !!userId,
+  });
+
+  if (isLoading) return <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />;
+
+  if (!data) {
+    return (
+      <EmptyCard
+        icon={section === "mh" ? "document-text-outline" : "clipboard-outline"}
+        title="No data recorded"
+        desc="The patient's primary expert has not recorded any information here yet."
+      />
+    );
+  }
+
+  if (section === "mh") {
+    const fields = [
+      { label: "Chief Complaint", value: data.chiefComplaint },
+      { label: "Previous Diagnoses", value: data.historyOfIllness },
+      { label: "Previous Therapy / Treatment Plan", value: data.treatmentPlan },
+      { label: "Current Diagnosis", value: data.currentDiagnosis },
+      { label: "Previous Hospitalisations", value: data.previousHospitalizations },
+      { label: "Trauma History", value: data.traumaHistory },
+      { label: "Sleep Patterns", value: data.sleepPatterns },
+      { label: "Appetite / Weight Changes", value: data.appetiteChanges },
+      { label: "Substance Abuse History", value: data.substanceAbuseHistory },
+      { label: "Coping Mechanisms", value: data.copingMechanisms },
+      { label: "Support System", value: data.supportSystem },
+      { label: "Current Stressors", value: data.currentStressors },
+      { label: "Treatment Goals", value: data.treatmentGoals },
+    ];
+    const filled = fields.filter(f => f.value);
+    const suicidal = data.suicidalIdeation;
+    const selfHarm = data.selfHarmHistory;
+
+    if (!filled.length && !suicidal && !selfHarm) {
+      return (
+        <EmptyCard icon="document-text-outline" title="No MH history recorded"
+          desc="The patient's primary expert has not filled in any MH history yet." />
+      );
+    }
+
+    return (
+      <View style={s.card}>
+        <View style={{ padding: 16 }}>
+          {filled.map(f => <InfoField key={f.label} label={f.label} value={f.value} />)}
+          {(suicidal || selfHarm) && (
+            <View style={{ flexDirection: "row", gap: 10, marginTop: 4, flexWrap: "wrap" }}>
+              {suicidal ? (
+                <View style={{ backgroundColor: "#FFEBEE", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }}>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#C62828" }}>Suicidal Ideation: {suicidal}</Text>
+                </View>
+              ) : null}
+              {selfHarm ? (
+                <View style={{ backgroundColor: "#FFF8E1", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }}>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#E65100" }}>Self-Harm History: {selfHarm}</Text>
+                </View>
+              ) : null}
+            </View>
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  // Medical History section
+  const medFields = [
+    { label: "Past Psychiatric History", value: data.pastPsychiatricHistory },
+    { label: "Medical Conditions", value: data.medicalConditions },
+    { label: "Allergies", value: data.allergies },
+    { label: "Current Medications", value: data.currentMedications },
+    { label: "Family History", value: data.familyHistory },
+    { label: "Substance Use History", value: data.substanceUseHistory },
+  ];
+  const filledMed = medFields.filter(f => f.value);
+
+  if (!filledMed.length) {
+    return (
+      <EmptyCard icon="clipboard-outline" title="No medical history recorded"
+        desc="The patient's primary expert has not filled in any medical history yet." />
+    );
+  }
+
+  return (
+    <View style={s.card}>
+      <View style={{ padding: 16 }}>
+        {filledMed.map(f => <InfoField key={f.label} label={f.label} value={f.value} />)}
+      </View>
+    </View>
+  );
+}
+
+// ── Home Work Tab ─────────────────────────────────────────────────────────────
+
+function ReferredHomeworkTab({ userId }: { userId: string }) {
+  const { data: items = [], isLoading } = useQuery<any[]>({
+    queryKey: [`/api/expert/referred-patients/${userId}/homework`],
+    enabled: !!userId,
+  });
+
+  if (isLoading) return <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />;
+  if (!items.length) {
+    return <EmptyCard icon="school-outline" title="No homework assigned"
+      desc="No homework has been assigned to this patient yet." />;
+  }
+
+  const statusColor = (st: string) => {
+    if (st === "reviewed")  return { bg: "#E8F5E9", text: "#2E7D32" };
+    if (st === "submitted") return { bg: "#E3F2FD", text: "#1565C0" };
+    return { bg: "#FFF8E1", text: "#F57F17" };
+  };
+
+  return (
+    <View style={{ gap: 10 }}>
+      {items.map((hw: any) => {
+        const sc = statusColor(hw.status);
+        return (
+          <View key={hw.id} style={s.card}>
+            <View style={{ padding: 14 }}>
+              <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 6, gap: 8 }}>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flex: 1 }}>{hw.title || "Homework"}</Text>
+                <View style={{ backgroundColor: sc.bg, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 }}>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: sc.text, textTransform: "capitalize" }}>{hw.status}</Text>
+                </View>
+              </View>
+              {hw.description ? (
+                <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 19, marginBottom: 8 }}>{hw.description}</Text>
+              ) : null}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <View style={{ backgroundColor: Colors.primary + "15", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.primary, textTransform: "capitalize" }}>{hw.type}</Text>
+                </View>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
+                  {(() => { try { return format(parseISO(hw.createdAt), "d MMM yyyy"); } catch { return ""; } })()}
+                </Text>
+              </View>
+              {hw.patientResponse ? (
+                <View style={{ marginTop: 10, backgroundColor: "#F8F9FA", borderRadius: 10, padding: 10, borderLeftWidth: 3, borderLeftColor: Colors.primary }}>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: Colors.textLight, marginBottom: 4, textTransform: "uppercase" }}>Patient Response</Text>
+                  <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 19 }}>{hw.patientResponse}</Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+// ── eRx (Prescriptions) Tab ───────────────────────────────────────────────────
+
+function ReferredPrescriptionsTab({ userId }: { userId: string }) {
+  const { data: rxList = [], isLoading } = useQuery<any[]>({
+    queryKey: [`/api/expert/referred-patients/${userId}/prescriptions`],
+    enabled: !!userId,
+  });
+
+  if (isLoading) return <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />;
+  if (!rxList.length) {
+    return <EmptyCard icon="medical-outline" title="No prescriptions"
+      desc="No prescriptions have been recorded for this patient yet." />;
+  }
+
+  return (
+    <View style={{ gap: 10 }}>
+      {rxList.map((rx: any) => {
+        const isSubmitted = rx.status === "submitted";
+        const meds: any[] = rx.medications ?? [];
+        return (
+          <View key={rx.id} style={s.card}>
+            <View style={{ padding: 14 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary }}>
+                  {rx.consultationType || "Prescription"}
+                </Text>
+                <View style={{ backgroundColor: isSubmitted ? "#E8F5E9" : "#FFF8E1", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 }}>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: isSubmitted ? "#2E7D32" : "#F57F17", textTransform: "capitalize" }}>
+                    {rx.status}
+                  </Text>
+                </View>
+              </View>
+              {rx.chiefComplaint ? (
+                <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 8 }}>
+                  Chief Complaint: {rx.chiefComplaint}
+                </Text>
+              ) : null}
+              {meds.length > 0 && (
+                <View style={{ backgroundColor: "#F8F9FA", borderRadius: 10, padding: 10, marginBottom: 6 }}>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: Colors.textLight, textTransform: "uppercase", marginBottom: 6 }}>Medications</Text>
+                  {meds.map((m: any, i: number) => (
+                    <View key={i} style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 4, gap: 6 }}>
+                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.primary, marginTop: 7 }} />
+                      <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textPrimary, flex: 1 }}>
+                        {m.name} {m.dose ? `· ${m.dose}` : ""} {m.frequency ? `· ${m.frequency}` : ""}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+              {rx.nextFollowUp ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+                  <Ionicons name="calendar-outline" size={13} color={Colors.textLight} />
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
+                    Follow-up: {rx.nextFollowUp}
+                  </Text>
+                </View>
+              ) : null}
+              <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 6 }}>
+                {(() => { try { return format(parseISO(rx.createdAt), "d MMM yyyy, h:mm a"); } catch { return ""; } })()}
+              </Text>
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+// ── Documents Tab ─────────────────────────────────────────────────────────────
+
+function ReferredDocumentsTab({ userId }: { userId: string }) {
+  const { data: docs = [], isLoading } = useQuery<any[]>({
+    queryKey: [`/api/expert/referred-patients/${userId}/documents`],
+    enabled: !!userId,
+  });
+
+  if (isLoading) return <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />;
+  if (!docs.length) {
+    return <EmptyCard icon="folder-outline" title="No documents"
+      desc="No documents have been uploaded for this patient yet." />;
+  }
+
+  const fileIcon = (type: string): any => {
+    if (type?.includes("pdf")) return "document-text-outline";
+    if (type?.includes("image")) return "image-outline";
+    return "attach-outline";
+  };
+
+  return (
+    <View style={s.card}>
+      {docs.map((doc: any, i: number) => (
+        <View key={doc.id}>
+          {i > 0 && <View style={s.divider} />}
+          <View style={{ flexDirection: "row", alignItems: "center", paddingVertical: 14, paddingHorizontal: 2, gap: 12 }}>
+            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center" }}>
+              <Ionicons name={fileIcon(doc.fileType)} size={18} color={Colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary }} numberOfLines={1}>{doc.title}</Text>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 2 }}>
+                {doc.fileName}  ·  {(() => { try { return format(parseISO(doc.createdAt), "d MMM yyyy"); } catch { return ""; } })()}
+              </Text>
+            </View>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+// ── Packages Tab ──────────────────────────────────────────────────────────────
+
+function ReferredPackagesTab({ userId }: { userId: string }) {
+  const { data: pkgs = [], isLoading } = useQuery<any[]>({
+    queryKey: [`/api/expert/referred-patients/${userId}/packages`],
+    enabled: !!userId,
+  });
+
+  if (isLoading) return <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />;
+  if (!pkgs.length) {
+    return <EmptyCard icon="cube-outline" title="No packages assigned"
+      desc="No packages have been assigned to this patient yet." />;
+  }
+
+  return (
+    <View style={{ gap: 12 }}>
+      {pkgs.map((pkg: any) => (
+        <View key={pkg.id} style={s.card}>
+          <View style={{ padding: 14 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+              <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary, flex: 1 }} numberOfLines={2}>{pkg.packageName}</Text>
+              <View style={{ backgroundColor: pkg.packageIsActive ? "#E8F5E9" : "#EEEEEE", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3, marginLeft: 8 }}>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: pkg.packageIsActive ? "#2E7D32" : "#757575" }}>
+                  {pkg.packageIsActive ? "Active" : "Inactive"}
+                </Text>
+              </View>
+            </View>
+            {pkg.packageDescription ? (
+              <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 19, marginBottom: 8 }}>{pkg.packageDescription}</Text>
+            ) : null}
+            {pkg.phases?.length > 0 && (
+              <View style={{ marginTop: 6, gap: 6 }}>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 4 }}>Phases</Text>
+                {pkg.phases.map((ph: any) => (
+                  <View key={ph.id} style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#F8F9FA", borderRadius: 10, padding: 10 }}>
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: ph.patient_is_locked ? "#BDBDBD" : Colors.primary }} />
+                    <Text style={{ flex: 1, fontSize: 13, fontFamily: "Inter_500Medium", color: ph.patient_is_locked ? Colors.textLight : Colors.textPrimary }}>{ph.name}</Text>
+                    {ph.patient_is_locked && (
+                      <Ionicons name="lock-closed-outline" size={13} color={Colors.textLight} />
+                    )}
+                  </View>
+                ))}
+              </View>
+            )}
+            <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 8 }}>
+              Assigned {(() => { try { return format(parseISO(pkg.createdAt), "d MMM yyyy"); } catch { return ""; } })()}
+            </Text>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 // ── Main Screen ───────────────────────────────────────────────────────────────
 
 export default function ReferredPatientDetail() {
@@ -496,13 +813,13 @@ export default function ReferredPatientDetail() {
         )}
 
         {/* MH History */}
-        {activeTab === "MH History" && (
-          <ReadOnlyNotice icon="document-text-outline" label="Mental Health History" />
+        {activeTab === "MH History" && userId && (
+          <ReferredProfileTab userId={userId} section="mh" />
         )}
 
         {/* Medical History */}
-        {activeTab === "Medical History" && (
-          <ReadOnlyNotice icon="clipboard-outline" label="Medical History" />
+        {activeTab === "Medical History" && userId && (
+          <ReferredProfileTab userId={userId} section="medical" />
         )}
 
         {/* Assessments */}
@@ -511,8 +828,8 @@ export default function ReferredPatientDetail() {
         )}
 
         {/* Home Work */}
-        {activeTab === "Home Work" && (
-          <ReadOnlyNotice icon="school-outline" label="Home Work" />
+        {activeTab === "Home Work" && userId && (
+          <ReferredHomeworkTab userId={userId} />
         )}
 
         {/* Moods/Journal */}
@@ -521,18 +838,18 @@ export default function ReferredPatientDetail() {
         )}
 
         {/* eRx */}
-        {activeTab === "eRx" && (
-          <ReadOnlyNotice icon="medical-outline" label="Prescriptions (eRx)" />
+        {activeTab === "eRx" && userId && (
+          <ReferredPrescriptionsTab userId={userId} />
         )}
 
         {/* Documents */}
-        {activeTab === "Documents" && (
-          <ReadOnlyNotice icon="folder-outline" label="Documents" />
+        {activeTab === "Documents" && userId && (
+          <ReferredDocumentsTab userId={userId} />
         )}
 
         {/* Package */}
-        {activeTab === "Package" && (
-          <ReadOnlyNotice icon="cube-outline" label="Packages" />
+        {activeTab === "Package" && userId && (
+          <ReferredPackagesTab userId={userId} />
         )}
 
         <View style={{ height: 48 }} />
@@ -601,9 +918,4 @@ const s = StyleSheet.create({
   emptyTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 6, textAlign: "center" },
   emptyDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", lineHeight: 20, maxWidth: 240 },
 
-  // Read-only notice card
-  noticeCard: { backgroundColor: "#fff", borderRadius: 16, padding: 32, alignItems: "center", marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 1, borderWidth: 1, borderColor: Colors.primary + "20" },
-  noticeIconWrap: { width: 56, height: 56, borderRadius: 28, backgroundColor: Colors.primary + "12", alignItems: "center", justifyContent: "center", marginBottom: 12 },
-  noticeTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 8, textAlign: "center" },
-  noticeDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 20, maxWidth: 260 },
 });
