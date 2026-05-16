@@ -29,7 +29,7 @@ export default function DoctorDetailScreen() {
 
   const startChatMutation = useMutation({
     mutationFn: async (doctorId: number) => {
-      const res = await apiRequest("POST", "/api/dm/conversations", { doctorId });
+      const res = await apiRequest("POST", "/api/dm/conversations/start", { doctorId });
       return res.json();
     },
     onSuccess: (conv: any) => {

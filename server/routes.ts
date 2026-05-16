@@ -7040,59 +7040,114 @@ export async function registerRoutes(app: Express): Promise<Server> {
   }
 
   // ── Direct Messaging REST endpoints ──────────────────────────────────────────
+  const { dmEmitToRoom } = await import("./dm-emitter");
 
-  // Helper: check that a patient has any relationship with a doctor
-  // (appointment, referral, or private patient record). Returns true in dev
-  // when no relationship is found so devs can test easily; in production the
-  // check is enforced.
+  // ── Helpers ────────────────────────────────────────────────────────────────
+
+  // Middleware: accept either a patient or expert Bearer token
+  function eitherAuth(req: Request, res: Response, next: NextFunction) {
+    const authHeader = (req.headers["authorization"] || "") as string;
+    const token = authHeader.replace(/^Bearer\s+/i, "");
+    const userId = verifyUserToken(token);
+    if (userId) { (req as any).userId = userId; return next(); }
+    const doctorId = verifyExpertToken(token);
+    if (doctorId) { (req as any).doctorId = doctorId; return next(); }
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  // Check that a patient has a relationship with a doctor
   async function patientHasDoctorRelationship(patientUserId: string, doctorId: number): Promise<boolean> {
-    // 1. Any appointment (any status)
     const appts = await storage.getAppointmentsByUser(patientUserId);
     if (appts.some((a: any) => a.doctorId === doctorId)) return true;
-    // 2. Active referral
     const referrals = await storage.getPatientReferrals(patientUserId);
     if (referrals.some((r: any) => r.doctorId === doctorId && r.status === "active")) return true;
-    // 3. Private patient record (linked user)
     const privRows = await db.execute(drizzleSql`
       SELECT 1 FROM expert_private_patients
-      WHERE doctor_id = ${doctorId}
-        AND linked_user_id = ${patientUserId}
-      LIMIT 1
+      WHERE doctor_id = ${doctorId} AND linked_user_id = ${patientUserId} LIMIT 1
     `);
     if (privRows.rows.length > 0) return true;
     return false;
   }
 
-  // Patient: open/get conversation with a specific doctor (requires relationship)
-  app.post("/api/dm/conversations", userAuth, async (req: Request, res: Response) => {
+  // Check that a doctor has a relationship with a patient user
+  async function expertHasPatientRelationship(doctorId: number, patientUserId: string): Promise<boolean> {
+    const appts = await storage.getAppointmentsByUser(patientUserId);
+    if (appts.some((a: any) => a.doctorId === doctorId)) return true;
+    const referrals = await storage.getPatientReferrals(patientUserId);
+    if (referrals.some((r: any) => r.doctorId === doctorId && r.status === "active")) return true;
+    const privRows = await db.execute(drizzleSql`
+      SELECT 1 FROM expert_private_patients
+      WHERE doctor_id = ${doctorId} AND linked_user_id = ${patientUserId} LIMIT 1
+    `);
+    if (privRows.rows.length > 0) return true;
+    return false;
+  }
+
+  // Shared: verify caller is a participant, return role or null
+  async function resolveConvRole(
+    req: Request,
+    conv: { patientUserId: string; doctorId: number },
+  ): Promise<"patient" | "expert" | null> {
+    const authHeader = (req.headers["authorization"] || "") as string;
+    const token = authHeader.replace(/^Bearer\s+/i, "");
+    const uid = verifyUserToken(token);
+    if (uid && conv.patientUserId === uid) return "patient";
+    const did = verifyExpertToken(token);
+    if (did && conv.doctorId === did) return "expert";
+    return null;
+  }
+
+  // ── POST /api/dm/conversations/start — role-detected conversation start ────
+  // Patient calls with { doctorId }; expert calls with { patientUserId }
+  app.post("/api/dm/conversations/start", eitherAuth, async (req: Request, res: Response) => {
     try {
-      const patientUserId = (req as any).userId as string;
-      const { doctorId } = req.body || {};
-      if (!doctorId) return res.status(400).json({ error: "doctorId required" });
-      const hasRelationship = await patientHasDoctorRelationship(patientUserId, Number(doctorId));
-      if (!hasRelationship) {
-        return res.status(403).json({ error: "You can only message experts you have connected with." });
+      const callerUserId = (req as any).userId as string | undefined;
+      const callerDoctorId = (req as any).doctorId as number | undefined;
+
+      if (callerUserId) {
+        // Patient flow
+        const { doctorId } = req.body || {};
+        if (!doctorId) return res.status(400).json({ error: "doctorId required" });
+        const hasRel = await patientHasDoctorRelationship(callerUserId, Number(doctorId));
+        if (!hasRel) return res.status(403).json({ error: "You can only message experts you have a connection with." });
+        const conv = await storage.getOrCreateDmConversation(callerUserId, Number(doctorId));
+        return res.json(conv);
       }
-      const conv = await storage.getOrCreateDmConversation(patientUserId, Number(doctorId));
-      res.json(conv);
+
+      if (callerDoctorId) {
+        // Expert flow
+        const { patientUserId } = req.body || {};
+        if (!patientUserId) return res.status(400).json({ error: "patientUserId required" });
+        const hasRel = await expertHasPatientRelationship(callerDoctorId, patientUserId);
+        if (!hasRel) return res.status(403).json({ error: "You can only message patients you have a connection with." });
+        const conv = await storage.getOrCreateDmConversation(patientUserId, callerDoctorId);
+        return res.json(conv);
+      }
+
+      return res.status(401).json({ error: "Unauthorized" });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
-  // Patient: list all their conversations
-  app.get("/api/dm/conversations", userAuth, async (req: Request, res: Response) => {
+  // ── GET /api/dm/conversations — role-detected conversation list ────────────
+  app.get("/api/dm/conversations", eitherAuth, async (req: Request, res: Response) => {
     try {
-      const patientUserId = (req as any).userId as string;
-      const convs = await storage.getPatientDmConversations(patientUserId);
-      res.json(convs);
+      const callerUserId = (req as any).userId as string | undefined;
+      const callerDoctorId = (req as any).doctorId as number | undefined;
+      if (callerUserId) {
+        return res.json(await storage.getPatientDmConversations(callerUserId));
+      }
+      if (callerDoctorId) {
+        return res.json(await storage.getExpertDmConversations(callerDoctorId));
+      }
+      return res.status(401).json({ error: "Unauthorized" });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
-  // Expert: list all their conversations
+  // Keep expert-specific path as an alias for backwards compatibility
   app.get("/api/expert/dm/conversations", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;
-      const convs = await storage.getExpertDmConversations(doctorId);
-      res.json(convs);
+      res.json(await storage.getExpertDmConversations(doctorId));
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
@@ -7100,88 +7155,93 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/expert/dm/unread", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;
-      const count = await storage.getTotalExpertUnreadCount(doctorId);
-      res.json({ unread: count });
+      res.json({ unread: await storage.getTotalExpertUnreadCount(doctorId) });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
-  // Both: get messages in a conversation
-  app.get("/api/dm/conversations/:id/messages", async (req: Request, res: Response) => {
+  // ── GET /api/dm/conversations/:id/messages — fetch history ────────────────
+  app.get("/api/dm/conversations/:id/messages", eitherAuth, async (req: Request, res: Response) => {
     try {
       const convId = parseInt(req.params.id, 10);
       if (isNaN(convId)) return res.status(400).json({ error: "Invalid conversation id" });
       const conv = await storage.getDmConversationById(convId);
       if (!conv) return res.status(404).json({ error: "Conversation not found" });
-
-      // Verify caller has access
-      const authHeader = req.headers["authorization"] || "";
-      const token = authHeader.replace(/^Bearer\s+/i, "");
-      let authorized = false;
-      const userId = verifyUserToken(token);
-      if (userId && conv.patientUserId === userId) authorized = true;
-      if (!authorized) {
-        const doctorId = verifyExpertToken(token);
-        if (doctorId && conv.doctorId === doctorId) authorized = true;
-      }
-      if (!authorized) return res.status(403).json({ error: "Forbidden" });
-
+      const role = await resolveConvRole(req, conv);
+      if (!role) return res.status(403).json({ error: "Forbidden" });
       const before = req.query.before ? parseInt(req.query.before as string, 10) : undefined;
       const limit = req.query.limit ? Math.min(parseInt(req.query.limit as string, 10), 100) : 50;
-      const msgs = await storage.getDmMessages(convId, limit, before);
-      res.json(msgs);
+      res.json(await storage.getDmMessages(convId, limit, before));
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
-  // Both: mark messages as read
-  app.post("/api/dm/conversations/:id/read", async (req: Request, res: Response) => {
+  // ── POST /api/dm/conversations/:id/messages — create message via REST ─────
+  // Server persists the message, then emits new_message to the Socket.IO room
+  // so both participants receive it in real time.
+  app.post("/api/dm/conversations/:id/messages", eitherAuth, async (req: Request, res: Response) => {
+    try {
+      const convId = parseInt(req.params.id, 10);
+      if (isNaN(convId)) return res.status(400).json({ error: "Invalid conversation id" });
+      const conv = await storage.getDmConversationById(convId);
+      if (!conv) return res.status(404).json({ error: "Conversation not found" });
+      const role = await resolveConvRole(req, conv);
+      if (!role) return res.status(403).json({ error: "Forbidden" });
+
+      const { content, fileUrl, fileName, fileMimeType } = req.body || {};
+      if (!content?.trim() && !fileUrl) return res.status(400).json({ error: "content or fileUrl required" });
+
+      const senderId = role === "patient"
+        ? ((req as any).userId as string)
+        : String((req as any).doctorId as number);
+
+      const msg = await storage.createDmMessage({
+        conversationId: convId,
+        senderRole: role,
+        senderId,
+        content: content?.trim() || null,
+        fileUrl: fileUrl || null,
+        fileName: fileName || null,
+        fileMimeType: fileMimeType || null,
+      });
+
+      // Broadcast to all participants currently in the room
+      dmEmitToRoom(`conv:${convId}`, "new_message", msg);
+
+      // Push updated unread count to expert's personal room
+      const expertDoctorId = role === "patient" ? conv.doctorId : Number(senderId);
+      const unread = await storage.getTotalExpertUnreadCount(expertDoctorId);
+      dmEmitToRoom(`expert:${expertDoctorId}`, "unread_count", { unread });
+
+      res.status(201).json(msg);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // ── POST /api/dm/conversations/:id/read — mark messages read ─────────────
+  app.post("/api/dm/conversations/:id/read", eitherAuth, async (req: Request, res: Response) => {
     try {
       const convId = parseInt(req.params.id, 10);
       if (isNaN(convId)) return res.status(400).json({ error: "Invalid id" });
       const conv = await storage.getDmConversationById(convId);
       if (!conv) return res.status(404).json({ error: "Not found" });
-
-      const authHeader = req.headers["authorization"] || "";
-      const token = authHeader.replace(/^Bearer\s+/i, "");
-      let role: "patient" | "expert" | null = null;
-      const readUserId = verifyUserToken(token);
-      if (readUserId && conv.patientUserId === readUserId) role = "patient";
-      if (!role) {
-        const readDoctorId = verifyExpertToken(token);
-        if (readDoctorId && conv.doctorId === readDoctorId) role = "expert";
-      }
+      const role = await resolveConvRole(req, conv);
       if (!role) return res.status(403).json({ error: "Forbidden" });
       await storage.markDmMessagesRead(convId, role);
+      dmEmitToRoom(`conv:${convId}`, "messages_read", { conversationId: convId, role });
+      // Refresh expert badge
+      const unread = await storage.getTotalExpertUnreadCount(conv.doctorId);
+      dmEmitToRoom(`expert:${conv.doctorId}`, "unread_count", { unread });
       res.json({ ok: true });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
-  // Middleware: accept either a patient or expert Bearer token
-  function eitherAuth(req: Request, res: Response, next: NextFunction) {
-    const authHeader = (req.headers["authorization"] || "") as string;
-    const token = authHeader.replace(/^Bearer\s+/i, "");
-    const userId = verifyUserToken(token);
-    if (userId) {
-      (req as any).userId = userId;
-      return next();
-    }
-    const doctorId = verifyExpertToken(token);
-    if (doctorId) {
-      (req as any).doctorId = doctorId;
-      return next();
-    }
-    return res.status(401).json({ error: "Unauthorized" });
-  }
-
-  // File attachment upload for DM (requires patient or expert auth)
+  // ── POST /api/dm/attachment — file upload for chat attachments ────────────
   const dmUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
-  app.post("/api/dm/upload", eitherAuth, dmUpload.single("file"), async (req: Request, res: Response) => {
+  app.post("/api/dm/attachment", eitherAuth, dmUpload.single("file"), async (req: Request, res: Response) => {
     try {
       if (!req.file) return res.status(400).json({ error: "No file" });
-      const subdir = "dm-attachments";
       const ext = path.extname(req.file.originalname) || "";
       const filename = `${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`;
-      const url = await uploadPublicSubdirFile(subdir, filename, req.file.buffer, req.file.mimetype);
-      res.json({ url, fileName: req.file.originalname, mimeType: req.file.mimetype });
+      const fileUrl = await uploadPublicSubdirFile("dm-attachments", filename, req.file.buffer, req.file.mimetype);
+      res.json({ fileUrl, fileName: req.file.originalname, fileMimeType: req.file.mimetype });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 

@@ -1153,6 +1153,26 @@ export default function PatientDetail() {
               <Ionicons name="chevron-forward" size={16} color={Colors.primary} style={{ marginLeft: "auto" }} />
             </TouchableOpacity>
 
+            {/* Message button — only shown when patient has a registered account */}
+            {patient.linkedUserId ? (
+              <TouchableOpacity
+                style={[s.editRowBtn, { borderColor: Colors.primary + "33" }]}
+                onPress={async () => {
+                  try {
+                    const res = await apiRequest("POST", "/api/dm/conversations/start", { patientUserId: patient.linkedUserId });
+                    if (!res.ok) { const b = await res.json().catch(() => ({})); Alert.alert("Error", (b as any).error || "Cannot open chat"); return; }
+                    const conv = await res.json();
+                    router.push({ pathname: "/dm/[id]", params: { id: String(conv.id), name: patient.name } });
+                  } catch (e: any) { Alert.alert("Error", e.message); }
+                }}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="chatbubble-ellipses-outline" size={16} color={Colors.primary} />
+                <Text style={s.editRowBtnText}>Message Patient</Text>
+                <Ionicons name="chevron-forward" size={16} color={Colors.primary} style={{ marginLeft: "auto" }} />
+              </TouchableOpacity>
+            ) : null}
+
             {/* Profile photo */}
             {patient.profilePhoto ? (
               <View style={s.profilePhotoWrap}>

@@ -105,12 +105,22 @@ export default function DmChatScreen() {
     return () => { socket.disconnect(); };
   }, [convId, myRole]);
 
-  const handleSendText = useCallback(() => {
-    if (!text.trim() || !socketRef.current) return;
+  const handleSendText = useCallback(async () => {
+    if (!text.trim()) return;
     setSending(true);
-    socketRef.current.emit("send_message", { conversationId: convId, content: text.trim() });
+    const body = text.trim();
     setText("");
-    setSending(false);
+    try {
+      await apiRequest("POST", `/api/dm/conversations/${convId}/messages`, {
+        content: body,
+      });
+      // new_message will arrive via socket; no need to add it locally here
+    } catch (e: any) {
+      Alert.alert("Send failed", e.message);
+      setText(body); // restore on error
+    } finally {
+      setSending(false);
+    }
   }, [text, convId]);
 
   const handleAttach = async () => {
@@ -129,6 +139,7 @@ export default function DmChatScreen() {
   const uploadAndSend = async (uri: string, fileName: string, mimeType: string) => {
     setUploading(true);
     try {
+      // Step 1: upload file to get a URL
       const formData = new FormData();
       if (Platform.OS === "web") {
         const res = await fetch(uri);
@@ -139,16 +150,17 @@ export default function DmChatScreen() {
       }
       const token = getAuthToken();
       const baseUrl = getApiUrl().replace(/\/$/, "");
-      const uploadRes = await fetch(`${baseUrl}/api/dm/upload`, {
+      const uploadRes = await fetch(`${baseUrl}/api/dm/attachment`, {
         method: "POST",
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: formData,
       });
       if (!uploadRes.ok) throw new Error("Upload failed");
-      const { url, fileName: fn, mimeType: mt } = await uploadRes.json();
-      socketRef.current?.emit("send_message", {
-        conversationId: convId,
-        fileUrl: url,
+      const { fileUrl, fileName: fn, fileMimeType: mt } = await uploadRes.json();
+
+      // Step 2: create message via REST (server broadcasts via socket)
+      await apiRequest("POST", `/api/dm/conversations/${convId}/messages`, {
+        fileUrl,
         fileName: fn,
         fileMimeType: mt,
       });

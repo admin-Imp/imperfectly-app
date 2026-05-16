@@ -13,6 +13,7 @@ import * as path from "path";
 import { uploadPrivateFile, uploadPublicSubdirFile, isCloudEnabled } from "./lib/objectStorage";
 import { storage } from "./storage";
 import { createHmac } from "crypto";
+import { setDmIo } from "./dm-emitter";
 
 const _SOCKET_SESSION_SECRET = process.env.SESSION_SECRET || "dev-only-secret-do-not-use-in-prod";
 const SOCKET_TOKEN_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -613,6 +614,9 @@ function setupErrorHandler(app: express.Application) {
     },
     path: "/socket.io",
   });
+
+  // Share io with routes so REST endpoints can emit socket events
+  setDmIo(io);
 
   io.use((socket, next) => {
     const token = socket.handshake.auth?.token as string | undefined;
