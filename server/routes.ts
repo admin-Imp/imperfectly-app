@@ -3491,6 +3491,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ── GET /api/admin/dm/conversations — all DM conversations for admin view ──
+  app.get("/api/admin/dm/conversations", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const rows = await db.execute(drizzleSql`
+        SELECT
+          c.id,
+          c.patient_user_id  AS "patientUserId",
+          c.doctor_id        AS "doctorId",
+          c.last_message_at  AS "lastMessageAt",
+          u.full_name        AS "patientName",
+          u.email            AS "patientEmail",
+          d.name             AS "doctorName",
+          d.expert_type      AS "doctorExpertType",
+          (SELECT COUNT(*) FROM dm_messages m WHERE m.conversation_id = c.id) AS "messageCount",
+          (SELECT m2.content FROM dm_messages m2 WHERE m2.conversation_id = c.id ORDER BY m2.created_at DESC LIMIT 1) AS "lastContent",
+          (SELECT m2.sender_role FROM dm_messages m2 WHERE m2.conversation_id = c.id ORDER BY m2.created_at DESC LIMIT 1) AS "lastSenderRole"
+        FROM dm_conversations c
+        LEFT JOIN users u ON u.id = c.patient_user_id
+        LEFT JOIN doctors d ON d.id = c.doctor_id
+        ORDER BY c.last_message_at DESC NULLS LAST
+      `);
+      res.json(rows.rows ?? rows);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // ── GET /api/admin/dm/conversations/:id/messages — message history ─────────
+  app.get("/api/admin/dm/conversations/:id/messages", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const convId = parseInt(req.params.id, 10);
+      if (isNaN(convId)) return res.status(400).json({ error: "Invalid id" });
+      const messages = await storage.getDmMessages(convId, 100);
+      res.json(messages);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
   app.get("/api/admin/users", adminAuth, async (req: Request, res: Response) => {
     try {
       const limit = req.query.limit ? parseInt(req.query.limit as string) : undefined;
