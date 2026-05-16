@@ -586,23 +586,29 @@ export default function HomeScreen() {
           <Text style={styles.sectionTitle}>Quick Actions</Text>
         </View>
         <View style={styles.quickActions}>
-          <TouchableOpacity style={styles.quickCard} onPress={() => router.push("/assessment")}>
-            <View style={[styles.quickIcon, { backgroundColor: "#FFF0E6" }]}>
-              <Ionicons name="clipboard-outline" size={22} color={Colors.primary} />
-            </View>
-            <Text style={styles.quickText}>Self Assessment</Text>
+          <TouchableOpacity style={styles.quickCard} onPress={() => router.push("/assessment")} activeOpacity={0.85}>
+            <LinearGradient colors={["#FF8A4C", "#FF6B2C"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.quickGradient}>
+              <View style={styles.quickIconWrap}>
+                <Ionicons name="clipboard-outline" size={26} color="#fff" />
+              </View>
+              <Text style={styles.quickText}>Self{"\n"}Assessment</Text>
+            </LinearGradient>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.quickCard} onPress={() => router.push("/(tabs)/mood")}>
-            <View style={[styles.quickIcon, { backgroundColor: "#EDE7F6" }]}>
-              <Ionicons name="journal-outline" size={22} color="#6A1B9A" />
-            </View>
-            <Text style={styles.quickText}>Journal</Text>
+          <TouchableOpacity style={styles.quickCard} onPress={() => router.push("/(tabs)/mood")} activeOpacity={0.85}>
+            <LinearGradient colors={["#7C3AED", "#6D28D9"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.quickGradient}>
+              <View style={styles.quickIconWrap}>
+                <Ionicons name="journal-outline" size={26} color="#fff" />
+              </View>
+              <Text style={styles.quickText}>Journal</Text>
+            </LinearGradient>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.quickCard} onPress={() => router.push("/(tabs)/music")}>
-            <View style={[styles.quickIcon, { backgroundColor: "#E3F2FD" }]}>
-              <Ionicons name="musical-notes-outline" size={22} color="#1565C0" />
-            </View>
-            <Text style={styles.quickText}>Music</Text>
+          <TouchableOpacity style={styles.quickCard} onPress={() => router.push("/(tabs)/music")} activeOpacity={0.85}>
+            <LinearGradient colors={["#0EA5E9", "#0369A1"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.quickGradient}>
+              <View style={styles.quickIconWrap}>
+                <Ionicons name="musical-notes-outline" size={26} color="#fff" />
+              </View>
+              <Text style={styles.quickText}>Music</Text>
+            </LinearGradient>
           </TouchableOpacity>
         </View>
 
@@ -777,9 +783,19 @@ const styles = StyleSheet.create({
   musicTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   musicArtist: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
   quickActions: { flexDirection: "row", gap: 12 },
-  quickCard: { flex: 1, backgroundColor: "#fff", borderRadius: 16, padding: 16, alignItems: "center", gap: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  quickCard: {
+    flex: 1, borderRadius: 18, overflow: "hidden",
+    shadowColor: "#000", shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14, shadowRadius: 10, elevation: 4,
+  },
+  quickGradient: { paddingTop: 20, paddingBottom: 16, paddingHorizontal: 12, alignItems: "center", gap: 12 },
+  quickIconWrap: {
+    width: 52, height: 52, borderRadius: 26,
+    backgroundColor: "rgba(255,255,255,0.22)",
+    alignItems: "center", justifyContent: "center",
+  },
   quickIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  quickText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, textAlign: "center" },
+  quickText: { fontSize: 12, fontFamily: "Inter_700Bold", color: "#fff", textAlign: "center", lineHeight: 17 },
   rxBadge: { position: "absolute", top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: "#E53935", alignItems: "center", justifyContent: "center", paddingHorizontal: 3, borderWidth: 1.5, borderColor: "#fff" },
   rxBadgeText: { fontSize: 10, fontFamily: "Inter_700Bold", color: "#fff", lineHeight: 13 },
   apptList: { gap: 10, marginBottom: 24 },
