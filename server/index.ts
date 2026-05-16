@@ -254,6 +254,20 @@ function configureExpoAndLanding(app: express.Application) {
   });
 
   app.use("/assets", express.static(path.resolve(process.cwd(), "assets")));
+
+  // Force download (Content-Disposition: attachment) for DM document attachments
+  // so non-image files like PDFs/Office docs are downloaded rather than rendered
+  // in the browser, preventing any risk of active-content execution on the app origin.
+  const DM_IMAGE_MIMES = new Set(["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif"]);
+  app.use("/uploads/dm-attachments", (req: Request, res: Response, next: NextFunction) => {
+    const ext = path.extname(req.path).toLowerCase();
+    const imageExts = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif"]);
+    if (!imageExts.has(ext)) {
+      res.setHeader("Content-Disposition", `attachment`);
+    }
+    next();
+  });
+
   app.use("/uploads", express.static(path.resolve(process.cwd(), "uploads")));
   app.use(express.static(path.resolve(process.cwd(), "static-build")));
 

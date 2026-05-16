@@ -7233,12 +7233,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
+  // Allowed MIME types and extensions for DM attachments (strict allowlist)
+  const DM_ALLOWED_MIMES = new Set([
+    // Images
+    "image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif",
+    // Documents (non-executable)
+    "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "text/plain",
+    "text/csv",
+  ]);
+  const DM_ALLOWED_EXTENSIONS = new Set([
+    ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif",
+    ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".csv",
+  ]);
+
   // ── POST /api/dm/attachment — file upload for chat attachments ────────────
   const dmUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
   app.post("/api/dm/attachment", eitherAuth, dmUpload.single("file"), async (req: Request, res: Response) => {
     try {
       if (!req.file) return res.status(400).json({ error: "No file" });
-      const ext = path.extname(req.file.originalname) || "";
+
+      // Enforce MIME + extension allowlist to prevent stored XSS via active content
+      const ext = path.extname(req.file.originalname).toLowerCase();
+      if (!DM_ALLOWED_MIMES.has(req.file.mimetype) || !DM_ALLOWED_EXTENSIONS.has(ext)) {
+        return res.status(415).json({
+          error: "File type not allowed. Accepted: images, PDF, Word, Excel, PowerPoint, plain text.",
+        });
+      }
+
       const filename = `${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`;
       const fileUrl = await uploadPublicSubdirFile("dm-attachments", filename, req.file.buffer, req.file.mimetype);
       res.json({ fileUrl, fileName: req.file.originalname, fileMimeType: req.file.mimetype });
