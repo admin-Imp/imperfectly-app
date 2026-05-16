@@ -57,7 +57,7 @@ function initials(name: string) {
 
 const TABS = [
   "Personal Details", "Appointments", "MH History", "Medical History", "Assessment",
-  "Home Work", "Moods/Journal", "eRx", "Documents",
+  "Home Work", "Moods/Journal", "eRx", "Documents", "Package",
 ] as const;
 type Tab = typeof TABS[number];
 
@@ -1467,6 +1467,10 @@ export default function ReferredPatientDetail() {
           <ReferredDocumentsTab userId={userId} />
         )}
 
+        {/* Package */}
+        {activeTab === "Package" && userId && (
+          <ReferredPackagesTab userId={userId} />
+        )}
 
         {/* Assessment (Case Report) */}
         {activeTab === "Assessment" && userId && (
