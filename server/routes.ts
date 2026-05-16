@@ -5204,6 +5204,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (!user) return res.status(404).json({ error: "Patient not found" });
         const { password: _, ...safeUser } = user as any;
         profile = { ...safeUser, source: "self" };
+        // Look up a linked expert_private_patients record so package assignment works for self-registered patients
+        const eppRes = await db.execute(drizzleSql`SELECT id FROM expert_private_patients WHERE linked_user_id = ${userId} LIMIT 1`);
+        const eppRow = (eppRes as any).rows?.[0];
+        if (eppRow) privatePatientId = eppRow.id;
       }
 
       const [moods, journals, assessments, appointments, homework] = await Promise.all([
@@ -5253,9 +5257,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         );
       }
 
-      // Package assignments (only available when patient has an expert_private_patients record)
+      // Always expose privatePatientId in profile so the admin panel can use it for package ops
+      if (privatePatientId) (profile as any).privatePatientId = privatePatientId;
+
+      // Package assignments — works for both expert-registered and self-registered patients (when a linked private patient record exists)
       let packageAssignments: any[] = [];
       let availablePackages: any[] = [];
+      const avRes = await db.execute(drizzleSql`SELECT id, name FROM admin_packages WHERE is_active = true OR is_active IS NULL ORDER BY name`);
+      availablePackages = (avRes as any).rows ?? [];
       if (privatePatientId) {
         const pkgRes = await db.execute(drizzleSql`
           SELECT ppa.id, ppa.package_id as "packageId", ppa.created_at as "createdAt", ap.name, ap.description
@@ -5265,8 +5274,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
           ORDER BY ppa.created_at DESC
         `);
         packageAssignments = (pkgRes as any).rows ?? [];
-        const avRes = await db.execute(drizzleSql`SELECT id, name FROM admin_packages WHERE is_active = true OR is_active IS NULL ORDER BY name`);
-        availablePackages = (avRes as any).rows ?? [];
       }
 
       res.json({ profile, moods, journals, assessments, appointments, homework, prescriptions: prescriptionRows, referrals, allDoctors, packageAssignments, availablePackages });

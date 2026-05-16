@@ -3920,7 +3920,8 @@ function renderPtPackages() {
   const assignments = _ptData.packageAssignments || [];
   const available   = _ptData.availablePackages  || [];
   const profile     = _ptData.profile;
-  const canAssign   = profile.source === 'expert';
+  const privatePatientId = profile.privatePatientId || (profile.source === 'expert' ? profile.id : null);
+  const canAssign   = !!privatePatientId;
   const alreadyIds  = new Set(assignments.map(a => a.packageId || a.package_id));
   const unassigned  = available.filter(p => !alreadyIds.has(p.id));
 
@@ -3973,8 +3974,11 @@ async function confirmAssignPtPackage() {
   const sel = document.getElementById('admin-pkg-select');
   const packageId = parseInt(sel?.value || '0');
   if (!packageId) { alert('Please select a package'); return; }
+  const profile = _ptData?.profile || {};
+  const privatePatientId = profile.privatePatientId || (profile.source === 'expert' ? profile.id : null);
+  if (!privatePatientId) { alert('This patient does not have a linked expert record. Package assignment requires an expert-registered patient.'); return; }
   try {
-    const resp = await apiFetch(API+'/patients/'+_ptId+'/packages', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ packageId }) });
+    const resp = await apiFetch(API+'/patients/'+privatePatientId+'/packages', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ packageId }) });
     if (resp?.error) { alert(resp.error); return; }
     await silentRefreshPatientPanel();
     renderPtTab('packages');
@@ -3983,8 +3987,11 @@ async function confirmAssignPtPackage() {
 
 async function removePtPackage(assignmentId, name) {
   if (!confirm(`Remove package "${name}" from this patient?`)) return;
+  const profile = _ptData?.profile || {};
+  const privatePatientId = profile.privatePatientId || (profile.source === 'expert' ? profile.id : null);
+  if (!privatePatientId) { alert('Cannot remove: no linked patient record found.'); return; }
   try {
-    await apiFetch(API+'/patients/'+_ptId+'/packages/'+assignmentId, { method:'DELETE' });
+    await apiFetch(API+'/patients/'+privatePatientId+'/packages/'+assignmentId, { method:'DELETE' });
     await silentRefreshPatientPanel();
     renderPtTab('packages');
   } catch(e) { alert('Failed to remove package. Please try again.'); }
