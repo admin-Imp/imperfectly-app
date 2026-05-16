@@ -5339,7 +5339,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // All active doctors for the assign-team dropdown
-      const allDoctorsRes = await db.execute(drizzleSql`SELECT id, name, expert_type FROM doctors WHERE is_active = true OR is_active IS NULL ORDER BY name`);
+      const allDoctorsRes = await db.execute(drizzleSql`SELECT id, name, expert_type FROM doctors WHERE status = 'active' OR status IS NULL ORDER BY name`);
       const allDoctors = (allDoctorsRes as any).rows ?? [];
 
       res.json({ packageAssignments, availablePackages, assignedTeam, privatePatientId, patientUserId: userId, allDoctors });

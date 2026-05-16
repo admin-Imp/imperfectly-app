@@ -3711,7 +3711,8 @@ async function openPatientDetail(id, source, name) {
   const p = _ptData.profile;
   document.getElementById('pp-sub').textContent = [p.email, p.phone].filter(Boolean).join(' · ') || source;
   document.getElementById('pp-live-dot').style.display = 'inline-block';
-  renderPtTab('overview');
+  // Render whichever tab the user is currently on (they may have clicked away while loading)
+  renderPtTab(_ptTab);
 
   // Start polling every 30 seconds
   _ptPollTimer = setInterval(silentRefreshPatientPanel, 30000);
@@ -3779,6 +3780,8 @@ async function ptTab(name, el) {
 
 function renderPtTab(name) {
   const body = document.getElementById('patient-panel-body');
+  // Packages is independently loaded — render it even if main data hasn't arrived yet
+  if (name === 'packages') { body.innerHTML = renderPtPackages(); return; }
   if (!_ptData) return;
   if (name === 'overview')         body.innerHTML = renderPtOverview();
   else if (name === 'moods')       body.innerHTML = renderPtMoods();
@@ -3787,7 +3790,6 @@ function renderPtTab(name) {
   else if (name === 'appointments')body.innerHTML = renderPtAppointments();
   else if (name === 'homework')    body.innerHTML = renderPtHomework();
   else if (name === 'prescriptions') body.innerHTML = renderPtPrescriptions();
-  else if (name === 'packages')    body.innerHTML = renderPtPackages();
 }
 
 function ptFmt(dt) {
@@ -3946,7 +3948,7 @@ function renderPtPackages() {
   const pkd = _ptPackagesData || {};
   const assignments = pkd.packageAssignments || [];
   const available   = pkd.availablePackages  || [];
-  const profile     = _ptData.profile;
+  const profile     = (_ptData && _ptData.profile) || {};
   const privatePatientId = pkd.privatePatientId || profile.privatePatientId || (profile.source === 'expert' ? profile.id : null);
   const alreadyIds  = new Set(assignments.map(a => a.packageId || a.package_id));
   const unassigned  = available.filter(p => !alreadyIds.has(p.id));
