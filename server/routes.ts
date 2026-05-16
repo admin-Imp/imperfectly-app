@@ -5285,9 +5285,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ── Admin Patient Package Assignments ────────────────────────────────────────
   app.post("/api/admin/patients/:id/packages", adminAuth, async (req: Request, res: Response) => {
     try {
-      const privatePatientId = parseInt(req.params.id, 10);
-      const { packageId } = req.body || {};
-      if (isNaN(privatePatientId) || !packageId) return res.status(400).json({ error: "Invalid request" });
+      const { packageId, source, userId } = req.body || {};
+      if (!packageId) return res.status(400).json({ error: "packageId is required" });
+
+      // Resolve the expert_private_patients.id to use as patient_id
+      let privatePatientId = parseInt(req.params.id, 10);
+
+      // For self-registered patients (source=self), look up or create their private patient record
+      if (source === "self" && userId) {
+        const existing = await db.execute(drizzleSql`SELECT id FROM expert_private_patients WHERE linked_user_id = ${userId} LIMIT 1`);
+        const existingRow = (existing as any).rows?.[0];
+        if (existingRow) {
+          privatePatientId = existingRow.id;
+        } else {
+          // Create a minimal admin-linked private patient record (doctor_id is now nullable)
+          const userRow = await db.execute(drizzleSql`SELECT full_name, email, phone, age, gender FROM users WHERE id = ${userId} LIMIT 1`);
+          const user = (userRow as any).rows?.[0];
+          if (!user) return res.status(404).json({ error: "User not found" });
+          const created = await db.execute(drizzleSql`
+            INSERT INTO expert_private_patients (name, email, phone, age, gender, linked_user_id, registered_by)
+            VALUES (${user.full_name || user.email}, ${user.email}, ${user.phone || null}, ${user.age || null}, ${user.gender || null}, ${userId}, 'admin')
+            RETURNING id
+          `);
+          privatePatientId = (created as any).rows?.[0]?.id;
+          if (!privatePatientId) return res.status(500).json({ error: "Failed to create patient record" });
+        }
+      }
+
+      if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid patient ID" });
+
       const existing = await db.execute(drizzleSql`SELECT id FROM patient_package_assignments WHERE patient_id = ${privatePatientId} AND package_id = ${packageId}`);
       if ((existing as any).rows?.length) return res.status(409).json({ error: "Package already assigned to this patient" });
       const inserted = await db.execute(drizzleSql`INSERT INTO patient_package_assignments (patient_id, package_id) VALUES (${privatePatientId}, ${packageId}) RETURNING id`);

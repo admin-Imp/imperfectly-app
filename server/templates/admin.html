@@ -3925,9 +3925,7 @@ function renderPtPackages() {
   const unassigned  = available.filter(p => !alreadyIds.has(p.id));
 
   let panelContent = '';
-  if (!privatePatientId) {
-    panelContent = `<div style="color:#e53935;font-size:13px;padding:4px 0">This patient has no linked expert record. Link them to an expert via the Overview tab first.</div>`;
-  } else if (available.length === 0) {
+  if (available.length === 0) {
     panelContent = `<div style="color:#888;font-size:13px;padding:4px 0">No packages found. Create packages in the <strong>Packages</strong> section first.</div>`;
   } else if (unassigned.length === 0) {
     panelContent = `<div style="color:#888;font-size:13px;padding:4px 0">All available packages are already assigned to this patient.</div>`;
@@ -3984,10 +3982,13 @@ async function confirmAssignPtPackage() {
   const packageId = parseInt(sel?.value || '0');
   if (!packageId) { alert('Please select a package'); return; }
   const profile = _ptData?.profile || {};
-  const privatePatientId = profile.privatePatientId || (profile.source === 'expert' ? profile.id : null);
-  if (!privatePatientId) { alert('This patient does not have a linked expert record. Package assignment requires an expert-registered patient.'); return; }
+  const source = profile.source || 'self';
+  const privatePatientId = profile.privatePatientId || (source === 'expert' ? profile.id : null);
+  // For self-registered patients without a private record, the backend will create one automatically
+  const urlId = privatePatientId || _ptId;
+  const body = { packageId, source, userId: source === 'self' ? _ptId : undefined };
   try {
-    const resp = await apiFetch(API+'/patients/'+privatePatientId+'/packages', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ packageId }) });
+    const resp = await apiFetch(API+'/patients/'+urlId+'/packages', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
     if (resp?.error) { alert(resp.error); return; }
     await silentRefreshPatientPanel();
     renderPtTab('packages');
