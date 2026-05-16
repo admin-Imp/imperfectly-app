@@ -3955,20 +3955,37 @@ function renderPtPackages() {
       </div>
       ${assignments.length === 0
         ? `<div class="pt-empty">No packages assigned yet.</div>`
-        : assignments.map(a => `
-          <div style="background:#fff;border:1px solid #f0f0f0;border-radius:12px;padding:14px;margin-bottom:10px">
-            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+        : assignments.map(a => {
+          const phases = a.phases || [];
+          return `
+          <div style="background:#fff;border:1px solid #f0f0f0;border-radius:12px;overflow:hidden;margin-bottom:12px">
+            <div style="background:#fff7f2;padding:14px 16px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
               <div style="flex:1">
-                <div style="font-size:14px;font-weight:700;color:#1a1a1a">${a.name||'Package'}</div>
+                <div style="font-size:15px;font-weight:700;color:#1a1a1a">${a.name||'Package'}</div>
                 ${a.description ? `<div style="font-size:12px;color:#888;margin-top:3px">${a.description}</div>` : ''}
-                <div style="font-size:11px;color:#bbb;margin-top:5px">Assigned ${ptFmt(a.createdAt||a.created_at)}</div>
+                <div style="font-size:11px;color:#bbb;margin-top:4px">Assigned ${ptFmt(a.createdAt||a.created_at)}</div>
               </div>
               <button onclick="removePtPackage(${a.id},'${(a.name||'').replace(/'/g,"\\'")}');"
                 style="flex-shrink:0;background:none;border:1.5px solid #e53935;color:#e53935;padding:4px 10px;border-radius:7px;cursor:pointer;font-size:12px;font-weight:600">
                 Remove
               </button>
             </div>
-          </div>`).join('')}
+            ${phases.length > 0 ? `
+            <div style="padding:12px 16px;border-top:1px solid #f5f5f5">
+              <div style="font-size:12px;font-weight:600;color:#999;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Phases (${phases.length})</div>
+              ${phases.map((ph, idx) => `
+                <div style="display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;background:${ph.is_active ? '#f0fdf4' : '#fafafa'};border:1px solid ${ph.is_active ? '#bbf7d0' : '#efefef'};margin-bottom:7px">
+                  <div style="width:24px;height:24px;border-radius:50%;background:${ph.is_active ? '#22c55e' : '#e5e7eb'};color:${ph.is_active ? '#fff' : '#9ca3af'};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0">${idx+1}</div>
+                  <div style="flex:1;min-width:0">
+                    <div style="font-size:13px;font-weight:600;color:#1a1a1a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ph.name||'Phase '+(idx+1)}</div>
+                    ${ph.description ? `<div style="font-size:11px;color:#888;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ph.description}</div>` : ''}
+                  </div>
+                  <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;background:${ph.is_locked ? '#fef3c7' : ph.is_active ? '#dcfce7' : '#f3f4f6'};color:${ph.is_locked ? '#d97706' : ph.is_active ? '#16a34a' : '#6b7280'}">
+                    ${ph.is_locked ? '🔒 Locked' : ph.is_active ? 'Active' : 'Inactive'}
+                  </span>
+                </div>`).join('')}
+            </div>` : `<div style="padding:10px 16px;color:#bbb;font-size:12px;border-top:1px solid #f5f5f5">No phases defined for this package</div>`}
+          </div>`}).join('')}
     </div>`;
 }
 
