@@ -1753,7 +1753,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const id = parseInt(req.params.id, 10);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
       const list = await storage.getPrescriptions(id, doctorId);
-      res.json(list);
+      if (list.length === 0) return res.json([]);
+      const ids = list.map((r) => r.id);
+      const notifs = await storage.getPrescriptionNotificationsByIds(ids);
+      const notifMap: Record<number, { sentAt: Date; sentToEmail: string }[]> = {};
+      for (const n of notifs) {
+        if (!notifMap[n.prescriptionId]) notifMap[n.prescriptionId] = [];
+        notifMap[n.prescriptionId].push({ sentAt: n.sentAt, sentToEmail: n.sentToEmail });
+      }
+      res.json(list.map((rx) => ({ ...rx, notificationHistory: notifMap[rx.id] ?? [] })));
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 

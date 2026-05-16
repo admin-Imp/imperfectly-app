@@ -3327,6 +3327,8 @@ div.rf-page{background:#fff!important;box-shadow:0 6px 32px rgba(0,0,0,.45)!impo
 
 // ── eRx Types & Helpers ───────────────────────────────────────────────────────
 
+type RxNotification = { sentAt: string; sentToEmail: string };
+
 type RxItem = {
   id: number; status: string; consultationType?: string | null;
   chiefComplaint?: string | null; medications?: string | null;
@@ -3334,6 +3336,7 @@ type RxItem = {
   vitals?: string | null; comorbidities?: string | null;
   pastTreatmentHistory?: string | null; provisionalDiagnosis?: string | null;
   investigationsAdvised?: string | null; therapyAdvised?: string | null;
+  notificationHistory?: RxNotification[];
 };
 
 type MedRow = { id: string; name: string; strength: string; dose: string; frequency: string; duration: string; instructions: string };
@@ -3866,6 +3869,11 @@ const rx = StyleSheet.create({
   detailTextLight: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2, lineHeight: 18 },
   medDetailCard: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#F0F0F0" },
   medDetailName: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 2 },
+
+  // Notification history rows
+  notifRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: "#F5F5F5" },
+  notifEmail: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textPrimary, lineHeight: 18 },
+  notifDate: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
 });
 
 function YNToggle({ value, onChange }: { value: "Yes" | "No"; onChange: (v: "Yes" | "No") => void }) {
@@ -4015,7 +4023,7 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
         <EmptyState icon="receipt-outline" title="No prescriptions yet" desc="Tap 'Add New' to create the first prescription for this patient." />
       ) : (
         rxList.map(item => (
-          <TouchableOpacity key={item.id} style={rx.rxCard} onPress={() => item.status === "draft" ? setDetailRx(item) : handleViewPdf(item)} activeOpacity={0.85}>
+          <TouchableOpacity key={item.id} style={rx.rxCard} onPress={() => setDetailRx(item)} activeOpacity={0.85}>
             {/* Header row */}
             <View style={rx.rxCardTop}>
               <View style={rx.rxCardLeft}>
@@ -4666,11 +4674,34 @@ function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClo
             </View>
           ) : null}
 
+          <View style={rx.sectionCard}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
+              <Ionicons name="mail-outline" size={15} color={Colors.primary} />
+              <Text style={rx.sectionCardTitle}>Email Notifications</Text>
+            </View>
+            {rxItem.notificationHistory && rxItem.notificationHistory.length > 0 ? (
+              rxItem.notificationHistory.map((n, i) => (
+                <View key={i} style={rx.notifRow}>
+                  <Ionicons name="checkmark-circle" size={14} color="#22A45D" style={{ marginTop: 1 }} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={rx.notifEmail}>{n.sentToEmail}</Text>
+                    <Text style={rx.notifDate}>{format(new Date(n.sentAt), "dd MMM yyyy, hh:mm a")}</Text>
+                  </View>
+                </View>
+              ))
+            ) : (
+              <View style={rx.notifRow}>
+                <Ionicons name="mail-unread-outline" size={14} color={Colors.textSecondary} style={{ marginTop: 1 }} />
+                <Text style={[rx.notifDate, { flex: 1 }]}>No notification emails sent yet</Text>
+              </View>
+            )}
+          </View>
+
           <View style={{ height: 100 }} />
         </ScrollView>
 
         <View style={[rx.actionBar, { paddingBottom: insets.bottom + 8 }]}>
-          {rxItem.status === "submitted" ? (
+          {rxItem.status === "submitted" || rxItem.status === "approved" ? (
             <TouchableOpacity style={rx.pdfDownloadBtn} onPress={handleDownloadPdf} disabled={generatingPdf} activeOpacity={0.8}>
               {generatingPdf ? (
                 <ActivityIndicator size="small" color="#fff" />
