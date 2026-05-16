@@ -84,6 +84,7 @@ export default function ExpertLayout() {
       <Tabs.Screen name="wallet" options={{ href: null }} />
       <Tabs.Screen name="edit-profile" options={{ href: null }} />
       <Tabs.Screen name="patient-detail" options={{ href: null }} />
+      <Tabs.Screen name="referred-patient-detail" options={{ href: null }} />
       <Tabs.Screen name="AppointmentNotesModal" options={{ href: null }} />
       <Tabs.Screen name="AssignHomeworkModal" options={{ href: null }} />
     </Tabs>
