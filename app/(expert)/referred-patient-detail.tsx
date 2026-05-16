@@ -12,7 +12,7 @@ import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system";
 import Colors from "@/constants/colors";
 import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
-import { getApiUrl } from "@/lib/query-client";
+import { getApiUrl, apiRequest } from "@/lib/query-client";
 import { generateAndSharePrescriptionPdf } from "@/lib/prescription-pdf";
 import type { RxItem, ExpertProfile } from "@/lib/prescription-pdf";
 import { PrescriptionFormModal } from "@/components/PrescriptionFormModal";
@@ -1375,6 +1375,22 @@ export default function ReferredPatientDetail() {
             {age ? <Text style={s.heroSub}>{age} yrs</Text> : null}
             {city ? <Text style={s.heroDuration}>{city}</Text> : null}
           </View>
+          {userId ? (
+            <TouchableOpacity
+              style={s.heroMsgBtn}
+              hitSlop={{ top:10, bottom:10, left:10, right:10 }}
+              onPress={async () => {
+                try {
+                  const res = await apiRequest("POST", "/api/dm/conversations/start", { patientUserId: userId });
+                  if (!res.ok) { const b = await res.json().catch(() => ({})); Alert.alert("Error", (b as any).error || "Cannot open chat"); return; }
+                  const conv = await res.json();
+                  router.push({ pathname: "/dm/[id]", params: { id: String(conv.id), name } });
+                } catch (e: any) { Alert.alert("Error", e.message); }
+              }}
+            >
+              <Ionicons name="chatbubble-ellipses" size={20} color={Colors.primary} />
+            </TouchableOpacity>
+          ) : null}
         </View>
       </View>
 
@@ -1477,7 +1493,8 @@ const s = StyleSheet.create({
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 },
   iconBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   heroTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff" },
-  heroBody: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingTop: 10, paddingBottom: 6, gap: 16 },
+  heroBody: { flexDirection: "row", alignItems: "flex-end", paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12, gap: 16 },
+  heroMsgBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
   avatar: { width: 80, height: 80, borderRadius: 40, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "rgba(255,255,255,0.4)" },
   avatarText: { fontSize: 28, fontFamily: "Inter_700Bold", color: "#fff" },
   heroInfo: { flex: 1 },
