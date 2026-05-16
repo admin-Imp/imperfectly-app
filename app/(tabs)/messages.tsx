@@ -1,14 +1,14 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList,
-  ActivityIndicator, Image,
+  Platform, ActivityIndicator, Image, Modal, Pressable,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { formatDistanceToNow } from "date-fns";
 import Colors from "@/constants/colors";
-import { apiRequest, getApiUrl } from "@/lib/query-client";
+import { apiRequest, getApiUrl, queryClient } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
 
 function resolveUrl(url: string | null | undefined): string | null {
@@ -33,8 +33,16 @@ type ConvItem = {
   unreadCount: number;
 };
 
+type Doctor = {
+  id: number;
+  name: string;
+  photoUrl?: string | null;
+  expertType?: string | null;
+};
+
 export default function PatientMessagesScreen() {
   const router = useRouter();
+  const [pickerVisible, setPickerVisible] = useState(false);
 
   const { data: conversations = [], isLoading, refetch } = useQuery<ConvItem[]>({
     queryKey: ["/api/dm/conversations"],
@@ -43,6 +51,24 @@ export default function PatientMessagesScreen() {
       return res.json();
     },
     refetchInterval: 15_000,
+  });
+
+  const { data: doctors = [], isLoading: doctorsLoading } = useQuery<Doctor[]>({
+    queryKey: ["/api/patient/my-experts"],
+    enabled: pickerVisible,
+  });
+
+  const startMutation = useMutation({
+    mutationFn: async (doctorId: number) => {
+      const res = await apiRequest("POST", "/api/dm/conversations/start", { doctorId });
+      return res.json() as Promise<{ id: number }>;
+    },
+    onSuccess: (conv, doctorId) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/dm/conversations"] });
+      setPickerVisible(false);
+      const doc = doctors.find(d => d.id === doctorId);
+      router.push({ pathname: "/dm/[id]", params: { id: String(conv.id), name: doc?.name ?? "Expert" } });
+    },
   });
 
   const openChat = (conv: ConvItem) => {
@@ -94,7 +120,14 @@ export default function PatientMessagesScreen() {
 
   return (
     <View style={styles.container}>
-      <TopBar title="Messages" />
+      <TopBar
+        title="Messages"
+        rightElement={
+          <TouchableOpacity style={styles.composeBtn} onPress={() => setPickerVisible(true)}>
+            <Ionicons name="create-outline" size={22} color={Colors.primary} />
+          </TouchableOpacity>
+        }
+      />
 
       {isLoading ? (
         <View style={styles.center}>
@@ -112,17 +145,75 @@ export default function PatientMessagesScreen() {
             <View style={styles.emptyWrap}>
               <Ionicons name="chatbubbles-outline" size={56} color={Colors.textLight} />
               <Text style={styles.emptyTitle}>No messages yet</Text>
-              <Text style={styles.emptySubtitle}>Your expert will reach out to start a conversation with you here.</Text>
+              <Text style={styles.emptySubtitle}>Tap the compose icon above to start a conversation with your expert.</Text>
+              <TouchableOpacity style={styles.startBtn} onPress={() => setPickerVisible(true)}>
+                <Ionicons name="add" size={18} color="#fff" />
+                <Text style={styles.startBtnText}>New Conversation</Text>
+              </TouchableOpacity>
             </View>
           }
         />
       )}
+
+      {/* Expert picker — only shows assigned/referred experts */}
+      <Modal visible={pickerVisible} animationType="slide" transparent onRequestClose={() => setPickerVisible(false)}>
+        <Pressable style={styles.modalOverlay} onPress={() => setPickerVisible(false)}>
+          <Pressable style={styles.sheet} onPress={e => e.stopPropagation()}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>Start a Conversation</Text>
+            <Text style={styles.sheetSub}>Your assigned &amp; referred experts</Text>
+            {doctorsLoading ? (
+              <View style={styles.pickerEmpty}>
+                <ActivityIndicator color={Colors.primary} />
+              </View>
+            ) : doctors.length === 0 ? (
+              <View style={styles.pickerEmpty}>
+                <Ionicons name="person-outline" size={40} color={Colors.textLight} />
+                <Text style={styles.pickerEmptyText}>No experts assigned yet</Text>
+                <Text style={styles.pickerEmptySubText}>Book an appointment or ask your care team to connect you with an expert.</Text>
+              </View>
+            ) : (
+              <FlatList
+                data={doctors}
+                keyExtractor={d => String(d.id)}
+                style={{ maxHeight: 380 }}
+                renderItem={({ item }) => (
+                  <TouchableOpacity
+                    style={styles.pickerRow}
+                    onPress={() => startMutation.mutate(item.id)}
+                    disabled={startMutation.isPending}
+                    activeOpacity={0.75}
+                  >
+                    <View style={styles.pickerAvatar}>
+                      {item.photoUrl ? (
+                        <Image source={{ uri: resolveUrl(item.photoUrl) ?? "" }} style={styles.pickerAvatarImg} />
+                      ) : (
+                        <Ionicons name="person" size={20} color={Colors.primary} />
+                      )}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.pickerName}>{item.name}</Text>
+                      {item.expertType ? <Text style={styles.pickerType}>{item.expertType}</Text> : null}
+                    </View>
+                    {startMutation.isPending ? (
+                      <ActivityIndicator size="small" color={Colors.primary} />
+                    ) : (
+                      <Ionicons name="chevron-forward" size={18} color={Colors.textLight} />
+                    )}
+                  </TouchableOpacity>
+                )}
+              />
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
+  composeBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   convItem: {
     flexDirection: "row", alignItems: "center", backgroundColor: "#fff",
@@ -145,4 +236,19 @@ const styles = StyleSheet.create({
   emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 16 },
   emptyTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   emptySubtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center" },
+  startBtn: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: Colors.primary, paddingVertical: 12, paddingHorizontal: 24, borderRadius: 24, marginTop: 4 },
+  startBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
+  sheet: { backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingBottom: Platform.OS === "ios" ? 36 : 24, paddingTop: 12 },
+  sheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: Colors.borderLight, alignSelf: "center", marginBottom: 16 },
+  sheetTitle: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 4 },
+  sheetSub: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 16 },
+  pickerEmpty: { paddingVertical: 40, alignItems: "center", gap: 10 },
+  pickerEmptyText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  pickerEmptySubText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", paddingHorizontal: 16 },
+  pickerRow: { flexDirection: "row", alignItems: "center", paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: "#F5F0ED", gap: 12 },
+  pickerAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.primary + "18", alignItems: "center", justifyContent: "center" },
+  pickerAvatarImg: { width: 44, height: 44, borderRadius: 22 },
+  pickerName: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  pickerType: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.primary, marginTop: 2 },
 });
