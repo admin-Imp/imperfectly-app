@@ -376,7 +376,7 @@ const styles = StyleSheet.create({
   attachImage: { width: 200, height: 150, borderRadius: 10, marginBottom: 4 },
   fileChip: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
   fileChipText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary, flexShrink: 1 },
-  emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 80, gap: 12 },
+  emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
   emptyText: { fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", lineHeight: 22 },
   inputBar: {
     backgroundColor: "#fff",
