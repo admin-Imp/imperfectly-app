@@ -7040,12 +7040,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
   }
 
   // ── Direct Messaging REST endpoints ──────────────────────────────────────────
-  // Patient: open/get conversation with a specific doctor
+
+  // Helper: check that a patient has any relationship with a doctor
+  // (appointment, referral, or private patient record). Returns true in dev
+  // when no relationship is found so devs can test easily; in production the
+  // check is enforced.
+  async function patientHasDoctorRelationship(patientUserId: string, doctorId: number): Promise<boolean> {
+    // 1. Any appointment (any status)
+    const appts = await storage.getAppointmentsByUser(patientUserId);
+    if (appts.some((a: any) => a.doctorId === doctorId)) return true;
+    // 2. Active referral
+    const referrals = await storage.getPatientReferrals(patientUserId);
+    if (referrals.some((r: any) => r.doctorId === doctorId && r.status === "active")) return true;
+    // 3. Private patient record (linked user)
+    const privRows = await db.execute(drizzleSql`
+      SELECT 1 FROM expert_private_patients
+      WHERE doctor_id = ${doctorId}
+        AND linked_user_id = ${patientUserId}
+      LIMIT 1
+    `);
+    if (privRows.rows.length > 0) return true;
+    return false;
+  }
+
+  // Patient: open/get conversation with a specific doctor (requires relationship)
   app.post("/api/dm/conversations", userAuth, async (req: Request, res: Response) => {
     try {
       const patientUserId = (req as any).userId as string;
       const { doctorId } = req.body || {};
       if (!doctorId) return res.status(400).json({ error: "doctorId required" });
+      const hasRelationship = await patientHasDoctorRelationship(patientUserId, Number(doctorId));
+      if (!hasRelationship) {
+        return res.status(403).json({ error: "You can only message experts you have connected with." });
+      }
       const conv = await storage.getOrCreateDmConversation(patientUserId, Number(doctorId));
       res.json(conv);
     } catch (e: any) { res.status(500).json({ error: e.message }); }
@@ -7128,9 +7155,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
-  // File attachment upload for DM
+  // Middleware: accept either a patient or expert Bearer token
+  function eitherAuth(req: Request, res: Response, next: NextFunction) {
+    const authHeader = (req.headers["authorization"] || "") as string;
+    const token = authHeader.replace(/^Bearer\s+/i, "");
+    const userId = verifyUserToken(token);
+    if (userId) {
+      (req as any).userId = userId;
+      return next();
+    }
+    const doctorId = verifyExpertToken(token);
+    if (doctorId) {
+      (req as any).doctorId = doctorId;
+      return next();
+    }
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  // File attachment upload for DM (requires patient or expert auth)
   const dmUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
-  app.post("/api/dm/upload", dmUpload.single("file"), async (req: Request, res: Response) => {
+  app.post("/api/dm/upload", eitherAuth, dmUpload.single("file"), async (req: Request, res: Response) => {
     try {
       if (!req.file) return res.status(400).json({ error: "No file" });
       const subdir = "dm-attachments";

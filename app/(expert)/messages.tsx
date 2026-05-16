@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList,
   Platform, ActivityIndicator, Image,
@@ -8,8 +8,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatDistanceToNow } from "date-fns";
+import { io, Socket } from "socket.io-client";
 import Colors from "@/constants/colors";
-import { apiRequest, getApiUrl } from "@/lib/query-client";
+import { apiRequest, getApiUrl, queryClient } from "@/lib/query-client";
+import { getAuthToken } from "@/lib/auth-token";
 import { useAuth } from "@/contexts/AuthContext";
 
 function resolveUrl(url: string | null | undefined): string | null {
@@ -39,6 +41,7 @@ export default function ExpertMessagesScreen() {
   const insets = useSafeAreaInsets();
   const { expert } = useAuth();
   const webTopInset = Platform.OS === "web" ? 67 : 0;
+  const socketRef = useRef<Socket | null>(null);
 
   const { data: conversations = [], isLoading, refetch } = useQuery<ConvItem[]>({
     queryKey: ["/api/expert/dm/conversations"],
@@ -48,6 +51,29 @@ export default function ExpertMessagesScreen() {
     },
     refetchInterval: 15_000,
   });
+
+  // Real-time: listen for server-pushed unread_count events so the badge
+  // updates instantly when a patient sends a message, without waiting for
+  // the 15-second polling interval.
+  useEffect(() => {
+    const token = getAuthToken();
+    if (!token) return;
+    const baseUrl = getApiUrl().replace(/\/$/, "");
+    const socket = io(baseUrl, {
+      auth: { token },
+      path: "/socket.io",
+      transports: ["websocket"],
+    });
+    socketRef.current = socket;
+    socket.on("unread_count", () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/expert/dm/conversations"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/expert/dm/unread"] });
+    });
+    socket.on("new_message", () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/expert/dm/conversations"] });
+    });
+    return () => { socket.disconnect(); socketRef.current = null; };
+  }, []);
 
   const openChat = (conv: ConvItem) => {
     router.push({ pathname: "/dm/[id]", params: { id: String(conv.id), name: conv.patient.fullName } });

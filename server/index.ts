@@ -636,13 +636,36 @@ function setupErrorHandler(app: express.Application) {
     next(new Error("Unauthorized"));
   });
 
+  // Helper: verify socket caller is a participant of a conversation
+  async function assertConvMembership(
+    role: "patient" | "expert",
+    actorId: string,
+    conversationId: number,
+  ): Promise<boolean> {
+    const conv = await storage.getDmConversationById(conversationId);
+    if (!conv) return false;
+    if (role === "patient" && conv.patientUserId !== actorId) return false;
+    if (role === "expert" && conv.doctorId !== Number(actorId)) return false;
+    return true;
+  }
+
   io.on("connection", (socket) => {
     const role = (socket as any).role as "patient" | "expert";
     const actorId = (socket as any).actorId as string;
     log(`[socket] ${role} ${actorId} connected`);
 
-    socket.on("join_conversation", (conversationId: number) => {
-      socket.join(`conv:${conversationId}`);
+    // Join personal room for expert unread-count pushes
+    if (role === "expert") socket.join(`expert:${actorId}`);
+
+    socket.on("join_conversation", async (conversationId: number) => {
+      try {
+        const allowed = await assertConvMembership(role, actorId, conversationId);
+        if (!allowed) {
+          socket.emit("error", { message: "Forbidden: not a participant" });
+          return;
+        }
+        socket.join(`conv:${conversationId}`);
+      } catch {}
     });
 
     socket.on("send_message", async (payload: {
@@ -655,11 +678,11 @@ function setupErrorHandler(app: express.Application) {
       try {
         const { conversationId, content, fileUrl, fileName, fileMimeType } = payload;
         if (!conversationId || (!content?.trim() && !fileUrl)) return;
+        const allowed = await assertConvMembership(role, actorId, conversationId);
+        if (!allowed) return;
+
         const conv = await storage.getDmConversationById(conversationId);
         if (!conv) return;
-        // Verify caller belongs to this conversation
-        if (role === "patient" && conv.patientUserId !== actorId) return;
-        if (role === "expert" && conv.doctorId !== Number(actorId)) return;
 
         const msg = await storage.createDmMessage({
           conversationId,
@@ -671,6 +694,12 @@ function setupErrorHandler(app: express.Application) {
           fileMimeType: fileMimeType || null,
         });
         io.to(`conv:${conversationId}`).emit("new_message", msg);
+
+        // Push fresh unread count to the expert's personal room so their
+        // badge updates in real time without waiting for the polling interval.
+        const expertDoctorId = role === "patient" ? conv.doctorId : Number(actorId);
+        const unread = await storage.getTotalExpertUnreadCount(expertDoctorId);
+        io.to(`expert:${expertDoctorId}`).emit("unread_count", { unread });
       } catch (e: any) {
         log("[socket] send_message error:", e.message);
       }
@@ -678,8 +707,17 @@ function setupErrorHandler(app: express.Application) {
 
     socket.on("mark_read", async (conversationId: number) => {
       try {
+        const allowed = await assertConvMembership(role, actorId, conversationId);
+        if (!allowed) return;
         await storage.markDmMessagesRead(conversationId, role);
         socket.to(`conv:${conversationId}`).emit("messages_read", { conversationId, role });
+
+        // Refresh expert's unread badge after patient reads
+        const conv = await storage.getDmConversationById(conversationId);
+        if (conv) {
+          const unread = await storage.getTotalExpertUnreadCount(conv.doctorId);
+          io.to(`expert:${conv.doctorId}`).emit("unread_count", { unread });
+        }
       } catch {}
     });
 
