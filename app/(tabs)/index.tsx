@@ -214,19 +214,19 @@ export default function HomeScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.apptHScroll}
           >
-            {upcomingAppts.map((a: any) => (
+            {upcomingAppts.map((a: any, idx: number) => (
               <TouchableOpacity
                 key={a.id}
-                style={styles.apptCard}
+                style={[styles.apptCard, idx === 0 && styles.apptCardFirst]}
                 onPress={() => router.push("/appointments" as any)}
-                activeOpacity={0.75}
+                activeOpacity={0.8}
               >
-                <Text style={styles.apptDateLabel}>{formatApptDate(a.appointmentDate)}</Text>
-                <Text style={styles.apptTimeLabel}>{a.appointmentTime}</Text>
-                <View style={styles.apptModeRow}>
-                  <Ionicons name={modeIcon(a.mode)} size={11} color={Colors.textSecondary} />
-                  <Text style={styles.apptMode}>{a.mode ?? "Online"}</Text>
+                <View style={[styles.apptIconCircle, idx === 0 && styles.apptIconCircleFirst]}>
+                  <Ionicons name={modeIcon(a.mode)} size={15} color={idx === 0 ? "#fff" : Colors.primary} />
                 </View>
+                <Text style={[styles.apptDateLabel, idx === 0 && styles.apptDateLabelFirst]}>{formatApptDate(a.appointmentDate)}</Text>
+                <Text style={[styles.apptTimeLabel, idx === 0 && styles.apptTimeLabelFirst]}>{a.appointmentTime}</Text>
+                <Text style={[styles.apptMode, idx === 0 && styles.apptModeFirst]} numberOfLines={1}>{a.mode ?? "Online"}</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -704,26 +704,39 @@ const styles = StyleSheet.create({
   rxBadge: { position: "absolute", top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: "#E53935", alignItems: "center", justifyContent: "center", paddingHorizontal: 3, borderWidth: 1.5, borderColor: "#fff" },
   rxBadgeText: { fontSize: 10, fontFamily: "Inter_700Bold", color: "#fff", lineHeight: 13 },
   apptList: { gap: 10, marginBottom: 24 },
-  apptHScroll: { paddingBottom: 20, paddingTop: 4, gap: 12 },
+  apptHScroll: { paddingBottom: 20, paddingTop: 4, paddingLeft: 2, gap: 12 },
   apptCard: {
-    width: 148, height: 110,
-    backgroundColor: "#fff", borderRadius: 16,
-    borderWidth: 1.5, borderColor: Colors.primary,
-    paddingHorizontal: 14, paddingVertical: 12,
+    width: 140, height: 130,
+    backgroundColor: "#fff", borderRadius: 18,
+    borderWidth: 1.5, borderColor: "#E8E0D8",
+    paddingHorizontal: 13, paddingVertical: 13,
     justifyContent: "space-between",
-    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.12, shadowRadius: 8, elevation: 3,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.07, shadowRadius: 6, elevation: 2,
   },
+  apptCardFirst: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+    shadowColor: Colors.primary, shadowOpacity: 0.35, shadowRadius: 10, elevation: 5,
+  },
+  apptIconCircle: {
+    width: 32, height: 32, borderRadius: 16,
+    backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center",
+  },
+  apptIconCircleFirst: { backgroundColor: "rgba(255,255,255,0.25)" },
   apptCardTop: { flexDirection: "column", padding: 12, gap: 3 },
   apptDateBox: { width: 80, alignItems: "center", justifyContent: "center" },
-  apptDateLabel: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.primary, marginBottom: 2 },
-  apptTimeLabel: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+  apptDateLabel: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.primary },
+  apptDateLabelFirst: { color: "#fff" },
+  apptTimeLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  apptTimeLabelFirst: { color: "rgba(255,255,255,0.95)" },
   apptDivider: { width: 1, height: 36, backgroundColor: Colors.borderLight, marginHorizontal: 12 },
   apptInfo: { flex: 1 },
   apptDoctor: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   apptType: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   apptModeRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   apptMode: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  apptModeFirst: { color: "rgba(255,255,255,0.8)" },
   emptyApptCard: {
     flexDirection: "row", alignItems: "center", gap: 12,
     backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 24,
