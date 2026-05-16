@@ -9,6 +9,12 @@
  *   STORAGE_ENDPOINT=... STORAGE_BUCKET=... STORAGE_KEY=... STORAGE_SECRET=... \
  *     npx tsx scripts/migrate-uploads-to-s3.ts
  *
+ *   # Preview what would be migrated without touching anything:
+ *   npx tsx scripts/migrate-uploads-to-s3.ts --dry-run
+ *
+ *   # Dry run combined with --allow-remaining (both flags work together):
+ *   npx tsx scripts/migrate-uploads-to-s3.ts --dry-run --allow-remaining
+ *
  * What it does:
  *   1. Scans patient_documents rows with local private-docs/ paths, uploads each
  *      file to the bucket under private-docs/ prefix, and rewrites file_url to
@@ -23,6 +29,11 @@
  *      is passed).
  *
  * Safe to re-run: rows that already contain an https:// or s3: URL are skipped.
+ *
+ * Dry-run mode (--dry-run):
+ *   Reads the DB and checks disk — but makes NO S3 uploads and NO DB writes.
+ *   S3 credentials are not required in this mode. Useful for previewing the
+ *   migration before committing to it on production.
  */
 
 import * as fs from "fs";
@@ -30,6 +41,19 @@ import * as path from "path";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { db } from "../server/db";
 import { sql } from "drizzle-orm";
+
+// ── Flags ──────────────────────────────────────────────────────────────────────
+
+const DRY_RUN         = process.argv.includes("--dry-run");
+const ALLOW_REMAINING = process.argv.includes("--allow-remaining");
+
+if (DRY_RUN) {
+  console.log("[migrate] DRY RUN mode — no S3 uploads or DB writes will be made.");
+  console.log(
+    "          For accurate public-URL previews, set STORAGE_PUBLIC_URL (or STORAGE_ENDPOINT + STORAGE_BUCKET).",
+  );
+  console.log();
+}
 
 // ── Validate env ──────────────────────────────────────────────────────────────
 
@@ -39,29 +63,35 @@ const ACCESS_KEY = process.env.STORAGE_KEY;
 const SECRET_KEY = process.env.STORAGE_SECRET;
 const REGION     = process.env.STORAGE_REGION ?? "auto";
 const PUBLIC_URL = process.env.STORAGE_PUBLIC_URL?.replace(/\/$/, "");
-const ALLOW_REMAINING = process.argv.includes("--allow-remaining");
 
-if (!ENDPOINT || !BUCKET || !ACCESS_KEY || !SECRET_KEY) {
+if (!DRY_RUN && (!ENDPOINT || !BUCKET || !ACCESS_KEY || !SECRET_KEY)) {
   console.error(
     "ERROR: Set STORAGE_ENDPOINT, STORAGE_BUCKET, STORAGE_KEY, STORAGE_SECRET before running this script.",
   );
   process.exit(1);
 }
 
-const s3 = new S3Client({
-  endpoint: ENDPOINT,
-  region: REGION,
-  credentials: { accessKeyId: ACCESS_KEY, secretAccessKey: SECRET_KEY },
-  forcePathStyle: true,
-});
+// S3 client is only created when we actually need it (not in dry-run mode)
+const s3: S3Client | null = DRY_RUN
+  ? null
+  : new S3Client({
+      endpoint: ENDPOINT!,
+      region: REGION,
+      credentials: { accessKeyId: ACCESS_KEY!, secretAccessKey: SECRET_KEY! },
+      forcePathStyle: true,
+    });
 
 function publicUrlForKey(key: string): string {
   if (PUBLIC_URL) return `${PUBLIC_URL}/${key}`;
-  return `${ENDPOINT}/${BUCKET}/${key}`;
+  if (ENDPOINT && BUCKET) return `${ENDPOINT}/${BUCKET}/${key}`;
+  // Dry-run without storage env vars — show a descriptive placeholder so the
+  // preview output is still readable rather than "undefined/undefined/<key>".
+  return `<STORAGE_PUBLIC_URL>/${key}`;
 }
 
 async function uploadToS3(key: string, buffer: Buffer, contentType: string): Promise<void> {
-  await s3.send(
+  if (DRY_RUN) return; // no-op in dry-run
+  await s3!.send(
     new PutObjectCommand({
       Bucket: BUCKET!,
       Key: key,
@@ -91,7 +121,9 @@ let totalFailed = 0;
 // ── Helper: migrate a single file ref ────────────────────────────────────────
 
 /**
- * Upload a local file (relative to cwd) to the S3 bucket and return the new URL.
+ * In live mode: upload a local file to the S3 bucket and return the new URL.
+ * In dry-run mode: verify the file exists on disk, print what would happen,
+ *   and return the would-be URL without performing any upload.
  * For private=true, returns "s3:<key>". For private=false, returns the public URL.
  * Returns null if the file does not exist on disk.
  */
@@ -108,17 +140,19 @@ async function migrateLocalFile(
   }
 
   const filename = path.basename(diskPath);
-  const subdir = isPrivate ? "private-docs" : "uploads";
-  // Preserve sub-directory structure for uploads (e.g., uploads/homework/hw_1.pdf)
   const relFromUploads = rel.startsWith("uploads/") ? rel.slice("uploads/".length) : filename;
   const key = isPrivate ? `private-docs/${filename}` : `uploads/${relFromUploads}`;
 
-  const buffer = fs.readFileSync(diskPath);
-  const mime = guessMime(filename);
-  await uploadToS3(key, buffer, mime);
+  if (!DRY_RUN) {
+    const buffer = fs.readFileSync(diskPath);
+    const mime = guessMime(filename);
+    await uploadToS3(key, buffer, mime);
+  }
 
   return isPrivate ? `s3:${key}` : publicUrlForKey(key);
 }
+
+const dryTag = DRY_RUN ? " [DRY RUN]" : "";
 
 // ── 1. Private patient documents ──────────────────────────────────────────────
 
@@ -137,8 +171,10 @@ async function migratePrivateDocs(): Promise<void> {
     try {
       const newUrl = await migrateLocalFile(row.file_url, true);
       if (!newUrl) { totalSkipped++; continue; }
-      await db.execute(sql`UPDATE patient_documents SET file_url = ${newUrl} WHERE id = ${row.id}`);
-      console.log(`  ✓ doc ${row.id}: ${row.file_url} → ${newUrl}`);
+      if (!DRY_RUN) {
+        await db.execute(sql`UPDATE patient_documents SET file_url = ${newUrl} WHERE id = ${row.id}`);
+      }
+      console.log(`  ✓${dryTag} doc ${row.id}: ${row.file_url} → ${newUrl}`);
       totalMigrated++;
     } catch (err) {
       console.error(`  ✗ doc ${row.id}:`, err);
@@ -163,8 +199,10 @@ async function migratePatientPhotos(): Promise<void> {
     try {
       const newUrl = await migrateLocalFile(row.profile_photo, false);
       if (!newUrl) { totalSkipped++; continue; }
-      await db.execute(sql`UPDATE expert_private_patients SET profile_photo = ${newUrl} WHERE id = ${row.id}`);
-      console.log(`  ✓ patient ${row.id}: ${row.profile_photo} → ${newUrl}`);
+      if (!DRY_RUN) {
+        await db.execute(sql`UPDATE expert_private_patients SET profile_photo = ${newUrl} WHERE id = ${row.id}`);
+      }
+      console.log(`  ✓${dryTag} patient ${row.id}: ${row.profile_photo} → ${newUrl}`);
       totalMigrated++;
     } catch (err) {
       console.error(`  ✗ patient ${row.id}:`, err);
@@ -189,8 +227,10 @@ async function migrateStamps(): Promise<void> {
     try {
       const newUrl = await migrateLocalFile(row.stamp_url, false);
       if (!newUrl) { totalSkipped++; continue; }
-      await db.execute(sql`UPDATE doctors SET stamp_url = ${newUrl} WHERE id = ${row.id}`);
-      console.log(`  ✓ doctor ${row.id}: ${row.stamp_url} → ${newUrl}`);
+      if (!DRY_RUN) {
+        await db.execute(sql`UPDATE doctors SET stamp_url = ${newUrl} WHERE id = ${row.id}`);
+      }
+      console.log(`  ✓${dryTag} doctor ${row.id}: ${row.stamp_url} → ${newUrl}`);
       totalMigrated++;
     } catch (err) {
       console.error(`  ✗ doctor ${row.id}:`, err);
@@ -229,12 +269,14 @@ async function migrateHomeworkFiles(): Promise<void> {
     try {
       const newUrl = await migrateLocalFile(row.file_url, false);
       if (!newUrl) { totalSkipped++; continue; }
-      if (row.table_name === "homework_assignments") {
-        await db.execute(sql`UPDATE homework_assignments SET patient_file_url = ${newUrl} WHERE id = ${row.id}`);
-      } else {
-        await db.execute(sql`UPDATE homework_submissions SET file_url = ${newUrl} WHERE id = ${row.id}`);
+      if (!DRY_RUN) {
+        if (row.table_name === "homework_assignments") {
+          await db.execute(sql`UPDATE homework_assignments SET patient_file_url = ${newUrl} WHERE id = ${row.id}`);
+        } else {
+          await db.execute(sql`UPDATE homework_submissions SET file_url = ${newUrl} WHERE id = ${row.id}`);
+        }
       }
-      console.log(`  ✓ ${row.table_name} ${row.id}: ${row.file_url} → ${newUrl}`);
+      console.log(`  ✓${dryTag} ${row.table_name} ${row.id}: ${row.file_url} → ${newUrl}`);
       totalMigrated++;
     } catch (err) {
       console.error(`  ✗ ${row.table_name} ${row.id}:`, err);
@@ -270,7 +312,11 @@ async function validateNoRemainingLocalRefs(): Promise<number> {
     },
   ];
 
-  console.log("\n── Validation: remaining local refs ─────────────────────────");
+  const sectionLabel = DRY_RUN
+    ? "── Validation: local refs that would remain after migration ─"
+    : "── Validation: remaining local refs ─────────────────────────";
+  console.log(`\n${sectionLabel}`);
+
   let totalRemaining = 0;
   for (const { label, query } of checks) {
     const result = await query;
@@ -285,7 +331,11 @@ async function validateNoRemainingLocalRefs(): Promise<number> {
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 (async () => {
-  console.log(`[migrate] Starting upload migration to bucket: ${BUCKET} (${ENDPOINT})`);
+  if (DRY_RUN) {
+    console.log(`[migrate] DRY RUN — scanning DB for rows that would be migrated (no writes will happen)`);
+  } else {
+    console.log(`[migrate] Starting upload migration to bucket: ${BUCKET} (${ENDPOINT})`);
+  }
 
   await migratePrivateDocs();
   await migratePatientPhotos();
@@ -293,11 +343,26 @@ async function validateNoRemainingLocalRefs(): Promise<number> {
   await migrateHomeworkFiles();
 
   console.log(`\n── Summary ───────────────────────────────────────────────────`);
-  console.log(`  Migrated : ${totalMigrated}`);
-  console.log(`  Skipped  : ${totalSkipped} (file missing on disk)`);
-  console.log(`  Failed   : ${totalFailed}`);
+  if (DRY_RUN) {
+    console.log(`  Would migrate : ${totalMigrated}`);
+    console.log(`  Would skip    : ${totalSkipped} (file missing on disk)`);
+    console.log(`  Would fail    : ${totalFailed}`);
+  } else {
+    console.log(`  Migrated : ${totalMigrated}`);
+    console.log(`  Skipped  : ${totalSkipped} (file missing on disk)`);
+    console.log(`  Failed   : ${totalFailed}`);
+  }
 
+  // In dry-run mode the validation shows what WOULD remain (nothing was migrated yet).
   const remaining = await validateNoRemainingLocalRefs();
+
+  if (DRY_RUN) {
+    console.log(`\n[migrate] DRY RUN — no changes made.`);
+    console.log(
+      `          Re-run without --dry-run to apply the migration${ALLOW_REMAINING ? " (--allow-remaining also set)" : ""}.`,
+    );
+    process.exit(0);
+  }
 
   if (remaining > 0 && !ALLOW_REMAINING) {
     console.error(
