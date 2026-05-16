@@ -9,11 +9,12 @@ import {
   userPushTokens, corporateCompanies, corporateWellnessResults,
   portalSsoTokens, portalTools, portalToolPurchases, caseReports, prescriptions, prescriptionNotifications,
   patientDocuments, worksheets, worksheetShares, appointmentNotes, homeworkAssignments, homeworkSubmissions,
-  patientReferrals,
+  patientReferrals, dmConversations, dmMessages,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment,
   type PatientDocument, type Worksheet, type WorksheetShare, type AppointmentNote, type HomeworkAssignment, type HomeworkSubmission,
+  type DmConversation, type DmMessage,
 } from "@shared/schema";
 import { eq, desc, and, gte, lte, lt, sql, count, ilike, or, isNotNull, isNull, inArray, not } from "drizzle-orm";
 import { createHash } from "crypto";
@@ -3294,5 +3295,170 @@ export const storage = {
         )
       );
     return doc ?? null;
+  },
+
+  // ── Direct Messaging ───────────────────────────────────────────────────────
+
+  async getOrCreateDmConversation(patientUserId: string, doctorId: number): Promise<DmConversation> {
+    const [existing] = await db
+      .select()
+      .from(dmConversations)
+      .where(and(eq(dmConversations.patientUserId, patientUserId), eq(dmConversations.doctorId, doctorId)));
+    if (existing) return existing;
+    const [created] = await db
+      .insert(dmConversations)
+      .values({ patientUserId, doctorId })
+      .returning();
+    return created;
+  },
+
+  async getDmConversationById(id: number): Promise<DmConversation | undefined> {
+    const [conv] = await db.select().from(dmConversations).where(eq(dmConversations.id, id));
+    return conv;
+  },
+
+  async getDmMessages(conversationId: number, limit = 50, before?: number): Promise<DmMessage[]> {
+    const conditions = [eq(dmMessages.conversationId, conversationId)];
+    if (before != null) conditions.push(lt(dmMessages.id, before));
+    const rows = await db
+      .select()
+      .from(dmMessages)
+      .where(and(...conditions))
+      .orderBy(desc(dmMessages.createdAt))
+      .limit(limit);
+    return rows.reverse();
+  },
+
+  async createDmMessage(data: {
+    conversationId: number;
+    senderRole: "patient" | "expert";
+    senderId: string;
+    content?: string | null;
+    fileUrl?: string | null;
+    fileName?: string | null;
+    fileMimeType?: string | null;
+  }): Promise<DmMessage> {
+    const [msg] = await db.insert(dmMessages).values(data).returning();
+    await db
+      .update(dmConversations)
+      .set({ lastMessageAt: new Date() })
+      .where(eq(dmConversations.id, data.conversationId));
+    return msg;
+  },
+
+  async markDmMessagesRead(conversationId: number, readerRole: "patient" | "expert"): Promise<void> {
+    const senderRole = readerRole === "patient" ? "expert" : "patient";
+    await db
+      .update(dmMessages)
+      .set({ readAt: new Date() })
+      .where(
+        and(
+          eq(dmMessages.conversationId, conversationId),
+          eq(dmMessages.senderRole, senderRole),
+          isNull(dmMessages.readAt)
+        )
+      );
+  },
+
+  async getExpertDmConversations(doctorId: number): Promise<any[]> {
+    const convs = await db
+      .select()
+      .from(dmConversations)
+      .where(eq(dmConversations.doctorId, doctorId))
+      .orderBy(desc(dmConversations.lastMessageAt));
+    if (convs.length === 0) return [];
+
+    const results = await Promise.all(
+      convs.map(async (conv) => {
+        const [lastMsg] = await db
+          .select()
+          .from(dmMessages)
+          .where(eq(dmMessages.conversationId, conv.id))
+          .orderBy(desc(dmMessages.createdAt))
+          .limit(1);
+        const [unreadRow] = await db
+          .select({ cnt: count() })
+          .from(dmMessages)
+          .where(
+            and(
+              eq(dmMessages.conversationId, conv.id),
+              eq(dmMessages.senderRole, "patient"),
+              isNull(dmMessages.readAt)
+            )
+          );
+        const [patient] = await db
+          .select({ id: users.id, fullName: users.fullName, profileImage: users.profileImage })
+          .from(users)
+          .where(eq(users.id, conv.patientUserId));
+        return {
+          ...conv,
+          patient: patient ?? { id: conv.patientUserId, fullName: "Unknown", profileImage: null },
+          lastMessage: lastMsg ?? null,
+          unreadCount: Number(unreadRow?.cnt ?? 0),
+        };
+      })
+    );
+    return results;
+  },
+
+  async getPatientDmConversations(patientUserId: string): Promise<any[]> {
+    const convs = await db
+      .select()
+      .from(dmConversations)
+      .where(eq(dmConversations.patientUserId, patientUserId))
+      .orderBy(desc(dmConversations.lastMessageAt));
+    if (convs.length === 0) return [];
+
+    const results = await Promise.all(
+      convs.map(async (conv) => {
+        const [lastMsg] = await db
+          .select()
+          .from(dmMessages)
+          .where(eq(dmMessages.conversationId, conv.id))
+          .orderBy(desc(dmMessages.createdAt))
+          .limit(1);
+        const [unreadRow] = await db
+          .select({ cnt: count() })
+          .from(dmMessages)
+          .where(
+            and(
+              eq(dmMessages.conversationId, conv.id),
+              eq(dmMessages.senderRole, "expert"),
+              isNull(dmMessages.readAt)
+            )
+          );
+        const [doctor] = await db
+          .select({ id: doctors.id, name: doctors.name, photoUrl: doctors.photoUrl, expertType: doctors.expertType })
+          .from(doctors)
+          .where(eq(doctors.id, conv.doctorId));
+        return {
+          ...conv,
+          doctor: doctor ?? { id: conv.doctorId, name: "Expert", photoUrl: null, expertType: null },
+          lastMessage: lastMsg ?? null,
+          unreadCount: Number(unreadRow?.cnt ?? 0),
+        };
+      })
+    );
+    return results;
+  },
+
+  async getTotalExpertUnreadCount(doctorId: number): Promise<number> {
+    const convs = await db
+      .select({ id: dmConversations.id })
+      .from(dmConversations)
+      .where(eq(dmConversations.doctorId, doctorId));
+    if (convs.length === 0) return 0;
+    const ids = convs.map(c => c.id);
+    const [row] = await db
+      .select({ cnt: count() })
+      .from(dmMessages)
+      .where(
+        and(
+          inArray(dmMessages.conversationId, ids),
+          eq(dmMessages.senderRole, "patient"),
+          isNull(dmMessages.readAt)
+        )
+      );
+    return Number(row?.cnt ?? 0);
   },
 };

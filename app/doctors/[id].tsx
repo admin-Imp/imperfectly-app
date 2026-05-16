@@ -1,12 +1,13 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Platform } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Platform, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
-import { getApiUrl } from "@/lib/query-client";
+import { apiRequest, getApiUrl } from "@/lib/query-client";
 import { expertDisplayLabel } from "@/lib/expert";
+import { useAuth } from "@/contexts/AuthContext";
 
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -18,11 +19,25 @@ export default function DoctorDetailScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
 
   const { data: doctor, isLoading } = useQuery<any>({
     queryKey: ["/api/doctors", id],
     staleTime: 0,
     refetchOnMount: "always",
+  });
+
+  const startChatMutation = useMutation({
+    mutationFn: async (doctorId: number) => {
+      const res = await apiRequest("POST", "/api/dm/conversations", { doctorId });
+      return res.json();
+    },
+    onSuccess: (conv: any) => {
+      router.push({ pathname: "/dm/[id]", params: { id: String(conv.id), name: doctor?.name ?? "Expert" } });
+    },
+    onError: (e: any) => {
+      Alert.alert("Error", e.message || "Could not open chat");
+    },
   });
 
   const webTopInset = Platform.OS === "web" ? 67 : 0;
@@ -206,6 +221,16 @@ export default function DoctorDetailScreen() {
       </ScrollView>
 
       <View style={[styles.bottomBar, { paddingBottom: (Platform.OS === "web" ? 34 : insets.bottom) + 12 }]}>
+        {user && (
+          <TouchableOpacity
+            style={styles.msgBtn}
+            onPress={() => startChatMutation.mutate(doctor.id)}
+            activeOpacity={0.8}
+            disabled={startChatMutation.isPending}
+          >
+            <Ionicons name="chatbubble-outline" size={20} color={Colors.primary} />
+          </TouchableOpacity>
+        )}
         <TouchableOpacity style={styles.bookBtn} onPress={handleBookAppointment} activeOpacity={0.8}>
           <Ionicons name="calendar-outline" size={20} color="#fff" />
           <Text style={styles.bookBtnText}>Book Appointment</Text>
@@ -256,7 +281,8 @@ const styles = StyleSheet.create({
   availSlots: { flex: 1, flexDirection: "row", flexWrap: "wrap", gap: 6 },
   slotChip: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#E8F5E9", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
   slotText: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#2E7D32" },
-  bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: "#fff", paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: Colors.borderLight },
-  bookBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: Colors.primary, borderRadius: 14, padding: 16 },
+  bottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: "#fff", paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: Colors.borderLight, flexDirection: "row", gap: 10 },
+  bookBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: Colors.primary, borderRadius: 14, padding: 16 },
   bookBtnText: { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
+  msgBtn: { width: 52, height: 52, borderRadius: 14, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center", alignSelf: "center" },
 });

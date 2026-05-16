@@ -7039,6 +7039,108 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   }
 
+  // ── Direct Messaging REST endpoints ──────────────────────────────────────────
+  // Patient: open/get conversation with a specific doctor
+  app.post("/api/dm/conversations", userAuth, async (req: Request, res: Response) => {
+    try {
+      const patientUserId = (req as any).userId as string;
+      const { doctorId } = req.body || {};
+      if (!doctorId) return res.status(400).json({ error: "doctorId required" });
+      const conv = await storage.getOrCreateDmConversation(patientUserId, Number(doctorId));
+      res.json(conv);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Patient: list all their conversations
+  app.get("/api/dm/conversations", userAuth, async (req: Request, res: Response) => {
+    try {
+      const patientUserId = (req as any).userId as string;
+      const convs = await storage.getPatientDmConversations(patientUserId);
+      res.json(convs);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Expert: list all their conversations
+  app.get("/api/expert/dm/conversations", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const convs = await storage.getExpertDmConversations(doctorId);
+      res.json(convs);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Expert: get unread count badge
+  app.get("/api/expert/dm/unread", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const count = await storage.getTotalExpertUnreadCount(doctorId);
+      res.json({ unread: count });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Both: get messages in a conversation
+  app.get("/api/dm/conversations/:id/messages", async (req: Request, res: Response) => {
+    try {
+      const convId = parseInt(req.params.id, 10);
+      if (isNaN(convId)) return res.status(400).json({ error: "Invalid conversation id" });
+      const conv = await storage.getDmConversationById(convId);
+      if (!conv) return res.status(404).json({ error: "Conversation not found" });
+
+      // Verify caller has access
+      const authHeader = req.headers["authorization"] || "";
+      const token = authHeader.replace(/^Bearer\s+/i, "");
+      let authorized = false;
+      const userId = verifyUserToken(token);
+      if (userId && conv.patientUserId === userId) authorized = true;
+      if (!authorized) {
+        const doctorId = verifyExpertToken(token);
+        if (doctorId && conv.doctorId === doctorId) authorized = true;
+      }
+      if (!authorized) return res.status(403).json({ error: "Forbidden" });
+
+      const before = req.query.before ? parseInt(req.query.before as string, 10) : undefined;
+      const limit = req.query.limit ? Math.min(parseInt(req.query.limit as string, 10), 100) : 50;
+      const msgs = await storage.getDmMessages(convId, limit, before);
+      res.json(msgs);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Both: mark messages as read
+  app.post("/api/dm/conversations/:id/read", async (req: Request, res: Response) => {
+    try {
+      const convId = parseInt(req.params.id, 10);
+      if (isNaN(convId)) return res.status(400).json({ error: "Invalid id" });
+      const conv = await storage.getDmConversationById(convId);
+      if (!conv) return res.status(404).json({ error: "Not found" });
+
+      const authHeader = req.headers["authorization"] || "";
+      const token = authHeader.replace(/^Bearer\s+/i, "");
+      let role: "patient" | "expert" | null = null;
+      const readUserId = verifyUserToken(token);
+      if (readUserId && conv.patientUserId === readUserId) role = "patient";
+      if (!role) {
+        const readDoctorId = verifyExpertToken(token);
+        if (readDoctorId && conv.doctorId === readDoctorId) role = "expert";
+      }
+      if (!role) return res.status(403).json({ error: "Forbidden" });
+      await storage.markDmMessagesRead(convId, role);
+      res.json({ ok: true });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // File attachment upload for DM
+  const dmUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+  app.post("/api/dm/upload", dmUpload.single("file"), async (req: Request, res: Response) => {
+    try {
+      if (!req.file) return res.status(400).json({ error: "No file" });
+      const subdir = "dm-attachments";
+      const ext = path.extname(req.file.originalname) || "";
+      const filename = `${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`;
+      const url = await uploadPublicSubdirFile(subdir, filename, req.file.buffer, req.file.mimetype);
+      res.json({ url, fileName: req.file.originalname, mimeType: req.file.mimetype });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

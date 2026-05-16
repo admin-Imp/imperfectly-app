@@ -725,3 +725,34 @@ export const patientReferrals = pgTable("patient_referrals", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   revokedAt: timestamp("revoked_at"),
 });
+
+// ── Direct Messaging (Patient ↔ Expert) ──────────────────────────────────────
+// One conversation row per unique (patientUserId, doctorId) pair.
+// Messages hang off dm_messages.
+export const dmConversations = pgTable("dm_conversations", {
+  id: serial("id").primaryKey(),
+  patientUserId: varchar("patient_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  doctorId: integer("doctor_id").notNull().references(() => doctors.id, { onDelete: "cascade" }),
+  lastMessageAt: timestamp("last_message_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (t) => ({
+  uniqPair: uniqueIndex("dm_conversations_patient_doctor_uniq").on(t.patientUserId, t.doctorId),
+}));
+
+export const dmMessages = pgTable("dm_messages", {
+  id: serial("id").primaryKey(),
+  conversationId: integer("conversation_id").notNull().references(() => dmConversations.id, { onDelete: "cascade" }),
+  // "patient" | "expert"
+  senderRole: text("sender_role").notNull(),
+  // FK to users.id for patient messages, and doctors.id (cast to varchar) for expert
+  senderId: text("sender_id").notNull(),
+  content: text("content"),
+  fileUrl: text("file_url"),
+  fileName: text("file_name"),
+  fileMimeType: text("file_mime_type"),
+  readAt: timestamp("read_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export type DmConversation = typeof dmConversations.$inferSelect;
+export type DmMessage = typeof dmMessages.$inferSelect;

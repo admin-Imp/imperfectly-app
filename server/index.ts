@@ -1,5 +1,7 @@
 import express from "express";
 import type { Request, Response, NextFunction } from "express";
+import { createServer as createHttpServer } from "node:http";
+import { Server as SocketIOServer } from "socket.io";
 import { registerRoutes } from "./routes";
 import { setupWellKnown } from "./wellKnown";
 import { startReminderCron } from "./email/cron";
@@ -9,6 +11,41 @@ import { sql } from "drizzle-orm";
 import * as fs from "fs";
 import * as path from "path";
 import { uploadPrivateFile, uploadPublicSubdirFile, isCloudEnabled } from "./lib/objectStorage";
+import { storage } from "./storage";
+import { createHmac } from "crypto";
+
+const _SOCKET_SESSION_SECRET = process.env.SESSION_SECRET || "dev-only-secret-do-not-use-in-prod";
+const SOCKET_TOKEN_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+function verifyUserToken(token: string): string | null {
+  try {
+    const decoded = Buffer.from(token, "base64url").toString("utf8");
+    const parts = decoded.split(":");
+    if (parts.length !== 3) return null;
+    const [userId, ts, sig] = parts;
+    if (!userId || userId === "e") return null;
+    const expected = createHmac("sha256", _SOCKET_SESSION_SECRET).update(`${userId}:${ts}`).digest("hex");
+    if (expected !== sig) return null;
+    const issuedAt = parseInt(ts, 36);
+    if (Date.now() - issuedAt > SOCKET_TOKEN_MAX_AGE_MS) return null;
+    return userId;
+  } catch { return null; }
+}
+
+function verifyExpertToken(token: string): number | null {
+  try {
+    const decoded = Buffer.from(token, "base64url").toString("utf8");
+    const parts = decoded.split(":");
+    if (parts.length !== 4) return null;
+    const [prefix, doctorIdStr, ts, sig] = parts;
+    if (prefix !== "e") return null;
+    const expected = createHmac("sha256", _SOCKET_SESSION_SECRET).update(`${prefix}:${doctorIdStr}:${ts}`).digest("hex");
+    if (expected !== sig) return null;
+    const issuedAt = parseInt(ts, 36);
+    if (Date.now() - issuedAt > SOCKET_TOKEN_MAX_AGE_MS) return null;
+    return parseInt(doctorIdStr, 10);
+  } catch { return null; }
+}
 
 const app = express();
 const log = console.log;
@@ -555,6 +592,104 @@ function setupErrorHandler(app: express.Application) {
 
   setupErrorHandler(app);
 
+  // ── Socket.IO real-time DM ────────────────────────────────────────────────
+  const allowedOrigins = new Set<string>();
+  if (process.env.REPLIT_DEV_DOMAIN) allowedOrigins.add(`https://${process.env.REPLIT_DEV_DOMAIN}`);
+  if (process.env.REPLIT_DOMAINS) {
+    process.env.REPLIT_DOMAINS.split(",").forEach(d => allowedOrigins.add(`https://${d.trim()}`));
+  }
+
+  const io = new SocketIOServer(server, {
+    cors: {
+      origin: (origin, cb) => {
+        if (!origin || allowedOrigins.has(origin) || origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:")) {
+          cb(null, true);
+        } else {
+          cb(null, true); // allow all in dev — tighten in production if needed
+        }
+      },
+      methods: ["GET", "POST"],
+      credentials: true,
+    },
+    path: "/socket.io",
+  });
+
+  io.use((socket, next) => {
+    const token = socket.handshake.auth?.token as string | undefined;
+    if (!token) return next(new Error("Unauthorized"));
+    try {
+      const userId = verifyUserToken(token);
+      if (userId) {
+        (socket as any).role = "patient";
+        (socket as any).actorId = userId;
+        return next();
+      }
+    } catch {}
+    try {
+      const doctorId = verifyExpertToken(token);
+      if (doctorId) {
+        (socket as any).role = "expert";
+        (socket as any).actorId = String(doctorId);
+        return next();
+      }
+    } catch {}
+    next(new Error("Unauthorized"));
+  });
+
+  io.on("connection", (socket) => {
+    const role = (socket as any).role as "patient" | "expert";
+    const actorId = (socket as any).actorId as string;
+    log(`[socket] ${role} ${actorId} connected`);
+
+    socket.on("join_conversation", (conversationId: number) => {
+      socket.join(`conv:${conversationId}`);
+    });
+
+    socket.on("send_message", async (payload: {
+      conversationId: number;
+      content?: string;
+      fileUrl?: string;
+      fileName?: string;
+      fileMimeType?: string;
+    }) => {
+      try {
+        const { conversationId, content, fileUrl, fileName, fileMimeType } = payload;
+        if (!conversationId || (!content?.trim() && !fileUrl)) return;
+        const conv = await storage.getDmConversationById(conversationId);
+        if (!conv) return;
+        // Verify caller belongs to this conversation
+        if (role === "patient" && conv.patientUserId !== actorId) return;
+        if (role === "expert" && conv.doctorId !== Number(actorId)) return;
+
+        const msg = await storage.createDmMessage({
+          conversationId,
+          senderRole: role,
+          senderId: actorId,
+          content: content?.trim() || null,
+          fileUrl: fileUrl || null,
+          fileName: fileName || null,
+          fileMimeType: fileMimeType || null,
+        });
+        io.to(`conv:${conversationId}`).emit("new_message", msg);
+      } catch (e: any) {
+        log("[socket] send_message error:", e.message);
+      }
+    });
+
+    socket.on("mark_read", async (conversationId: number) => {
+      try {
+        await storage.markDmMessagesRead(conversationId, role);
+        socket.to(`conv:${conversationId}`).emit("messages_read", { conversationId, role });
+      } catch {}
+    });
+
+    socket.on("disconnect", () => {
+      log(`[socket] ${role} ${actorId} disconnected`);
+    });
+  });
+
+  log("[socket.io] DM server ready");
+
   const port = parseInt(process.env.PORT || "5000", 10);
   server.listen(
     {
@@ -818,6 +953,40 @@ function setupErrorHandler(app: express.Application) {
         log("[system] patient_referrals table ready");
       } catch (e: any) {
         log("[system] patient_referrals bootstrap error:", e?.message ?? e);
+      }
+
+      // DM (direct messaging) tables
+      try {
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS dm_conversations (
+            id SERIAL PRIMARY KEY,
+            patient_user_id VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            doctor_id INTEGER NOT NULL REFERENCES doctors(id) ON DELETE CASCADE,
+            last_message_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(patient_user_id, doctor_id)
+          )
+        `);
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS dm_messages (
+            id SERIAL PRIMARY KEY,
+            conversation_id INTEGER NOT NULL REFERENCES dm_conversations(id) ON DELETE CASCADE,
+            sender_role TEXT NOT NULL,
+            sender_id TEXT NOT NULL,
+            content TEXT,
+            file_url TEXT,
+            file_name TEXT,
+            file_mime_type TEXT,
+            read_at TIMESTAMP,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `);
+        await db.execute(sql`
+          CREATE INDEX IF NOT EXISTS idx_dm_messages_conv ON dm_messages(conversation_id, created_at DESC)
+        `);
+        log("[system] dm_conversations + dm_messages tables ready");
+      } catch (e: any) {
+        log("[system] dm tables bootstrap error:", e?.message ?? e);
       }
       // Warn when cloud object storage is not configured in production.
       // Uploaded files (worksheets, medical records, thumbnails) are stored on the

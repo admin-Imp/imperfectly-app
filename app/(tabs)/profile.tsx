@@ -233,6 +233,25 @@ export default function ProfileScreen() {
           </TouchableOpacity>
         )}
 
+        <TouchableOpacity
+          style={styles.walletCard}
+          onPress={() => router.push("/(tabs)/messages")}
+          activeOpacity={0.85}
+        >
+          <View style={styles.walletCardLeft}>
+            <View style={[styles.walletIconWrap, { backgroundColor: "#4A90D9" }]}>
+              <Ionicons name="chatbubbles" size={20} color="#fff" />
+            </View>
+            <View>
+              <Text style={styles.walletLabel}>Messages</Text>
+              <Text style={[styles.walletBalance, { fontSize: 13, color: Colors.textSecondary }]}>Chat with your experts</Text>
+            </View>
+          </View>
+          <View style={styles.walletCardRight}>
+            <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
+          </View>
+        </TouchableOpacity>
+
         {detailView && (
           <View style={styles.detailSection}>
             <View style={styles.detailHeader}>
