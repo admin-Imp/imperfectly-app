@@ -3980,10 +3980,16 @@ function renderPtPackages() {
                     <div style="font-size:13px;font-weight:600;color:#1a1a1a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ph.name||'Phase '+(idx+1)}</div>
                     ${ph.description ? `<div style="font-size:11px;color:#888;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ph.description}</div>` : ''}
                   </div>
-                  <button onclick="togglePtPhase(${a.id},${ph.id},${!ph.is_active})"
-                    style="flex-shrink:0;border:none;cursor:pointer;font-size:11px;font-weight:600;padding:4px 10px;border-radius:20px;transition:background .15s;background:${ph.is_active ? '#dcfce7' : '#f3f4f6'};color:${ph.is_active ? '#16a34a' : '#6b7280'}">
-                    ${ph.is_active ? '✓ Active' : 'Inactive'}
-                  </button>
+                  <div style="display:flex;gap:4px;flex-shrink:0">
+                    <button onclick="togglePtPhase(${a.id},${ph.id},true)"
+                      style="border:1.5px solid ${ph.is_active ? '#16a34a' : '#d1d5db'};background:${ph.is_active ? '#16a34a' : '#fff'};color:${ph.is_active ? '#fff' : '#9ca3af'};font-size:11px;font-weight:600;padding:4px 11px;border-radius:20px 0 0 20px;cursor:pointer;transition:all .15s">
+                      Active
+                    </button>
+                    <button onclick="togglePtPhase(${a.id},${ph.id},false)"
+                      style="border:1.5px solid ${!ph.is_active ? '#e53935' : '#d1d5db'};background:${!ph.is_active ? '#e53935' : '#fff'};color:${!ph.is_active ? '#fff' : '#9ca3af'};font-size:11px;font-weight:600;padding:4px 11px;border-radius:0 20px 20px 0;cursor:pointer;transition:all .15s;margin-left:-1px">
+                      Inactive
+                    </button>
+                  </div>
                 </div>`).join('')}
             </div>` : `<div style="padding:10px 16px;color:#bbb;font-size:12px;border-top:1px solid #f5f5f5">No phases defined for this package</div>`}
           </div>`}).join('')}
