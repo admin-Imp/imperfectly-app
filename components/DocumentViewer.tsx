@@ -15,6 +15,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Sharing from "expo-sharing";
 import Colors from "@/constants/colors";
+import Pdf from "react-native-pdf";
 import { WebView } from "react-native-webview";
 import {
   Gesture,
@@ -51,6 +52,49 @@ function isImage(fileType: string) {
 
 function isPdf(fileType: string) {
   return fileType === "application/pdf";
+}
+
+function ZoomablePdf({ uri }: { uri: string }) {
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+
+  useEffect(() => {
+    setLoading(true);
+    setError(null);
+  }, [uri]);
+
+  return (
+    <View style={styles.pdfWrapper}>
+      {loading && (
+        <View style={styles.loadingOverlay}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+          <Text style={styles.loadingText}>Loading PDF…</Text>
+        </View>
+      )}
+      {error ? (
+        <View style={styles.unsupportedContainer}>
+          <Ionicons name="alert-circle-outline" size={64} color="#666" />
+          <Text style={styles.unsupportedTitle}>Could not load PDF</Text>
+          <Text style={styles.unsupportedSub}>{error}</Text>
+        </View>
+      ) : (
+        <Pdf
+          source={{ uri, cache: true }}
+          style={styles.pdf}
+          trustAllCerts={false}
+          enablePaging={false}
+          onLoadComplete={() => setLoading(false)}
+          onError={(err) => {
+            setLoading(false);
+            setError(err instanceof Error ? err.message : String(err));
+          }}
+        />
+      )}
+      {!loading && !error && (
+        <Text style={styles.zoomHintDark}>Pinch to zoom · Drag to pan</Text>
+      )}
+    </View>
+  );
 }
 
 function ZoomableImage({ uri, onLoadEnd }: { uri: string; onLoadEnd: () => void }) {
@@ -199,8 +243,8 @@ export default function DocumentViewer({ doc, onClose }: Props) {
 
   const headerTop = insets.top + (Platform.OS === "web" ? 67 : 0);
 
-  const showPdfNative = isPdf(doc.fileType) && Platform.OS === "ios";
-  const showPdfAndroidFallback = isPdf(doc.fileType) && Platform.OS === "android";
+  const showPdf = isPdf(doc.fileType) && Platform.OS !== "web";
+  const showPdfWeb = isPdf(doc.fileType) && Platform.OS === "web";
   const showUnsupported =
     !isImage(doc.fileType) && !isPdf(doc.fileType);
 
@@ -255,12 +299,13 @@ export default function DocumentViewer({ doc, onClose }: Props) {
             </View>
           )}
 
-          {showPdfNative && (
+          {showPdf && <ZoomablePdf uri={doc.uri} />}
+
+          {showPdfWeb && (
             <WebView
               source={{ uri: doc.uri }}
               style={styles.webView}
-              originWhitelist={["file://"]}
-              allowFileAccess
+              originWhitelist={["*"]}
               scalesPageToFit
               startInLoadingState
               renderLoading={() => (
@@ -270,20 +315,6 @@ export default function DocumentViewer({ doc, onClose }: Props) {
                 </View>
               )}
             />
-          )}
-
-          {showPdfAndroidFallback && (
-            <View style={styles.unsupportedContainer}>
-              <Ionicons name="document-text-outline" size={64} color="#666" />
-              <Text style={styles.unsupportedTitle}>PDF document</Text>
-              <Text style={styles.unsupportedSub}>
-                Tap below to open this PDF in your preferred viewer app.
-              </Text>
-              <TouchableOpacity style={styles.shareBtn} onPress={handleShare}>
-                <Ionicons name="open-outline" size={18} color="#fff" />
-                <Text style={styles.shareBtnText}>Open in external app</Text>
-              </TouchableOpacity>
-            </View>
           )}
 
           {showUnsupported && (
@@ -340,6 +371,16 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#111",
   },
+  pdfWrapper: {
+    flex: 1,
+    backgroundColor: "#fff",
+  },
+  pdf: {
+    flex: 1,
+    width: SCREEN_WIDTH,
+    height: SCREEN_HEIGHT,
+    backgroundColor: "#fff",
+  },
   zoomContainer: {
     flex: 1,
     alignItems: "center",
@@ -357,6 +398,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: "Inter_400Regular",
     color: "rgba(255,255,255,0.45)",
+  },
+  zoomHintDark: {
+    position: "absolute",
+    bottom: 16,
+    alignSelf: "center",
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    color: "rgba(0,0,0,0.35)",
   },
   webView: {
     flex: 1,
