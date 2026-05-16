@@ -670,8 +670,9 @@ function ReferredPrescriptionsTab({ userId, patientName, patientAge }: {
 
           return (
             <View key={rx.id} style={s.card}>
-              <TouchableOpacity activeOpacity={0.8} onPress={() => setExpanded(isOpen ? null : rx.id)} style={{ padding: 14 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+              {/* ── Tappable header — always visible ── */}
+              <TouchableOpacity activeOpacity={0.8} onPress={() => setExpanded(isOpen ? null : rx.id)} style={{ padding: 14, paddingBottom: 10 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
                   <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flex: 1 }}>
                     {rx.consultationType || "Prescription"}
                   </Text>
@@ -685,13 +686,61 @@ function ReferredPrescriptionsTab({ userId, patientName, patientAge }: {
                 <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
                   {(() => { try { return format(parseISO(rx.createdAt), "d MMM yyyy, h:mm a"); } catch { return ""; } })()}
                 </Text>
-                {rx.chiefComplaint && !isOpen ? (
-                  <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 4 }} numberOfLines={1}>
+                {rx.chiefComplaint ? (
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 3 }} numberOfLines={1}>
                     {rx.chiefComplaint}
                   </Text>
                 ) : null}
               </TouchableOpacity>
 
+              {/* ── Action buttons — always visible for submitted/approved/draft ── */}
+              {(rx.status === "submitted" || rx.status === "approved") && (
+                <View style={[rxStyles.rxCardFooter, { marginHorizontal: 14, marginBottom: 12 }]}>
+                  <TouchableOpacity
+                    style={rxStyles.rxFooterBtn}
+                    onPress={() => handleViewPdf(rx)}
+                    disabled={!!viewingPdfId}
+                    activeOpacity={0.75}
+                  >
+                    {viewingPdfId === rx.id
+                      ? <ActivityIndicator size={13} color={Colors.primary} />
+                      : <Ionicons name="eye-outline" size={13} color={Colors.primary} />}
+                    <Text style={rxStyles.rxFooterBtnText}>{viewingPdfId === rx.id ? "Loading…" : "View"}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={rxStyles.rxFooterBtn}
+                    onPress={() => handleDownloadPdf(rx)}
+                    disabled={!!generatingPdfId}
+                    activeOpacity={0.75}
+                  >
+                    {generatingPdfId === rx.id
+                      ? <ActivityIndicator size={13} color={Colors.primary} />
+                      : <Ionicons name="download-outline" size={13} color={Colors.primary} />}
+                    <Text style={rxStyles.rxFooterBtnText}>{generatingPdfId === rx.id ? "Generating…" : "Download"}</Text>
+                  </TouchableOpacity>
+                  {rx.status === "approved" && (
+                    <View style={rxStyles.rxFooterApproved}>
+                      <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
+                      <Text style={rxStyles.rxFooterApprovedText}>Approved</Text>
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {rx.status === "draft" && (
+                <View style={[rxStyles.rxCardFooter, { marginHorizontal: 14, marginBottom: 12 }]}>
+                  <TouchableOpacity
+                    style={rxStyles.rxFooterBtn}
+                    onPress={() => { setEditRx(rx); setExpanded(null); setModalVisible(true); }}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="create-outline" size={13} color={Colors.primary} />
+                    <Text style={rxStyles.rxFooterBtnText}>Edit Draft</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {/* ── Expanded detail section ── */}
               {isOpen && (
                 <View style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
                   <View style={{ height: 1, backgroundColor: "#F0F0F0", marginBottom: 12 }} />
@@ -709,9 +758,9 @@ function ReferredPrescriptionsTab({ userId, patientName, patientAge }: {
                         <View key={i} style={{ backgroundColor: "#F8F9FA", borderRadius: 10, padding: 10, marginBottom: 6 }}>
                           <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 2 }}>{m.name || "—"}</Text>
                           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
-                            {m.dose       ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>Dose: {m.dose}</Text> : null}
-                            {m.frequency  ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>Freq: {m.frequency}</Text> : null}
-                            {m.duration   ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>Duration: {m.duration}</Text> : null}
+                            {m.dose        ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>Dose: {m.dose}</Text> : null}
+                            {m.frequency   ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>Freq: {m.frequency}</Text> : null}
+                            {m.duration    ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>Duration: {m.duration}</Text> : null}
                             {m.instructions ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>{m.instructions}</Text> : null}
                           </View>
                         </View>
@@ -727,52 +776,6 @@ function ReferredPrescriptionsTab({ userId, patientName, patientAge }: {
                       <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary }}>Follow-up: {rx.nextFollowUp}</Text>
                     </View>
                   ) : null}
-
-                  {(rx.status === "submitted" || rx.status === "approved") && (
-                    <View style={[rxStyles.rxCardFooter, { marginTop: 14 }]}>
-                      <TouchableOpacity
-                        style={rxStyles.rxFooterBtn}
-                        onPress={() => handleViewPdf(rx)}
-                        disabled={viewingPdfId === rx.id}
-                        activeOpacity={0.75}
-                      >
-                        {viewingPdfId === rx.id
-                          ? <ActivityIndicator size={13} color={Colors.primary} />
-                          : <Ionicons name="eye-outline" size={13} color={Colors.primary} />}
-                        <Text style={rxStyles.rxFooterBtnText}>{viewingPdfId === rx.id ? "Loading…" : "View"}</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={rxStyles.rxFooterBtn}
-                        onPress={() => handleDownloadPdf(rx)}
-                        disabled={generatingPdfId === rx.id}
-                        activeOpacity={0.75}
-                      >
-                        {generatingPdfId === rx.id
-                          ? <ActivityIndicator size={13} color={Colors.primary} />
-                          : <Ionicons name="download-outline" size={13} color={Colors.primary} />}
-                        <Text style={rxStyles.rxFooterBtnText}>{generatingPdfId === rx.id ? "Generating…" : "Download"}</Text>
-                      </TouchableOpacity>
-                      {rx.status === "approved" && (
-                        <View style={rxStyles.rxFooterApproved}>
-                          <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
-                          <Text style={rxStyles.rxFooterApprovedText}>Approved</Text>
-                        </View>
-                      )}
-                    </View>
-                  )}
-
-                  {rx.status === "draft" && (
-                    <View style={[rxStyles.rxCardFooter, { marginTop: 14 }]}>
-                      <TouchableOpacity
-                        style={rxStyles.rxFooterBtn}
-                        onPress={() => { setEditRx(rx); setExpanded(null); setModalVisible(true); }}
-                        activeOpacity={0.75}
-                      >
-                        <Ionicons name="create-outline" size={13} color={Colors.primary} />
-                        <Text style={rxStyles.rxFooterBtnText}>Edit Draft</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
                 </View>
               )}
             </View>
