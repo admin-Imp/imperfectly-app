@@ -5131,6 +5131,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
           storage.getPatientReferrals(userId),
           storage.getAllDoctors(),
         ]);
+        // Exclude synthetic-email placeholder accounts from the referral dropdown
+        // so admins never accidentally refer to a duplicate/test doctor record.
+        const SYNTHETIC_DOMAIN = "no-email.imperfectly.local";
+        allDoctors = allDoctors.filter(
+          (d: any) => !d.email?.toLowerCase().endsWith("@" + SYNTHETIC_DOMAIN)
+        );
       }
 
       res.json({ profile, moods, journals, assessments, appointments, homework, prescriptions: prescriptionRows, referrals, allDoctors });
