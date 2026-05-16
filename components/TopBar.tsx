@@ -3,8 +3,10 @@ import { View, Text, Image, StyleSheet, TouchableOpacity, Platform } from "react
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
 import Colors from "@/constants/colors";
 import { usePrescriptionBadge } from "@/hooks/usePrescriptionBadge";
+import { apiRequest } from "@/lib/query-client";
 
 const logoImage = require("@/assets/logo.png");
 
@@ -20,6 +22,18 @@ export default function TopBar({ title, showBack, onBack }: TopBarProps) {
   const topInset = Platform.OS === "web" ? 0 : insets.top;
   const unreadRxCount = usePrescriptionBadge();
 
+  const { data: dmData } = useQuery<{ unread: number }>({
+    queryKey: ["/api/dm/unread"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", "/api/dm/conversations");
+      const list: any[] = await res.json();
+      const unread = list.reduce((sum: number, c: any) => sum + (c.unreadCount ?? 0), 0);
+      return { unread };
+    },
+    refetchInterval: 20_000,
+  });
+  const unreadDmCount = dmData?.unread ?? 0;
+
   return (
     <View style={[styles.wrapper, { paddingTop: topInset }]}>
       <View style={styles.topBar}>
@@ -34,6 +48,21 @@ export default function TopBar({ title, showBack, onBack }: TopBarProps) {
           <Text style={styles.logoText}>{title || "Imperfectly"}</Text>
         </View>
         <View style={styles.topBarRight}>
+          {/* Chat button */}
+          <TouchableOpacity
+            style={styles.notifBtn}
+            onPress={() => router.push("/(tabs)/messages" as any)}
+          >
+            <Ionicons name="chatbubbles-outline" size={22} color={Colors.primary} />
+            {unreadDmCount > 0 && (
+              <View style={styles.notifBadge}>
+                <Text style={styles.notifBadgeText}>
+                  {unreadDmCount > 99 ? "99+" : unreadDmCount}
+                </Text>
+              </View>
+            )}
+          </TouchableOpacity>
+          {/* Prescription / notification bell */}
           <TouchableOpacity style={styles.notifBtn} onPress={() => router.push("/(tabs)/prescriptions" as any)}>
             <Ionicons name="notifications-outline" size={22} color={Colors.primary} />
             {unreadRxCount > 0 && (
