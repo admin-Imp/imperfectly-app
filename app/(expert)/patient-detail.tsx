@@ -23,7 +23,7 @@ import AssignHomeworkModal from "./AssignHomeworkModal";
 import { getAuthToken } from "@/lib/auth-token";
 import DocumentViewer, { type ViewerDoc } from "@/components/DocumentViewer";
 
-const TABS = ["Personal Details", "Appointments", "MH History", "Medical History", "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents", "Package"] as const;
+const TABS = ["Personal Details", "Appointments", "MH History", "Medical History", "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents"] as const;
 type Tab = typeof TABS[number];
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -1673,10 +1673,6 @@ export default function PatientDetail() {
           <DocumentsTab patient={patient} />
         )}
 
-        {/* Package */}
-        {activeTab === "Package" && (
-          <ExpertPackageTab patient={patient} />
-        )}
 
         <View style={{ height: 48 }} />
       </ScrollView>
