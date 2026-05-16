@@ -281,6 +281,31 @@ export default function HomeScreen() {
           </LinearGradient>
         </TouchableOpacity>
 
+        {/* ---------- Our Packages CTA ---------- */}
+        <TouchableOpacity
+          activeOpacity={0.9}
+          onPress={() => router.push("/packages" as any)}
+          style={styles.ctaShadow}
+        >
+          <LinearGradient
+            colors={["#F59E0B", "#D97706", "#B45309"] as any}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.ctaCard}
+          >
+            <View style={styles.ctaIconWrap}>
+              <Ionicons name="cube" size={24} color="#fff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.ctaTitle}>Our Packages</Text>
+              <Text style={styles.ctaSub}>Bundled plans for ongoing care & support.</Text>
+            </View>
+            <View style={styles.ctaChevron}>
+              <Ionicons name="chevron-forward" size={18} color="#fff" />
+            </View>
+          </LinearGradient>
+        </TouchableOpacity>
+
         {/* ---------- Visit Our Experts CTA ---------- */}
         <TouchableOpacity
           activeOpacity={0.9}
