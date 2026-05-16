@@ -171,11 +171,19 @@ export default function HomeScreen() {
           <Text style={styles.greetingText}>Hello, {firstName}</Text>
         </View>
 
-        <View style={styles.quoteCard}>
-          <Ionicons name="chatbubble-ellipses-outline" size={28} color={Colors.primary} style={styles.quoteIcon} />
-          <Text style={styles.quoteText}>"Progress is not linear, and that's okay."</Text>
-          <Text style={styles.quoteSub}>Stay kind to yourself today.</Text>
-        </View>
+        <LinearGradient
+          colors={["#FFF4EE", "#FFF9F5", "#FFFFFF"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.quoteCard}
+        >
+          <Text style={styles.quoteDecor}>"</Text>
+          <Text style={styles.quoteText}>Progress is not linear, and that's okay.</Text>
+          <View style={styles.quoteFooter}>
+            <View style={styles.quoteLine} />
+            <Text style={styles.quoteSub}>Stay kind to yourself today</Text>
+          </View>
+        </LinearGradient>
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Upcoming Appointments</Text>
@@ -611,10 +619,24 @@ const styles = StyleSheet.create({
   scrollContent: { padding: 20, paddingBottom: 40 },
   greetingSection: { marginBottom: 16, marginTop: 8 },
   greetingText: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  quoteCard: { backgroundColor: "#fff", borderRadius: 20, padding: 24, marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  quoteIcon: { marginBottom: 10 },
-  quoteText: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary, lineHeight: 28, marginBottom: 8 },
-  quoteSub: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  quoteCard: {
+    borderRadius: 20, paddingHorizontal: 22, paddingTop: 14, paddingBottom: 20,
+    marginBottom: 16, borderWidth: 1, borderColor: "#FFE8D6",
+    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.1, shadowRadius: 10, elevation: 2,
+    overflow: "hidden",
+  },
+  quoteDecor: {
+    fontSize: 72, fontFamily: "Inter_700Bold", color: Colors.primary,
+    opacity: 0.15, lineHeight: 68, marginBottom: -10,
+  },
+  quoteText: {
+    fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary,
+    lineHeight: 26, marginBottom: 14,
+  },
+  quoteFooter: { flexDirection: "row", alignItems: "center", gap: 10 },
+  quoteLine: { width: 28, height: 2, borderRadius: 1, backgroundColor: Colors.primary },
+  quoteSub: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   feelingCard: { borderRadius: 20, paddingHorizontal: 20, paddingVertical: 22, marginBottom: 16 },
   feelingCardOverlay: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: 20, overflow: "hidden" },
   feelingCircle1: { position: "absolute", top: -30, right: -20, width: 120, height: 120, borderRadius: 60, backgroundColor: "rgba(255,255,255,0.12)" },
