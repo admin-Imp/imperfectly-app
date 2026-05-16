@@ -1099,7 +1099,24 @@ export default function PatientDetail() {
             <Ionicons name="chevron-back" size={22} color="#fff" />
           </TouchableOpacity>
           <Text style={s.heroTitle}>Patient Profile</Text>
-          <View style={s.iconBtn} />
+          {patient?.linkedUserId ? (
+            <TouchableOpacity
+              style={s.heroMsgBtn}
+              hitSlop={{ top:10,bottom:10,left:10,right:10 }}
+              onPress={async () => {
+                try {
+                  const res = await apiRequest("POST", "/api/dm/conversations/start", { patientUserId: patient.linkedUserId });
+                  if (!res.ok) { const b = await res.json().catch(() => ({})); Alert.alert("Error", (b as any).error || "Cannot open chat"); return; }
+                  const conv = await res.json();
+                  router.push({ pathname: "/dm/[id]", params: { id: String(conv.id), name: patient.name } });
+                } catch (e: any) { Alert.alert("Error", e.message); }
+              }}
+            >
+              <Ionicons name="chatbubble-ellipses" size={20} color={Colors.primary} />
+            </TouchableOpacity>
+          ) : (
+            <View style={s.iconBtn} />
+          )}
         </View>
 
         {/* Avatar + info — 2-column row */}
@@ -1153,25 +1170,6 @@ export default function PatientDetail() {
               <Ionicons name="chevron-forward" size={16} color={Colors.primary} style={{ marginLeft: "auto" }} />
             </TouchableOpacity>
 
-            {/* Message button — only shown when patient has a registered account */}
-            {patient.linkedUserId ? (
-              <TouchableOpacity
-                style={[s.editRowBtn, { borderColor: Colors.primary + "33" }]}
-                onPress={async () => {
-                  try {
-                    const res = await apiRequest("POST", "/api/dm/conversations/start", { patientUserId: patient.linkedUserId });
-                    if (!res.ok) { const b = await res.json().catch(() => ({})); Alert.alert("Error", (b as any).error || "Cannot open chat"); return; }
-                    const conv = await res.json();
-                    router.push({ pathname: "/dm/[id]", params: { id: String(conv.id), name: patient.name } });
-                  } catch (e: any) { Alert.alert("Error", e.message); }
-                }}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="chatbubble-ellipses-outline" size={16} color={Colors.primary} />
-                <Text style={s.editRowBtnText}>Message Patient</Text>
-                <Ionicons name="chevron-forward" size={16} color={Colors.primary} style={{ marginLeft: "auto" }} />
-              </TouchableOpacity>
-            ) : null}
 
             {/* Profile photo */}
             {patient.profilePhoto ? (
@@ -5572,6 +5570,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6,
   },
   iconBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+  heroMsgBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
   heroTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff" },
   heroBody: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingTop: 10, paddingBottom: 6, gap: 16 },
   avatar: { width: 80, height: 80, borderRadius: 40, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "rgba(255,255,255,0.4)" },
