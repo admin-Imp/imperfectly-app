@@ -5260,6 +5260,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Always expose privatePatientId in profile so the admin panel can use it for package ops
       if (privatePatientId) (profile as any).privatePatientId = privatePatientId;
 
+      // Assigned team — primary doctor + active referral doctors
+      let assignedTeam: any[] = [];
+      if (privatePatientId) {
+        const teamRes = await db.execute(drizzleSql`
+          SELECT d.id, d.name, d.specialization, d.photo_url, 'primary' as role
+          FROM expert_private_patients epp
+          JOIN doctors d ON d.id = epp.doctor_id
+          WHERE epp.id = ${privatePatientId} AND epp.doctor_id IS NOT NULL
+          UNION ALL
+          SELECT d.id, d.name, d.specialization, d.photo_url, 'referred' as role
+          FROM patient_referrals pr
+          JOIN doctors d ON d.id = pr.doctor_id
+          WHERE pr.patient_user_id = ${userId || ''} AND pr.status = 'active'
+        `);
+        assignedTeam = (teamRes as any).rows ?? [];
+      } else if (userId) {
+        const teamRes = await db.execute(drizzleSql`
+          SELECT d.id, d.name, d.specialization, d.photo_url, 'referred' as role
+          FROM patient_referrals pr
+          JOIN doctors d ON d.id = pr.doctor_id
+          WHERE pr.patient_user_id = ${userId} AND pr.status = 'active'
+        `);
+        assignedTeam = (teamRes as any).rows ?? [];
+      }
+
       // Package assignments — works for both expert-registered and self-registered patients (when a linked private patient record exists)
       let packageAssignments: any[] = [];
       let availablePackages: any[] = [];
@@ -5298,7 +5323,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         packageAssignments = (pkgRes as any).rows ?? [];
       }
 
-      res.json({ profile, moods, journals, assessments, appointments, homework, prescriptions: prescriptionRows, referrals, allDoctors, packageAssignments, availablePackages });
+      res.json({ profile, moods, journals, assessments, appointments, homework, prescriptions: prescriptionRows, referrals, allDoctors, packageAssignments, availablePackages, assignedTeam });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
