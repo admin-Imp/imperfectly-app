@@ -327,31 +327,6 @@ export default function HomeScreen() {
           </LinearGradient>
         </TouchableOpacity>
 
-        {/* ---------- Our Packages CTA ---------- */}
-        <TouchableOpacity
-          activeOpacity={0.9}
-          onPress={() => router.push("/packages" as any)}
-          style={styles.ctaShadow}
-        >
-          <LinearGradient
-            colors={["#F59E0B", "#D97706", "#B45309"] as any}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.ctaCard}
-          >
-            <View style={styles.ctaIconWrap}>
-              <Ionicons name="cube" size={24} color="#fff" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.ctaTitle}>Our Packages</Text>
-              <Text style={styles.ctaSub}>Bundled plans for ongoing care & support.</Text>
-            </View>
-            <View style={styles.ctaChevron}>
-              <Ionicons name="chevron-forward" size={18} color="#fff" />
-            </View>
-          </LinearGradient>
-        </TouchableOpacity>
-
         {/* ---------- Visit Our Experts CTA ---------- */}
         <TouchableOpacity
           activeOpacity={0.9}
@@ -499,61 +474,6 @@ export default function HomeScreen() {
         )}
         </>)}
 
-        {/* ---------- Packages (hidden on home per request — kept for easy re-enable) ---------- */}
-        {false && (<>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Packages</Text>
-          <TouchableOpacity onPress={() => router.push("/(tabs)/music" as any)}>
-            <Text style={styles.seeAll}>View More  <Ionicons name="chevron-forward" size={13} color={Colors.primary} /></Text>
-          </TouchableOpacity>
-        </View>
-        {previewPackages.length > 0 ? (
-          <FlatList
-            data={previewPackages}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyExtractor={(item: any, idx: number) => `pkg-${item?.pkg?.id ?? idx}`}
-            contentContainerStyle={styles.catList}
-            renderItem={({ item, index }: { item: any; index: number }) => {
-              const pkg = item.pkg ?? item;
-              const doctor = item.doctor;
-              return (
-                <TouchableOpacity
-                  style={styles.svcCard}
-                  onPress={() => router.push({ pathname: "/packages/[id]", params: { id: pkg.id } } as any)}
-                  activeOpacity={0.85}
-                >
-                  <LinearGradient
-                    colors={PKG_GRADIENTS[index % PKG_GRADIENTS.length] as any}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.svcHeader}
-                  >
-                    <Ionicons name="gift-outline" size={26} color="rgba(255,255,255,0.95)" />
-                    {pkg.fee ? (
-                      <View style={styles.svcPricePill}>
-                        <Text style={styles.svcPriceText}>₹{pkg.fee}</Text>
-                      </View>
-                    ) : null}
-                  </LinearGradient>
-                  <View style={styles.svcBody}>
-                    <Text style={styles.svcTitle} numberOfLines={2}>{pkg.name ?? pkg.title ?? "Package"}</Text>
-                    {doctor ? (
-                      <Text style={styles.svcDoctor} numberOfLines={1}>by {expertDisplayLabel(doctor)}</Text>
-                    ) : pkg.sessionCount ? (
-                      <Text style={styles.svcDoctor} numberOfLines={1}>{pkg.sessionCount} sessions</Text>
-                    ) : null}
-                  </View>
-                </TouchableOpacity>
-              );
-            }}
-          />
-        ) : (
-          <View style={styles.emptyMini}>
-            <Text style={styles.emptyMiniText}>No packages available right now</Text>
-          </View>
-        )}
-        </>)}
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Calm Music</Text>
