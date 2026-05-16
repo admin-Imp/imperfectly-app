@@ -5266,30 +5266,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const avRes = await db.execute(drizzleSql`SELECT id, name FROM admin_packages WHERE is_active = true OR is_active IS NULL ORDER BY name`);
       availablePackages = (avRes as any).rows ?? [];
       if (privatePatientId) {
+        // Single query: assignments + all their phases via JSON aggregation
         const pkgRes = await db.execute(drizzleSql`
-          SELECT ppa.id, ppa.package_id, ppa.created_at, ap.name, ap.description
+          SELECT
+            ppa.id,
+            ppa.package_id,
+            ppa.created_at,
+            ap.name,
+            ap.description,
+            COALESCE(
+              json_agg(
+                json_build_object(
+                  'id', aph.id,
+                  'name', aph.name,
+                  'description', aph.description,
+                  'sort_order', aph.sort_order,
+                  'is_active', COALESCE(ps.is_active, true),
+                  'is_locked', COALESCE(ps.is_locked, false)
+                ) ORDER BY aph.sort_order
+              ) FILTER (WHERE aph.id IS NOT NULL),
+              '[]'::json
+            ) as phases
           FROM patient_package_assignments ppa
           JOIN admin_packages ap ON ap.id = ppa.package_id
+          LEFT JOIN admin_package_phases aph ON aph.package_id = ppa.package_id
+          LEFT JOIN patient_package_phase_settings ps ON ps.phase_id = aph.id AND ps.assignment_id = ppa.id
           WHERE ppa.patient_id = ${privatePatientId}
+          GROUP BY ppa.id, ppa.package_id, ppa.created_at, ap.name, ap.description
           ORDER BY ppa.created_at DESC
         `);
-        const assignments = (pkgRes as any).rows ?? [];
-        // Fetch phases for each assignment
-        for (const a of assignments) {
-          const pkgId = Number(a.package_id);
-          const asgId = Number(a.id);
-          const phaseRes = await db.execute(drizzleSql`
-            SELECT aph.id, aph.name, aph.description, aph.sort_order,
-                   COALESCE(ps.is_active, true) as is_active,
-                   COALESCE(ps.is_locked, false) as is_locked
-            FROM admin_package_phases aph
-            LEFT JOIN patient_package_phase_settings ps ON ps.phase_id = aph.id AND ps.assignment_id = ${asgId}
-            WHERE aph.package_id = ${pkgId}
-            ORDER BY aph.sort_order
-          `);
-          a.phases = (phaseRes as any).rows ?? [];
-        }
-        packageAssignments = assignments;
+        packageAssignments = (pkgRes as any).rows ?? [];
       }
 
       res.json({ profile, moods, journals, assessments, appointments, homework, prescriptions: prescriptionRows, referrals, allDoctors, packageAssignments, availablePackages });
