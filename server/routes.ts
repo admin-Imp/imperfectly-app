@@ -5260,56 +5260,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Always expose privatePatientId in profile so the admin panel can use it for package ops
       if (privatePatientId) (profile as any).privatePatientId = privatePatientId;
 
-      // Assigned team — primary doctor + active referral doctors
-      let assignedTeam: any[] = [];
-      if (privatePatientId) {
-        const teamRes = await db.execute(drizzleSql`
-          SELECT d.id, d.name, d.specialization, d.photo_url, 'primary' as role
-          FROM expert_private_patients epp
-          JOIN doctors d ON d.id = epp.doctor_id
-          WHERE epp.id = ${privatePatientId} AND epp.doctor_id IS NOT NULL
-          UNION ALL
-          SELECT d.id, d.name, d.specialization, d.photo_url, 'referred' as role
-          FROM patient_referrals pr
-          JOIN doctors d ON d.id = pr.doctor_id
-          WHERE pr.patient_user_id = ${userId || ''} AND pr.status = 'active'
-        `);
-        assignedTeam = (teamRes as any).rows ?? [];
-      } else if (userId) {
-        const teamRes = await db.execute(drizzleSql`
-          SELECT d.id, d.name, d.specialization, d.photo_url, 'referred' as role
-          FROM patient_referrals pr
-          JOIN doctors d ON d.id = pr.doctor_id
-          WHERE pr.patient_user_id = ${userId} AND pr.status = 'active'
-        `);
-        assignedTeam = (teamRes as any).rows ?? [];
+      res.json({ profile, moods, journals, assessments, appointments, homework, prescriptions: prescriptionRows, referrals, allDoctors });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // ── Dedicated packages tab endpoint (fast, lazy-loaded) ──────────────────────
+  app.get("/api/admin/patients/:id/packages-tab", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const rawId = req.params.id;
+      const source = (req.query.source as string) || "expert";
+      let privatePatientId: number | null = null;
+      let userId: string | null = null;
+
+      if (source === "expert") {
+        privatePatientId = parseInt(rawId, 10);
+        if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid id" });
+        const r = await db.execute(drizzleSql`SELECT linked_user_id, doctor_id FROM expert_private_patients WHERE id = ${privatePatientId} LIMIT 1`);
+        const row = (r as any).rows?.[0];
+        userId = row?.linked_user_id ?? null;
+      } else {
+        userId = rawId;
+        const r = await db.execute(drizzleSql`SELECT id FROM expert_private_patients WHERE linked_user_id = ${userId} LIMIT 1`);
+        const row = (r as any).rows?.[0];
+        if (row) privatePatientId = row.id;
       }
 
-      // Package assignments — works for both expert-registered and self-registered patients (when a linked private patient record exists)
+      const [avRes] = await Promise.all([
+        db.execute(drizzleSql`SELECT id, name FROM admin_packages WHERE is_active = true OR is_active IS NULL ORDER BY name`),
+      ]);
+      const availablePackages = (avRes as any).rows ?? [];
+
       let packageAssignments: any[] = [];
-      let availablePackages: any[] = [];
-      const avRes = await db.execute(drizzleSql`SELECT id, name FROM admin_packages WHERE is_active = true OR is_active IS NULL ORDER BY name`);
-      availablePackages = (avRes as any).rows ?? [];
       if (privatePatientId) {
-        // Single query: assignments + all their phases via JSON aggregation
         const pkgRes = await db.execute(drizzleSql`
-          SELECT
-            ppa.id,
-            ppa.package_id,
-            ppa.created_at,
-            ap.name,
-            ap.description,
+          SELECT ppa.id, ppa.package_id, ppa.created_at, ap.name, ap.description,
             COALESCE(
-              json_agg(
-                json_build_object(
-                  'id', aph.id,
-                  'name', aph.name,
-                  'description', aph.description,
-                  'sort_order', aph.sort_order,
-                  'is_active', COALESCE(ps.is_active, true),
-                  'is_locked', COALESCE(ps.is_locked, false)
-                ) ORDER BY aph.sort_order
-              ) FILTER (WHERE aph.id IS NOT NULL),
+              json_agg(json_build_object(
+                'id', aph.id, 'name', aph.name, 'description', aph.description,
+                'sort_order', aph.sort_order,
+                'is_active', COALESCE(ps.is_active, true),
+                'is_locked', COALESCE(ps.is_locked, false)
+              ) ORDER BY aph.sort_order) FILTER (WHERE aph.id IS NOT NULL),
               '[]'::json
             ) as phases
           FROM patient_package_assignments ppa
@@ -5323,7 +5316,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
         packageAssignments = (pkgRes as any).rows ?? [];
       }
 
-      res.json({ profile, moods, journals, assessments, appointments, homework, prescriptions: prescriptionRows, referrals, allDoctors, packageAssignments, availablePackages, assignedTeam });
+      // Assigned team
+      let assignedTeam: any[] = [];
+      if (privatePatientId) {
+        const teamRes = await db.execute(drizzleSql`
+          SELECT d.id, d.name, d.expert_type as specialization, d.photo_url, 'primary' as role
+          FROM expert_private_patients epp JOIN doctors d ON d.id = epp.doctor_id
+          WHERE epp.id = ${privatePatientId} AND epp.doctor_id IS NOT NULL
+          UNION ALL
+          SELECT d.id, d.name, d.expert_type as specialization, d.photo_url, 'referred' as role
+          FROM patient_referrals pr JOIN doctors d ON d.id = pr.doctor_id
+          WHERE pr.patient_user_id = ${userId || ''} AND pr.status = 'active'
+        `);
+        assignedTeam = (teamRes as any).rows ?? [];
+      } else if (userId) {
+        const teamRes = await db.execute(drizzleSql`
+          SELECT d.id, d.name, d.expert_type as specialization, d.photo_url, 'referred' as role
+          FROM patient_referrals pr JOIN doctors d ON d.id = pr.doctor_id
+          WHERE pr.patient_user_id = ${userId} AND pr.status = 'active'
+        `);
+        assignedTeam = (teamRes as any).rows ?? [];
+      }
+
+      res.json({ packageAssignments, availablePackages, assignedTeam, privatePatientId });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

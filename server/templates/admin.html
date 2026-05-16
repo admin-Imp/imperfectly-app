@@ -3670,7 +3670,8 @@ document.getElementById('modal').addEventListener('click', e => { if (e.target =
 document.getElementById('admin-pass').addEventListener('keydown', e => { if (e.key === 'Enter') adminLogin(); });
 
 // ── Patient Detail Panel ─────────────────────────────────────────────────────
-let _ptData   = null;
+let _ptData         = null;
+let _ptPackagesData = null;
 let _ptTab    = 'overview';
 let _ptId     = null;
 let _ptSource = null;
@@ -3679,11 +3680,15 @@ let _ptPollTimer = null;
 async function _fetchPatientData(id, source) {
   return apiFetch(`${API}/patients/${encodeURIComponent(id)}/data?source=${source}`);
 }
+async function _fetchPackagesTabData(id, source) {
+  return apiFetch(`${API}/patients/${encodeURIComponent(id)}/packages-tab?source=${source}`);
+}
 
 async function openPatientDetail(id, source, name) {
   // Stop any existing poll
   clearInterval(_ptPollTimer);
-  _ptData   = null;
+  _ptData         = null;
+  _ptPackagesData = null;
   _ptTab    = 'overview';
   _ptId     = id;
   _ptSource = source;
@@ -3714,12 +3719,21 @@ async function openPatientDetail(id, source, name) {
 
 async function silentRefreshPatientPanel() {
   if (!_ptId) return;
-  const data = await _fetchPatientData(_ptId, _ptSource);
-  if (!data) return; // keep showing stale data on network hiccup
-  _ptData = data;
-  const p = _ptData.profile;
-  document.getElementById('pp-sub').textContent = [p.email, p.phone].filter(Boolean).join(' · ') || _ptSource;
-  // Preserve scroll position
+  if (_ptTab === 'packages') {
+    // Refresh only packages data when on packages tab
+    const pkgData = await _fetchPackagesTabData(_ptId, _ptSource);
+    if (!pkgData) return;
+    _ptPackagesData = pkgData;
+    // Also keep profile fresh
+    const data = await _fetchPatientData(_ptId, _ptSource);
+    if (data) { _ptData = data; }
+  } else {
+    const data = await _fetchPatientData(_ptId, _ptSource);
+    if (!data) return;
+    _ptData = data;
+    const p = _ptData.profile;
+    document.getElementById('pp-sub').textContent = [p.email, p.phone].filter(Boolean).join(' · ') || _ptSource;
+  }
   const body = document.getElementById('patient-panel-body');
   const scrollTop = body.scrollTop;
   renderPtTab(_ptTab);
@@ -3744,24 +3758,31 @@ function closePatientPanel() {
   document.getElementById('pp-live-dot').style.display = 'none';
 }
 
-function ptTab(name, el) {
+async function ptTab(name, el) {
   _ptTab = name;
   document.querySelectorAll('.pt-tab').forEach(t => t.classList.remove('active'));
   el.classList.add('active');
+  if (name === 'packages') {
+    const body = document.getElementById('patient-panel-body');
+    if (!_ptPackagesData) {
+      body.innerHTML = '<div class="pt-empty" style="display:flex;align-items:center;gap:8px"><span style="display:inline-block;width:16px;height:16px;border:2px solid #FF6B22;border-top-color:transparent;border-radius:50%;animation:spin 0.7s linear infinite"></span> Loading packages…</div>';
+      _ptPackagesData = await _fetchPackagesTabData(_ptId, _ptSource);
+    }
+  }
   renderPtTab(name);
 }
 
 function renderPtTab(name) {
   const body = document.getElementById('patient-panel-body');
   if (!_ptData) return;
-  if (name === 'overview')      body.innerHTML = renderPtOverview();
-  else if (name === 'moods')    body.innerHTML = renderPtMoods();
-  else if (name === 'journals') body.innerHTML = renderPtJournals();
+  if (name === 'overview')         body.innerHTML = renderPtOverview();
+  else if (name === 'moods')       body.innerHTML = renderPtMoods();
+  else if (name === 'journals')    body.innerHTML = renderPtJournals();
   else if (name === 'assessments') body.innerHTML = renderPtAssessments();
-  else if (name === 'appointments') body.innerHTML = renderPtAppointments();
-  else if (name === 'homework') body.innerHTML = renderPtHomework();
+  else if (name === 'appointments')body.innerHTML = renderPtAppointments();
+  else if (name === 'homework')    body.innerHTML = renderPtHomework();
   else if (name === 'prescriptions') body.innerHTML = renderPtPrescriptions();
-  else if (name === 'packages')     body.innerHTML = renderPtPackages();
+  else if (name === 'packages')    body.innerHTML = _ptPackagesData ? renderPtPackages() : body.innerHTML;
 }
 
 function ptFmt(dt) {
@@ -3917,10 +3938,11 @@ function renderPtPrescriptions() {
   }).join('');
 }
 function renderPtPackages() {
-  const assignments = _ptData.packageAssignments || [];
-  const available   = _ptData.availablePackages  || [];
+  const pkd = _ptPackagesData || {};
+  const assignments = pkd.packageAssignments || [];
+  const available   = pkd.availablePackages  || [];
   const profile     = _ptData.profile;
-  const privatePatientId = profile.privatePatientId || (profile.source === 'expert' ? profile.id : null);
+  const privatePatientId = pkd.privatePatientId || profile.privatePatientId || (profile.source === 'expert' ? profile.id : null);
   const alreadyIds  = new Set(assignments.map(a => a.packageId || a.package_id));
   const unassigned  = available.filter(p => !alreadyIds.has(p.id));
 
@@ -3996,7 +4018,7 @@ function renderPtPackages() {
 
       <!-- Assigned Team -->
       ${(function() {
-        const team = _ptData.assignedTeam || [];
+        const team = (_ptPackagesData || {}).assignedTeam || [];
         return `
         <div style="margin-top:20px">
           <div style="font-size:14px;font-weight:700;color:#1a1a1a;margin-bottom:12px">Assigned Team (${team.length})</div>
@@ -4031,33 +4053,33 @@ async function confirmAssignPtPackage() {
   if (!packageId) { alert('Please select a package'); return; }
   const profile = _ptData?.profile || {};
   const source = profile.source || 'self';
-  const privatePatientId = profile.privatePatientId || (source === 'expert' ? profile.id : null);
+  const privatePatientId = (_ptPackagesData?.privatePatientId) || profile.privatePatientId || (source === 'expert' ? profile.id : null);
   // For self-registered patients without a private record, the backend will create one automatically
   const urlId = privatePatientId || _ptId;
   const body = { packageId, source, userId: source === 'self' ? _ptId : undefined };
   try {
     const resp = await apiFetch(API+'/patients/'+urlId+'/packages', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
     if (resp?.error) { alert(resp.error); return; }
+    _ptPackagesData = null; // force re-fetch
     await silentRefreshPatientPanel();
-    renderPtTab('packages');
   } catch(e) { alert('Failed to assign package. Please try again.'); }
 }
 
 async function removePtPackage(assignmentId, name) {
   if (!confirm(`Remove package "${name}" from this patient?`)) return;
   const profile = _ptData?.profile || {};
-  const privatePatientId = profile.privatePatientId || (profile.source === 'expert' ? profile.id : null);
+  const privatePatientId = (_ptPackagesData?.privatePatientId) || profile.privatePatientId || (profile.source === 'expert' ? profile.id : null);
   if (!privatePatientId) { alert('Cannot remove: no linked patient record found.'); return; }
   try {
     await apiFetch(API+'/patients/'+privatePatientId+'/packages/'+assignmentId, { method:'DELETE' });
+    _ptPackagesData = null; // force re-fetch
     await silentRefreshPatientPanel();
-    renderPtTab('packages');
   } catch(e) { alert('Failed to remove package. Please try again.'); }
 }
 
 async function togglePtPhase(assignmentId, phaseId, makeActive) {
   const profile = _ptData?.profile || {};
-  const privatePatientId = profile.privatePatientId || (profile.source === 'expert' ? profile.id : null);
+  const privatePatientId = (_ptPackagesData?.privatePatientId) || profile.privatePatientId || (profile.source === 'expert' ? profile.id : null);
   const urlId = privatePatientId || _ptId;
   const url = API+'/patients/'+urlId+'/packages/'+assignmentId+'/phases/'+phaseId;
   try {
@@ -4071,8 +4093,8 @@ async function togglePtPhase(assignmentId, phaseId, makeActive) {
       alert('Error ' + res.status + ': ' + err);
       return;
     }
+    _ptPackagesData = null; // force re-fetch
     await silentRefreshPatientPanel();
-    renderPtTab('packages');
   } catch(e) { alert('Failed to update phase: ' + e.message); }
 }
 
