@@ -16,7 +16,7 @@ import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system";
 import { Asset } from "expo-asset";
 import Colors from "@/constants/colors";
-import { getApiUrl } from "@/lib/query-client";
+import { getApiUrl, apiRequest } from "@/lib/query-client";
 import { apiRequestWithTimeout, BOOKING_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import AppointmentNotesModal, { type ApptNoteMode } from "./AppointmentNotesModal";
 import AssignHomeworkModal from "./AssignHomeworkModal";
