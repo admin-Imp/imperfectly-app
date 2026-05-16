@@ -50,6 +50,7 @@ export default function ExpertMessagesScreen() {
   const webTopInset = Platform.OS === "web" ? 67 : 0;
   const socketRef = useRef<Socket | null>(null);
   const [pickerVisible, setPickerVisible] = useState(false);
+  const [processingId, setProcessingId] = useState<string | null>(null);
 
   const { data: conversations = [], isLoading, refetch } = useQuery<ConvItem[]>({
     queryKey: ["/api/expert/dm/conversations"],
@@ -95,10 +96,12 @@ export default function ExpertMessagesScreen() {
     },
     onSuccess: (conv, patientUserId) => {
       queryClient.invalidateQueries({ queryKey: ["/api/expert/dm/conversations"] });
+      setProcessingId(null);
       setPickerVisible(false);
       const patient = allPatients.find(p => p.linkedUserId === patientUserId);
       router.push({ pathname: "/dm/[id]", params: { id: String(conv.id), name: patient?.name ?? "Patient" } });
     },
+    onError: () => setProcessingId(null),
   });
 
   useEffect(() => {
@@ -225,8 +228,12 @@ export default function ExpertMessagesScreen() {
                 renderItem={({ item }) => (
                   <TouchableOpacity
                     style={styles.pickerRow}
-                    onPress={() => item.linkedUserId && startMutation.mutate(item.linkedUserId)}
-                    disabled={startMutation.isPending || !item.linkedUserId}
+                    onPress={() => {
+                      if (!item.linkedUserId || processingId) return;
+                      setProcessingId(item.linkedUserId);
+                      startMutation.mutate(item.linkedUserId);
+                    }}
+                    disabled={!item.linkedUserId || !!processingId}
                     activeOpacity={0.75}
                   >
                     <View style={styles.pickerAvatar}>
@@ -242,7 +249,7 @@ export default function ExpertMessagesScreen() {
                         <Text style={[styles.pickerType, { color: Colors.textLight }]}>No app account</Text>
                       )}
                     </View>
-                    {startMutation.isPending ? (
+                    {processingId === item.linkedUserId ? (
                       <ActivityIndicator size="small" color={Colors.primary} />
                     ) : (
                       <Ionicons name="chevron-forward" size={18} color={Colors.textLight} />
