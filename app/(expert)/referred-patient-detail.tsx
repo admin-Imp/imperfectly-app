@@ -718,12 +718,6 @@ function ReferredPrescriptionsTab({ userId, patientName, patientAge }: {
                       : <Ionicons name="download-outline" size={13} color={Colors.primary} />}
                     <Text style={rxStyles.rxFooterBtnText}>{generatingPdfId === rx.id ? "Generating…" : "Download"}</Text>
                   </TouchableOpacity>
-                  {rx.status === "approved" && (
-                    <View style={rxStyles.rxFooterApproved}>
-                      <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
-                      <Text style={rxStyles.rxFooterApprovedText}>Approved</Text>
-                    </View>
-                  )}
                 </View>
               )}
 
