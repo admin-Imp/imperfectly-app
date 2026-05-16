@@ -1,14 +1,18 @@
 import React, { useState, useRef, useMemo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Platform, ActivityIndicator,
+  Platform, ActivityIndicator, Alert, TextInput, Modal,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { format, subDays, parseISO, isToday, isTomorrow } from "date-fns";
+import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system";
 import Colors from "@/constants/colors";
+import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
+import { getApiUrl } from "@/lib/query-client";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -745,43 +749,216 @@ function ReferredCaseReportsTab({ userId }: { userId: string }) {
 
 // ── Documents Tab ─────────────────────────────────────────────────────────────
 
+function docFileIcon(fileType: string): any {
+  if (fileType === "application/pdf") return "document-text-outline";
+  if (fileType?.startsWith("image/")) return "image-outline";
+  return "document-outline";
+}
+function docFileLabel(fileType: string): string {
+  if (fileType === "application/pdf") return "PDF";
+  if (fileType === "image/png") return "PNG";
+  if (fileType?.includes("jpeg") || fileType?.includes("jpg")) return "JPEG";
+  return (fileType?.split("/")[1] ?? "FILE").toUpperCase();
+}
+
 function ReferredDocumentsTab({ userId }: { userId: string }) {
+  const qc = useQueryClient();
+  const [uploadVisible, setUploadVisible] = useState(false);
+  const [docTitle, setDocTitle] = useState("");
+  const [pickedFile, setPickedFile] = useState<{ name: string; type: string; base64: string } | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+
+  const queryKey = [`/api/expert/referred-patients/${userId}/documents`];
+
   const { data: docs = [], isLoading } = useQuery<any[]>({
-    queryKey: [`/api/expert/referred-patients/${userId}/documents`],
+    queryKey,
     enabled: !!userId,
   });
 
-  if (isLoading) return <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />;
-  if (!docs.length) {
-    return <EmptyCard icon="folder-outline" title="No documents"
-      desc="No documents have been uploaded for this patient yet." />;
+  async function pickFile() {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ["application/pdf", "image/png", "image/jpeg", "image/jpg"],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      let base64 = "";
+      if (Platform.OS !== "web") {
+        base64 = await FileSystem.readAsStringAsync(asset.uri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+      } else {
+        const resp = await fetch(asset.uri);
+        const blob = await resp.blob();
+        base64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve((reader.result as string).split(",")[1]);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+      }
+      setPickedFile({ name: asset.name, type: asset.mimeType ?? "application/octet-stream", base64 });
+      if (!docTitle) setDocTitle(asset.name.replace(/\.[^.]+$/, ""));
+    } catch (e: any) {
+      Alert.alert("Error", e.message);
+    }
   }
 
-  const fileIcon = (type: string): any => {
-    if (type?.includes("pdf")) return "document-text-outline";
-    if (type?.includes("image")) return "image-outline";
-    return "attach-outline";
-  };
+  async function uploadDoc() {
+    if (!pickedFile || !docTitle.trim()) return;
+    setUploading(true);
+    try {
+      await apiRequestWithTimeout(
+        "POST",
+        new URL(`/api/expert/referred-patients/${userId}/documents`, getApiUrl()).toString(),
+        { title: docTitle.trim(), fileName: pickedFile.name, fileType: pickedFile.type, fileData: pickedFile.base64 }
+      );
+      qc.invalidateQueries({ queryKey });
+      setUploadVisible(false);
+      setDocTitle("");
+      setPickedFile(null);
+    } catch (e: any) {
+      Alert.alert("Upload failed", e.message);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function openDocument(doc: any) {
+    if (downloadingId !== null) return;
+    if (Platform.OS === "web") {
+      setDownloadingId(doc.id);
+      try {
+        const { getAuthToken } = await import("@/lib/auth-token");
+        const token = getAuthToken();
+        const url = new URL(`/api/expert/private-patients/${doc.privatePatientId}/documents/${doc.id}/download`, getApiUrl()).toString();
+        const resp = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" });
+        if (!resp.ok) throw new Error(`${resp.status}`);
+        const blob = await resp.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl; a.download = doc.fileName;
+        document.body.appendChild(a); a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(blobUrl);
+      } catch (e: any) {
+        Alert.alert("Error", e.message ?? "Could not open document.");
+      } finally {
+        setDownloadingId(null);
+      }
+      return;
+    }
+    setDownloadingId(doc.id);
+    try {
+      const { getAuthToken } = await import("@/lib/auth-token");
+      const token = getAuthToken();
+      const url = new URL(`/api/expert/private-patients/${doc.privatePatientId}/documents/${doc.id}/download`, getApiUrl()).toString();
+      const ext = doc.fileName.split(".").pop() ?? "bin";
+      const localPath = `${FileSystem.cacheDirectory}doc_${doc.id}.${ext}`;
+      const { uri } = await FileSystem.downloadAsync(url, localPath, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const Sharing = await import("expo-sharing");
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: doc.fileType, UTI: doc.fileType });
+      } else {
+        Alert.alert("Saved", uri);
+      }
+    } catch (e: any) {
+      Alert.alert("Error", e.message ?? "Could not open document.");
+    } finally {
+      setDownloadingId(null);
+    }
+  }
 
   return (
-    <View style={s.card}>
-      {docs.map((doc: any, i: number) => (
-        <View key={doc.id}>
-          {i > 0 && <View style={s.divider} />}
-          <View style={{ flexDirection: "row", alignItems: "center", paddingVertical: 14, paddingHorizontal: 2, gap: 12 }}>
-            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center" }}>
-              <Ionicons name={fileIcon(doc.fileType)} size={18} color={Colors.primary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary }} numberOfLines={1}>{doc.title}</Text>
-              <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 2 }}>
-                {doc.fileName}  ·  {(() => { try { return format(parseISO(doc.createdAt), "d MMM yyyy"); } catch { return ""; } })()}
-              </Text>
+    <>
+      {/* Header row with Upload button */}
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+        <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary }}>Documents</Text>
+        <TouchableOpacity
+          onPress={() => { setUploadVisible(true); setDocTitle(""); setPickedFile(null); }}
+          style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: Colors.primary, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 }}
+        >
+          <Ionicons name="cloud-upload-outline" size={16} color="#fff" />
+          <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Upload</Text>
+        </TouchableOpacity>
+      </View>
+
+      {isLoading ? (
+        <ActivityIndicator color={Colors.primary} style={{ marginTop: 40 }} />
+      ) : docs.length === 0 ? (
+        <EmptyCard icon="folder-outline" title="No documents yet"
+          desc="Upload a document to share with this patient's care team." />
+      ) : (
+        docs.map((doc: any) => (
+          <View key={doc.id} style={[s.card, { marginBottom: 10 }]}>
+            <View style={{ flexDirection: "row", alignItems: "center", padding: 14, gap: 12 }}>
+              <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center" }}>
+                <Ionicons name={docFileIcon(doc.fileType)} size={22} color={Colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary }} numberOfLines={1}>{doc.title}</Text>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 }}>
+                  {docFileLabel(doc.fileType)}  ·  {(() => { try { return format(parseISO(doc.createdAt), "d MMM yyyy"); } catch { return ""; } })()}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => openDocument(doc)}
+                hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                disabled={downloadingId === doc.id}
+              >
+                {downloadingId === doc.id
+                  ? <ActivityIndicator size="small" color={Colors.primary} />
+                  : <Ionicons name="download-outline" size={22} color={Colors.primary} />}
+              </TouchableOpacity>
             </View>
           </View>
+        ))
+      )}
+
+      {/* Upload modal */}
+      <Modal visible={uploadVisible} transparent animationType="slide" onRequestClose={() => setUploadVisible(false)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" }}>
+          <View style={{ backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 36 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+              <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.textPrimary }}>Upload Document</Text>
+              <TouchableOpacity onPress={() => setUploadVisible(false)}>
+                <Ionicons name="close" size={22} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 }}>Document Title</Text>
+            <TextInput
+              value={docTitle}
+              onChangeText={setDocTitle}
+              placeholder="Enter a title…"
+              placeholderTextColor={Colors.textLight}
+              style={{ borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, marginBottom: 16 }}
+            />
+
+            <TouchableOpacity
+              onPress={pickFile}
+              style={{ borderWidth: 1.5, borderColor: pickedFile ? Colors.primary : "#D1D5DB", borderStyle: "dashed", borderRadius: 14, padding: 18, alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 20 }}
+            >
+              <Ionicons name={pickedFile ? "checkmark-circle-outline" : "attach-outline"} size={26} color={pickedFile ? Colors.primary : Colors.textLight} />
+              <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: pickedFile ? Colors.primary : Colors.textLight, textAlign: "center" }}>
+                {pickedFile ? pickedFile.name : "Tap to choose a file (PDF, PNG, JPEG)"}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={uploadDoc}
+              disabled={!pickedFile || !docTitle.trim() || uploading}
+              style={{ backgroundColor: (!pickedFile || !docTitle.trim()) ? "#D1D5DB" : Colors.primary, borderRadius: 14, paddingVertical: 14, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8 }}
+            >
+              {uploading ? <ActivityIndicator color="#fff" size="small" /> : <Ionicons name="cloud-upload-outline" size={18} color="#fff" />}
+              <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" }}>{uploading ? "Uploading…" : "Upload Document"}</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      ))}
-    </View>
+      </Modal>
+    </>
   );
 }
 

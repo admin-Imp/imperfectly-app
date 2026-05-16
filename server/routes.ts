@@ -2131,6 +2131,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
+  // Upload a document for a referred patient (referred expert's own upload)
+  app.post("/api/expert/referred-patients/:userId/documents", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { userId } = req.params;
+      const [referral] = await db.select().from(patientReferrals)
+        .where(and(eq(patientReferrals.patientUserId, userId), eq(patientReferrals.doctorId, doctorId), eq(patientReferrals.status, "active")));
+      if (!referral) return res.status(403).json({ error: "No active referral for this patient" });
+      const privatePatient = await storage.getPatientProfileByUserId(userId);
+      if (!privatePatient) return res.status(404).json({ error: "Private patient record not found for this user" });
+      const { title, fileName, fileType, fileData } = req.body;
+      if (!title || !fileName || !fileType || !fileData) {
+        return res.status(400).json({ error: "title, fileName, fileType, fileData required" });
+      }
+      if (fileData.length > 15 * 1024 * 1024) return res.status(400).json({ error: "File too large (max ~11 MB)" });
+      const allowed = ["application/pdf", "image/png", "image/jpeg", "image/jpg"];
+      if (!allowed.includes(fileType)) return res.status(400).json({ error: "Only PDF, PNG and JPEG are allowed" });
+      const ext = fileName.split(".").pop() ?? "bin";
+      const safeExt = ext.replace(/[^a-z0-9]/gi, "").slice(0, 10);
+      const diskName = `doc_ref_${doctorId}_${privatePatient.id}_${Date.now()}.${safeExt}`;
+      const rawBase64 = fileData.includes(",") ? fileData.split(",")[1] : fileData;
+      const fileBuffer = Buffer.from(rawBase64, "base64");
+      const fileUrl = await uploadPrivateFile(diskName, fileBuffer, fileType);
+      const doc = await storage.createPatientDocument({ privatePatientId: privatePatient.id, doctorId, title, fileName, fileType, fileUrl });
+      res.status(201).json({ id: doc.id, title: doc.title, fileName: doc.fileName, fileType: doc.fileType, createdAt: doc.createdAt });
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
   // Returns approved case reports for the referred patient
   app.get("/api/expert/referred-patients/:userId/case-reports", expertAuth, async (req: Request, res: Response) => {
     try {
