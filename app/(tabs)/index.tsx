@@ -595,7 +595,7 @@ export default function HomeScreen() {
             </LinearGradient>
           </TouchableOpacity>
           <TouchableOpacity style={styles.quickCard} onPress={() => router.push("/(tabs)/mood")} activeOpacity={0.85}>
-            <LinearGradient colors={["#FF8A4C", "#FF6B2C"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.quickGradient}>
+            <LinearGradient colors={["#7C3AED", "#6D28D9"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.quickGradient}>
               <View style={styles.quickIconWrap}>
                 <Ionicons name="journal-outline" size={26} color="#fff" />
               </View>
@@ -603,7 +603,7 @@ export default function HomeScreen() {
             </LinearGradient>
           </TouchableOpacity>
           <TouchableOpacity style={styles.quickCard} onPress={() => router.push("/(tabs)/music")} activeOpacity={0.85}>
-            <LinearGradient colors={["#FF8A4C", "#FF6B2C"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.quickGradient}>
+            <LinearGradient colors={["#0EA5E9", "#0369A1"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.quickGradient}>
               <View style={styles.quickIconWrap}>
                 <Ionicons name="musical-notes-outline" size={26} color="#fff" />
               </View>
