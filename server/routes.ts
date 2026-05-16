@@ -2131,6 +2131,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
+  // Returns approved case reports for the referred patient
+  app.get("/api/expert/referred-patients/:userId/case-reports", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { userId } = req.params;
+      const [referral] = await db.select().from(patientReferrals)
+        .where(and(eq(patientReferrals.patientUserId, userId), eq(patientReferrals.doctorId, doctorId), eq(patientReferrals.status, "active")));
+      if (!referral) return res.status(403).json({ error: "No active referral for this patient" });
+      const reports = await storage.getPatientCaseReportsByUserId(userId);
+      res.json(reports);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
   // Returns all package assignments for the referred patient
   app.get("/api/expert/referred-patients/:userId/packages", expertAuth, async (req: Request, res: Response) => {
     try {

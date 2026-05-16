@@ -49,7 +49,7 @@ function initials(name: string) {
 
 const TABS = [
   "Personal Details", "Appointments", "MH History", "Medical History",
-  "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents", "Package",
+  "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents", "Package", "Case Report",
 ] as const;
 type Tab = typeof TABS[number];
 
@@ -560,7 +560,24 @@ function ReferredHomeworkTab({ userId }: { userId: string }) {
 
 // ── eRx (Prescriptions) Tab ───────────────────────────────────────────────────
 
+function parseMeds(raw: any): any[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  try { return JSON.parse(raw) ?? []; } catch { return []; }
+}
+
+function RxField({ label, value }: { label: string; value?: string | null }) {
+  if (!value) return null;
+  return (
+    <View style={{ marginBottom: 10 }}>
+      <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 3 }}>{label}</Text>
+      <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 19 }}>{value}</Text>
+    </View>
+  );
+}
+
 function ReferredPrescriptionsTab({ userId }: { userId: string }) {
+  const [expanded, setExpanded] = useState<number | null>(null);
   const { data: rxList = [], isLoading } = useQuery<any[]>({
     queryKey: [`/api/expert/referred-patients/${userId}/prescriptions`],
     enabled: !!userId,
@@ -572,54 +589,153 @@ function ReferredPrescriptionsTab({ userId }: { userId: string }) {
       desc="No prescriptions have been recorded for this patient yet." />;
   }
 
+  const statusStyle = (st: string) => {
+    if (st === "approved")  return { bg: "#E8F5E9", text: "#2E7D32" };
+    if (st === "submitted") return { bg: "#E3F2FD", text: "#1565C0" };
+    return { bg: "#FFF8E1", text: "#F57F17" };
+  };
+
   return (
     <View style={{ gap: 10 }}>
       {rxList.map((rx: any) => {
-        const isSubmitted = rx.status === "submitted";
-        const meds: any[] = rx.medications ?? [];
+        const sc = statusStyle(rx.status);
+        const meds = parseMeds(rx.medications);
+        const isOpen = expanded === rx.id;
         return (
           <View key={rx.id} style={s.card}>
-            <View style={{ padding: 14 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary }}>
+            {/* Card header — always visible */}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setExpanded(isOpen ? null : rx.id)}
+              style={{ padding: 14 }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flex: 1 }}>
                   {rx.consultationType || "Prescription"}
                 </Text>
-                <View style={{ backgroundColor: isSubmitted ? "#E8F5E9" : "#FFF8E1", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 }}>
-                  <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: isSubmitted ? "#2E7D32" : "#F57F17", textTransform: "capitalize" }}>
-                    {rx.status}
-                  </Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <View style={{ backgroundColor: sc.bg, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 }}>
+                    <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: sc.text, textTransform: "capitalize" }}>{rx.status}</Text>
+                  </View>
+                  <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={16} color={Colors.textLight} />
                 </View>
               </View>
-              {rx.chiefComplaint ? (
-                <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 8 }}>
-                  Chief Complaint: {rx.chiefComplaint}
-                </Text>
-              ) : null}
-              {meds.length > 0 && (
-                <View style={{ backgroundColor: "#F8F9FA", borderRadius: 10, padding: 10, marginBottom: 6 }}>
-                  <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: Colors.textLight, textTransform: "uppercase", marginBottom: 6 }}>Medications</Text>
-                  {meds.map((m: any, i: number) => (
-                    <View key={i} style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 4, gap: 6 }}>
-                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.primary, marginTop: 7 }} />
-                      <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textPrimary, flex: 1 }}>
-                        {m.name} {m.dose ? `· ${m.dose}` : ""} {m.frequency ? `· ${m.frequency}` : ""}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              )}
-              {rx.nextFollowUp ? (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
-                  <Ionicons name="calendar-outline" size={13} color={Colors.textLight} />
-                  <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
-                    Follow-up: {rx.nextFollowUp}
-                  </Text>
-                </View>
-              ) : null}
-              <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 6 }}>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
                 {(() => { try { return format(parseISO(rx.createdAt), "d MMM yyyy, h:mm a"); } catch { return ""; } })()}
               </Text>
-            </View>
+              {rx.chiefComplaint && !isOpen ? (
+                <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 4 }} numberOfLines={1}>
+                  {rx.chiefComplaint}
+                </Text>
+              ) : null}
+            </TouchableOpacity>
+
+            {/* Expanded detail */}
+            {isOpen && (
+              <View style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
+                <View style={{ height: 1, backgroundColor: "#F0F0F0", marginBottom: 12 }} />
+
+                <RxField label="Chief Complaint" value={rx.chiefComplaint} />
+                <RxField label="Vitals" value={rx.vitals} />
+                <RxField label="Comorbidities" value={rx.comorbidities} />
+                <RxField label="Past Treatment History" value={rx.pastTreatmentHistory} />
+                <RxField label="Provisional Diagnosis" value={rx.provisionalDiagnosis} />
+
+                {meds.length > 0 && (
+                  <View style={{ marginBottom: 10 }}>
+                    <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 8 }}>Medications</Text>
+                    {meds.map((m: any, i: number) => (
+                      <View key={i} style={{ backgroundColor: "#F8F9FA", borderRadius: 10, padding: 10, marginBottom: 6 }}>
+                        <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 2 }}>{m.name || "—"}</Text>
+                        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
+                          {m.dose     ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>Dose: {m.dose}</Text>     : null}
+                          {m.frequency ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>Freq: {m.frequency}</Text> : null}
+                          {m.duration  ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>Duration: {m.duration}</Text> : null}
+                          {m.instructions ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>{m.instructions}</Text> : null}
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
+                <RxField label="Investigations Advised" value={rx.investigationsAdvised} />
+                <RxField label="Therapy Advised" value={rx.therapyAdvised} />
+                {rx.nextFollowUp ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+                    <Ionicons name="calendar-outline" size={13} color={Colors.primary} />
+                    <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary }}>Follow-up: {rx.nextFollowUp}</Text>
+                  </View>
+                ) : null}
+              </View>
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+// ── Case Report Tab ───────────────────────────────────────────────────────────
+
+function ReferredCaseReportsTab({ userId }: { userId: string }) {
+  const [expanded, setExpanded] = useState<number | null>(null);
+  const { data: reports = [], isLoading } = useQuery<any[]>({
+    queryKey: [`/api/expert/referred-patients/${userId}/case-reports`],
+    enabled: !!userId,
+  });
+
+  if (isLoading) return <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />;
+  if (!reports.length) {
+    return <EmptyCard icon="document-text-outline" title="No case reports"
+      desc="No approved case reports are available for this patient yet." />;
+  }
+
+  return (
+    <View style={{ gap: 10 }}>
+      {reports.map((r: any) => {
+        const isOpen = expanded === r.id;
+        return (
+          <View key={r.id} style={s.card}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setExpanded(isOpen ? null : r.id)}
+              style={{ padding: 14 }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flex: 1 }}>
+                  {r.title && r.title !== r.reportDate ? r.title : "Case Report"}
+                </Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <View style={{ backgroundColor: "#edfaf3", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 }}>
+                    <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#1c7c47" }}>Approved</Text>
+                  </View>
+                  <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={16} color={Colors.textLight} />
+                </View>
+              </View>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
+                {r.reportDate}{r.doctorName ? `  ·  Dr. ${r.doctorName}` : ""}
+              </Text>
+            </TouchableOpacity>
+
+            {isOpen && (
+              <View style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
+                <View style={{ height: 1, backgroundColor: "#F0F0F0", marginBottom: 12 }} />
+                <InfoField label="Chief Complaint" value={r.chiefComplaint} />
+                <InfoField label="Diagnosis" value={r.diagnosis} />
+                <InfoField label="Treatment Plan" value={r.treatmentPlan} />
+                <InfoField label="Clinical Impression" value={r.clinicalImpression} />
+                <InfoField label="Observations" value={r.observations} />
+                <InfoField label="Behavioural Observations" value={r.behavioralObservations} />
+                <InfoField label="Risk Screening" value={r.riskScreening} />
+                <InfoField label="Psychotherapy Plan" value={r.psychotherapyPlan} />
+                {r.followUpDate ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+                    <Ionicons name="calendar-outline" size={13} color={Colors.primary} />
+                    <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary }}>Follow-up: {r.followUpDate}</Text>
+                  </View>
+                ) : null}
+              </View>
+            )}
           </View>
         );
       })}
@@ -850,6 +966,11 @@ export default function ReferredPatientDetail() {
         {/* Package */}
         {activeTab === "Package" && userId && (
           <ReferredPackagesTab userId={userId} />
+        )}
+
+        {/* Case Report */}
+        {activeTab === "Case Report" && userId && (
+          <ReferredCaseReportsTab userId={userId} />
         )}
 
         <View style={{ height: 48 }} />
