@@ -5267,7 +5267,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       availablePackages = (avRes as any).rows ?? [];
       if (privatePatientId) {
         const pkgRes = await db.execute(drizzleSql`
-          SELECT ppa.id, ppa.package_id as "packageId", ppa.created_at as "createdAt", ap.name, ap.description
+          SELECT ppa.id, ppa.package_id, ppa.created_at, ap.name, ap.description
           FROM patient_package_assignments ppa
           JOIN admin_packages ap ON ap.id = ppa.package_id
           WHERE ppa.patient_id = ${privatePatientId}
@@ -5276,13 +5276,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const assignments = (pkgRes as any).rows ?? [];
         // Fetch phases for each assignment
         for (const a of assignments) {
+          const pkgId = Number(a.package_id);
+          const asgId = Number(a.id);
           const phaseRes = await db.execute(drizzleSql`
             SELECT aph.id, aph.name, aph.description, aph.sort_order,
                    COALESCE(ps.is_active, true) as is_active,
                    COALESCE(ps.is_locked, false) as is_locked
             FROM admin_package_phases aph
-            LEFT JOIN patient_package_phase_settings ps ON ps.phase_id = aph.id AND ps.assignment_id = ${a.id}
-            WHERE aph.package_id = ${a.packageId || a.package_id}
+            LEFT JOIN patient_package_phase_settings ps ON ps.phase_id = aph.id AND ps.assignment_id = ${asgId}
+            WHERE aph.package_id = ${pkgId}
             ORDER BY aph.sort_order
           `);
           a.phases = (phaseRes as any).rows ?? [];
