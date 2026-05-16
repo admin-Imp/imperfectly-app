@@ -1099,6 +1099,23 @@ export default function PatientDetail() {
             <Ionicons name="chevron-back" size={22} color="#fff" />
           </TouchableOpacity>
           <Text style={s.heroTitle}>Patient Profile</Text>
+          <View style={s.iconBtn} />
+        </View>
+
+        {/* Avatar + info + chat button — row */}
+        <View style={s.heroBody}>
+          <View style={[s.avatar, { backgroundColor: color }]}>
+            <Text style={s.avatarText}>{initials(patient.name)}</Text>
+          </View>
+          <View style={s.heroInfo}>
+            <Text style={s.heroName} numberOfLines={2}>{patient.name}</Text>
+            {(patient.gender || patient.age) ? (
+              <Text style={s.heroSub}>
+                {[patient.gender, patient.age ? `${patient.age} yrs` : null].filter(Boolean).join("  ·  ")}
+              </Text>
+            ) : null}
+            <Text style={s.heroDuration}>Since {format(parseISO(patient.createdAt), "d MMM yyyy")}</Text>
+          </View>
           {patient?.linkedUserId ? (
             <TouchableOpacity
               style={s.heroMsgBtn}
@@ -1114,25 +1131,7 @@ export default function PatientDetail() {
             >
               <Ionicons name="chatbubble-ellipses" size={20} color={Colors.primary} />
             </TouchableOpacity>
-          ) : (
-            <View style={s.iconBtn} />
-          )}
-        </View>
-
-        {/* Avatar + info — 2-column row */}
-        <View style={s.heroBody}>
-          <View style={[s.avatar, { backgroundColor: color }]}>
-            <Text style={s.avatarText}>{initials(patient.name)}</Text>
-          </View>
-          <View style={s.heroInfo}>
-            <Text style={s.heroName} numberOfLines={2}>{patient.name}</Text>
-            {(patient.gender || patient.age) ? (
-              <Text style={s.heroSub}>
-                {[patient.gender, patient.age ? `${patient.age} yrs` : null].filter(Boolean).join("  ·  ")}
-              </Text>
-            ) : null}
-            <Text style={s.heroDuration}>Since {format(parseISO(patient.createdAt), "d MMM yyyy")}</Text>
-          </View>
+          ) : null}
         </View>
       </View>
 
@@ -5572,7 +5571,7 @@ const s = StyleSheet.create({
   iconBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   heroMsgBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
   heroTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff" },
-  heroBody: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingTop: 10, paddingBottom: 6, gap: 16 },
+  heroBody: { flexDirection: "row", alignItems: "flex-end", paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12, gap: 16 },
   avatar: { width: 80, height: 80, borderRadius: 40, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "rgba(255,255,255,0.4)" },
   avatarText: { fontSize: 28, fontFamily: "Inter_700Bold", color: "#fff" },
   heroInfo: { flex: 1 },
