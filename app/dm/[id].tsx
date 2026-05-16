@@ -282,9 +282,11 @@ export default function DmChatScreen() {
             data={messages}
             keyExtractor={m => String(m.id)}
             renderItem={renderMessage}
+            style={{ flex: 1 }}
             contentContainerStyle={styles.msgList}
             onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: false })}
             onLayout={() => flatListRef.current?.scrollToEnd({ animated: false })}
+            keyboardShouldPersistTaps="handled"
             ListEmptyComponent={
               <View style={styles.emptyWrap}>
                 <Ionicons name="chatbubbles-outline" size={48} color={Colors.textLight} />
