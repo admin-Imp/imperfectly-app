@@ -5770,14 +5770,6 @@ function ExpertPackageTab({ patient }: { patient: PrivatePatient }) {
         <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary }}>
           Assigned Packages ({(assignments as any[]).length})
         </Text>
-        <TouchableOpacity
-          style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: Colors.primary, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 }}
-          onPress={() => setShowAssignModal(true)}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="add" size={16} color="#fff" />
-          <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Assign Package</Text>
-        </TouchableOpacity>
       </View>
 
       {(assignments as any[]).length === 0 ? (
@@ -5785,7 +5777,7 @@ function ExpertPackageTab({ patient }: { patient: PrivatePatient }) {
           <Ionicons name="cube-outline" size={52} color={Colors.textLight} />
           <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginTop: 12 }}>No packages assigned</Text>
           <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 4, textAlign: "center" }}>
-            Tap "Assign Package" to add a wellness programme
+            No wellness programmes have been assigned yet
           </Text>
         </View>
       ) : (
