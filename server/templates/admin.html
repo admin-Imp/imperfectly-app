@@ -3720,13 +3720,15 @@ async function openPatientDetail(id, source, name) {
 async function silentRefreshPatientPanel() {
   if (!_ptId) return;
   if (_ptTab === 'packages') {
-    // Refresh only packages data when on packages tab
-    const pkgData = await _fetchPackagesTabData(_ptId, _ptSource);
-    if (!pkgData) return;
-    _ptPackagesData = pkgData;
-    // Also keep profile fresh
-    const data = await _fetchPatientData(_ptId, _ptSource);
-    if (data) { _ptData = data; }
+    try {
+      const pkgData = await _fetchPackagesTabData(_ptId, _ptSource);
+      if (pkgData) _ptPackagesData = pkgData;
+    } catch(e) { /* keep stale on network hiccup */ }
+    // Also keep profile fresh (best-effort)
+    try {
+      const data = await _fetchPatientData(_ptId, _ptSource);
+      if (data) { _ptData = data; }
+    } catch(e) {}
   } else {
     const data = await _fetchPatientData(_ptId, _ptSource);
     if (!data) return;
@@ -3762,11 +3764,14 @@ async function ptTab(name, el) {
   _ptTab = name;
   document.querySelectorAll('.pt-tab').forEach(t => t.classList.remove('active'));
   el.classList.add('active');
-  if (name === 'packages') {
+  if (name === 'packages' && !_ptPackagesData) {
     const body = document.getElementById('patient-panel-body');
-    if (!_ptPackagesData) {
-      body.innerHTML = '<div class="pt-empty" style="display:flex;align-items:center;gap:8px"><span style="display:inline-block;width:16px;height:16px;border:2px solid #FF6B22;border-top-color:transparent;border-radius:50%;animation:spin 0.7s linear infinite"></span> Loading packages…</div>';
-      _ptPackagesData = await _fetchPackagesTabData(_ptId, _ptSource);
+    body.innerHTML = '<div class="pt-empty" style="display:flex;align-items:center;gap:8px"><span style="display:inline-block;width:16px;height:16px;border:2px solid #FF6B22;border-top-color:transparent;border-radius:50%;animation:spin 0.7s linear infinite"></span> Loading packages…</div>';
+    try {
+      const result = await _fetchPackagesTabData(_ptId, _ptSource);
+      _ptPackagesData = result || { packageAssignments: [], availablePackages: [], assignedTeam: [], privatePatientId: null };
+    } catch(e) {
+      _ptPackagesData = { packageAssignments: [], availablePackages: [], assignedTeam: [], privatePatientId: null };
     }
   }
   renderPtTab(name);
@@ -3782,7 +3787,7 @@ function renderPtTab(name) {
   else if (name === 'appointments')body.innerHTML = renderPtAppointments();
   else if (name === 'homework')    body.innerHTML = renderPtHomework();
   else if (name === 'prescriptions') body.innerHTML = renderPtPrescriptions();
-  else if (name === 'packages')    body.innerHTML = _ptPackagesData ? renderPtPackages() : body.innerHTML;
+  else if (name === 'packages')    body.innerHTML = renderPtPackages();
 }
 
 function ptFmt(dt) {
