@@ -7026,20 +7026,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = (req as any).userId as string;
 
-      // Collect doctor IDs from all three relationship sources
+      // Collect doctor IDs from all relationship sources
       const doctorIdSet = new Set<number>();
 
+      // 1. Appointments
       const appts = await storage.getAppointmentsByUser(userId);
       for (const a of appts) if (a.doctorId) doctorIdSet.add(a.doctorId);
 
+      // 2. Active referrals
       const referrals = await storage.getPatientReferrals(userId);
       for (const r of referrals) if (r.status === "active" && r.doctorId) doctorIdSet.add(r.doctorId);
 
+      // 3. Private patient records
       const privRows = await db.execute(drizzleSql`
         SELECT doctor_id FROM expert_private_patients
         WHERE linked_user_id = ${userId}
       `);
       for (const row of privRows.rows) if (row.doctor_id) doctorIdSet.add(Number(row.doctor_id));
+
+      // 4. Existing DM conversations (expert may have initiated the chat)
+      const convRows = await db.execute(drizzleSql`
+        SELECT doctor_id FROM dm_conversations
+        WHERE patient_user_id = ${userId}
+      `);
+      for (const row of convRows.rows) if (row.doctor_id) doctorIdSet.add(Number(row.doctor_id));
 
       if (doctorIdSet.size === 0) return res.json([]);
 
