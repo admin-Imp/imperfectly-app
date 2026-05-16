@@ -56,8 +56,8 @@ function initials(name: string) {
 // ── Tabs (same order as patient-detail) ──────────────────────────────────────
 
 const TABS = [
-  "Personal Details", "Appointments", "MH History", "Medical History",
-  "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents", "Package", "Case Report",
+  "Personal Details", "Appointments", "MH History", "Medical History", "Case Report",
+  "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents", "Package",
 ] as const;
 type Tab = typeof TABS[number];
 
