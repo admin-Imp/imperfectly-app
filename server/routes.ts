@@ -1241,7 +1241,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         age: age ? parseInt(String(age), 10) : undefined,
         gender: gender.trim(),
         notes: notes?.trim() || undefined,
-        registeredBy: "self",
+        registeredBy: doc.name || "Expert",
       });
 
       await storage.deductFromWallet(doc.userId, PATIENT_COST_PAISE, `Patient added: ${patient.name}`);
@@ -4574,27 +4574,54 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const expertPatients = await storage.getAllExpertPrivatePatients();
       const selfUsers      = await storage.getAllUsers();
 
-      // Build lookup sets so expert rows that already have an app account
-      // (linked by userId or matching email) are not shown twice.
       const selfUserIds  = new Set(selfUsers.map((u: any) => u.id));
       const selfEmails   = new Set(selfUsers.map((u: any) => (u.email || "").toLowerCase()).filter(Boolean));
 
-      const selfRows = selfUsers.map((u: any) => ({
-        id:           u.id,
-        source:       "self" as const,
-        name:         u.fullName,
-        email:        u.email,
-        phone:        u.phone || null,
-        age:          u.age   || null,
-        gender:       null,
-        notes:        null,
-        createdAt:    u.createdAt,
-        registeredBy: "Imperfectly",
-      }));
+      // Determine which patients were registered by an expert (registeredBy is a
+      // real name, not a platform placeholder). These take precedence over any
+      // matching self-registered account so they always show as expert-registered
+      // in the admin panel.
+      const isExpertName = (v: any) =>
+        v && v !== "self" && v !== "Self" && v !== "Imperfectly";
+
+      const expertRegisteredUserIds = new Set(
+        expertPatients
+          .filter((p: any) => isExpertName(p.registeredBy) && p.linkedUserId)
+          .map((p: any) => p.linkedUserId as string)
+      );
+      const expertRegisteredEmails = new Set(
+        expertPatients
+          .filter((p: any) => isExpertName(p.registeredBy))
+          .map((p: any) => (p.email || "").toLowerCase())
+          .filter(Boolean)
+      );
+
+      // Exclude any user who was actually registered by an expert from the
+      // self/Imperfectly list so they appear only once (in expertRows).
+      const selfRows = selfUsers
+        .filter((u: any) =>
+          !expertRegisteredUserIds.has(u.id) &&
+          !expertRegisteredEmails.has((u.email || "").toLowerCase())
+        )
+        .map((u: any) => ({
+          id:           u.id,
+          source:       "self" as const,
+          name:         u.fullName,
+          email:        u.email,
+          phone:        u.phone || null,
+          age:          u.age   || null,
+          gender:       null,
+          notes:        null,
+          createdAt:    u.createdAt,
+          registeredBy: "Imperfectly",
+        }));
 
       const expertRows = expertPatients
         .filter((p: any) => {
-          // Skip if already represented as a self-registered user
+          const expertNamed = isExpertName(p.registeredBy);
+          // Always include expert-named patients (even if they have a user account)
+          if (expertNamed) return true;
+          // Skip Imperfectly/self patients already represented in selfRows
           if (p.linkedUserId && selfUserIds.has(p.linkedUserId)) return false;
           const email = (p.email || "").toLowerCase();
           if (email && selfEmails.has(email)) return false;
@@ -4610,7 +4637,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           gender:       p.gender || null,
           notes:        p.notes || null,
           createdAt:    p.createdAt,
-          registeredBy: p.doctorName || "Unknown Expert",
+          registeredBy: isExpertName(p.registeredBy)
+            ? p.registeredBy
+            : (p.doctorName || "Unknown Expert"),
         }));
 
       const combined = [...selfRows, ...expertRows]

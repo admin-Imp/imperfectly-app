@@ -786,6 +786,17 @@ function setupErrorHandler(app: express.Application) {
           SET registered_by = 'Imperfectly'
           WHERE registered_by = 'admin'
         `);
+        // Backfill: rows with registered_by = 'self' or NULL that were added via
+        // the expert dashboard (not by admin) should carry the expert's name.
+        // This fixes pre-existing records created before the bug was patched.
+        await db.execute(sql`
+          UPDATE expert_private_patients epp
+          SET registered_by = d.name
+          FROM doctors d
+          WHERE epp.doctor_id = d.id
+            AND (epp.registered_by IS NULL
+              OR epp.registered_by IN ('self', 'Self'))
+        `);
         log("[system] expert_private_patients.registered_by column ready");
       } catch (e: any) {
         log("[system] expert_private_patients.registered_by migration error:", e?.message ?? e);

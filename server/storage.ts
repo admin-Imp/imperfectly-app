@@ -2353,6 +2353,7 @@ export const storage = {
         gender: expertPrivatePatients.gender,
         notes: expertPrivatePatients.notes,
         createdAt: expertPrivatePatients.createdAt,
+        registeredBy: expertPrivatePatients.registeredBy,
         doctorName: doctors.name,
       })
       .from(expertPrivatePatients)
