@@ -209,38 +209,27 @@ export default function HomeScreen() {
             <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
           </TouchableOpacity>
         ) : (
-          <View style={styles.apptList}>
-            {upcomingAppts.map((a: any) => {
-              const doc = doctorById.get(a.doctorId);
-              const label =
-                a.doctorId && doc ? expertDisplayLabel(doc)
-                : a.doctorDisplayCode ? a.doctorDisplayCode
-                : a.subcategoryId && a.subcategoryName ? a.subcategoryName
-                : a.serviceId && a.serviceName ? a.serviceName
-                : a.serviceId ? "Service Appointment"
-                : a.packageId && a.packageName ? a.packageName
-                : a.packageId ? "Package Session"
-                : "Appointment";
-              const sub =
-                a.doctorId && doc?.expertType ? doc.expertType
-                : a.subcategoryId ? `${a.subcategoryCategoryName ?? "Service"} · Expert to be assigned`
-                : a.serviceId ? "Expert to be assigned"
-                : a.packageId ? "Expert to be assigned"
-                : "";
-              return (
-                <TouchableOpacity key={a.id} style={styles.apptCard} onPress={() => router.push("/appointments" as any)} activeOpacity={0.75}>
-                  <View style={styles.apptCardTop}>
-                    <Text style={styles.apptDateLabel}>{formatApptDate(a.appointmentDate)}</Text>
-                    <Text style={styles.apptTimeLabel}>{a.appointmentTime}</Text>
-                    <View style={styles.apptModeRow}>
-                      <Ionicons name={modeIcon(a.mode)} size={12} color={Colors.textSecondary} />
-                      <Text style={styles.apptMode}>{a.mode ?? "Online"}</Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.apptHScroll}
+          >
+            {upcomingAppts.map((a: any) => (
+              <TouchableOpacity
+                key={a.id}
+                style={styles.apptCard}
+                onPress={() => router.push("/appointments" as any)}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.apptDateLabel}>{formatApptDate(a.appointmentDate)}</Text>
+                <Text style={styles.apptTimeLabel}>{a.appointmentTime}</Text>
+                <View style={styles.apptModeRow}>
+                  <Ionicons name={modeIcon(a.mode)} size={11} color={Colors.textSecondary} />
+                  <Text style={styles.apptMode}>{a.mode ?? "Online"}</Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
         )}
 
         <LinearGradient
@@ -715,20 +704,23 @@ const styles = StyleSheet.create({
   rxBadge: { position: "absolute", top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: "#E53935", alignItems: "center", justifyContent: "center", paddingHorizontal: 3, borderWidth: 1.5, borderColor: "#fff" },
   rxBadgeText: { fontSize: 10, fontFamily: "Inter_700Bold", color: "#fff", lineHeight: 13 },
   apptList: { gap: 10, marginBottom: 24 },
+  apptHScroll: { paddingBottom: 16, gap: 10 },
   apptCard: {
-    backgroundColor: "#fff", borderRadius: 16, overflow: "hidden",
-    shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
+    width: 120, height: 90,
+    backgroundColor: "#fff", borderRadius: 14,
+    borderWidth: 1.5, borderColor: Colors.primary,
+    padding: 10, justifyContent: "center", gap: 3,
   },
   apptCardTop: { flexDirection: "column", padding: 12, gap: 3 },
   apptDateBox: { width: 80, alignItems: "center", justifyContent: "center" },
-  apptDateLabel: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.primary },
-  apptTimeLabel: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  apptDateLabel: { fontSize: 12, fontFamily: "Inter_700Bold", color: Colors.primary },
+  apptTimeLabel: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   apptDivider: { width: 1, height: 36, backgroundColor: Colors.borderLight, marginHorizontal: 12 },
   apptInfo: { flex: 1 },
   apptDoctor: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   apptType: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  apptModeRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  apptMode: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  apptModeRow: { flexDirection: "row", alignItems: "center", gap: 3 },
+  apptMode: { fontSize: 10, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   emptyApptCard: {
     flexDirection: "row", alignItems: "center", gap: 12,
     backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 24,
