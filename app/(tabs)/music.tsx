@@ -248,7 +248,7 @@ export default function CalmMusicScreen() {
         colors={["#FFA366", "#FF6B2C", "#E55A1B"] as any}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={[styles.header, { paddingTop: headerTopInset + 8 }]}
+        style={[styles.header, { paddingTop: Platform.OS === "web" ? 79 : insets.top + 12 }]}
       >
         <View style={styles.headerIconWrap}>
           <Ionicons name="musical-notes" size={26} color="#fff" />

@@ -182,7 +182,7 @@ export default function DoctorsListScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: headerTopInset }]}>
+      <View style={[styles.header, { paddingTop: Platform.OS === "web" ? 79 : insets.top + 12 }]}>
         <View style={styles.headerRow}>
           <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/experts")} style={styles.backBtn}>
             <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />

@@ -145,7 +145,7 @@ export default function ToolsScreen() {
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={[styles.pageHeader, { paddingTop: insets.top + 16 }]}>
+        <View style={[styles.pageHeader, { paddingTop: Platform.OS === "web" ? 79 : insets.top + 12 }]}>
           <Text style={styles.pageTitle}>Tools</Text>
         </View>
 

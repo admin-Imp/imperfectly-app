@@ -104,7 +104,7 @@ export default function RegisterScreen() {
   const topInset = Platform.OS === "web" ? 67 : insets.top;
 
   return (
-    <View style={[styles.container, { paddingTop: topInset + 16 }]}>
+    <View style={[styles.container, { paddingTop: topInset }]}>
       <View style={styles.topBar}>
         <TouchableOpacity onPress={prevStep} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
