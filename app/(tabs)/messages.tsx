@@ -123,7 +123,7 @@ export default function PatientMessagesScreen() {
   return (
     <View style={styles.container}>
       {/* Custom header — title left, compose pencil right */}
-      <View style={[styles.header, { paddingTop: Platform.OS === "web" ? 79 : insets.top + 12 }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <Text style={styles.headerTitle}>Messages</Text>
         <TouchableOpacity style={styles.composeBtn} onPress={() => setPickerVisible(true)} activeOpacity={0.75}>
           <Ionicons name="create-outline" size={22} color={Colors.primary} />

@@ -56,7 +56,7 @@ export default function ServiceDetailScreen() {
   }, [matchedSubId, router]);
 
   return (
-    <View style={[styles.container, { paddingTop: Platform.OS === "web" ? 67 : insets.top }]}>
+    <View style={styles.container}>
       <Stack.Screen options={{ title: "Service Details", headerBackTitle: "Search" }} />
 
       {isLoading && (
