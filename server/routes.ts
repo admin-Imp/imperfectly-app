@@ -2,8 +2,8 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "node:http";
 import { storage, hashPassword, isSyntheticDoctorEmail } from "./storage";
 import { db } from "./db";
-import { sql as drizzleSql, eq, desc, and } from "drizzle-orm";
-import { users, assessmentSubmissions, adminPackages, adminPackagePhases, adminPhaseSessionTypes, patientReferrals, expertPrivatePatients, homeworkAssignments, prescriptions, patientDocuments } from "@shared/schema";
+import { sql as drizzleSql, eq, desc, and, inArray } from "drizzle-orm";
+import { users, assessmentSubmissions, adminPackages, adminPackagePhases, adminPhaseSessionTypes, patientReferrals, expertPrivatePatients, homeworkAssignments, prescriptions, patientDocuments, doctors as doctorsTable } from "@shared/schema";
 import { createHash, createHmac, randomBytes } from "crypto";
 import {
   enqueueEvent,
@@ -7054,19 +7054,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (doctorIdSet.size === 0) return res.json([]);
 
       const ids = Array.from(doctorIdSet);
-      const experts = await db.execute(drizzleSql`
-        SELECT id, name, expert_type, photo_url, status
-        FROM doctors
-        WHERE id = ANY(${ids}) AND status = 'active'
-        ORDER BY name
-      `);
+      const experts = await db
+        .select({
+          id: doctorsTable.id,
+          name: doctorsTable.name,
+          expertType: doctorsTable.expertType,
+          photoUrl: doctorsTable.photoUrl,
+        })
+        .from(doctorsTable)
+        .where(and(inArray(doctorsTable.id, ids), eq(doctorsTable.status, "active")))
+        .orderBy(doctorsTable.name);
 
-      return res.json(experts.rows.map((d: any) => ({
-        id: d.id,
-        name: d.name,
-        expertType: d.expert_type,
-        photoUrl: d.photo_url,
-      })));
+      return res.json(experts);
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
