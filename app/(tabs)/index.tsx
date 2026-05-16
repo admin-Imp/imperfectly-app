@@ -59,17 +59,6 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const firstName = user?.fullName?.split(" ")[0] || "there";
 
-  const { data: dmData } = useQuery<{ unread: number }>({
-    queryKey: ["/api/dm/unread"],
-    queryFn: async () => {
-      const res = await apiRequest("GET", "/api/dm/conversations");
-      const list: any[] = await res.json();
-      const unread = list.reduce((sum: number, c: any) => sum + (c.unreadCount ?? 0), 0);
-      return { unread };
-    },
-    refetchInterval: 20_000,
-  });
-  const unreadDmCount = dmData?.unread ?? 0;
 
   const { data: tracks = [] } = useQuery<any[]>({
     queryKey: ["/api/music"],
@@ -613,26 +602,7 @@ export default function HomeScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* Floating chat button — bottom-right, above tab bar */}
-      <TouchableOpacity
-        style={[
-          styles.fab,
-          {
-            bottom: Platform.OS === "web"
-              ? 84 + 16
-              : insets.bottom + 66,
-          },
-        ]}
-        onPress={() => router.push("/(tabs)/messages" as any)}
-        activeOpacity={0.85}
-      >
-        <Ionicons name="chatbubbles" size={26} color="#fff" />
-        {unreadDmCount > 0 && (
-          <View style={styles.fabBadge}>
-            <Text style={styles.fabBadgeText}>{unreadDmCount > 9 ? "9+" : unreadDmCount}</Text>
-          </View>
-        )}
-      </TouchableOpacity>
+
     </View>
   );
 }
@@ -640,36 +610,6 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
   scrollContent: { padding: 20, paddingBottom: 40 },
-  fab: {
-    position: "absolute",
-    right: 20,
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: Colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: Colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  fabBadge: {
-    position: "absolute",
-    top: 6,
-    right: 6,
-    backgroundColor: "#E53935",
-    borderRadius: 8,
-    minWidth: 16,
-    height: 16,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 3,
-    borderWidth: 1.5,
-    borderColor: Colors.primary,
-  },
-  fabBadgeText: { fontSize: 9, fontFamily: "Inter_700Bold", color: "#fff" },
   greetingSection: { marginBottom: 16, marginTop: 8 },
   greetingText: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   quoteCard: { backgroundColor: "#fff", borderRadius: 20, padding: 24, marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
