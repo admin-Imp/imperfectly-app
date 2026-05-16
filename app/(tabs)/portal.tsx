@@ -2521,8 +2521,8 @@ export default function PortalScreen() {
 function PatientPackagePortalTab({ user }: { user: any }) {
   const { data: assignments = [], isLoading } = useQuery<any[]>({
     queryKey: ["/api/patient/packages"],
-    queryFn: async () => {
-      const res = await apiRequest("GET", "/api/patient/packages");
+    queryFn: async ({ signal }) => {
+      const res = await apiRequestWithTimeout("GET", "/api/patient/packages", undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
   });

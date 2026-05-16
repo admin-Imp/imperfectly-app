@@ -6,7 +6,7 @@ import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import Colors from "@/constants/colors";
 import { usePrescriptionBadge } from "@/hooks/usePrescriptionBadge";
-import { apiRequest } from "@/lib/query-client";
+import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 
 const logoImage = require("@/assets/logo.png");
 
@@ -25,8 +25,8 @@ export default function TopBar({ title, showBack, onBack, rightElement }: TopBar
 
   const { data: dmData } = useQuery<{ unread: number }>({
     queryKey: ["/api/dm/unread"],
-    queryFn: async () => {
-      const res = await apiRequest("GET", "/api/dm/conversations");
+    queryFn: async ({ signal }) => {
+      const res = await apiRequestWithTimeout("GET", "/api/dm/conversations", undefined, DEFAULT_TIMEOUT_MS, signal);
       const list: any[] = await res.json();
       const unread = list.reduce((sum: number, c: any) => sum + (c.unreadCount ?? 0), 0);
       return { unread };

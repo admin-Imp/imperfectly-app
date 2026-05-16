@@ -13,6 +13,7 @@ import { format, isToday, isYesterday } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, getApiUrl, queryClient } from "@/lib/query-client";
+import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { getAuthToken } from "@/lib/auth-token";
 import { io, Socket } from "socket.io-client";
 
@@ -60,8 +61,8 @@ export default function DmChatScreen() {
 
   const { data: initialMsgs = [], isLoading } = useQuery<DmMessage[]>({
     queryKey: ["/api/dm/conversations", convId, "messages"],
-    queryFn: async () => {
-      const res = await apiRequest("GET", `/api/dm/conversations/${convId}/messages`);
+    queryFn: async ({ signal }) => {
+      const res = await apiRequestWithTimeout("GET", `/api/dm/conversations/${convId}/messages`, undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
     staleTime: 0,

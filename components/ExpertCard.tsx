@@ -10,7 +10,7 @@ import { format, addDays, getDay } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient, getApiUrl } from "@/lib/query-client";
-import { apiRequestWithTimeout, BOOKING_TIMEOUT_MS, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS, BOOKING_TIMEOUT_MS, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 import { expertDisplayLabel } from "@/lib/expert";
 import { openInvoiceDownload } from "@/lib/invoice-download";
 
@@ -179,7 +179,7 @@ export default function ExpertCard({ expert }: { expert: any }) {
   const { data: walletData, isLoading: walletLoading, isFetching: walletFetching } = useQuery<{ balance: number }>({
     queryKey: ["/api/wallet", user?.id],
     queryFn: async ({ signal }) => {
-      const res = await apiRequest("GET", `/api/wallet/${user?.id}`, undefined, { signal });
+      const res = await apiRequestWithTimeout("GET", `/api/wallet/${user?.id}`, undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
     enabled: !!user?.id && expanded,

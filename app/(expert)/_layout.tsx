@@ -5,13 +5,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest } from "@/lib/query-client";
+import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 
 function MessagesBadgeIcon({ color, size }: { color: string; size: number }) {
   const { data } = useQuery<{ unread: number }>({
     queryKey: ["/api/expert/dm/unread"],
-    queryFn: async () => {
-      const res = await apiRequest("GET", "/api/expert/dm/unread");
+    queryFn: async ({ signal }) => {
+      const res = await apiRequestWithTimeout("GET", "/api/expert/dm/unread", undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
     refetchInterval: 20_000,

@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatDistanceToNow } from "date-fns";
 import Colors from "@/constants/colors";
 import { apiRequest, getApiUrl, queryClient } from "@/lib/query-client";
+import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 
 function resolveUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -47,8 +48,8 @@ export default function PatientMessagesScreen() {
 
   const { data: conversations = [], isLoading, refetch } = useQuery<ConvItem[]>({
     queryKey: ["/api/dm/conversations"],
-    queryFn: async () => {
-      const res = await apiRequest("GET", "/api/dm/conversations");
+    queryFn: async ({ signal }) => {
+      const res = await apiRequestWithTimeout("GET", "/api/dm/conversations", undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
     refetchInterval: 15_000,

@@ -11,6 +11,7 @@ import { formatDistanceToNow } from "date-fns";
 import { io, Socket } from "socket.io-client";
 import Colors from "@/constants/colors";
 import { apiRequest, getApiUrl, queryClient } from "@/lib/query-client";
+import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { getAuthToken } from "@/lib/auth-token";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -54,8 +55,8 @@ export default function ExpertMessagesScreen() {
 
   const { data: conversations = [], isLoading, refetch } = useQuery<ConvItem[]>({
     queryKey: ["/api/expert/dm/conversations"],
-    queryFn: async () => {
-      const res = await apiRequest("GET", "/api/expert/dm/conversations");
+    queryFn: async ({ signal }) => {
+      const res = await apiRequestWithTimeout("GET", "/api/expert/dm/conversations", undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
     refetchInterval: 15_000,
