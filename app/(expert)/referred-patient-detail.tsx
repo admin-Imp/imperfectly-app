@@ -810,68 +810,254 @@ function ReferredPrescriptionsTab({ userId, patientName, patientAge }: {
 // ── Case Report Tab ───────────────────────────────────────────────────────────
 
 function ReferredCaseReportsTab({ userId }: { userId: string }) {
+  const qc = useQueryClient();
+  const insets = useSafeAreaInsets();
+  const today = format(new Date(), "yyyy-MM-dd");
+
   const [expanded, setExpanded] = useState<number | null>(null);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [editReport, setEditReport] = useState<any | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+
+  // Form fields
+  const [title, setTitle] = useState("");
+  const [reportDate, setReportDate] = useState(today);
+  const [chiefComplaint, setChiefComplaint] = useState("");
+  const [diagnosis, setDiagnosis] = useState("");
+  const [treatmentPlan, setTreatmentPlan] = useState("");
+  const [observations, setObservations] = useState("");
+  const [followUpDate, setFollowUpDate] = useState("");
+
+  const queryKey = [`/api/expert/referred-patients/${userId}/case-reports`];
+
   const { data: reports = [], isLoading } = useQuery<any[]>({
-    queryKey: [`/api/expert/referred-patients/${userId}/case-reports`],
+    queryKey,
     enabled: !!userId,
   });
 
-  if (isLoading) return <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />;
-  if (!reports.length) {
-    return <EmptyCard icon="document-text-outline" title="No case reports"
-      desc="No approved case reports are available for this patient yet." />;
-  }
+  const resetForm = () => {
+    setTitle(""); setReportDate(today); setChiefComplaint("");
+    setDiagnosis(""); setTreatmentPlan(""); setObservations("");
+    setFollowUpDate(""); setFormError(""); setEditReport(null);
+  };
+
+  const openNew = () => { resetForm(); setModalVisible(true); };
+  const openEdit = (r: any) => {
+    setEditReport(r);
+    setTitle(r.title || "");
+    setReportDate(r.reportDate || today);
+    setChiefComplaint(r.chiefComplaint || "");
+    setDiagnosis(r.diagnosis || "");
+    setTreatmentPlan(r.treatmentPlan || "");
+    setObservations(r.observations || "");
+    setFollowUpDate(r.followUpDate || "");
+    setFormError("");
+    setModalVisible(true);
+  };
+
+  const handleSave = async (status: "draft" | "submitted") => {
+    if (!reportDate.trim()) { setFormError("Report date is required."); return; }
+    setSaving(true); setFormError("");
+    const payload = {
+      title: title.trim() || reportDate,
+      reportDate: reportDate.trim(), status,
+      chiefComplaint: chiefComplaint.trim() || null,
+      diagnosis: diagnosis.trim() || null,
+      treatmentPlan: treatmentPlan.trim() || null,
+      observations: observations.trim() || null,
+      followUpDate: followUpDate.trim() || null,
+    };
+    try {
+      if (editReport) {
+        await apiRequestWithTimeout("PATCH",
+          `/api/expert/referred-patients/${userId}/case-reports/${editReport.id}`, payload);
+      } else {
+        await apiRequestWithTimeout("POST",
+          `/api/expert/referred-patients/${userId}/case-reports`, payload);
+      }
+      resetForm(); setModalVisible(false);
+      qc.invalidateQueries({ queryKey });
+    } catch (e: any) {
+      setFormError(e?.message?.replace(/^\d+:\s*/, "") || "Could not save report.");
+    } finally { setSaving(false); }
+  };
+
+  const statusStyle = (st: string) => {
+    if (st === "approved")  return { bg: "#E8F5E9", text: "#2E7D32" };
+    if (st === "submitted") return { bg: "#E3F2FD", text: "#1565C0" };
+    return { bg: "#F5F5F5", text: "#757575" };
+  };
 
   return (
-    <View style={{ gap: 10 }}>
-      {reports.map((r: any) => {
-        const isOpen = expanded === r.id;
-        return (
-          <View key={r.id} style={s.card}>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => setExpanded(isOpen ? null : r.id)}
-              style={{ padding: 14 }}
-            >
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flex: 1 }}>
-                  {r.title && r.title !== r.reportDate ? r.title : "Case Report"}
-                </Text>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <View style={{ backgroundColor: "#edfaf3", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 }}>
-                    <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#1c7c47" }}>Approved</Text>
-                  </View>
-                  <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={16} color={Colors.textLight} />
-                </View>
-              </View>
-              <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
-                {r.reportDate}{r.doctorName ? `  ·  Dr. ${r.doctorName}` : ""}
-              </Text>
-            </TouchableOpacity>
+    <>
+      {/* Header */}
+      <View style={rxStyles.tabHeader}>
+        <Text style={rxStyles.tabTitle}>Case Reports</Text>
+        <TouchableOpacity style={rxStyles.addBtn} onPress={openNew} activeOpacity={0.8}>
+          <Ionicons name="add" size={16} color="#fff" />
+          <Text style={rxStyles.addBtnText}>Add New</Text>
+        </TouchableOpacity>
+      </View>
 
-            {isOpen && (
-              <View style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
-                <View style={{ height: 1, backgroundColor: "#F0F0F0", marginBottom: 12 }} />
-                <InfoField label="Chief Complaint" value={r.chiefComplaint} />
-                <InfoField label="Diagnosis" value={r.diagnosis} />
-                <InfoField label="Treatment Plan" value={r.treatmentPlan} />
-                <InfoField label="Clinical Impression" value={r.clinicalImpression} />
-                <InfoField label="Observations" value={r.observations} />
-                <InfoField label="Behavioural Observations" value={r.behavioralObservations} />
-                <InfoField label="Risk Screening" value={r.riskScreening} />
-                <InfoField label="Psychotherapy Plan" value={r.psychotherapyPlan} />
-                {r.followUpDate ? (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
-                    <Ionicons name="calendar-outline" size={13} color={Colors.primary} />
-                    <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary }}>Follow-up: {r.followUpDate}</Text>
+      {isLoading ? (
+        <ActivityIndicator color={Colors.primary} style={{ marginTop: 32 }} />
+      ) : reports.length === 0 ? (
+        <EmptyCard icon="document-text-outline" title="No case reports yet"
+          desc="Tap 'Add New' to create a case report for this patient." />
+      ) : (
+        reports.map((r: any) => {
+          const isOpen = expanded === r.id;
+          const sc = statusStyle(r.status);
+          const isOwn = !r.doctorName || r.status !== "approved" || true;
+          return (
+            <View key={r.id} style={s.card}>
+              <TouchableOpacity activeOpacity={0.8} onPress={() => setExpanded(isOpen ? null : r.id)}
+                style={{ padding: 14, paddingBottom: 10 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+                  <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flex: 1 }}>
+                    {r.title && r.title !== r.reportDate ? r.title : "Case Report"}
+                  </Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <View style={{ backgroundColor: sc.bg, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 }}>
+                      <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: sc.text, textTransform: "capitalize" }}>{r.status}</Text>
+                    </View>
+                    <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={16} color={Colors.textLight} />
                   </View>
-                ) : null}
+                </View>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
+                  {r.reportDate}{r.doctorName ? `  ·  Dr. ${r.doctorName}` : ""}
+                </Text>
+              </TouchableOpacity>
+
+              {/* Edit Draft — always visible for own drafts */}
+              {r.status === "draft" && (
+                <View style={[rxStyles.rxCardFooter, { marginHorizontal: 14, marginBottom: 12 }]}>
+                  <TouchableOpacity style={rxStyles.rxFooterBtn} onPress={() => openEdit(r)} activeOpacity={0.75}>
+                    <Ionicons name="create-outline" size={13} color={Colors.primary} />
+                    <Text style={rxStyles.rxFooterBtnText}>Edit Draft</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {isOpen && (
+                <View style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
+                  <View style={{ height: 1, backgroundColor: "#F0F0F0", marginBottom: 12 }} />
+                  <InfoField label="Chief Complaint" value={r.chiefComplaint} />
+                  <InfoField label="Diagnosis" value={r.diagnosis} />
+                  <InfoField label="Treatment Plan" value={r.treatmentPlan} />
+                  <InfoField label="Observations" value={r.observations} />
+                  <InfoField label="Clinical Impression" value={r.clinicalImpression} />
+                  <InfoField label="Behavioural Observations" value={r.behavioralObservations} />
+                  <InfoField label="Risk Screening" value={r.riskScreening} />
+                  <InfoField label="Psychotherapy Plan" value={r.psychotherapyPlan} />
+                  {r.followUpDate ? (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+                      <Ionicons name="calendar-outline" size={13} color={Colors.primary} />
+                      <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary }}>Follow-up: {r.followUpDate}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              )}
+            </View>
+          );
+        })
+      )}
+
+      {/* ── Add / Edit Case Report Modal ── */}
+      <Modal visible={modalVisible} animationType="slide" presentationStyle="fullScreen"
+        onRequestClose={() => { resetForm(); setModalVisible(false); }}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          <View style={[rxStyles.modalContainer, { paddingTop: insets.top }]}>
+            {/* Header */}
+            <View style={rxStyles.modalHeader}>
+              <TouchableOpacity onPress={() => { resetForm(); setModalVisible(false); }} activeOpacity={0.7}>
+                <Ionicons name="close" size={24} color={Colors.textPrimary} />
+              </TouchableOpacity>
+              <Text style={rxStyles.modalTitle}>{editReport ? "Edit Case Report" : "New Case Report"}</Text>
+              <View style={{ width: 24 }} />
+            </View>
+
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={rxStyles.modalBody} keyboardShouldPersistTaps="handled">
+
+              {/* Title */}
+              <View style={rxStyles.sectionCard}>
+                <Text style={rxStyles.sectionCardTitle}>Report Title</Text>
+                <TextInput style={rxStyles.textInput} value={title} onChangeText={setTitle}
+                  placeholder="e.g. Initial Assessment" placeholderTextColor={Colors.textLight} />
               </View>
-            )}
+
+              {/* Date */}
+              <View style={rxStyles.sectionCard}>
+                <Text style={rxStyles.sectionCardTitle}>Report Date *</Text>
+                <TextInput style={rxStyles.textInput} value={reportDate} onChangeText={setReportDate}
+                  placeholder="YYYY-MM-DD" placeholderTextColor={Colors.textLight} />
+              </View>
+
+              {/* Chief Complaint */}
+              <View style={rxStyles.sectionCard}>
+                <Text style={rxStyles.sectionCardTitle}>Chief Complaint</Text>
+                <TextInput style={rxStyles.textArea} value={chiefComplaint} onChangeText={setChiefComplaint}
+                  placeholder="Patient's presenting concerns…" placeholderTextColor={Colors.textLight}
+                  multiline numberOfLines={3} textAlignVertical="top" />
+              </View>
+
+              {/* Diagnosis */}
+              <View style={rxStyles.sectionCard}>
+                <Text style={rxStyles.sectionCardTitle}>Diagnosis</Text>
+                <TextInput style={rxStyles.textArea} value={diagnosis} onChangeText={setDiagnosis}
+                  placeholder="Clinical diagnosis…" placeholderTextColor={Colors.textLight}
+                  multiline numberOfLines={3} textAlignVertical="top" />
+              </View>
+
+              {/* Treatment Plan */}
+              <View style={rxStyles.sectionCard}>
+                <Text style={rxStyles.sectionCardTitle}>Treatment Plan</Text>
+                <TextInput style={rxStyles.textArea} value={treatmentPlan} onChangeText={setTreatmentPlan}
+                  placeholder="Proposed treatment plan…" placeholderTextColor={Colors.textLight}
+                  multiline numberOfLines={3} textAlignVertical="top" />
+              </View>
+
+              {/* Observations */}
+              <View style={rxStyles.sectionCard}>
+                <Text style={rxStyles.sectionCardTitle}>Observations</Text>
+                <TextInput style={rxStyles.textArea} value={observations} onChangeText={setObservations}
+                  placeholder="Clinical observations…" placeholderTextColor={Colors.textLight}
+                  multiline numberOfLines={3} textAlignVertical="top" />
+              </View>
+
+              {/* Follow-up Date */}
+              <View style={rxStyles.sectionCard}>
+                <Text style={rxStyles.sectionCardTitle}>Follow-up Date</Text>
+                <TextInput style={rxStyles.textInput} value={followUpDate} onChangeText={setFollowUpDate}
+                  placeholder="YYYY-MM-DD (optional)" placeholderTextColor={Colors.textLight} />
+              </View>
+
+              {formError ? (
+                <View style={rxStyles.errorBox}>
+                  <Ionicons name="alert-circle-outline" size={16} color="#C62828" />
+                  <Text style={rxStyles.errorText}>{formError}</Text>
+                </View>
+              ) : null}
+
+              <View style={{ height: 100 }} />
+            </ScrollView>
+
+            {/* Action bar */}
+            <View style={[rxStyles.actionBar, { paddingBottom: insets.bottom + 8 }]}>
+              <TouchableOpacity style={rxStyles.draftBtn} onPress={() => handleSave("draft")}
+                disabled={saving} activeOpacity={0.8}>
+                <Text style={rxStyles.draftBtnText}>{saving ? "Saving…" : "Save as Draft"}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={rxStyles.submitBtn} onPress={() => handleSave("submitted")}
+                disabled={saving} activeOpacity={0.8}>
+                <Text style={rxStyles.submitBtnText}>Submit</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        );
-      })}
-    </View>
+        </KeyboardAvoidingView>
+      </Modal>
+    </>
   );
 }
 

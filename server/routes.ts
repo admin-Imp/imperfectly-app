@@ -2183,7 +2183,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
-  // Returns approved case reports for the referred patient
+  // Returns all case reports for the referred patient:
+  //   - the requesting expert's own reports (all statuses)
+  //   - approved reports from other doctors
   app.get("/api/expert/referred-patients/:userId/case-reports", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;
@@ -2191,8 +2193,81 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const [referral] = await db.select().from(patientReferrals)
         .where(and(eq(patientReferrals.patientUserId, userId), eq(patientReferrals.doctorId, doctorId), eq(patientReferrals.status, "active")));
       if (!referral) return res.status(403).json({ error: "No active referral for this patient" });
-      const reports = await storage.getPatientCaseReportsByUserId(userId);
-      res.json(reports);
+      // All approved reports (any doctor) + expert's own reports (any status)
+      const allApproved = await storage.getPatientCaseReportsByUserId(userId);
+      const privatePatient = await storage.getPatientProfileByUserId(userId);
+      const ownReports = privatePatient ? await storage.getCaseReports(privatePatient.id, doctorId) : [];
+      // Merge: ownReports take precedence; add approved from other doctors
+      const ownIds = new Set(ownReports.map((r: any) => r.id));
+      const othersApproved = allApproved.filter((r: any) => !ownIds.has(r.id));
+      const merged = [
+        ...ownReports,
+        ...othersApproved,
+      ].sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      res.json(merged);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  // Create a case report for a referred patient (no fee gate)
+  app.post("/api/expert/referred-patients/:userId/case-reports", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { userId } = req.params;
+      const [referral] = await db.select().from(patientReferrals)
+        .where(and(eq(patientReferrals.patientUserId, userId), eq(patientReferrals.doctorId, doctorId), eq(patientReferrals.status, "active")));
+      if (!referral) return res.status(403).json({ error: "No active referral for this patient" });
+      const privatePatient = await storage.getPatientProfileByUserId(userId);
+      if (!privatePatient) return res.status(404).json({ error: "Private patient record not found for this user" });
+      const { title, reportDate, status, chiefComplaint, diagnosis, treatmentPlan,
+        observations, followUpDate, behavioralObservations, riskScreening,
+        clinicalImpression, psychotherapyPlan, assessmentScores } = req.body;
+      if (!reportDate?.trim()) return res.status(400).json({ error: "Report date is required" });
+      const report = await storage.createCaseReport({
+        privatePatientId: privatePatient.id, doctorId,
+        status: status || "draft",
+        title: (title || "").trim() || reportDate.trim(),
+        reportDate: reportDate.trim(),
+        chiefComplaint: chiefComplaint?.trim() || null,
+        diagnosis: diagnosis?.trim() || null,
+        treatmentPlan: treatmentPlan?.trim() || null,
+        observations: observations?.trim() || null,
+        followUpDate: followUpDate?.trim() || null,
+        assessmentScores: assessmentScores || null,
+        behavioralObservations: behavioralObservations || null,
+        riskScreening: riskScreening || null,
+        clinicalImpression: clinicalImpression || null,
+        psychotherapyPlan: psychotherapyPlan || null,
+      });
+      res.status(201).json(report);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  // Update (edit draft) a case report for a referred patient
+  app.patch("/api/expert/referred-patients/:userId/case-reports/:reportId", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const reportId = parseInt(req.params.reportId, 10);
+      if (isNaN(reportId)) return res.status(400).json({ error: "Invalid reportId" });
+      const { title, reportDate, status, chiefComplaint, diagnosis, treatmentPlan,
+        observations, followUpDate, behavioralObservations, riskScreening,
+        clinicalImpression, psychotherapyPlan, assessmentScores } = req.body;
+      const report = await storage.updateCaseReport(reportId, doctorId, {
+        ...(title !== undefined && { title: (title || "").trim() || "Report" }),
+        ...(reportDate !== undefined && { reportDate: reportDate.trim() }),
+        ...(status !== undefined && { status }),
+        ...(chiefComplaint !== undefined && { chiefComplaint: chiefComplaint?.trim() || null }),
+        ...(diagnosis !== undefined && { diagnosis: diagnosis?.trim() || null }),
+        ...(treatmentPlan !== undefined && { treatmentPlan: treatmentPlan?.trim() || null }),
+        ...(observations !== undefined && { observations: observations?.trim() || null }),
+        ...(followUpDate !== undefined && { followUpDate: followUpDate?.trim() || null }),
+        ...(assessmentScores !== undefined && { assessmentScores }),
+        ...(behavioralObservations !== undefined && { behavioralObservations }),
+        ...(riskScreening !== undefined && { riskScreening }),
+        ...(clinicalImpression !== undefined && { clinicalImpression }),
+        ...(psychotherapyPlan !== undefined && { psychotherapyPlan }),
+      });
+      if (!report) return res.status(404).json({ error: "Report not found" });
+      res.json(report);
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
