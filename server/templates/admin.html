@@ -2435,7 +2435,10 @@ async function loadStorageHealth() {
     <div class="header"><h2>Storage</h2></div>
     <div class="card" style="max-width:900px"><div class="empty-state">Loading storage configuration...</div></div>`;
 
-  const modeRes = await apiFetch(API+'/storage/mode');
+  const [modeRes, statsRes] = await Promise.all([
+    apiFetch(API+'/storage/mode'),
+    apiFetch(API+'/storage/stats'),
+  ]);
   if (!modeRes) return;
 
   const modeColor = modeRes.enabled ? '#1976D2' : '#43A047';
@@ -2469,6 +2472,32 @@ async function loadStorageHealth() {
       </div>
     </div>` : '';
 
+  let statsHtml = '';
+  if (statsRes && !statsRes.error) {
+    const count = statsRes.objectCount ?? 0;
+    const bytes = statsRes.totalBytes ?? 0;
+    const sizeLabel = bytes >= 1073741824
+      ? (bytes / 1073741824).toFixed(2) + ' GB'
+      : bytes >= 1048576
+        ? (bytes / 1048576).toFixed(2) + ' MB'
+        : bytes >= 1024
+          ? (bytes / 1024).toFixed(1) + ' KB'
+          : bytes + ' B';
+    statsHtml = `
+      <div style="display:flex;gap:24px;margin:16px 0 4px;flex-wrap:wrap">
+        <div style="background:#F5F5F5;border-radius:8px;padding:12px 20px;min-width:120px;text-align:center">
+          <div style="font-size:22px;font-weight:700;color:#333">${count.toLocaleString()}</div>
+          <div style="font-size:12px;color:#6b6b6b;margin-top:2px">objects</div>
+        </div>
+        <div style="background:#F5F5F5;border-radius:8px;padding:12px 20px;min-width:120px;text-align:center">
+          <div style="font-size:22px;font-weight:700;color:#333">${sizeLabel}</div>
+          <div style="font-size:12px;color:#6b6b6b;margin-top:2px">total size</div>
+        </div>
+      </div>`;
+  } else if (statsRes && statsRes.error) {
+    statsHtml = `<p style="color:#E53935;font-size:13px;margin:12px 0 0">Could not load storage stats: ${escapeHtml(statsRes.error)}</p>`;
+  }
+
   container.innerHTML = `
     <div class="header"><h2>Storage</h2></div>
     <div class="card" style="max-width:900px">
@@ -2477,9 +2506,10 @@ async function loadStorageHealth() {
         <span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${modeColor}"></span>
         <strong>${modeLabel}</strong>
       </div>
-      <p style="color:#6b6b6b;font-size:13px;margin:0 0 20px">${modeDesc}</p>
+      <p style="color:#6b6b6b;font-size:13px;margin:0 0 4px">${modeDesc}</p>
+      ${statsHtml}
       ${modeRes.enabled ? `
-      <div>
+      <div style="margin-top:20px">
         <button class="btn btn-primary" id="storage-probe-btn" onclick="runStorageProbe()">Test connectivity</button>
         <div id="storage-probe-result" style="margin-top:16px"></div>
       </div>` : ''}

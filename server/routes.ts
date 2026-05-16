@@ -24,6 +24,7 @@ import {
   deleteObject,
   isCloudEnabled,
   probeStorageHealth,
+  listStorageStats,
 } from "./lib/objectStorage";
 import { tryCreateMeetLink, buildGoogleOAuthUrl, exchangeGoogleAuthCode, hasGoogleCredentials } from "./lib/googleMeet";
 import {
@@ -3548,6 +3549,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const result = await probeStorageHealth();
       res.json(result);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/storage/stats", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const stats = await listStorageStats();
+      res.json(stats);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

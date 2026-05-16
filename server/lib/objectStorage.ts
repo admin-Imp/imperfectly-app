@@ -28,6 +28,7 @@ import {
   PutObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import * as fs from "fs";
@@ -318,6 +319,66 @@ export async function probeStorageHealth(): Promise<{
       detail: err?.message ?? String(err),
     };
   }
+}
+
+/**
+ * Return the total object count and aggregate size (in bytes) for the storage
+ * backend currently in use.
+ *
+ * Cloud mode: pages through ListObjectsV2 to accumulate counts/sizes.
+ * Local mode: walks the `uploads/` and `private-docs/` directories.
+ */
+export async function listStorageStats(): Promise<{
+  mode: "cloud" | "local";
+  objectCount: number;
+  totalBytes: number;
+}> {
+  if (isCloudEnabled) {
+    let objectCount = 0;
+    let totalBytes = 0;
+    let continuationToken: string | undefined;
+
+    do {
+      const cmd = new ListObjectsV2Command({
+        Bucket: BUCKET!,
+        ContinuationToken: continuationToken,
+      });
+      const page = await s3!.send(cmd);
+      for (const obj of page.Contents ?? []) {
+        objectCount++;
+        totalBytes += obj.Size ?? 0;
+      }
+      continuationToken = page.NextContinuationToken;
+    } while (continuationToken);
+
+    return { mode: "cloud", objectCount, totalBytes };
+  }
+
+  // Local disk — walk uploads/ and private-docs/
+  const dirs = [
+    path.join(process.cwd(), "uploads"),
+    path.join(process.cwd(), "private-docs"),
+  ];
+
+  let objectCount = 0;
+  let totalBytes = 0;
+
+  function walkDir(dir: string): void {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walkDir(fullPath);
+      } else if (entry.isFile()) {
+        objectCount++;
+        totalBytes += fs.statSync(fullPath).size;
+      }
+    }
+  }
+
+  for (const dir of dirs) walkDir(dir);
+
+  return { mode: "local", objectCount, totalBytes };
 }
 
 // ── Private helpers ───────────────────────────────────────────────────────────
