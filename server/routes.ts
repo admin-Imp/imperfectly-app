@@ -4708,7 +4708,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const combined = [...selfRows, ...expertRows]
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-      res.json(combined);
+      // Attach active referral info — build userId→doctorNames map in one query
+      const activeReferrals = await db.execute(
+        drizzleSql`SELECT pr.patient_user_id, d.name as doctor_name
+          FROM patient_referrals pr
+          JOIN doctors d ON d.id = pr.doctor_id
+          WHERE pr.status = 'active'`
+      );
+      const referralMap = new Map<string, string[]>();
+      for (const row of (activeReferrals as any).rows ?? []) {
+        const uid = row.patient_user_id as string;
+        if (!referralMap.has(uid)) referralMap.set(uid, []);
+        referralMap.get(uid)!.push(row.doctor_name as string);
+      }
+
+      // Attach referredTo[] to each patient
+      // For self-registered: id IS the userId; for expert: use linkedUserId
+      const withReferrals = combined.map((p: any) => {
+        const uid = p.source === "self" ? p.id : (p.linkedUserId ?? null);
+        return { ...p, referredTo: uid ? (referralMap.get(uid) ?? []) : [] };
+      });
+
+      res.json(withReferrals);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

@@ -631,16 +631,20 @@ async function loadPatients() {
       <button onclick="document.getElementById('pt-search').value='';document.getElementById('pt-filter-source').value='';filterPatients()" 
         style="padding:10px 14px;border:2px solid #eee;border-radius:12px;font-size:13px;background:#fff;cursor:pointer;color:#888;font-family:inherit">Clear</button>
     </div>
-    <div class="card"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Age</th><th>Gender</th><th>Registered By</th><th>Joined</th><th></th></tr></thead>
+    <div class="card"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Age</th><th>Gender</th><th>Registered By</th><th>Referred To</th><th>Joined</th><th></th></tr></thead>
     <tbody id="pt-tbody">${renderPatientRows(data)}</tbody></table></div>`;
 }
 
 function renderPatientRows(rows) {
-  if (!rows.length) return '<tr><td colspan="8" class="empty-state">No patients match your search</td></tr>';
+  if (!rows.length) return '<tr><td colspan="9" class="empty-state">No patients match your search</td></tr>';
   return rows.map(p => {
     const badge = p.source === 'self'
       ? `<span style="display:inline-block;background:#E8F5E9;color:#2E7D32;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">Imperfectly</span>`
       : `<span style="display:inline-block;background:#FFF0E6;color:#E55A1B;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">${p.registeredBy}</span>`;
+    const referred = (p.referredTo || []);
+    const referredCell = referred.length
+      ? referred.map(n => `<span style="display:inline-block;background:#EDE7F6;color:#7B1FA2;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;margin:1px 2px">${n}</span>`).join('')
+      : '<span style="color:#bbb;font-size:12px">—</span>';
     return `<tr>
       <td><strong>${p.name||'-'}</strong></td>
       <td>${p.email||'-'}</td>
@@ -648,6 +652,7 @@ function renderPatientRows(rows) {
       <td>${p.age||'-'}</td>
       <td>${p.gender||'-'}</td>
       <td>${badge}</td>
+      <td>${referredCell}</td>
       <td>${new Date(p.createdAt).toLocaleDateString()}</td>
       <td><button class="btn btn-outline" style="padding:4px 12px;font-size:12px" onclick="openPatientDetail('${p.id}','${p.source}','${(p.name||'').replace(/'/g,"\\'")}')">View</button></td>
     </tr>`;
@@ -665,7 +670,8 @@ function filterPatients() {
       p.gender, p.registeredBy, p.source,
       String(p.id),
       p.notes,
-      p.createdAt ? new Date(p.createdAt).toLocaleDateString() : ''
+      p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '',
+      ...(p.referredTo || [])
     ].map(v => (v||'').toString().toLowerCase()).join(' ');
     return haystack.includes(q);
   });
