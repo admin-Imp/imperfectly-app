@@ -17,11 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Sharing from "expo-sharing";
 import Colors from "@/constants/colors";
-// react-native-pdf uses native-only internals — only require on native to keep
-// the web bundle clean. ZoomablePdf is only rendered when Platform.OS !== "web"
-// so this is always safe.
-const Pdf: React.ComponentType<any> | null =
-  Platform.OS !== "web" ? require("react-native-pdf").default : null;
+import Pdf from "react-native-pdf";
 import { WebView } from "react-native-webview";
 import {
   Gesture,
