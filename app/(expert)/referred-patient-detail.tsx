@@ -13,6 +13,10 @@ import * as FileSystem from "expo-file-system";
 import Colors from "@/constants/colors";
 import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
 import { getApiUrl } from "@/lib/query-client";
+import { generateAndSharePrescriptionPdf } from "@/lib/prescription-pdf";
+import type { RxItem, ExpertProfile } from "@/lib/prescription-pdf";
+import { PrescriptionFormModal } from "@/components/PrescriptionFormModal";
+import { rxStyles } from "@/components/PrescriptionFormModal";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -580,102 +584,229 @@ function RxField({ label, value }: { label: string; value?: string | null }) {
   );
 }
 
-function ReferredPrescriptionsTab({ userId }: { userId: string }) {
+function ReferredPrescriptionsTab({ userId, patientName, patientAge }: {
+  userId: string; patientName?: string; patientAge?: string;
+}) {
+  const qc = useQueryClient();
   const [expanded, setExpanded] = useState<number | null>(null);
-  const { data: rxList = [], isLoading } = useQuery<any[]>({
-    queryKey: [`/api/expert/referred-patients/${userId}/prescriptions`],
+  const [modalVisible, setModalVisible] = useState(false);
+  const [editRx, setEditRx] = useState<RxItem | null>(null);
+  const [viewingPdfId, setViewingPdfId] = useState<number | null>(null);
+  const [generatingPdfId, setGeneratingPdfId] = useState<number | null>(null);
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+
+  const queryKey = [`/api/expert/referred-patients/${userId}/prescriptions`];
+  const createUrl = new URL(`/api/expert/referred-patients/${userId}/prescriptions`, getApiUrl()).toString();
+
+  const { data: rxList = [], isLoading } = useQuery<RxItem[]>({
+    queryKey,
     enabled: !!userId,
   });
 
-  if (isLoading) return <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />;
-  if (!rxList.length) {
-    return <EmptyCard icon="medical-outline" title="No prescriptions"
-      desc="No prescriptions have been recorded for this patient yet." />;
-  }
+  const { data: expertProfile } = useQuery<ExpertProfile>({ queryKey: ["/api/expert/me"] });
 
-  const statusStyle = (st: string) => {
-    if (st === "approved")  return { bg: "#E8F5E9", text: "#2E7D32" };
-    if (st === "submitted") return { bg: "#E3F2FD", text: "#1565C0" };
-    return { bg: "#FFF8E1", text: "#F57F17" };
+  const patientInfo = { name: patientName, age: patientAge };
+
+  const handleViewPdf = async (item: RxItem) => {
+    if (viewingPdfId) return;
+    setViewingPdfId(item.id);
+    try {
+      if (Platform.OS === "web") {
+        await generateAndSharePrescriptionPdf(item, patientInfo, expertProfile, "view", (html) => {
+          const viewerHtml = html
+            .replace('<meta charset="utf-8"/>', '<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>')
+            .replace("</head>", `<style>html,body{margin:0!important;padding:0!important;background:#525659!important;}.page{width:794px!important;max-width:794px!important;background:#fff!important;box-shadow:0 6px 32px rgba(0,0,0,.5)!important;border-radius:2px!important;}</style><script>(function(){function fit(){var p=document.querySelector('.page');if(!p)return;var vw=window.innerWidth;var s=Math.min(1,(vw-16)/794);p.style.transform='scale('+s+')';p.style.transformOrigin='top left';p.style.marginLeft=Math.round((vw-794*s)/2)+'px';p.style.marginTop='20px';}window.addEventListener('DOMContentLoaded',fit);window.addEventListener('load',fit);window.addEventListener('resize',fit);})();</script></head>`);
+          const blob = new Blob([viewerHtml], { type: "text/html" });
+          const url = URL.createObjectURL(blob);
+          setPdfPreviewUrl(url);
+        });
+      } else {
+        await generateAndSharePrescriptionPdf(item, patientInfo, expertProfile, "view");
+      }
+    } catch (e: any) {
+      if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not generate PDF. Please try again.");
+    } finally { setViewingPdfId(null); }
+  };
+
+  const handleDownloadPdf = async (item: RxItem) => {
+    if (generatingPdfId) return;
+    setGeneratingPdfId(item.id);
+    try {
+      await generateAndSharePrescriptionPdf(item, patientInfo, expertProfile, "download");
+    } catch (e: any) {
+      if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not download PDF. Please try again.");
+    } finally { setGeneratingPdfId(null); }
+  };
+
+  const closePdfPreview = () => {
+    if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
+    setPdfPreviewUrl(null);
   };
 
   return (
-    <View style={{ gap: 10 }}>
-      {rxList.map((rx: any) => {
-        const sc = statusStyle(rx.status);
-        const meds = parseMeds(rx.medications);
-        const isOpen = expanded === rx.id;
-        return (
-          <View key={rx.id} style={s.card}>
-            {/* Card header — always visible */}
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => setExpanded(isOpen ? null : rx.id)}
-              style={{ padding: 14 }}
-            >
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flex: 1 }}>
-                  {rx.consultationType || "Prescription"}
-                </Text>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <View style={{ backgroundColor: sc.bg, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 }}>
-                    <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: sc.text, textTransform: "capitalize" }}>{rx.status}</Text>
+    <>
+      {/* Header row */}
+      <View style={rxStyles.tabHeader}>
+        <Text style={rxStyles.tabTitle}>Prescriptions</Text>
+        <TouchableOpacity style={rxStyles.addBtn} onPress={() => { setEditRx(null); setModalVisible(true); }} activeOpacity={0.8}>
+          <Ionicons name="add" size={16} color="#fff" />
+          <Text style={rxStyles.addBtnText}>Add New</Text>
+        </TouchableOpacity>
+      </View>
+
+      {isLoading ? (
+        <ActivityIndicator color={Colors.primary} style={{ marginTop: 32 }} />
+      ) : rxList.length === 0 ? (
+        <EmptyCard icon="medical-outline" title="No prescriptions yet"
+          desc="Tap 'Add New' to create a prescription for this patient." />
+      ) : (
+        rxList.map((rx: RxItem) => {
+          const meds = parseMeds(rx.medications);
+          const isOpen = expanded === rx.id;
+          const statusBadge = rx.status === "approved" ? rxStyles.rxBadgeApproved
+            : rx.status === "submitted" ? rxStyles.rxBadgeSubmitted : rxStyles.rxBadgeDraft;
+          const statusText = rx.status === "approved" ? rxStyles.rxBadgeTextApproved
+            : rx.status === "submitted" ? rxStyles.rxBadgeTextSubmitted : rxStyles.rxBadgeTextDraft;
+
+          return (
+            <View key={rx.id} style={s.card}>
+              <TouchableOpacity activeOpacity={0.8} onPress={() => setExpanded(isOpen ? null : rx.id)} style={{ padding: 14 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                  <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flex: 1 }}>
+                    {rx.consultationType || "Prescription"}
+                  </Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <View style={[rxStyles.rxBadge, statusBadge]}>
+                      <Text style={[rxStyles.rxBadgeText, statusText, { textTransform: "capitalize" }]}>{rx.status}</Text>
+                    </View>
+                    <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={16} color={Colors.textLight} />
                   </View>
-                  <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={16} color={Colors.textLight} />
                 </View>
-              </View>
-              <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
-                {(() => { try { return format(parseISO(rx.createdAt), "d MMM yyyy, h:mm a"); } catch { return ""; } })()}
-              </Text>
-              {rx.chiefComplaint && !isOpen ? (
-                <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 4 }} numberOfLines={1}>
-                  {rx.chiefComplaint}
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
+                  {(() => { try { return format(parseISO(rx.createdAt), "d MMM yyyy, h:mm a"); } catch { return ""; } })()}
                 </Text>
-              ) : null}
-            </TouchableOpacity>
-
-            {/* Expanded detail */}
-            {isOpen && (
-              <View style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
-                <View style={{ height: 1, backgroundColor: "#F0F0F0", marginBottom: 12 }} />
-
-                <RxField label="Chief Complaint" value={rx.chiefComplaint} />
-                <RxField label="Vitals" value={rx.vitals} />
-                <RxField label="Comorbidities" value={rx.comorbidities} />
-                <RxField label="Past Treatment History" value={rx.pastTreatmentHistory} />
-                <RxField label="Provisional Diagnosis" value={rx.provisionalDiagnosis} />
-
-                {meds.length > 0 && (
-                  <View style={{ marginBottom: 10 }}>
-                    <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 8 }}>Medications</Text>
-                    {meds.map((m: any, i: number) => (
-                      <View key={i} style={{ backgroundColor: "#F8F9FA", borderRadius: 10, padding: 10, marginBottom: 6 }}>
-                        <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 2 }}>{m.name || "—"}</Text>
-                        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
-                          {m.dose     ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>Dose: {m.dose}</Text>     : null}
-                          {m.frequency ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>Freq: {m.frequency}</Text> : null}
-                          {m.duration  ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>Duration: {m.duration}</Text> : null}
-                          {m.instructions ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>{m.instructions}</Text> : null}
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-                )}
-
-                <RxField label="Investigations Advised" value={rx.investigationsAdvised} />
-                <RxField label="Therapy Advised" value={rx.therapyAdvised} />
-                {rx.nextFollowUp ? (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
-                    <Ionicons name="calendar-outline" size={13} color={Colors.primary} />
-                    <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary }}>Follow-up: {rx.nextFollowUp}</Text>
-                  </View>
+                {rx.chiefComplaint && !isOpen ? (
+                  <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 4 }} numberOfLines={1}>
+                    {rx.chiefComplaint}
+                  </Text>
                 ) : null}
-              </View>
-            )}
+              </TouchableOpacity>
+
+              {isOpen && (
+                <View style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
+                  <View style={{ height: 1, backgroundColor: "#F0F0F0", marginBottom: 12 }} />
+
+                  <RxField label="Chief Complaint" value={rx.chiefComplaint} />
+                  <RxField label="Vitals" value={rx.vitals} />
+                  <RxField label="Comorbidities" value={rx.comorbidities} />
+                  <RxField label="Past Treatment History" value={rx.pastTreatmentHistory} />
+                  <RxField label="Provisional Diagnosis" value={rx.provisionalDiagnosis} />
+
+                  {meds.length > 0 && (
+                    <View style={{ marginBottom: 10 }}>
+                      <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 8 }}>Medications</Text>
+                      {meds.map((m: any, i: number) => (
+                        <View key={i} style={{ backgroundColor: "#F8F9FA", borderRadius: 10, padding: 10, marginBottom: 6 }}>
+                          <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 2 }}>{m.name || "—"}</Text>
+                          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
+                            {m.dose       ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>Dose: {m.dose}</Text> : null}
+                            {m.frequency  ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>Freq: {m.frequency}</Text> : null}
+                            {m.duration   ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>Duration: {m.duration}</Text> : null}
+                            {m.instructions ? <Text style={{ fontSize: 12, color: Colors.textSecondary, fontFamily: "Inter_400Regular" }}>{m.instructions}</Text> : null}
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
+                  <RxField label="Investigations Advised" value={rx.investigationsAdvised} />
+                  <RxField label="Therapy Advised" value={rx.therapyAdvised} />
+                  {rx.nextFollowUp ? (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+                      <Ionicons name="calendar-outline" size={13} color={Colors.primary} />
+                      <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary }}>Follow-up: {rx.nextFollowUp}</Text>
+                    </View>
+                  ) : null}
+
+                  {(rx.status === "submitted" || rx.status === "approved") && (
+                    <View style={[rxStyles.rxCardFooter, { marginTop: 14 }]}>
+                      <TouchableOpacity
+                        style={rxStyles.rxFooterBtn}
+                        onPress={() => handleViewPdf(rx)}
+                        disabled={viewingPdfId === rx.id}
+                        activeOpacity={0.75}
+                      >
+                        {viewingPdfId === rx.id
+                          ? <ActivityIndicator size={13} color={Colors.primary} />
+                          : <Ionicons name="eye-outline" size={13} color={Colors.primary} />}
+                        <Text style={rxStyles.rxFooterBtnText}>{viewingPdfId === rx.id ? "Loading…" : "View"}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={rxStyles.rxFooterBtn}
+                        onPress={() => handleDownloadPdf(rx)}
+                        disabled={generatingPdfId === rx.id}
+                        activeOpacity={0.75}
+                      >
+                        {generatingPdfId === rx.id
+                          ? <ActivityIndicator size={13} color={Colors.primary} />
+                          : <Ionicons name="download-outline" size={13} color={Colors.primary} />}
+                        <Text style={rxStyles.rxFooterBtnText}>{generatingPdfId === rx.id ? "Generating…" : "Download"}</Text>
+                      </TouchableOpacity>
+                      {rx.status === "approved" && (
+                        <View style={rxStyles.rxFooterApproved}>
+                          <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
+                          <Text style={rxStyles.rxFooterApprovedText}>Approved</Text>
+                        </View>
+                      )}
+                    </View>
+                  )}
+
+                  {rx.status === "draft" && (
+                    <View style={[rxStyles.rxCardFooter, { marginTop: 14 }]}>
+                      <TouchableOpacity
+                        style={rxStyles.rxFooterBtn}
+                        onPress={() => { setEditRx(rx); setExpanded(null); setModalVisible(true); }}
+                        activeOpacity={0.75}
+                      >
+                        <Ionicons name="create-outline" size={13} color={Colors.primary} />
+                        <Text style={rxStyles.rxFooterBtnText}>Edit Draft</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              )}
+            </View>
+          );
+        })
+      )}
+
+      <PrescriptionFormModal
+        visible={modalVisible}
+        patientInfo={patientInfo}
+        editRx={editRx}
+        createUrl={createUrl}
+        onClose={() => { setModalVisible(false); setEditRx(null); }}
+        onSaved={() => {
+          setModalVisible(false); setEditRx(null);
+          qc.invalidateQueries({ queryKey });
+        }}
+      />
+
+      <Modal visible={!!pdfPreviewUrl} animationType="slide" transparent={false} onRequestClose={closePdfPreview} statusBarTranslucent>
+        <View style={rxStyles.pdfPreviewContainer}>
+          <View style={rxStyles.pdfPreviewHeader}>
+            <Text style={rxStyles.pdfPreviewTitle}>Prescription Preview</Text>
+            <TouchableOpacity style={rxStyles.pdfPreviewClose} onPress={closePdfPreview} activeOpacity={0.75}>
+              <Ionicons name="close" size={20} color="#fff" />
+            </TouchableOpacity>
           </View>
-        );
-      })}
-    </View>
+          {pdfPreviewUrl && Platform.OS === "web" ? (
+            // @ts-ignore
+            <iframe src={pdfPreviewUrl} style={{ flex: 1, border: "none", width: "100%", height: "100%" }} title="Prescription Preview" />
+          ) : null}
+        </View>
+      </Modal>
+    </>
   );
 }
 
@@ -1132,7 +1263,7 @@ export default function ReferredPatientDetail() {
 
         {/* eRx */}
         {activeTab === "eRx" && userId && (
-          <ReferredPrescriptionsTab userId={userId} />
+          <ReferredPrescriptionsTab userId={userId} patientName={name} patientAge={age} />
         )}
 
         {/* Documents */}

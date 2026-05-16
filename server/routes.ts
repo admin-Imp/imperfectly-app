@@ -2131,6 +2131,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
+  // Create a prescription for a referred patient (referring expert's own prescription)
+  app.post("/api/expert/referred-patients/:userId/prescriptions", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { userId } = req.params;
+      const [referral] = await db.select().from(patientReferrals)
+        .where(and(eq(patientReferrals.patientUserId, userId), eq(patientReferrals.doctorId, doctorId), eq(patientReferrals.status, "active")));
+      if (!referral) return res.status(403).json({ error: "No active referral for this patient" });
+      const privatePatient = await storage.getPatientProfileByUserId(userId);
+      if (!privatePatient) return res.status(404).json({ error: "Private patient record not found for this user" });
+      const { status, consultationType, vitals, chiefComplaint, comorbidities, pastTreatmentHistory,
+        provisionalDiagnosis, medications, investigationsAdvised, therapyAdvised, nextFollowUp } = req.body;
+      const rx = await storage.createPrescription({
+        privatePatientId: privatePatient.id, doctorId, status: status || "draft",
+        consultationType: consultationType || null, vitals: vitals || null,
+        chiefComplaint: chiefComplaint || null, comorbidities: comorbidities || null,
+        pastTreatmentHistory: pastTreatmentHistory || null, provisionalDiagnosis: provisionalDiagnosis || null,
+        medications: medications || null, investigationsAdvised: investigationsAdvised || null,
+        therapyAdvised: therapyAdvised || null, nextFollowUp: nextFollowUp || null,
+      });
+      res.status(201).json(rx);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
   // Upload a document for a referred patient (referred expert's own upload)
   app.post("/api/expert/referred-patients/:userId/documents", expertAuth, async (req: Request, res: Response) => {
     try {
