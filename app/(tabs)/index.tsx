@@ -788,7 +788,7 @@ const styles = StyleSheet.create({
     shadowColor: "#000", shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.14, shadowRadius: 10, elevation: 4,
   },
-  quickGradient: { paddingTop: 20, paddingBottom: 16, paddingHorizontal: 12, alignItems: "center", gap: 12 },
+  quickGradient: { flex: 1, paddingTop: 20, paddingBottom: 16, paddingHorizontal: 12, alignItems: "center", gap: 12 },
   quickIconWrap: {
     width: 52, height: 52, borderRadius: 26,
     backgroundColor: "rgba(255,255,255,0.22)",
