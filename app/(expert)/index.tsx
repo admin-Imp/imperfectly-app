@@ -8,7 +8,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { parseISO, isToday, isTomorrow, isAfter, isBefore, startOfDay, format } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { getApiUrl } from "@/lib/query-client";
+import { apiRequest, getApiUrl } from "@/lib/query-client";
 import { expertDisplayLabel } from "@/lib/expert";
 
 function resolveUrl(url: string | null | undefined): string | null {
@@ -22,6 +22,16 @@ export default function ExpertDashboard() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const topInset = Platform.OS === "web" ? 67 : insets.top;
+
+  const { data: unreadData } = useQuery<{ unread: number }>({
+    queryKey: ["/api/expert/dm/unread"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", "/api/expert/dm/unread");
+      return res.json();
+    },
+    refetchInterval: 20_000,
+  });
+  const unreadCount = unreadData?.unread ?? 0;
 
   const { data: appointments = [], isLoading } = useQuery<any[]>({
     queryKey: ["/api/expert/appointments"],
@@ -86,6 +96,19 @@ export default function ExpertDashboard() {
             <Text style={styles.name}>{expert?.name || expertDisplayLabel(expert)}</Text>
             <Text style={styles.role}>{expert?.expertType}</Text>
           </View>
+          {/* Chat icon with unread badge */}
+          <TouchableOpacity
+            onPress={() => router.push("/(expert)/messages" as any)}
+            style={styles.chatBtn}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="chatbubbles-outline" size={24} color={Colors.textPrimary} />
+            {unreadCount > 0 && (
+              <View style={styles.chatBadge}>
+                <Text style={styles.chatBadgeText}>{unreadCount > 9 ? "9+" : unreadCount}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
           <TouchableOpacity
             onPress={() => router.push("/(expert)/profile" as any)}
             style={styles.avatarBtn}
@@ -235,7 +258,16 @@ const styles = StyleSheet.create({
   greeting: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   name: { fontSize: 24, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginTop: 2 },
   role: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 2 },
-  avatarBtn: { marginLeft: 12 },
+  chatBtn: { marginLeft: 8, padding: 6, position: "relative" },
+  chatBadge: {
+    position: "absolute", top: 2, right: 2,
+    backgroundColor: Colors.primary,
+    borderRadius: 8, minWidth: 16, height: 16,
+    alignItems: "center", justifyContent: "center",
+    paddingHorizontal: 3,
+  },
+  chatBadgeText: { fontSize: 9, fontFamily: "Inter_700Bold", color: "#fff" },
+  avatarBtn: { marginLeft: 8 },
   avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: Colors.surface },
   avatarFallback: { alignItems: "center", justifyContent: "center", backgroundColor: Colors.primary },
   avatarInitials: { color: "#fff", fontFamily: "Inter_700Bold", fontSize: 18 },
