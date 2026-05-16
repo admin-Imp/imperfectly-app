@@ -20,6 +20,45 @@ function resolveUrl(url: string | null | undefined): string | null {
   try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
 }
 
+const DAILY_QUOTES: { text: string; sub: string }[] = [
+  { text: "Progress is not linear, and that's okay.", sub: "Stay kind to yourself today." },
+  { text: "You don't have to be perfect to be worthy of love and belonging.", sub: "Embrace who you are." },
+  { text: "Rest is not a reward — it's a necessity.", sub: "Take a breath. You've earned it." },
+  { text: "Small steps forward are still steps forward.", sub: "Every bit of effort counts." },
+  { text: "Your feelings are valid, even when they're hard to explain.", sub: "Be gentle with yourself." },
+  { text: "Healing isn't a straight line — it's a journey.", sub: "Trust the process." },
+  { text: "You are allowed to be both a work in progress and a masterpiece.", sub: "Both are true at once." },
+  { text: "It's okay to ask for help. Strength isn't doing it alone.", sub: "Reach out when you need it." },
+  { text: "Today, just showing up is enough.", sub: "That takes courage too." },
+  { text: "Your mental health matters as much as your physical health.", sub: "Prioritise yourself." },
+  { text: "You've survived every difficult day so far.", sub: "You're stronger than you think." },
+  { text: "Feelings are visitors — let them come and go.", sub: "Observe without judgment." },
+  { text: "One day at a time. Sometimes, one hour at a time.", sub: "Take it at your own pace." },
+  { text: "Be the friend to yourself that you are to others.", sub: "Self-compassion matters." },
+  { text: "Growth happens outside of your comfort zone.", sub: "Celebrate each step out." },
+  { text: "Breathe. You have survived hard moments before.", sub: "This too shall pass." },
+  { text: "You don't need to earn your rest.", sub: "Rest is part of recovery." },
+  { text: "Not every day needs to be productive. Some days, surviving is enough.", sub: "Give yourself grace." },
+  { text: "Your worth is not measured by your output.", sub: "You are enough as you are." },
+  { text: "It's okay to not be okay.", sub: "Acknowledging it is the first step." },
+  { text: "Vulnerability is courage, not weakness.", sub: "Opening up takes strength." },
+  { text: "You are doing better than you think.", sub: "Look how far you've come." },
+  { text: "Peace begins with a pause.", sub: "Take a mindful moment today." },
+  { text: "Comparison is the thief of joy.", sub: "Your journey is your own." },
+  { text: "Asking for help is an act of self-love.", sub: "You don't have to carry it alone." },
+  { text: "Every morning is a chance to begin again.", sub: "Today is a fresh start." },
+  { text: "Be patient with yourself — you are learning.", sub: "Growth takes time." },
+  { text: "Your thoughts don't define you. You define you.", sub: "You have the power to reframe." },
+  { text: "Take care of your mind, and everything else will follow.", sub: "Mental wellness is the foundation." },
+  { text: "Joy can coexist with struggle. Both are real.", sub: "Hold space for all your feelings." },
+];
+
+function getDailyQuote() {
+  const now = new Date();
+  const dayOfYear = Math.floor((now.getTime() - new Date(now.getFullYear(), 0, 0).getTime()) / 86400000);
+  return DAILY_QUOTES[dayOfYear % DAILY_QUOTES.length];
+}
+
 const MUSIC_COLORS = ["#7B61FF", "#3B82F6", "#06B6D4", "#8B5CF6", "#EC4899", "#F59E0B"];
 const DOC_COLORS = ["#E3F2FD", "#FFF0E6", "#F0EBFF", "#E8F5E9", "#FCE4EC", "#FFF3E0"];
 const SVC_GRADIENTS: string[][] = [
@@ -58,6 +97,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const firstName = user?.fullName?.split(" ")[0] || "there";
+  const dailyQuote = useMemo(() => getDailyQuote(), []);
 
 
   const { data: tracks = [] } = useQuery<any[]>({
@@ -178,8 +218,8 @@ export default function HomeScreen() {
               <Ionicons name="sunny-outline" size={13} color={Colors.primary} />
               <Text style={styles.quoteLabel}>Daily Reflection</Text>
             </View>
-            <Text style={styles.quoteText}>"Progress is not linear, and that's okay."</Text>
-            <Text style={styles.quoteSub}>Stay kind to yourself today.</Text>
+            <Text style={styles.quoteText}>"{dailyQuote.text}"</Text>
+            <Text style={styles.quoteSub}>{dailyQuote.sub}</Text>
           </View>
         </View>
 
