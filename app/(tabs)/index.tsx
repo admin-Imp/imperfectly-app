@@ -233,7 +233,7 @@ export default function HomeScreen() {
         )}
 
         <LinearGradient
-          colors={["#FF8A50", "#FF6B2C", "#F5833A"]}
+          colors={["#4338CA", "#4F46E5", "#6366F1"]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.feelingCard}
