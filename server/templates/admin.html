@@ -3647,7 +3647,7 @@ function renderPtOverview() {
           <div class="pt-entry-text">${a.doctorName||a.expertName||'Expert'} — ${a.serviceType||a.serviceName||'Session'}</div>
         </div>`).join('')}
     </div>` : ''}
-    ${p.source === 'self' ? `
+    ${(p.source === 'self' || p.linkedUserId) ? `
     <div class="pt-section">
       <div class="pt-section-title" style="margin-bottom:10px">Referred To Experts</div>
       ${renderPtReferrals()}
@@ -3772,8 +3772,12 @@ async function addReferral() {
   const sel = document.getElementById('pt-refer-doc');
   const doctorId = parseInt(sel?.value || '0');
   if (!doctorId) { alert('Please select an expert first'); return; }
+  // For expert-registered patients use their linkedUserId; for self-registered use _ptId directly
+  const p = _ptData?.profile || {};
+  const patientUserId = p.source === 'self' ? _ptId : (p.linkedUserId || null);
+  if (!patientUserId) { alert('This patient does not have an app account and cannot be referred.'); return; }
   try {
-    const resp = await apiFetch(API+'/patient-referrals', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ patientUserId: _ptId, doctorId }) });
+    const resp = await apiFetch(API+'/patient-referrals', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ patientUserId, doctorId }) });
     if (resp?.error) { alert(resp.error); return; }
     await silentRefreshPatientPanel();
     renderPtTab(_ptTab);

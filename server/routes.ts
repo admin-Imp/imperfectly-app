@@ -4846,10 +4846,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         prescriptionRows = (rxResult as any).rows ?? [];
       }
 
-      // For self-registered patients, also load referral data and doctor list
+      // Load referral data for any patient that has a linked userId
       let referrals: any[] = [];
       let allDoctors: any[] = [];
-      if (source !== "expert" && userId) {
+      if (userId) {
         [referrals, allDoctors] = await Promise.all([
           storage.getPatientReferrals(userId),
           storage.getAllDoctors(),
