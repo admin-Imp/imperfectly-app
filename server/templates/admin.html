@@ -4068,9 +4068,7 @@ function renderPtPackages() {
                   ${m.photo_url
                     ? `<img src="${m.photo_url}" style="width:100%;height:100%;object-fit:cover">`
                     : `<span style="font-size:32px;font-weight:700;color:#fff">${(m.name||'?')[0].toUpperCase()}</span>`}
-                  <span style="position:absolute;top:8px;right:8px;font-size:10px;font-weight:700;padding:2px 8px;border-radius:20px;background:${m.role==='primary' ? '#FF6B22' : '#4a6cf7'};color:#fff">
-                    ${m.role === 'primary' ? 'Primary' : 'Referred'}
-                  </span>
+                  ${m.role === 'primary' ? `<span style="position:absolute;top:8px;right:8px;font-size:10px;font-weight:700;padding:2px 8px;border-radius:20px;background:#FF6B22;color:#fff">Primary</span>` : ''}
                 </div>
                 <!-- Info area -->
                 <div style="padding:10px 12px;flex:1;display:flex;flex-direction:column;gap:4px">
