@@ -801,6 +801,24 @@ function setupErrorHandler(app: express.Application) {
       } catch (e: any) {
         log("[system] expert_private_patients.registered_by migration error:", e?.message ?? e);
       }
+
+      // Patient referrals table
+      try {
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS patient_referrals (
+            id SERIAL PRIMARY KEY,
+            patient_user_id VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            doctor_id INTEGER NOT NULL REFERENCES doctors(id) ON DELETE CASCADE,
+            referred_by_admin_id INTEGER REFERENCES admin_users(id) ON DELETE SET NULL,
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            revoked_at TIMESTAMP
+          )
+        `);
+        log("[system] patient_referrals table ready");
+      } catch (e: any) {
+        log("[system] patient_referrals bootstrap error:", e?.message ?? e);
+      }
       // Warn when cloud object storage is not configured in production.
       // Uploaded files (worksheets, medical records, thumbnails) are stored on the
       // container's local disk which is wiped on every restart/redeploy, causing

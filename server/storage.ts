@@ -9,6 +9,7 @@ import {
   userPushTokens, corporateCompanies, corporateWellnessResults,
   portalSsoTokens, portalTools, portalToolPurchases, caseReports, prescriptions, prescriptionNotifications,
   patientDocuments, worksheets, worksheetShares, appointmentNotes, homeworkAssignments, homeworkSubmissions,
+  patientReferrals,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment,
@@ -2365,6 +2366,63 @@ export const storage = {
     const [row] = await db.select().from(expertPrivatePatients)
       .where(and(eq(expertPrivatePatients.id, id), eq(expertPrivatePatients.doctorId, doctorId)));
     return row;
+  },
+
+  async createPatientReferral(patientUserId: string, doctorId: number, adminId?: number | null) {
+    const [existing] = await db.select().from(patientReferrals)
+      .where(and(
+        eq(patientReferrals.patientUserId, patientUserId),
+        eq(patientReferrals.doctorId, doctorId),
+        eq(patientReferrals.status, "active")
+      ));
+    if (existing) throw new Error("This patient is already referred to that expert");
+    const [row] = await db.insert(patientReferrals)
+      .values({ patientUserId, doctorId, referredByAdminId: adminId ?? null, status: "active" })
+      .returning();
+    return row;
+  },
+
+  async revokePatientReferral(referralId: number) {
+    const [row] = await db.update(patientReferrals)
+      .set({ status: "revoked", revokedAt: new Date() })
+      .where(eq(patientReferrals.id, referralId))
+      .returning();
+    return row;
+  },
+
+  async getPatientReferrals(patientUserId: string) {
+    return db.select({
+      id: patientReferrals.id,
+      doctorId: patientReferrals.doctorId,
+      doctorName: doctors.name,
+      status: patientReferrals.status,
+      createdAt: patientReferrals.createdAt,
+      revokedAt: patientReferrals.revokedAt,
+    })
+      .from(patientReferrals)
+      .leftJoin(doctors, eq(patientReferrals.doctorId, doctors.id))
+      .where(eq(patientReferrals.patientUserId, patientUserId))
+      .orderBy(desc(patientReferrals.createdAt));
+  },
+
+  async getDoctorReferredPatients(doctorId: number) {
+    return db.select({
+      referralId: patientReferrals.id,
+      patientUserId: patientReferrals.patientUserId,
+      referredAt: patientReferrals.createdAt,
+      patientName: users.fullName,
+      patientEmail: users.email,
+      patientPhone: users.phone,
+      patientAge: users.age,
+      patientCity: users.city,
+    })
+      .from(patientReferrals)
+      .innerJoin(users, eq(patientReferrals.patientUserId, users.id))
+      .where(and(
+        eq(patientReferrals.doctorId, doctorId),
+        eq(patientReferrals.status, "active")
+      ))
+      .orderBy(desc(patientReferrals.createdAt));
   },
 
   async getCorporateCompanies() {

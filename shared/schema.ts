@@ -716,3 +716,13 @@ export const adminPhaseSessionTypes = pgTable("admin_phase_session_types", {
   sessionType: text("session_type").notNull(),
   sessionCount: integer("session_count").notNull().default(1),
 });
+
+export const patientReferrals = pgTable("patient_referrals", {
+  id: serial("id").primaryKey(),
+  patientUserId: varchar("patient_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  doctorId: integer("doctor_id").notNull().references(() => doctors.id, { onDelete: "cascade" }),
+  referredByAdminId: integer("referred_by_admin_id").references(() => adminUsers.id, { onDelete: "set null" }),
+  status: text("status").notNull().default("active"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  revokedAt: timestamp("revoked_at"),
+});

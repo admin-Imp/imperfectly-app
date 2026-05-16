@@ -2,8 +2,8 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "node:http";
 import { storage, hashPassword, isSyntheticDoctorEmail } from "./storage";
 import { db } from "./db";
-import { sql as drizzleSql, eq, desc } from "drizzle-orm";
-import { users, assessmentSubmissions, adminPackages, adminPackagePhases, adminPhaseSessionTypes } from "@shared/schema";
+import { sql as drizzleSql, eq, desc, and } from "drizzle-orm";
+import { users, assessmentSubmissions, adminPackages, adminPackagePhases, adminPhaseSessionTypes, patientReferrals } from "@shared/schema";
 import { createHash, createHmac, randomBytes } from "crypto";
 import {
   enqueueEvent,
@@ -1988,6 +1988,61 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const user = await storage.getUserByEmail(patient.email.toLowerCase().trim());
       if (!user) return res.json([]);
       const entries = await storage.getJournalEntries(user.id);
+      res.json(entries);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // ── Expert Referred Patients ─────────────────────────────────────────────────
+  app.get("/api/expert/referred-patients", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const patients = await storage.getDoctorReferredPatients(doctorId);
+      res.json(patients);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/expert/referred-patients/:userId/mood", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { userId } = req.params;
+      const [referral] = await db.select().from(patientReferrals)
+        .where(and(eq(patientReferrals.patientUserId, userId), eq(patientReferrals.doctorId, doctorId), eq(patientReferrals.status, "active")));
+      if (!referral) return res.status(403).json({ error: "No active referral for this patient" });
+      const entries = await storage.getMoodEntries(userId);
+      res.json(entries);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/expert/referred-patients/:userId/journal", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { userId } = req.params;
+      const [referral] = await db.select().from(patientReferrals)
+        .where(and(eq(patientReferrals.patientUserId, userId), eq(patientReferrals.doctorId, doctorId), eq(patientReferrals.status, "active")));
+      if (!referral) return res.status(403).json({ error: "No active referral for this patient" });
+      const entries = await storage.getJournalEntries(userId);
+      res.json(entries);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/expert/referred-patients/:userId/assessments", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { userId } = req.params;
+      const [referral] = await db.select().from(patientReferrals)
+        .where(and(eq(patientReferrals.patientUserId, userId), eq(patientReferrals.doctorId, doctorId), eq(patientReferrals.status, "active")));
+      if (!referral) return res.status(403).json({ error: "No active referral for this patient" });
+      const entries = await db.select().from(assessmentSubmissions)
+        .where(eq(assessmentSubmissions.userId, userId))
+        .orderBy(desc(assessmentSubmissions.createdAt));
       res.json(entries);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -4791,7 +4846,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
         prescriptionRows = (rxResult as any).rows ?? [];
       }
 
-      res.json({ profile, moods, journals, assessments, appointments, homework, prescriptions: prescriptionRows });
+      // For self-registered patients, also load referral data and doctor list
+      let referrals: any[] = [];
+      let allDoctors: any[] = [];
+      if (source !== "expert" && userId) {
+        [referrals, allDoctors] = await Promise.all([
+          storage.getPatientReferrals(userId),
+          storage.getAllDoctors(),
+        ]);
+      }
+
+      res.json({ profile, moods, journals, assessments, appointments, homework, prescriptions: prescriptionRows, referrals, allDoctors });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // ── Admin Patient Referrals ───────────────────────────────────────────────────
+  app.post("/api/admin/patient-referrals", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { patientUserId, doctorId } = req.body || {};
+      if (!patientUserId || !doctorId) return res.status(400).json({ error: "patientUserId and doctorId are required" });
+      const adminId = (req as any).adminId as number | undefined;
+      const referral = await storage.createPatientReferral(patientUserId, doctorId, adminId);
+      res.json(referral);
+    } catch (error: any) {
+      res.status(error.message?.includes("already referred") ? 409 : 500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/admin/patient-referrals/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid referral id" });
+      await storage.revokePatientReferral(id);
+      res.status(204).send();
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

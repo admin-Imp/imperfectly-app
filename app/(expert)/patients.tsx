@@ -41,6 +41,17 @@ type DisplayPatient = {
   registeredBy?: string | null;
 };
 
+type ReferredPatient = {
+  referralId: number;
+  patientUserId: string;
+  referredAt: string;
+  patientName: string;
+  patientEmail: string | null;
+  patientPhone: string | null;
+  patientAge: string | null;
+  patientCity: string | null;
+};
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function initials(name: string): string {
@@ -509,8 +520,14 @@ export default function ExpertPatients() {
   const [walletBalance, setWalletBalance] = useState(0);
   const qc = useQueryClient();
 
+  const [activeSection, setActiveSection] = useState<"mine" | "referred">("mine");
+
   const { data: privatePatients = [], isLoading } = useQuery<PrivatePatient[]>({
     queryKey: ["/api/expert/private-patients"],
+  });
+
+  const { data: referredPatients = [], isLoading: referredLoading } = useQuery<ReferredPatient[]>({
+    queryKey: ["/api/expert/referred-patients"],
   });
 
   const deleteMutation = useMutation({
@@ -644,29 +661,107 @@ export default function ExpertPatients() {
     );
   };
 
+  const referredFiltered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return referredPatients;
+    return referredPatients.filter(
+      p =>
+        (p.patientName ?? "").toLowerCase().includes(q) ||
+        (p.patientPhone ?? "").includes(q) ||
+        (p.patientEmail ?? "").toLowerCase().includes(q)
+    );
+  }, [referredPatients, search]);
+
+  const renderReferredItem = ({ item: p }: { item: ReferredPatient }) => (
+    <TouchableOpacity
+      style={styles.card}
+      onPress={() => router.push({
+        pathname: "/(expert)/referred-patient-detail" as any,
+        params: {
+          userId: p.patientUserId,
+          name: p.patientName ?? "Patient",
+          email: p.patientEmail ?? "",
+          phone: p.patientPhone ?? "",
+          age: p.patientAge ?? "",
+          city: p.patientCity ?? "",
+        },
+      })}
+      activeOpacity={0.8}
+    >
+      <View style={[styles.avatar, { backgroundColor: avatarColor(p.patientUserId) }]}>
+        <Text style={styles.avatarText}>{initials(p.patientName ?? "P")}</Text>
+      </View>
+      <View style={styles.cardBody}>
+        <Text style={styles.patientName} numberOfLines={1}>{p.patientName}</Text>
+        <View style={styles.metaRow}>
+          {p.patientPhone ? (
+            <View style={styles.metaItem}>
+              <Ionicons name="call-outline" size={12} color={Colors.textSecondary} />
+              <Text style={styles.metaText}>{p.patientPhone}</Text>
+            </View>
+          ) : null}
+          {p.patientEmail ? (
+            <View style={styles.metaItem}>
+              <Ionicons name="mail-outline" size={12} color={Colors.textSecondary} />
+              <Text style={styles.metaText} numberOfLines={1}>{p.patientEmail}</Text>
+            </View>
+          ) : null}
+        </View>
+        <View style={styles.referredBadge}>
+          <Text style={styles.referredBadgeText}>Referred</Text>
+        </View>
+      </View>
+      <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
+    </TouchableOpacity>
+  );
+
   return (
     <View style={[styles.container, { paddingTop: topInset }]}>
       <View style={styles.header}>
         <View>
           <Text style={styles.title}>Patients</Text>
           <Text style={styles.subtitle}>
-            {allPatients.length} patient{allPatients.length !== 1 ? "s" : ""}
+            {activeSection === "mine"
+              ? `${allPatients.length} patient${allPatients.length !== 1 ? "s" : ""}`
+              : `${referredPatients.length} referred`}
           </Text>
         </View>
+        {activeSection === "mine" ? (
+          <TouchableOpacity
+            style={[styles.addBtn, preConfirmLoading && { opacity: 0.7 }]}
+            onPress={openRegister}
+            disabled={preConfirmLoading}
+            activeOpacity={0.85}
+            testID="register-patient-btn"
+          >
+            {preConfirmLoading
+              ? <ActivityIndicator size="small" color="#fff" />
+              : <>
+                  <Text style={styles.addBtnText}>Add Patient</Text>
+                  <Text style={{ color: "#fff", fontSize: 20, lineHeight: 22, fontWeight: "600" as const }}>+</Text>
+                </>
+            }
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      {/* Section toggle */}
+      <View style={styles.sectionToggle}>
         <TouchableOpacity
-          style={[styles.addBtn, preConfirmLoading && { opacity: 0.7 }]}
-          onPress={openRegister}
-          disabled={preConfirmLoading}
-          activeOpacity={0.85}
-          testID="register-patient-btn"
+          style={[styles.sectionBtn, activeSection === "mine" && styles.sectionBtnActive]}
+          onPress={() => setActiveSection("mine")}
         >
-          {preConfirmLoading
-            ? <ActivityIndicator size="small" color="#fff" />
-            : <>
-                <Text style={styles.addBtnText}>Add Patient</Text>
-                <Text style={{ color: "#fff", fontSize: 20, lineHeight: 22, fontWeight: "600" as const }}>+</Text>
-              </>
-          }
+          <Text style={[styles.sectionBtnText, activeSection === "mine" && styles.sectionBtnTextActive]}>
+            My Patients ({allPatients.length})
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.sectionBtn, activeSection === "referred" && styles.sectionBtnActive]}
+          onPress={() => setActiveSection("referred")}
+        >
+          <Text style={[styles.sectionBtnText, activeSection === "referred" && styles.sectionBtnTextActive]}>
+            Referred {referredPatients.length > 0 ? `(${referredPatients.length})` : ""}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -687,31 +782,58 @@ export default function ExpertPatients() {
         ) : null}
       </View>
 
-      {isLoading ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={Colors.primary} />
-        </View>
-      ) : filtered.length === 0 ? (
-        <View style={styles.center}>
-          <Ionicons name="people-outline" size={44} color={Colors.textLight} />
-          <Text style={styles.emptyTitle}>
-            {search ? "No matching patients" : "No patients yet"}
-          </Text>
-          <Text style={styles.emptySub}>
-            {search
-              ? "Try a different name or phone number"
-              : "Patients who book appointments appear here. Tap Register to add a private patient."}
-          </Text>
-        </View>
+      {activeSection === "mine" ? (
+        isLoading ? (
+          <View style={styles.center}>
+            <ActivityIndicator color={Colors.primary} />
+          </View>
+        ) : filtered.length === 0 ? (
+          <View style={styles.center}>
+            <Ionicons name="people-outline" size={44} color={Colors.textLight} />
+            <Text style={styles.emptyTitle}>
+              {search ? "No matching patients" : "No patients yet"}
+            </Text>
+            <Text style={styles.emptySub}>
+              {search
+                ? "Try a different name or phone number"
+                : "Patients who book appointments appear here. Tap Register to add a private patient."}
+            </Text>
+          </View>
+        ) : (
+          <FlatList
+            data={filtered}
+            keyExtractor={p => p.key}
+            renderItem={renderItem}
+            contentContainerStyle={styles.list}
+            showsVerticalScrollIndicator={false}
+            scrollEnabled={!!filtered.length}
+          />
+        )
       ) : (
-        <FlatList
-          data={filtered}
-          keyExtractor={p => p.key}
-          renderItem={renderItem}
-          contentContainerStyle={styles.list}
-          showsVerticalScrollIndicator={false}
-          scrollEnabled={!!filtered.length}
-        />
+        referredLoading ? (
+          <View style={styles.center}>
+            <ActivityIndicator color={Colors.primary} />
+          </View>
+        ) : referredFiltered.length === 0 ? (
+          <View style={styles.center}>
+            <Ionicons name="people-outline" size={44} color={Colors.textLight} />
+            <Text style={styles.emptyTitle}>
+              {search ? "No matching patients" : "No referred patients yet"}
+            </Text>
+            <Text style={styles.emptySub}>
+              {search ? "Try a different name or phone" : "The admin can refer patients to you from the admin panel."}
+            </Text>
+          </View>
+        ) : (
+          <FlatList
+            data={referredFiltered}
+            keyExtractor={p => String(p.referralId)}
+            renderItem={renderReferredItem}
+            contentContainerStyle={styles.list}
+            showsVerticalScrollIndicator={false}
+            scrollEnabled={!!referredFiltered.length}
+          />
+        )
       )}
 
       {/* Wallet confirmation before opening the Add Patient form */}
@@ -809,6 +931,13 @@ export default function ExpertPatients() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
+  sectionToggle: { flexDirection: "row", marginHorizontal: 20, marginBottom: 10, backgroundColor: "#F0EBE6", borderRadius: 12, padding: 4, gap: 4 },
+  sectionBtn: { flex: 1, paddingVertical: 8, alignItems: "center", borderRadius: 9 },
+  sectionBtnActive: { backgroundColor: "#fff", shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.07, shadowRadius: 3, elevation: 2 },
+  sectionBtnText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  sectionBtnTextActive: { fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  referredBadge: { alignSelf: "flex-start", backgroundColor: "#EDE7F6", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, marginTop: 4 },
+  referredBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#7B1FA2" },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
   title: { fontSize: 24, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   subtitle: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
