@@ -5363,6 +5363,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Toggle phase active/inactive for a patient's package assignment
+  app.patch("/api/admin/patients/:id/packages/:assignmentId/phases/:phaseId", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const assignmentId = parseInt(req.params.assignmentId, 10);
+      const phaseId = parseInt(req.params.phaseId, 10);
+      const { is_active } = req.body || {};
+      if (isNaN(assignmentId) || isNaN(phaseId)) return res.status(400).json({ error: "Invalid id" });
+      await db.execute(drizzleSql`
+        INSERT INTO patient_package_phase_settings (assignment_id, phase_id, is_active, is_locked)
+        VALUES (${assignmentId}, ${phaseId}, ${!!is_active}, false)
+        ON CONFLICT (assignment_id, phase_id)
+        DO UPDATE SET is_active = ${!!is_active}
+      `);
+      res.json({ ok: true });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // ── Admin Patient Referrals ───────────────────────────────────────────────────
   app.post("/api/admin/patient-referrals", adminAuth, async (req: Request, res: Response) => {
     try {

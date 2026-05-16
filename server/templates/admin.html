@@ -3980,9 +3980,10 @@ function renderPtPackages() {
                     <div style="font-size:13px;font-weight:600;color:#1a1a1a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ph.name||'Phase '+(idx+1)}</div>
                     ${ph.description ? `<div style="font-size:11px;color:#888;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ph.description}</div>` : ''}
                   </div>
-                  <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;background:${ph.is_locked ? '#fef3c7' : ph.is_active ? '#dcfce7' : '#f3f4f6'};color:${ph.is_locked ? '#d97706' : ph.is_active ? '#16a34a' : '#6b7280'}">
-                    ${ph.is_locked ? '🔒 Locked' : ph.is_active ? 'Active' : 'Inactive'}
-                  </span>
+                  <button onclick="togglePtPhase(${a.id},${ph.id},${!ph.is_active})"
+                    style="flex-shrink:0;border:none;cursor:pointer;font-size:11px;font-weight:600;padding:4px 10px;border-radius:20px;transition:background .15s;background:${ph.is_active ? '#dcfce7' : '#f3f4f6'};color:${ph.is_active ? '#16a34a' : '#6b7280'}">
+                    ${ph.is_active ? '✓ Active' : 'Inactive'}
+                  </button>
                 </div>`).join('')}
             </div>` : `<div style="padding:10px 16px;color:#bbb;font-size:12px;border-top:1px solid #f5f5f5">No phases defined for this package</div>`}
           </div>`}).join('')}
@@ -4022,6 +4023,22 @@ async function removePtPackage(assignmentId, name) {
     await silentRefreshPatientPanel();
     renderPtTab('packages');
   } catch(e) { alert('Failed to remove package. Please try again.'); }
+}
+
+async function togglePtPhase(assignmentId, phaseId, makeActive) {
+  const profile = _ptData?.profile || {};
+  const privatePatientId = profile.privatePatientId || (profile.source === 'expert' ? profile.id : null);
+  const urlId = privatePatientId || _ptId;
+  try {
+    const resp = await apiFetch(API+'/patients/'+urlId+'/packages/'+assignmentId+'/phases/'+phaseId, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ is_active: makeActive })
+    });
+    if (resp?.error) { alert(resp.error); return; }
+    await silentRefreshPatientPanel();
+    renderPtTab('packages');
+  } catch(e) { alert('Failed to update phase. Please try again.'); }
 }
 
 function renderPtReferrals() {
