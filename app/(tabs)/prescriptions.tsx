@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   ActivityIndicator, Modal, Platform, RefreshControl, Alert,
+  TextInput, KeyboardAvoidingView,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,7 +15,7 @@ import * as FileSystem from "expo-file-system";
 import { Asset } from "expo-asset";
 
 import Colors from "@/constants/colors";
-import { getApiUrl } from "@/lib/query-client";
+import { getApiUrl, apiRequest } from "@/lib/query-client";
 import { useAuth } from "@/contexts/AuthContext";
 import { markPrescriptionsAsSeen } from "@/hooks/usePrescriptionBadge";
 
@@ -335,7 +336,92 @@ function NotificationHistory({ history }: { history: NotificationRecord[] }) {
   );
 }
 
-function RxDetailModal({ rx, onClose, onShare, isSharing }: { rx: RxItem; onClose: () => void; onShare: (item: RxItem) => void; isSharing: boolean }) {
+function ShareByEmailModal({
+  rx,
+  onClose,
+  onSent,
+}: {
+  rx: RxItem;
+  onClose: () => void;
+  onSent: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [email, setEmail] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const send = async () => {
+    const trimmed = email.trim();
+    if (!trimmed) return;
+    const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRe.test(trimmed)) {
+      Alert.alert("Invalid email", "Please enter a valid email address.");
+      return;
+    }
+    setSending(true);
+    try {
+      await apiRequest("POST", `/api/patient/prescriptions/${rx.id}/share-email`, { recipientEmail: trimmed });
+      Alert.alert("Sent!", `Prescription has been emailed to ${trimmed}.`);
+      onSent();
+      onClose();
+    } catch (e: any) {
+      const msg = e.message?.includes(":") ? e.message.split(":").slice(1).join(":").trim() : (e.message || "Could not send email.");
+      Alert.alert("Error", msg || "Could not send email.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.emailModalOverlay}
+      >
+        <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={onClose} />
+        <View style={[styles.emailModalSheet, { paddingBottom: Platform.OS === "web" ? 34 : insets.bottom + 16 }]}>
+          <View style={styles.emailModalHandle} />
+          <Text style={styles.emailModalTitle}>Share via Email</Text>
+          <Text style={styles.emailModalSubtitle}>
+            Enter the recipient's email address (e.g. pharmacy, clinic). The prescription PDF will be attached.
+          </Text>
+          <TextInput
+            style={styles.emailModalInput}
+            placeholder="recipient@example.com"
+            placeholderTextColor={Colors.textLight}
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="send"
+            onSubmitEditing={send}
+            autoFocus
+            testID="rx-email-input"
+          />
+          <TouchableOpacity
+            style={[styles.emailModalBtn, sending && { opacity: 0.6 }]}
+            onPress={send}
+            disabled={sending}
+            activeOpacity={0.8}
+            testID="rx-email-send"
+          >
+            {sending
+              ? <ActivityIndicator size="small" color="#fff" />
+              : <>
+                  <Ionicons name="send-outline" size={16} color="#fff" />
+                  <Text style={styles.emailModalBtnText}>Send Prescription</Text>
+                </>}
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.emailModalCancel} onPress={onClose} activeOpacity={0.7}>
+            <Text style={styles.emailModalCancelText}>Cancel</Text>
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+function RxDetailModal({ rx, onClose, onShare, onEmailShare, isSharing }: { rx: RxItem; onClose: () => void; onShare: (item: RxItem) => void; onEmailShare: (item: RxItem) => void; isSharing: boolean }) {
   const insets = useSafeAreaInsets();
   const vitals = parseJson(rx.vitals);
   const comorbData = parseJson(rx.comorbidities);
@@ -352,6 +438,14 @@ function RxDetailModal({ rx, onClose, onShare, isSharing }: { rx: RxItem; onClos
           <Text style={styles.modalTitle}>Prescription</Text>
           <View style={styles.modalHeaderRight}>
             <View style={styles.badgeSubmitted}><Text style={styles.badgeText}>Submitted</Text></View>
+            <TouchableOpacity
+              onPress={() => onEmailShare(rx)}
+              activeOpacity={0.7}
+              style={styles.modalShareBtn}
+              testID="rx-detail-email-share"
+            >
+              <Ionicons name="mail-outline" size={21} color={Colors.primary} />
+            </TouchableOpacity>
             <TouchableOpacity
               onPress={() => onShare(rx)}
               disabled={isSharing}
@@ -419,6 +513,7 @@ export default function PrescriptionsScreen() {
   const [viewingId, setViewingId] = useState<number | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [sharingId, setSharingId] = useState<number | null>(null);
+  const [emailShareRx, setEmailShareRx] = useState<RxItem | null>(null);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
 
   const { data: rxList = [], isLoading, isError, refetch } = useQuery<RxItem[]>({
@@ -602,16 +697,13 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
                     <Text style={styles.footerBtnText}>{viewingId === item.id ? "Loading…" : "View"}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={styles.footerBtnShare}
-                    onPress={() => handleShare(item)}
-                    disabled={sharingId === item.id}
+                    style={styles.footerBtn}
+                    onPress={() => setEmailShareRx(item)}
                     activeOpacity={0.75}
-                    testID={`rx-share-${item.id}`}
+                    testID={`rx-email-${item.id}`}
                   >
-                    {sharingId === item.id
-                      ? <ActivityIndicator size={13} color={Colors.primary} />
-                      : <Ionicons name="share-social-outline" size={13} color={Colors.primary} />}
-                    <Text style={styles.footerBtnText}>{sharingId === item.id ? "Sharing…" : "Share"}</Text>
+                    <Ionicons name="mail-outline" size={13} color={Colors.primary} />
+                    <Text style={styles.footerBtnText}>Email</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.footerBtnSolid}
@@ -632,7 +724,23 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
         </ScrollView>
       )}
 
-      {selectedRx ? <RxDetailModal rx={selectedRx} onClose={() => setSelectedRx(null)} onShare={handleShare} isSharing={sharingId === selectedRx.id} /> : null}
+      {selectedRx ? (
+        <RxDetailModal
+          rx={selectedRx}
+          onClose={() => setSelectedRx(null)}
+          onShare={handleShare}
+          onEmailShare={(item) => { setSelectedRx(null); setEmailShareRx(item); }}
+          isSharing={sharingId === selectedRx.id}
+        />
+      ) : null}
+
+      {emailShareRx ? (
+        <ShareByEmailModal
+          rx={emailShareRx}
+          onClose={() => setEmailShareRx(null)}
+          onSent={() => queryClient.invalidateQueries({ queryKey: ["/api/patient/prescriptions"] })}
+        />
+      ) : null}
 
       {/* PDF Preview Modal */}
       <Modal visible={!!pdfPreviewUrl} animationType="slide" transparent={false} onRequestClose={closePdfPreview} statusBarTranslucent>
@@ -723,4 +831,15 @@ const styles = StyleSheet.create({
   pdfHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: Colors.primary, paddingHorizontal: 16, paddingBottom: 14 },
   pdfTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" },
   pdfClose: { width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" },
+
+  emailModalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)" },
+  emailModalSheet: { backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 24, paddingTop: 16 },
+  emailModalHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: Colors.borderLight, alignSelf: "center", marginBottom: 16 },
+  emailModalTitle: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 8 },
+  emailModalSubtitle: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 19, marginBottom: 16 },
+  emailModalInput: { borderWidth: 1.5, borderColor: Colors.borderLight, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, marginBottom: 14, backgroundColor: "#FAFAFA" },
+  emailModalBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 14, marginBottom: 10 },
+  emailModalBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  emailModalCancel: { alignItems: "center", paddingVertical: 10, marginBottom: 4 },
+  emailModalCancelText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
 });

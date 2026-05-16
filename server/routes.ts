@@ -51,6 +51,7 @@ import {
   reminderPatient,
   reminderExpert,
   passwordReset,
+  prescriptionShare,
   type BookingPayload,
 } from "./email/templates";
 
@@ -1636,6 +1637,76 @@ export async function registerRoutes(app: Express): Promise<Server> {
         notifMap[n.prescriptionId].push({ sentAt: n.sentAt, sentToEmail: n.sentToEmail });
       }
       res.json(rxList.map((rx) => ({ ...rx, notificationHistory: notifMap[rx.id] ?? [] })));
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  app.post("/api/patient/prescriptions/:id/share-email", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      const prescriptionId = parseInt(req.params.id, 10);
+      if (isNaN(prescriptionId)) return res.status(400).json({ error: "Invalid prescription id" });
+
+      const { recipientEmail } = req.body;
+      if (!recipientEmail || typeof recipientEmail !== "string") {
+        return res.status(400).json({ error: "recipientEmail is required" });
+      }
+      const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRe.test(recipientEmail.trim())) {
+        return res.status(400).json({ error: "Invalid email address" });
+      }
+
+      const rx = await storage.getPatientPrescriptionByIdForUser(prescriptionId, userId);
+      if (!rx) return res.status(404).json({ error: "Prescription not found" });
+
+      // Build PDF in-memory
+      const { buildPrescriptionPdf } = await import("./lib/prescriptionPdf");
+      const chunks: Buffer[] = [];
+      await new Promise<void>((resolve, reject) => {
+        const { PassThrough } = require("stream");
+        const stream = new PassThrough();
+        stream.on("data", (chunk: Buffer) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+        stream.on("end", resolve);
+        stream.on("error", reject);
+        buildPrescriptionPdf(rx, stream);
+      });
+      const pdfBuffer = Buffer.concat(chunks);
+
+      const rxYear = new Date(rx.createdAt).getFullYear();
+      const rxNo = `IMP-${rxYear}-${String(rx.id).padStart(4, "0")}`;
+      const rxDate = new Date(rx.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+
+      const tpl = prescriptionShare({
+        recipientEmail: recipientEmail.trim(),
+        patientName: rx.patientName || "Patient",
+        expertName: rx.doctorName || "Expert",
+        prescriptionId: rx.id,
+        date: rxDate,
+        consultationType: rx.consultationType,
+        nextFollowUp: rx.nextFollowUp,
+      });
+
+      // suppressAdminBcc=true: prescriptions contain PHI (patient health data).
+      // Admin BCC must never receive copies of patient-shared medical records.
+      const result = await sendMail({
+        to: recipientEmail.trim(),
+        subject: tpl.subject,
+        html: tpl.html,
+        text: tpl.text,
+        suppressAdminBcc: true,
+        attachments: [{ filename: `prescription-${rxNo}.pdf`, content: pdfBuffer, contentType: "application/pdf" }],
+      });
+
+      if (result.skipped) {
+        // SMTP not configured — don't log as sent and surface a clear error
+        // so the patient knows the email was not delivered.
+        return res.status(503).json({ error: "Email service is not configured on this server." });
+      }
+      if (!result.ok) {
+        return res.status(500).json({ error: "Failed to send email" });
+      }
+
+      await storage.logPrescriptionNotification(rx.id, recipientEmail.trim());
+      res.json({ ok: true, message: "Prescription sent successfully" });
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 

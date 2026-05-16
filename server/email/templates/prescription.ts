@@ -1,5 +1,62 @@
 import { layout, escapeHtml, textWrap, detailsTable, BRAND } from "./layout";
 
+export type PrescriptionSharePayload = {
+  recipientEmail: string;
+  patientName: string;
+  expertName: string;
+  prescriptionId: number;
+  date: string;
+  consultationType?: string | null;
+  nextFollowUp?: string | null;
+};
+
+export function prescriptionShare(p: PrescriptionSharePayload) {
+  const subject = `Prescription from Imperfectly — ${p.date}`;
+
+  const rows: { label: string; value: string }[] = [
+    { label: "Prescription ID", value: `#${p.prescriptionId}` },
+    { label: "Date", value: p.date },
+    { label: "Patient", value: p.patientName },
+    { label: "Prescribing Expert", value: p.expertName },
+    ...(p.consultationType ? [{ label: "Consultation Type", value: p.consultationType }] : []),
+    ...(p.nextFollowUp ? [{ label: "Next Follow-Up", value: p.nextFollowUp }] : []),
+  ];
+
+  const html = layout(
+    `
+    <h1 style="margin:0 0 8px;font-size:22px;font-weight:700;">Prescription enclosed 📋</h1>
+    <p style="margin:0 0 20px;color:${BRAND.muted};">
+      <strong style="color:${BRAND.text};">${escapeHtml(p.patientName)}</strong> has shared a prescription
+      from <strong style="color:${BRAND.text};">${escapeHtml(p.expertName)}</strong> via Imperfectly.
+      The prescription PDF is attached to this email.
+    </p>
+    ${detailsTable(rows)}
+    <p style="margin:20px 0 0;color:${BRAND.muted};font-size:13px;">
+      This prescription was shared by the patient. For queries, contact
+      <a href="mailto:${BRAND.contactEmail}" style="color:${BRAND.primary};">${BRAND.contactEmail}</a>.
+    </p>
+    `,
+    { preheader: `Prescription from ${p.expertName} shared by ${p.patientName}` },
+  );
+
+  const textLines = [
+    `Prescription from Imperfectly`,
+    ``,
+    `${p.patientName} has shared a prescription from ${p.expertName}.`,
+    `The prescription PDF is attached to this email.`,
+    ``,
+    `Prescription ID: #${p.prescriptionId}`,
+    `Date: ${p.date}`,
+    `Patient: ${p.patientName}`,
+    `Prescribing Expert: ${p.expertName}`,
+  ];
+  if (p.consultationType) textLines.push(`Consultation Type: ${p.consultationType}`);
+  if (p.nextFollowUp) textLines.push(`Next Follow-Up: ${p.nextFollowUp}`);
+  textLines.push(``, `Questions? Contact us at ${BRAND.contactEmail}`);
+
+  return { subject, html, text: textWrap(textLines) };
+}
+
 export type PrescriptionPayload = {
   patientName: string;
   patientEmail: string;

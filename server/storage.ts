@@ -2851,6 +2851,54 @@ export const storage = {
       );
   },
 
+  async getPatientPrescriptionByIdForUser(prescriptionId: number, userId: string) {
+    const privatePatients = await db
+      .select({ id: expertPrivatePatients.id })
+      .from(expertPrivatePatients)
+      .where(eq(expertPrivatePatients.linkedUserId, userId));
+    if (privatePatients.length === 0) return null;
+    const patientIds = privatePatients.map((p) => p.id);
+    const rows = await db
+      .select({
+        id: prescriptions.id,
+        privatePatientId: prescriptions.privatePatientId,
+        doctorId: prescriptions.doctorId,
+        status: prescriptions.status,
+        consultationType: prescriptions.consultationType,
+        vitals: prescriptions.vitals,
+        chiefComplaint: prescriptions.chiefComplaint,
+        comorbidities: prescriptions.comorbidities,
+        pastTreatmentHistory: prescriptions.pastTreatmentHistory,
+        provisionalDiagnosis: prescriptions.provisionalDiagnosis,
+        medications: prescriptions.medications,
+        investigationsAdvised: prescriptions.investigationsAdvised,
+        therapyAdvised: prescriptions.therapyAdvised,
+        nextFollowUp: prescriptions.nextFollowUp,
+        createdAt: prescriptions.createdAt,
+        updatedAt: prescriptions.updatedAt,
+        doctorName: doctors.name,
+        doctorExpertType: doctors.expertType,
+        doctorQualifications: doctors.qualifications,
+        doctorRegistrationNumber: doctors.registrationNumber,
+        doctorStampUrl: doctors.stampUrl,
+        patientName: expertPrivatePatients.name,
+        patientAge: expertPrivatePatients.age,
+        patientGender: expertPrivatePatients.gender,
+      })
+      .from(prescriptions)
+      .leftJoin(doctors, eq(prescriptions.doctorId, doctors.id))
+      .leftJoin(expertPrivatePatients, eq(prescriptions.privatePatientId, expertPrivatePatients.id))
+      .where(
+        and(
+          eq(prescriptions.id, prescriptionId),
+          inArray(prescriptions.privatePatientId, patientIds),
+          not(eq(prescriptions.status, "draft")),
+        ),
+      )
+      .limit(1);
+    return rows[0] ?? null;
+  },
+
   async getPatientPrescriptionsByUserId(userId: string) {
     const privatePatients = await db
       .select({ id: expertPrivatePatients.id })
