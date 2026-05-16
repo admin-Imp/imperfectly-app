@@ -7,7 +7,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
@@ -556,6 +556,11 @@ export default function ExpertProfile() {
   const dayCount = (d: string) => schedule[d]?.size ?? 0;
   const totalScheduledSlots = DAYS.reduce((acc, d) => acc + dayCount(d), 0);
 
+  // ── Referred patients ─────────────────────────────────────────────────────
+  const { data: referredPatients = [] } = useQuery<any[]>({
+    queryKey: ["/api/expert/referred-patients"],
+  });
+
   const handleLogout = async () => {
     const proceed = async () => { await logout(); router.replace("/(auth)/login"); };
     if (Platform.OS === "web") {
@@ -758,6 +763,56 @@ export default function ExpertProfile() {
             <Text style={styles.emptyHint}>No languages added yet.</Text>
           </CollapsibleCard>
         )}
+
+        {/* Referred Patients */}
+        <CollapsibleCard
+          title="Referred Patients"
+          icon="people-outline"
+          badge={referredPatients.length > 0 ? referredPatients.length : undefined}
+        >
+          {referredPatients.length === 0 ? (
+            <Text style={styles.emptyHint}>No patients have been referred to you yet.</Text>
+          ) : (
+            <View style={{ gap: 10 }}>
+              {referredPatients.map((p: any) => {
+                const nameStr: string = p.patientName || "Patient";
+                const parts = nameStr.trim().split(/\s+/);
+                const initStr = parts.length >= 2
+                  ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+                  : nameStr.slice(0, 2).toUpperCase();
+                return (
+                  <TouchableOpacity
+                    key={p.referralId}
+                    activeOpacity={0.8}
+                    style={styles.referredRow}
+                    onPress={() => router.push({
+                      pathname: "/(expert)/referred-patient-detail" as any,
+                      params: {
+                        userId: p.patientUserId,
+                        name: p.patientName || "Patient",
+                        age: p.patientAge ?? "",
+                      },
+                    })}
+                  >
+                    <View style={styles.referredAvatar}>
+                      <Text style={styles.referredAvatarText}>{initStr}</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.referredName}>{p.patientName || "Unknown"}</Text>
+                      <Text style={styles.referredMeta}>
+                        {[p.patientAge ? `${p.patientAge} yrs` : null, p.patientCity].filter(Boolean).join(" · ") || p.patientEmail || "—"}
+                      </Text>
+                    </View>
+                    <View style={styles.referredBadge}>
+                      <Text style={styles.referredBadgeText}>Referred</Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+        </CollapsibleCard>
 
         {/* Schedule */}
         <CollapsibleCard
@@ -1047,6 +1102,13 @@ const styles = StyleSheet.create({
   tag: { backgroundColor: "#F7F3F0", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: Colors.border },
   tagText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
   emptyHint: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, fontStyle: "italic", paddingTop: 10, paddingBottom: 4 },
+  referredRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#F0F0F0" },
+  referredAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.primary + "22", alignItems: "center", justifyContent: "center" },
+  referredAvatarText: { fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.primary },
+  referredName: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  referredMeta: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 2 },
+  referredBadge: { backgroundColor: "#FFF0E6", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
+  referredBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   scheduleSubtitle: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 10, marginBottom: 14 },
   dayRowWrap: { marginBottom: 14 },
   dayRow: { gap: 8, alignItems: "center" },
