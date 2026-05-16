@@ -1,50 +1,351 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useMemo } from "react";
 import {
-  View, Text, StyleSheet, ScrollView, FlatList, ActivityIndicator,
-  TouchableOpacity, Platform,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity,
+  Platform, ActivityIndicator, FlatList,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
-import Colors from "@/constants/colors";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { format } from "date-fns";
+import { format, subDays, parseISO, isToday, isTomorrow } from "date-fns";
+import Colors from "@/constants/colors";
 
-type Tab = "overview" | "moods" | "journal" | "assessments";
+// ── Constants (mirrored from patient-detail) ─────────────────────────────────
 
-const TABS: { key: Tab; label: string }[] = [
-  { key: "overview", label: "Overview" },
-  { key: "moods", label: "Moods" },
-  { key: "journal", label: "Journal" },
-  { key: "assessments", label: "Assessments" },
-];
+const CHART_BAR_H = 80;
 
-const MOOD_COLORS: Record<string, string> = {
-  happy: "#4CAF50", sad: "#64B5F6", anxious: "#FFB74D",
-  calm: "#80CBC4", angry: "#EF9A9A", neutral: "#B0BEC5",
+const MOOD_VAL: Record<string, number> = {
+  happy: 5, calm: 4, neutral: 3, sad: 2, anxious: 2, angry: 1,
 };
+const MOOD_META: Record<string, { emoji: string; label: string; color: string }> = {
+  happy:   { emoji: "😊", label: "Happy",   color: "#4CAF50" },
+  calm:    { emoji: "😌", label: "Calm",    color: "#26C6DA" },
+  neutral: { emoji: "😐", label: "Neutral", color: "#9E9E9E" },
+  anxious: { emoji: "😰", label: "Anxious", color: "#FF9800" },
+  sad:     { emoji: "😢", label: "Sad",     color: "#5C6BC0" },
+  angry:   { emoji: "😡", label: "Angry",   color: "#EF5350" },
+};
+const MOOD_KEYS = ["happy", "calm", "neutral", "anxious", "sad", "angry"];
 
-function fmtDate(dt?: string | null) {
-  if (!dt) return "—";
-  try { return format(new Date(dt), "d MMM yyyy"); } catch { return "—"; }
+function moodBarColor(avg: number) {
+  if (avg >= 4.5) return "#4CAF50";
+  if (avg >= 3.5) return "#8BC34A";
+  if (avg >= 2.5) return "#FFC107";
+  if (avg >= 1.5) return "#FF9800";
+  return "#F44336";
 }
 
-function fmtTime(dt?: string | null) {
-  if (!dt) return "—";
-  try { return format(new Date(dt), "d MMM yyyy · h:mm a"); } catch { return "—"; }
+const AVATAR_COLORS = ["#E57373","#64B5F6","#81C784","#FFB74D","#BA68C8","#4DB6AC","#F06292","#7986CB"];
+function avatarColor(key: string) {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = key.charCodeAt(i) + ((h << 5) - h);
+  return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
 }
-
 function initials(name: string) {
   return name.split(" ").filter(Boolean).slice(0, 2).map(p => p[0]).join("").toUpperCase();
 }
 
-function Center({ children }: { children: React.ReactNode }) {
-  return <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 8 }}>{children}</View>;
+// ── Tabs ─────────────────────────────────────────────────────────────────────
+
+const TABS = ["Personal Details", "Moods/Journal", "Assessments"] as const;
+type Tab = typeof TABS[number];
+
+// ── Sub-components ────────────────────────────────────────────────────────────
+
+function DetailRow({ icon, label, value }: { icon: any; label: string; value: string }) {
+  return (
+    <View style={s.detailRow}>
+      <View style={s.detailIcon}>
+        <Ionicons name={icon} size={17} color={Colors.primary} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.detailLabel}>{label}</Text>
+        <Text style={s.detailValue}>{value}</Text>
+      </View>
+    </View>
+  );
 }
+
+function EmptyCard({ icon, title, desc }: { icon: any; title: string; desc: string }) {
+  return (
+    <View style={s.emptyCard}>
+      <View style={s.emptyIconWrap}>
+        <Ionicons name={icon} size={24} color={Colors.primary} />
+      </View>
+      <Text style={s.emptyTitle}>{title}</Text>
+      <Text style={s.emptyDesc}>{desc}</Text>
+    </View>
+  );
+}
+
+// ── Moods/Journal Tab ─────────────────────────────────────────────────────────
+
+function ReferredMoodsJournalTab({ userId }: { userId: string }) {
+  const [period, setPeriod] = useState<"week" | "month">("week");
+  const [expandedJournal, setExpandedJournal] = useState<number | null>(null);
+
+  const { data: moodData = [], isLoading: moodLoading } = useQuery<any[]>({
+    queryKey: [`/api/expert/referred-patients/${userId}/mood`],
+    enabled: !!userId,
+    refetchInterval: 30000,
+  });
+
+  const { data: journalData = [], isLoading: journalLoading } = useQuery<any[]>({
+    queryKey: [`/api/expert/referred-patients/${userId}/journal`],
+    enabled: !!userId,
+    refetchInterval: 30000,
+  });
+
+  const days = period === "week" ? 7 : 30;
+  const labelStep = period === "week" ? 1 : 5;
+
+  const buckets = useMemo(() => {
+    const now = new Date();
+    return Array.from({ length: days }, (_, i) => {
+      const d = subDays(now, days - 1 - i);
+      const dateStr = format(d, "yyyy-MM-dd");
+      const dayMoods = moodData.filter((m: any) => format(new Date(m.createdAt), "yyyy-MM-dd") === dateStr);
+      const avg = dayMoods.length > 0
+        ? dayMoods.reduce((sum: number, m: any) => sum + (MOOD_VAL[m.mood] ?? 3), 0) / dayMoods.length
+        : 0;
+      return {
+        label: period === "week" ? format(d, "EEE") : format(d, "d"),
+        avg, count: dayMoods.length,
+      };
+    });
+  }, [moodData, period, days]);
+
+  const breakdown = useMemo(() => {
+    const counts: Record<string, number> = {};
+    moodData.forEach((m: any) => { counts[m.mood] = (counts[m.mood] || 0) + 1; });
+    return counts;
+  }, [moodData]);
+
+  const notConnected = moodData.length === 0 && journalData.length === 0 && !moodLoading && !journalLoading;
+
+  return (
+    <>
+      {/* Mood Chart Card */}
+      <View style={s.card}>
+        <View style={{ padding: 16 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center" }}>
+                <Ionicons name="heart-outline" size={15} color={Colors.primary} />
+              </View>
+              <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.textPrimary }}>Mood Trends</Text>
+            </View>
+            <View style={{ flexDirection: "row", gap: 6 }}>
+              {(["week", "month"] as const).map(p => (
+                <TouchableOpacity
+                  key={p}
+                  onPress={() => setPeriod(p)}
+                  style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, backgroundColor: period === p ? Colors.primary : "#F0F0F0" }}
+                >
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: period === p ? "#fff" : Colors.textSecondary }}>
+                    {p === "week" ? "Week" : "Month"}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {moodLoading ? (
+            <ActivityIndicator color={Colors.primary} style={{ marginVertical: 28 }} />
+          ) : notConnected ? (
+            <View style={{ alignItems: "center", paddingVertical: 24 }}>
+              <Text style={{ fontSize: 28, marginBottom: 10 }}>📱</Text>
+              <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginBottom: 4 }}>No data yet</Text>
+              <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 20 }}>
+                Mood data will appear once the patient starts logging.
+              </Text>
+            </View>
+          ) : moodData.length === 0 ? (
+            <View style={{ alignItems: "center", paddingVertical: 24 }}>
+              <Text style={{ fontSize: 28, marginBottom: 10 }}>📊</Text>
+              <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center" }}>
+                No mood entries logged in this period.
+              </Text>
+            </View>
+          ) : (
+            <>
+              <View style={{ flexDirection: "row", alignItems: "flex-end", height: CHART_BAR_H + 22, gap: period === "week" ? 5 : 2 }}>
+                {buckets.map((b, i) => {
+                  const barH = b.count > 0 ? Math.max(10, (b.avg / 5) * CHART_BAR_H) : 4;
+                  const color = b.count > 0 ? moodBarColor(b.avg) : "#EBEBEB";
+                  const showLabel = i % labelStep === 0 || i === buckets.length - 1;
+                  return (
+                    <View key={i} style={{ flex: 1, alignItems: "center", justifyContent: "flex-end", height: CHART_BAR_H + 22 }}>
+                      <View style={{ width: "80%", height: barH, borderRadius: 4, backgroundColor: color }} />
+                      {showLabel
+                        ? <Text style={{ fontSize: 9, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 4, textAlign: "center" }}>{b.label}</Text>
+                        : <View style={{ height: 16 }} />}
+                    </View>
+                  );
+                })}
+              </View>
+
+              <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 8, gap: 6, flexWrap: "wrap" }}>
+                {[
+                  { emoji: "😄", label: "Very Happy" },
+                  { emoji: "🙂", label: "Happy" },
+                  { emoji: "😐", label: "Neutral" },
+                  { emoji: "😟", label: "Sad" },
+                  { emoji: "😡", label: "Very Sad" },
+                ].map(y => (
+                  <Text key={y.label} style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight }}>{y.emoji} {y.label}</Text>
+                ))}
+              </View>
+
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 }}>
+                {MOOD_KEYS.filter(k => breakdown[k] > 0).map(k => {
+                  const meta = MOOD_META[k];
+                  return (
+                    <View key={k} style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: meta.color + "18", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 }}>
+                      <Text style={{ fontSize: 14 }}>{meta.emoji}</Text>
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: meta.color }}>{meta.label}</Text>
+                      <View style={{ backgroundColor: meta.color, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 1 }}>
+                        <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#fff" }}>{breakdown[k]}</Text>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+
+              <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 10 }}>
+                {moodData.length} mood {moodData.length === 1 ? "entry" : "entries"} total
+              </Text>
+            </>
+          )}
+        </View>
+      </View>
+
+      {/* Journal Entries */}
+      <Text style={s.sectionLabel}>Journal Entries</Text>
+
+      {journalLoading ? (
+        <ActivityIndicator color={Colors.primary} style={{ marginTop: 16 }} />
+      ) : journalData.length === 0 ? (
+        <EmptyCard
+          icon="journal-outline"
+          title="No journal entries"
+          desc="This patient hasn't written any journal entries yet."
+        />
+      ) : (
+        journalData.map((entry: any) => {
+          const isExpanded = expandedJournal === entry.id;
+          const preview = entry.content.length > 120 ? entry.content.slice(0, 120) + "…" : entry.content;
+          const tags: string[] = entry.tags
+            ? entry.tags.split(",").map((t: string) => t.trim()).filter(Boolean)
+            : [];
+          return (
+            <TouchableOpacity
+              key={entry.id}
+              activeOpacity={0.85}
+              onPress={() => setExpandedJournal(isExpanded ? null : entry.id)}
+              style={[s.card, { marginBottom: 10 }]}
+            >
+              <View style={{ padding: 14 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
+                    {(() => {
+                      try {
+                        const d = parseISO(entry.createdAt);
+                        if (isToday(d)) return "Today · " + format(d, "h:mm a");
+                        if (isTomorrow(d)) return "Tomorrow · " + format(d, "h:mm a");
+                        return format(d, "EEE, d MMM · h:mm a");
+                      } catch { return entry.createdAt; }
+                    })()}
+                  </Text>
+                  <Ionicons name={isExpanded ? "chevron-up" : "chevron-down"} size={14} color={Colors.textLight} />
+                </View>
+                {tags.length > 0 && (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5, marginBottom: 8 }}>
+                    {tags.map((tag: string) => (
+                      <View key={tag} style={{ backgroundColor: Colors.primary + "15", borderRadius: 12, paddingHorizontal: 9, paddingVertical: 3 }}>
+                        <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.primary }}>{tag}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+                <Text style={{ fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 21 }}>
+                  {isExpanded ? entry.content : preview}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          );
+        })
+      )}
+    </>
+  );
+}
+
+// ── Assessments Tab ───────────────────────────────────────────────────────────
+
+function ReferredAssessmentsTab({ userId }: { userId: string }) {
+  const { data: assessments = [], isLoading } = useQuery<any[]>({
+    queryKey: [`/api/expert/referred-patients/${userId}/assessments`],
+    enabled: !!userId,
+  });
+
+  if (isLoading) return <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />;
+  if (assessments.length === 0) {
+    return (
+      <EmptyCard
+        icon="clipboard-outline"
+        title="No assessments yet"
+        desc="This patient hasn't completed any assessments yet."
+      />
+    );
+  }
+
+  return (
+    <View style={{ gap: 10 }}>
+      {assessments.map((a: any) => {
+        const scoreColor = a.score != null
+          ? (a.score <= 5 ? "#2E7D32" : a.score <= 10 ? "#F57F17" : "#C62828")
+          : Colors.textSecondary;
+        return (
+          <View key={a.id} style={[s.card, { paddingHorizontal: 0 }]}>
+            <View style={{ padding: 14 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flex: 1 }} numberOfLines={2}>
+                  {a.assessmentType || "Assessment"}
+                </Text>
+                {a.score != null && (
+                  <View style={{ backgroundColor: scoreColor + "18", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4, marginLeft: 8 }}>
+                    <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: scoreColor }}>Score: {a.score}</Text>
+                  </View>
+                )}
+              </View>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Ionicons name="calendar-outline" size={12} color={Colors.textLight} />
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
+                  {(() => {
+                    try { return format(parseISO(a.createdAt), "d MMM yyyy, h:mm a"); } catch { return "—"; }
+                  })()}
+                </Text>
+              </View>
+              {a.result ? (
+                <View style={{ marginTop: 8, backgroundColor: "#E8F5E9", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, alignSelf: "flex-start" }}>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#2E7D32" }}>{a.result}</Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+// ── Main Screen ───────────────────────────────────────────────────────────────
 
 export default function ReferredPatientDetail() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const tabScrollRef = useRef<ScrollView>(null);
+
   const params = useLocalSearchParams<{
     userId: string;
     name?: string;
@@ -54,268 +355,144 @@ export default function ReferredPatientDetail() {
     city?: string;
   }>();
   const { userId, name = "Patient", email, phone, age, city } = params;
-  const topInset = Platform.OS === "web" ? 67 : insets.top;
-  const [tab, setTab] = useState<Tab>("overview");
 
-  const { data: moods = [], isLoading: moodsLoading } = useQuery<any[]>({
-    queryKey: [`/api/expert/referred-patients/${userId}/mood`],
-    enabled: !!userId,
-  });
+  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const [activeTab, setActiveTab] = useState<Tab>("Personal Details");
 
-  const { data: journals = [], isLoading: journalsLoading } = useQuery<any[]>({
-    queryKey: [`/api/expert/referred-patients/${userId}/journal`],
-    enabled: !!userId,
-  });
-
-  const { data: assessments = [], isLoading: assessmentsLoading } = useQuery<any[]>({
-    queryKey: [`/api/expert/referred-patients/${userId}/assessments`],
-    enabled: !!userId,
-  });
+  const color = avatarColor(userId ?? "ref");
 
   return (
-    <View style={[styles.container, { paddingTop: topInset }]}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-          <Ionicons name="arrow-back" size={22} color={Colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle} numberOfLines={1}>{name}</Text>
-        <View style={styles.referredBadge}>
-          <Text style={styles.referredBadgeText}>Referred</Text>
-        </View>
-      </View>
+    <View style={[s.container, { paddingTop: topPad }]}>
 
-      {/* Profile card */}
-      <View style={styles.profileCard}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{initials(name)}</Text>
-        </View>
-        <View style={{ flex: 1, gap: 3 }}>
-          <Text style={styles.patientName}>{name}</Text>
-          {email ? (
-            <View style={styles.metaRow}>
-              <Ionicons name="mail-outline" size={12} color={Colors.textSecondary} />
-              <Text style={styles.metaText} numberOfLines={1}>{email}</Text>
-            </View>
-          ) : null}
-          {phone ? (
-            <View style={styles.metaRow}>
-              <Ionicons name="call-outline" size={12} color={Colors.textSecondary} />
-              <Text style={styles.metaText}>{phone}</Text>
-            </View>
-          ) : null}
-          {age || city ? (
-            <View style={styles.metaRow}>
-              <Ionicons name="person-outline" size={12} color={Colors.textSecondary} />
-              <Text style={styles.metaText}>{[age ? `Age ${age}` : null, city].filter(Boolean).join(" · ")}</Text>
-            </View>
-          ) : null}
-        </View>
-      </View>
-
-      {/* Stats row */}
-      <View style={styles.statsRow}>
-        <View style={styles.statBox}>
-          <Text style={styles.statNum}>{moods.length}</Text>
-          <Text style={styles.statLbl}>Mood Logs</Text>
-        </View>
-        <View style={[styles.statBox, styles.statDivider]}>
-          <Text style={styles.statNum}>{journals.length}</Text>
-          <Text style={styles.statLbl}>Journal</Text>
-        </View>
-        <View style={[styles.statBox, styles.statDivider]}>
-          <Text style={styles.statNum}>{assessments.length}</Text>
-          <Text style={styles.statLbl}>Assessments</Text>
-        </View>
-      </View>
-
-      {/* Tab bar */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabBar} contentContainerStyle={styles.tabBarContent}>
-        {TABS.map(t => (
-          <TouchableOpacity
-            key={t.key}
-            style={[styles.tabBtn, tab === t.key && styles.tabBtnActive]}
-            onPress={() => setTab(t.key)}
-          >
-            <Text style={[styles.tabBtnText, tab === t.key && styles.tabBtnTextActive]}>{t.label}</Text>
+      {/* ── Hero Header (identical to patient-detail) ── */}
+      <View style={s.hero}>
+        <View style={s.topBar}>
+          <TouchableOpacity onPress={() => router.back()} style={s.iconBtn} hitSlop={{ top:10,bottom:10,left:10,right:10 }}>
+            <Ionicons name="chevron-back" size={22} color="#fff" />
           </TouchableOpacity>
-        ))}
-      </ScrollView>
+          <Text style={s.heroTitle}>Patient Profile</Text>
+          <View style={[s.iconBtn, { alignItems: "flex-end" }]}>
+            <View style={s.referredBadge}>
+              <Text style={s.referredBadgeText}>Referred</Text>
+            </View>
+          </View>
+        </View>
 
-      {/* Content */}
-      {tab === "overview" && (
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          {moods.length === 0 && journals.length === 0 && assessments.length === 0 ? (
-            <Center>
-              <Ionicons name="person-outline" size={40} color={Colors.textLight} />
-              <Text style={styles.emptyText}>No activity recorded yet</Text>
-            </Center>
-          ) : null}
-          {moods.length > 0 && (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Recent Moods</Text>
-              {moods.slice(0, 3).map(m => (
-                <View key={m.id} style={styles.entryCard}>
-                  <View style={styles.entryMeta}>
-                    <View style={[styles.moodDot, { backgroundColor: MOOD_COLORS[m.mood] || "#B0BEC5" }]} />
-                    <Text style={styles.moodLabel}>{m.mood}</Text>
-                    <Text style={styles.entryDate}>{fmtDate(m.createdAt)}</Text>
-                  </View>
-                  {m.note ? <Text style={styles.entryText} numberOfLines={2}>{m.note}</Text> : null}
-                </View>
-              ))}
-            </View>
-          )}
-          {journals.length > 0 && (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Recent Journal</Text>
-              {journals.slice(0, 2).map(j => (
-                <View key={j.id} style={styles.entryCard}>
-                  <Text style={styles.entryDate}>{fmtDate(j.createdAt)}</Text>
-                  <Text style={styles.entryText} numberOfLines={3}>{j.content}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-          {assessments.length > 0 && (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Recent Assessments</Text>
-              {assessments.slice(0, 3).map(a => (
-                <View key={a.id} style={[styles.entryCard, { flexDirection: "row", alignItems: "center" }]}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.assessmentType}>{a.assessmentType || "Assessment"}</Text>
-                    <Text style={styles.entryDate}>{fmtDate(a.createdAt)}</Text>
-                  </View>
-                  {a.score != null ? <View style={styles.scorePill}><Text style={styles.scoreText}>Score: {a.score}</Text></View> : null}
-                </View>
-              ))}
-            </View>
-          )}
+        <View style={s.heroBody}>
+          <View style={[s.avatar, { backgroundColor: color }]}>
+            <Text style={s.avatarText}>{initials(name)}</Text>
+          </View>
+          <View style={s.heroInfo}>
+            <Text style={s.heroName} numberOfLines={2}>{name}</Text>
+            {(age) ? (
+              <Text style={s.heroSub}>{age ? `${age} yrs` : ""}</Text>
+            ) : null}
+            {city ? <Text style={s.heroDuration}>{city}</Text> : null}
+          </View>
+        </View>
+      </View>
+
+      {/* ── Tab Bar (identical underline style) ── */}
+      <View style={s.tabBarWrap}>
+        <ScrollView
+          ref={tabScrollRef}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.tabBarContent}
+        >
+          {TABS.map(tab => (
+            <TouchableOpacity
+              key={tab}
+              style={s.tabItem}
+              onPress={() => setActiveTab(tab)}
+              activeOpacity={0.7}
+            >
+              <Text style={[s.tabLabel, activeTab === tab && s.tabLabelActive]}>{tab}</Text>
+              {activeTab === tab && <View style={s.tabUnderline} />}
+            </TouchableOpacity>
+          ))}
         </ScrollView>
-      )}
+      </View>
 
-      {tab === "moods" && (
-        moodsLoading ? (
-          <Center><ActivityIndicator color={Colors.primary} /></Center>
-        ) : moods.length === 0 ? (
-          <Center>
-            <Ionicons name="happy-outline" size={40} color={Colors.textLight} />
-            <Text style={styles.emptyText}>No mood entries yet</Text>
-          </Center>
-        ) : (
-          <FlatList
-            data={moods}
-            keyExtractor={m => String(m.id)}
-            contentContainerStyle={styles.content}
-            showsVerticalScrollIndicator={false}
-            renderItem={({ item: m }) => (
-              <View style={styles.entryCard}>
-                <View style={styles.entryMeta}>
-                  <View style={[styles.moodDot, { backgroundColor: MOOD_COLORS[m.mood] || "#B0BEC5" }]} />
-                  <Text style={styles.moodLabel}>{m.mood}</Text>
-                  <Text style={styles.entryDate}>{fmtTime(m.createdAt)}</Text>
-                </View>
-                {m.note ? <Text style={styles.entryText}>{m.note}</Text> : null}
-              </View>
-            )}
-          />
-        )
-      )}
+      {/* ── Tab Content ── */}
+      <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
 
-      {tab === "journal" && (
-        journalsLoading ? (
-          <Center><ActivityIndicator color={Colors.primary} /></Center>
-        ) : journals.length === 0 ? (
-          <Center>
-            <Ionicons name="journal-outline" size={40} color={Colors.textLight} />
-            <Text style={styles.emptyText}>No journal entries yet</Text>
-          </Center>
-        ) : (
-          <FlatList
-            data={journals}
-            keyExtractor={j => String(j.id)}
-            contentContainerStyle={styles.content}
-            showsVerticalScrollIndicator={false}
-            renderItem={({ item: j }) => (
-              <View style={styles.entryCard}>
-                <Text style={styles.entryDate}>{fmtTime(j.createdAt)}</Text>
-                {j.tags ? <Text style={styles.tagText}>{j.tags}</Text> : null}
-                <Text style={styles.entryText} numberOfLines={10}>{j.content}</Text>
-              </View>
-            )}
-          />
-        )
-      )}
+        {/* Personal Details — read-only */}
+        {activeTab === "Personal Details" && (
+          <>
+            <Text style={s.sectionLabel}>Basic Info</Text>
+            <View style={s.card}>
+              <DetailRow icon="call-outline"    label="Phone"  value={phone || "—"} />
+              <View style={s.divider} />
+              <DetailRow icon="mail-outline"    label="Email"  value={email || "—"} />
+              <View style={s.divider} />
+              <DetailRow icon="person-outline"  label="Age"    value={age   ? `${age} years` : "—"} />
+              <View style={s.divider} />
+              <DetailRow icon="location-outline" label="City"  value={city  || "—"} />
+            </View>
+          </>
+        )}
 
-      {tab === "assessments" && (
-        assessmentsLoading ? (
-          <Center><ActivityIndicator color={Colors.primary} /></Center>
-        ) : assessments.length === 0 ? (
-          <Center>
-            <Ionicons name="clipboard-outline" size={40} color={Colors.textLight} />
-            <Text style={styles.emptyText}>No assessments completed yet</Text>
-          </Center>
-        ) : (
-          <FlatList
-            data={assessments}
-            keyExtractor={a => String(a.id)}
-            contentContainerStyle={styles.content}
-            showsVerticalScrollIndicator={false}
-            renderItem={({ item: a }) => (
-              <View style={styles.entryCard}>
-                <Text style={styles.assessmentType}>{a.assessmentType || "Assessment"}</Text>
-                <Text style={styles.entryDate}>{fmtTime(a.createdAt)}</Text>
-                <View style={styles.scoreRow}>
-                  {a.score != null ? <View style={styles.scorePill}><Text style={styles.scoreText}>Score: {a.score}</Text></View> : null}
-                  {a.result ? <View style={styles.resultPill}><Text style={styles.resultText}>{a.result}</Text></View> : null}
-                </View>
-              </View>
-            )}
-          />
-        )
-      )}
+        {/* Moods/Journal */}
+        {activeTab === "Moods/Journal" && userId && (
+          <ReferredMoodsJournalTab userId={userId} />
+        )}
+
+        {/* Assessments */}
+        {activeTab === "Assessments" && userId && (
+          <ReferredAssessmentsTab userId={userId} />
+        )}
+
+        <View style={{ height: 48 }} />
+      </ScrollView>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#FBF7F4" },
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingVertical: 12, gap: 12 },
-  headerTitle: { flex: 1, fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  referredBadge: { backgroundColor: "#EDE7F6", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
-  referredBadgeText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#7B1FA2" },
-  profileCard: { flexDirection: "row", alignItems: "center", gap: 14, marginHorizontal: 20, marginBottom: 12, backgroundColor: "#fff", borderRadius: 16, padding: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2 },
-  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: "#7B1FA2", alignItems: "center", justifyContent: "center", flexShrink: 0 },
-  avatarText: { fontSize: 18, fontFamily: "Inter_700Bold", color: "#fff" },
-  patientName: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  metaRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  metaText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, flex: 1 },
-  statsRow: { flexDirection: "row", marginHorizontal: 20, marginBottom: 14, backgroundColor: "#fff", borderRadius: 14, padding: 14, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 4, elevation: 1 },
-  statBox: { flex: 1, alignItems: "center", gap: 2 },
-  statDivider: { borderLeftWidth: 1, borderLeftColor: "#F0F0F0" },
-  statNum: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#7B1FA2" },
-  statLbl: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center" },
-  tabBar: { flexGrow: 0, marginBottom: 8 },
-  tabBarContent: { paddingHorizontal: 20, gap: 8 },
-  tabBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: "#fff", borderWidth: 1.5, borderColor: Colors.borderLight },
-  tabBtnActive: { backgroundColor: "#7B1FA2", borderColor: "#7B1FA2" },
-  tabBtnText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
-  tabBtnTextActive: { color: "#fff" },
-  content: { padding: 20, gap: 10, paddingBottom: 40 },
-  section: { gap: 8 },
-  sectionTitle: { fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 2 },
-  entryCard: { backgroundColor: "#fff", borderRadius: 12, padding: 14, gap: 6, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 4, elevation: 1 },
-  entryMeta: { flexDirection: "row", alignItems: "center", gap: 8 },
-  moodDot: { width: 10, height: 10, borderRadius: 5 },
-  moodLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, textTransform: "capitalize" },
-  entryDate: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, flex: 1, textAlign: "right" },
-  entryText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 20 },
-  tagText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.primary },
-  assessmentType: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
-  scoreRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
-  scorePill: { backgroundColor: "#EDE7F6", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  scoreText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#7B1FA2" },
-  resultPill: { backgroundColor: "#E8F5E9", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  resultText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#2E7D32" },
-  emptyText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center" },
+// ── Styles (copied exactly from patient-detail) ───────────────────────────────
+
+const s = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#F4F6F9" },
+
+  // Hero
+  hero: { backgroundColor: Colors.primary, paddingBottom: 24 },
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 },
+  iconBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+  heroTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff" },
+  heroBody: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingTop: 10, paddingBottom: 6, gap: 16 },
+  avatar: { width: 80, height: 80, borderRadius: 40, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "rgba(255,255,255,0.4)" },
+  avatarText: { fontSize: 28, fontFamily: "Inter_700Bold", color: "#fff" },
+  heroInfo: { flex: 1 },
+  heroName: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff" },
+  heroSub: { fontSize: 14, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", marginTop: 4 },
+  heroDuration: { fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.65)", marginTop: 4 },
+
+  // "Referred" badge (sits inside the right iconBtn slot)
+  referredBadge: { backgroundColor: "rgba(255,255,255,0.25)", borderRadius: 12, paddingHorizontal: 9, paddingVertical: 4 },
+  referredBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#fff" },
+
+  // Tab bar — underline style (identical to patient-detail)
+  tabBarWrap: { backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: "#EBEBEB" },
+  tabBarContent: { paddingHorizontal: 8 },
+  tabItem: { paddingHorizontal: 14, paddingVertical: 16, alignItems: "center", position: "relative" },
+  tabLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textLight },
+  tabLabelActive: { color: Colors.primary },
+  tabUnderline: { position: "absolute", bottom: 0, left: 14, right: 14, height: 2.5, borderRadius: 2, backgroundColor: Colors.primary },
+
+  // Content
+  scroll: { padding: 16 },
+  sectionLabel: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textSecondary, marginBottom: 8, marginTop: 4, textTransform: "uppercase", letterSpacing: 0.6 },
+
+  card: { backgroundColor: "#fff", borderRadius: 16, paddingHorizontal: 16, marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 1 },
+  divider: { height: 1, backgroundColor: "#F0F0F0" },
+
+  detailRow: { flexDirection: "row", alignItems: "center", paddingVertical: 14, gap: 14 },
+  detailIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
+  detailLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textLight, marginBottom: 3, textTransform: "uppercase", letterSpacing: 0.5 },
+  detailValue: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+
+  emptyCard: { backgroundColor: "#fff", borderRadius: 16, padding: 36, alignItems: "center", marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 1 },
+  emptyIconWrap: { width: 56, height: 56, borderRadius: 28, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center", marginBottom: 14 },
+  emptyTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 6, textAlign: "center" },
+  emptyDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", lineHeight: 20, maxWidth: 240 },
 });
