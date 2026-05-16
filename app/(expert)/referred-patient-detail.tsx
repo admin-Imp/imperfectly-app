@@ -1,7 +1,7 @@
 import React, { useState, useRef, useMemo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Platform, ActivityIndicator, FlatList,
+  Platform, ActivityIndicator,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { format, subDays, parseISO, isToday, isTomorrow } from "date-fns";
 import Colors from "@/constants/colors";
 
-// ── Constants (mirrored from patient-detail) ─────────────────────────────────
+// ── Constants ─────────────────────────────────────────────────────────────────
 
 const CHART_BAR_H = 80;
 
@@ -45,12 +45,15 @@ function initials(name: string) {
   return name.split(" ").filter(Boolean).slice(0, 2).map(p => p[0]).join("").toUpperCase();
 }
 
-// ── Tabs ─────────────────────────────────────────────────────────────────────
+// ── Tabs (same order as patient-detail) ──────────────────────────────────────
 
-const TABS = ["Personal Details", "Moods/Journal", "Assessments"] as const;
+const TABS = [
+  "Personal Details", "Appointments", "MH History", "Medical History",
+  "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents", "Package",
+] as const;
 type Tab = typeof TABS[number];
 
-// ── Sub-components ────────────────────────────────────────────────────────────
+// ── Shared helpers ────────────────────────────────────────────────────────────
 
 function DetailRow({ icon, label, value }: { icon: any; label: string; value: string }) {
   return (
@@ -78,7 +81,100 @@ function EmptyCard({ icon, title, desc }: { icon: any; title: string; desc: stri
   );
 }
 
-// ── Moods/Journal Tab ─────────────────────────────────────────────────────────
+/** Shown for tabs whose data lives in the primary expert's private-patient record */
+function ReadOnlyNotice({ icon, label }: { icon: any; label: string }) {
+  return (
+    <View style={s.noticeCard}>
+      <Ionicons name={icon} size={26} color={Colors.primary} style={{ marginBottom: 10 }} />
+      <Text style={s.noticeTitle}>{label}</Text>
+      <Text style={s.noticeDesc}>
+        This section is managed by the patient's primary expert and is not available for referred patients.
+      </Text>
+    </View>
+  );
+}
+
+// ── Appointments Tab ──────────────────────────────────────────────────────────
+
+function ReferredAppointmentsTab({ userId, patientName }: { userId: string; patientName: string }) {
+  const { data: allAppts = [], isLoading } = useQuery<any[]>({
+    queryKey: ["/api/expert/appointments"],
+  });
+
+  const appts = allAppts
+    .filter((a: any) => a.userId === userId || (a.userName ?? a.patientName ?? "").toLowerCase() === patientName.toLowerCase())
+    .sort((a: any, b: any) => b.appointmentDate.localeCompare(a.appointmentDate));
+
+  const statusStyle = (st: string) => {
+    switch (st) {
+      case "Confirmed": return { bg: "#E3F2FD", text: "#1565C0" };
+      case "Completed": return { bg: "#E8F5E9", text: "#2E7D32" };
+      case "Cancelled": return { bg: "#FFEBEE", text: "#C62828" };
+      default:          return { bg: "#FFF8E1", text: "#F57F17" };
+    }
+  };
+  const fmtDate = (iso: string) => {
+    try {
+      const d = parseISO(iso);
+      if (isToday(d))    return "Today";
+      if (isTomorrow(d)) return "Tomorrow";
+      return format(d, "EEE, MMM d");
+    } catch { return iso; }
+  };
+  const modeIcon = (mode: string): any => {
+    if (mode?.includes("Video")) return "videocam-outline";
+    if (mode?.includes("Audio")) return "call-outline";
+    if (mode?.includes("Chat"))  return "chatbubble-outline";
+    if (mode?.includes("Home"))  return "home-outline";
+    return "medical-outline";
+  };
+
+  if (isLoading) return <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />;
+  if (appts.length === 0) {
+    return (
+      <EmptyCard
+        icon="calendar-outline"
+        title="No appointments"
+        desc="This patient has no appointments with you yet."
+      />
+    );
+  }
+
+  return (
+    <View style={{ gap: 10 }}>
+      {appts.map((a: any) => {
+        const st = statusStyle(a.status);
+        const notes = (a.notes ?? "").replace(/^\[For:\s*.+?\]\s*/, "").trim();
+        return (
+          <View key={a.id} style={s.apptCard}>
+            <View style={s.apptCardHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.apptCardName} numberOfLines={1}>{patientName}</Text>
+              </View>
+              <View style={[s.apptStatusPill, { backgroundColor: st.bg }]}>
+                <Text style={[s.apptStatusText, { color: st.text }]}>{a.status}</Text>
+              </View>
+            </View>
+            <View style={s.apptCardRow}>
+              <Ionicons name="calendar-outline" size={14} color={Colors.textSecondary} />
+              <Text style={s.apptCardRowText}>{fmtDate(a.appointmentDate)} · {a.appointmentTime}</Text>
+              <Text style={s.apptCardDivider}>·</Text>
+              <Ionicons name={modeIcon(a.mode)} size={14} color={Colors.textSecondary} />
+              <Text style={s.apptCardRowText}>{a.mode}</Text>
+            </View>
+            {notes ? (
+              <View style={s.apptNotesBox}>
+                <Text style={s.apptNotesText}>{notes}</Text>
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+// ── Moods / Journal Tab ───────────────────────────────────────────────────────
 
 function ReferredMoodsJournalTab({ userId }: { userId: string }) {
   const [period, setPeriod] = useState<"week" | "month">("week");
@@ -89,7 +185,6 @@ function ReferredMoodsJournalTab({ userId }: { userId: string }) {
     enabled: !!userId,
     refetchInterval: 30000,
   });
-
   const { data: journalData = [], isLoading: journalLoading } = useQuery<any[]>({
     queryKey: [`/api/expert/referred-patients/${userId}/journal`],
     enabled: !!userId,
@@ -108,10 +203,7 @@ function ReferredMoodsJournalTab({ userId }: { userId: string }) {
       const avg = dayMoods.length > 0
         ? dayMoods.reduce((sum: number, m: any) => sum + (MOOD_VAL[m.mood] ?? 3), 0) / dayMoods.length
         : 0;
-      return {
-        label: period === "week" ? format(d, "EEE") : format(d, "d"),
-        avg, count: dayMoods.length,
-      };
+      return { label: period === "week" ? format(d, "EEE") : format(d, "d"), avg, count: dayMoods.length };
     });
   }, [moodData, period, days]);
 
@@ -125,7 +217,6 @@ function ReferredMoodsJournalTab({ userId }: { userId: string }) {
 
   return (
     <>
-      {/* Mood Chart Card */}
       <View style={s.card}>
         <View style={{ padding: 16 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
@@ -137,11 +228,8 @@ function ReferredMoodsJournalTab({ userId }: { userId: string }) {
             </View>
             <View style={{ flexDirection: "row", gap: 6 }}>
               {(["week", "month"] as const).map(p => (
-                <TouchableOpacity
-                  key={p}
-                  onPress={() => setPeriod(p)}
-                  style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, backgroundColor: period === p ? Colors.primary : "#F0F0F0" }}
-                >
+                <TouchableOpacity key={p} onPress={() => setPeriod(p)}
+                  style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, backgroundColor: period === p ? Colors.primary : "#F0F0F0" }}>
                   <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: period === p ? "#fff" : Colors.textSecondary }}>
                     {p === "week" ? "Week" : "Month"}
                   </Text>
@@ -184,19 +272,15 @@ function ReferredMoodsJournalTab({ userId }: { userId: string }) {
                   );
                 })}
               </View>
-
               <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 8, gap: 6, flexWrap: "wrap" }}>
                 {[
-                  { emoji: "😄", label: "Very Happy" },
-                  { emoji: "🙂", label: "Happy" },
-                  { emoji: "😐", label: "Neutral" },
-                  { emoji: "😟", label: "Sad" },
+                  { emoji: "😄", label: "Very Happy" }, { emoji: "🙂", label: "Happy" },
+                  { emoji: "😐", label: "Neutral" },    { emoji: "😟", label: "Sad" },
                   { emoji: "😡", label: "Very Sad" },
                 ].map(y => (
                   <Text key={y.label} style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight }}>{y.emoji} {y.label}</Text>
                 ))}
               </View>
-
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 }}>
                 {MOOD_KEYS.filter(k => breakdown[k] > 0).map(k => {
                   const meta = MOOD_META[k];
@@ -211,7 +295,6 @@ function ReferredMoodsJournalTab({ userId }: { userId: string }) {
                   );
                 })}
               </View>
-
               <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 10 }}>
                 {moodData.length} mood {moodData.length === 1 ? "entry" : "entries"} total
               </Text>
@@ -220,38 +303,29 @@ function ReferredMoodsJournalTab({ userId }: { userId: string }) {
         </View>
       </View>
 
-      {/* Journal Entries */}
       <Text style={s.sectionLabel}>Journal Entries</Text>
-
       {journalLoading ? (
         <ActivityIndicator color={Colors.primary} style={{ marginTop: 16 }} />
       ) : journalData.length === 0 ? (
-        <EmptyCard
-          icon="journal-outline"
-          title="No journal entries"
-          desc="This patient hasn't written any journal entries yet."
-        />
+        <EmptyCard icon="journal-outline" title="No journal entries"
+          desc="This patient hasn't written any journal entries yet." />
       ) : (
         journalData.map((entry: any) => {
           const isExpanded = expandedJournal === entry.id;
           const preview = entry.content.length > 120 ? entry.content.slice(0, 120) + "…" : entry.content;
           const tags: string[] = entry.tags
-            ? entry.tags.split(",").map((t: string) => t.trim()).filter(Boolean)
-            : [];
+            ? entry.tags.split(",").map((t: string) => t.trim()).filter(Boolean) : [];
           return (
-            <TouchableOpacity
-              key={entry.id}
-              activeOpacity={0.85}
+            <TouchableOpacity key={entry.id} activeOpacity={0.85}
               onPress={() => setExpandedJournal(isExpanded ? null : entry.id)}
-              style={[s.card, { marginBottom: 10 }]}
-            >
+              style={[s.card, { marginBottom: 10 }]}>
               <View style={{ padding: 14 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
                   <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
                     {(() => {
                       try {
                         const d = parseISO(entry.createdAt);
-                        if (isToday(d)) return "Today · " + format(d, "h:mm a");
+                        if (isToday(d))    return "Today · "    + format(d, "h:mm a");
                         if (isTomorrow(d)) return "Tomorrow · " + format(d, "h:mm a");
                         return format(d, "EEE, d MMM · h:mm a");
                       } catch { return entry.createdAt; }
@@ -290,13 +364,8 @@ function ReferredAssessmentsTab({ userId }: { userId: string }) {
 
   if (isLoading) return <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />;
   if (assessments.length === 0) {
-    return (
-      <EmptyCard
-        icon="clipboard-outline"
-        title="No assessments yet"
-        desc="This patient hasn't completed any assessments yet."
-      />
-    );
+    return <EmptyCard icon="clipboard-outline" title="No assessments yet"
+      desc="This patient hasn't completed any assessments yet." />;
   }
 
   return (
@@ -321,9 +390,7 @@ function ReferredAssessmentsTab({ userId }: { userId: string }) {
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 <Ionicons name="calendar-outline" size={12} color={Colors.textLight} />
                 <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
-                  {(() => {
-                    try { return format(parseISO(a.createdAt), "d MMM yyyy, h:mm a"); } catch { return "—"; }
-                  })()}
+                  {(() => { try { return format(parseISO(a.createdAt), "d MMM yyyy, h:mm a"); } catch { return "—"; } })()}
                 </Text>
               </View>
               {a.result ? (
@@ -347,12 +414,8 @@ export default function ReferredPatientDetail() {
   const tabScrollRef = useRef<ScrollView>(null);
 
   const params = useLocalSearchParams<{
-    userId: string;
-    name?: string;
-    email?: string;
-    phone?: string;
-    age?: string;
-    city?: string;
+    userId: string; name?: string; email?: string;
+    phone?: string; age?: string; city?: string;
   }>();
   const { userId, name = "Patient", email, phone, age, city } = params;
 
@@ -364,10 +427,11 @@ export default function ReferredPatientDetail() {
   return (
     <View style={[s.container, { paddingTop: topPad }]}>
 
-      {/* ── Hero Header (identical to patient-detail) ── */}
+      {/* ── Hero Header ── */}
       <View style={s.hero}>
         <View style={s.topBar}>
-          <TouchableOpacity onPress={() => router.back()} style={s.iconBtn} hitSlop={{ top:10,bottom:10,left:10,right:10 }}>
+          <TouchableOpacity onPress={() => router.back()} style={s.iconBtn}
+            hitSlop={{ top:10, bottom:10, left:10, right:10 }}>
             <Ionicons name="chevron-back" size={22} color="#fff" />
           </TouchableOpacity>
           <Text style={s.heroTitle}>Patient Profile</Text>
@@ -384,15 +448,13 @@ export default function ReferredPatientDetail() {
           </View>
           <View style={s.heroInfo}>
             <Text style={s.heroName} numberOfLines={2}>{name}</Text>
-            {(age) ? (
-              <Text style={s.heroSub}>{age ? `${age} yrs` : ""}</Text>
-            ) : null}
+            {age ? <Text style={s.heroSub}>{age} yrs</Text> : null}
             {city ? <Text style={s.heroDuration}>{city}</Text> : null}
           </View>
         </View>
       </View>
 
-      {/* ── Tab Bar (identical underline style) ── */}
+      {/* ── Underline Tab Bar ── */}
       <View style={s.tabBarWrap}>
         <ScrollView
           ref={tabScrollRef}
@@ -401,12 +463,7 @@ export default function ReferredPatientDetail() {
           contentContainerStyle={s.tabBarContent}
         >
           {TABS.map(tab => (
-            <TouchableOpacity
-              key={tab}
-              style={s.tabItem}
-              onPress={() => setActiveTab(tab)}
-              activeOpacity={0.7}
-            >
+            <TouchableOpacity key={tab} style={s.tabItem} onPress={() => setActiveTab(tab)} activeOpacity={0.7}>
               <Text style={[s.tabLabel, activeTab === tab && s.tabLabelActive]}>{tab}</Text>
               {activeTab === tab && <View style={s.tabUnderline} />}
             </TouchableOpacity>
@@ -417,20 +474,45 @@ export default function ReferredPatientDetail() {
       {/* ── Tab Content ── */}
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
 
-        {/* Personal Details — read-only */}
+        {/* Personal Details */}
         {activeTab === "Personal Details" && (
           <>
             <Text style={s.sectionLabel}>Basic Info</Text>
             <View style={s.card}>
-              <DetailRow icon="call-outline"    label="Phone"  value={phone || "—"} />
+              <DetailRow icon="call-outline"     label="Phone"  value={phone || "—"} />
               <View style={s.divider} />
-              <DetailRow icon="mail-outline"    label="Email"  value={email || "—"} />
+              <DetailRow icon="mail-outline"     label="Email"  value={email || "—"} />
               <View style={s.divider} />
-              <DetailRow icon="person-outline"  label="Age"    value={age   ? `${age} years` : "—"} />
+              <DetailRow icon="person-outline"   label="Age"    value={age ? `${age} years` : "—"} />
               <View style={s.divider} />
-              <DetailRow icon="location-outline" label="City"  value={city  || "—"} />
+              <DetailRow icon="location-outline" label="City"   value={city || "—"} />
             </View>
           </>
+        )}
+
+        {/* Appointments */}
+        {activeTab === "Appointments" && userId && (
+          <ReferredAppointmentsTab userId={userId} patientName={name} />
+        )}
+
+        {/* MH History */}
+        {activeTab === "MH History" && (
+          <ReadOnlyNotice icon="document-text-outline" label="Mental Health History" />
+        )}
+
+        {/* Medical History */}
+        {activeTab === "Medical History" && (
+          <ReadOnlyNotice icon="clipboard-outline" label="Medical History" />
+        )}
+
+        {/* Assessments */}
+        {activeTab === "Assessments" && userId && (
+          <ReferredAssessmentsTab userId={userId} />
+        )}
+
+        {/* Home Work */}
+        {activeTab === "Home Work" && (
+          <ReadOnlyNotice icon="school-outline" label="Home Work" />
         )}
 
         {/* Moods/Journal */}
@@ -438,9 +520,19 @@ export default function ReferredPatientDetail() {
           <ReferredMoodsJournalTab userId={userId} />
         )}
 
-        {/* Assessments */}
-        {activeTab === "Assessments" && userId && (
-          <ReferredAssessmentsTab userId={userId} />
+        {/* eRx */}
+        {activeTab === "eRx" && (
+          <ReadOnlyNotice icon="medical-outline" label="Prescriptions (eRx)" />
+        )}
+
+        {/* Documents */}
+        {activeTab === "Documents" && (
+          <ReadOnlyNotice icon="folder-outline" label="Documents" />
+        )}
+
+        {/* Package */}
+        {activeTab === "Package" && (
+          <ReadOnlyNotice icon="cube-outline" label="Packages" />
         )}
 
         <View style={{ height: 48 }} />
@@ -449,7 +541,7 @@ export default function ReferredPatientDetail() {
   );
 }
 
-// ── Styles (copied exactly from patient-detail) ───────────────────────────────
+// ── Styles ────────────────────────────────────────────────────────────────────
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F4F6F9" },
@@ -466,12 +558,10 @@ const s = StyleSheet.create({
   heroName: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff" },
   heroSub: { fontSize: 14, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", marginTop: 4 },
   heroDuration: { fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.65)", marginTop: 4 },
-
-  // "Referred" badge (sits inside the right iconBtn slot)
   referredBadge: { backgroundColor: "rgba(255,255,255,0.25)", borderRadius: 12, paddingHorizontal: 9, paddingVertical: 4 },
   referredBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
-  // Tab bar — underline style (identical to patient-detail)
+  // Tab bar — underline style
   tabBarWrap: { backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: "#EBEBEB" },
   tabBarContent: { paddingHorizontal: 8 },
   tabItem: { paddingHorizontal: 14, paddingVertical: 16, alignItems: "center", position: "relative" },
@@ -483,16 +573,37 @@ const s = StyleSheet.create({
   scroll: { padding: 16 },
   sectionLabel: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textSecondary, marginBottom: 8, marginTop: 4, textTransform: "uppercase", letterSpacing: 0.6 },
 
+  // Card
   card: { backgroundColor: "#fff", borderRadius: 16, paddingHorizontal: 16, marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 1 },
   divider: { height: 1, backgroundColor: "#F0F0F0" },
 
+  // Detail row
   detailRow: { flexDirection: "row", alignItems: "center", paddingVertical: 14, gap: 14 },
   detailIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
   detailLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textLight, marginBottom: 3, textTransform: "uppercase", letterSpacing: 0.5 },
   detailValue: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
 
+  // Appointment card
+  apptCard: { backgroundColor: "#fff", borderRadius: 14, padding: 12, marginBottom: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  apptCardHeader: { flexDirection: "row", alignItems: "center", marginBottom: 6 },
+  apptCardName: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  apptStatusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  apptStatusText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  apptCardRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3, flexWrap: "nowrap" as const },
+  apptCardDivider: { fontSize: 12, color: Colors.textSecondary, marginHorizontal: 2 },
+  apptCardRowText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
+  apptNotesBox: { backgroundColor: "#FBF7F4", borderRadius: 8, padding: 8, marginTop: 8 },
+  apptNotesText: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+
+  // Empty card
   emptyCard: { backgroundColor: "#fff", borderRadius: 16, padding: 36, alignItems: "center", marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 1 },
   emptyIconWrap: { width: 56, height: 56, borderRadius: 28, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center", marginBottom: 14 },
   emptyTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 6, textAlign: "center" },
   emptyDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", lineHeight: 20, maxWidth: 240 },
+
+  // Read-only notice card
+  noticeCard: { backgroundColor: "#fff", borderRadius: 16, padding: 32, alignItems: "center", marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 1, borderWidth: 1, borderColor: Colors.primary + "20" },
+  noticeIconWrap: { width: 56, height: 56, borderRadius: 28, backgroundColor: Colors.primary + "12", alignItems: "center", justifyContent: "center", marginBottom: 12 },
+  noticeTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 8, textAlign: "center" },
+  noticeDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 20, maxWidth: 260 },
 });
