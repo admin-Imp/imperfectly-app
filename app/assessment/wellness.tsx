@@ -9,7 +9,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 import { queryClient } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
 
@@ -270,8 +270,11 @@ export default function WellnessAssessmentScreen() {
     onSuccess: () => {
       setEmailSent(true);
     },
-    onError: () => {
+    onError: (e: unknown) => {
       setEmailSent(false);
+      const err = e as { message?: string } | null;
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (err?.message || "Failed to send report. Please try again.");
+      Alert.alert("Email Error", msg);
     },
   });
 

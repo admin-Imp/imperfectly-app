@@ -1,11 +1,11 @@
 import React, { useState, useMemo } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, ActivityIndicator, Linking } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, ActivityIndicator, Linking, Alert } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 import { queryClient } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
 
@@ -332,6 +332,11 @@ export default function AssessmentScreen() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/assessment", user?.id] });
+    },
+    onError: (e: unknown) => {
+      const err = e as { message?: string } | null;
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (err?.message || "Could not save your results. Please try again.");
+      Alert.alert("Error", msg);
     },
   });
 

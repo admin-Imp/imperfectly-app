@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useCallback } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
-  FlatList, ScrollView, LayoutChangeEvent, Modal, Pressable,
+  FlatList, ScrollView, LayoutChangeEvent, Modal, Pressable, Alert,
 } from "react-native";
 import Svg, {
   Path, Circle, Line, Defs, LinearGradient, Stop, ClipPath, Rect, G,
@@ -11,7 +11,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, isToday, subDays, subMonths, isAfter } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
+import { apiRequestWithTimeout, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 import { queryClient } from "@/lib/query-client";
 import TopBar from "@/components/TopBar";
 
@@ -419,6 +419,11 @@ export default function MoodScreen() {
       setSelectedMood(null);
       setNote("");
     },
+    onError: (e: unknown) => {
+      const err = e as { message?: string } | null;
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (err?.message || "Could not save mood. Please try again.");
+      Alert.alert("Error", msg);
+    },
   });
 
   const saveJournal = useMutation({
@@ -433,6 +438,11 @@ export default function MoodScreen() {
       queryClient.invalidateQueries({ queryKey: ["/api/journal", user?.id] });
       setJournalContent("");
       setJournalTags("");
+    },
+    onError: (e: unknown) => {
+      const err = e as { message?: string } | null;
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (err?.message || "Could not save journal entry. Please try again.");
+      Alert.alert("Error", msg);
     },
   });
 
