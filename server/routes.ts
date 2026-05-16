@@ -7021,6 +7021,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
+  // Patient-side: list only the experts this patient is connected to (appointments, referrals, private patients)
+  app.get("/api/patient/my-experts", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+
+      // Collect doctor IDs from all three relationship sources
+      const doctorIdSet = new Set<number>();
+
+      const appts = await storage.getAppointmentsByUser(userId);
+      for (const a of appts) if (a.doctorId) doctorIdSet.add(a.doctorId);
+
+      const referrals = await storage.getPatientReferrals(userId);
+      for (const r of referrals) if (r.status === "active" && r.doctorId) doctorIdSet.add(r.doctorId);
+
+      const privRows = await db.execute(drizzleSql`
+        SELECT doctor_id FROM expert_private_patients
+        WHERE linked_user_id = ${userId}
+      `);
+      for (const row of privRows.rows) if (row.doctor_id) doctorIdSet.add(Number(row.doctor_id));
+
+      if (doctorIdSet.size === 0) return res.json([]);
+
+      const ids = Array.from(doctorIdSet);
+      const experts = await db.execute(drizzleSql`
+        SELECT id, name, expert_type, photo_url, status
+        FROM doctors
+        WHERE id = ANY(${ids}) AND status = 'active'
+        ORDER BY name
+      `);
+
+      return res.json(experts.rows.map((d: any) => ({
+        id: d.id,
+        name: d.name,
+        expertType: d.expert_type,
+        photoUrl: d.photo_url,
+      })));
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
   // Patient-side: view own assigned packages
   app.get("/api/patient/packages", userAuth, async (req: Request, res: Response) => {
     try {

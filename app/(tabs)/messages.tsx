@@ -53,8 +53,8 @@ export default function PatientMessagesScreen() {
     refetchInterval: 15_000,
   });
 
-  const { data: doctors = [] } = useQuery<Doctor[]>({
-    queryKey: ["/api/doctors"],
+  const { data: doctors = [], isLoading: doctorsLoading } = useQuery<Doctor[]>({
+    queryKey: ["/api/patient/my-experts"],
     enabled: pickerVisible,
   });
 
@@ -160,10 +160,16 @@ export default function PatientMessagesScreen() {
           <Pressable style={styles.sheet} onPress={e => e.stopPropagation()}>
             <View style={styles.sheetHandle} />
             <Text style={styles.sheetTitle}>Start a Conversation</Text>
-            <Text style={styles.sheetSub}>Select an expert to message</Text>
-            {doctors.length === 0 ? (
+            <Text style={styles.sheetSub}>Your assigned & referred experts</Text>
+            {doctorsLoading ? (
               <View style={styles.pickerEmpty}>
                 <ActivityIndicator color={Colors.primary} />
+              </View>
+            ) : doctors.length === 0 ? (
+              <View style={styles.pickerEmpty}>
+                <Ionicons name="person-outline" size={40} color={Colors.textLight} />
+                <Text style={styles.pickerEmptyText}>No experts assigned yet</Text>
+                <Text style={styles.pickerEmptySubText}>Book an appointment or ask your care team to connect you with an expert.</Text>
               </View>
             ) : (
               <FlatList
@@ -236,7 +242,9 @@ const styles = StyleSheet.create({
   sheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: Colors.borderLight, alignSelf: "center", marginBottom: 16 },
   sheetTitle: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 4 },
   sheetSub: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 16 },
-  pickerEmpty: { paddingVertical: 40, alignItems: "center" },
+  pickerEmpty: { paddingVertical: 40, alignItems: "center", gap: 10 },
+  pickerEmptyText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  pickerEmptySubText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", paddingHorizontal: 16 },
   pickerRow: { flexDirection: "row", alignItems: "center", paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: "#F5F0ED", gap: 12 },
   pickerAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.primary + "18", alignItems: "center", justifyContent: "center" },
   pickerAvatarImg: { width: 44, height: 44, borderRadius: 22 },
