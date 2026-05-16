@@ -4032,24 +4032,45 @@ function renderPtPackages() {
             ${phases.length > 0 ? `
             <div style="padding:12px 16px;border-top:1px solid #f5f5f5">
               <div style="font-size:12px;font-weight:600;color:#999;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Phases (${phases.length})</div>
-              ${phases.map((ph, idx) => `
-                <div style="display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;background:${ph.is_active ? '#f0fdf4' : '#fafafa'};border:1px solid ${ph.is_active ? '#bbf7d0' : '#efefef'};margin-bottom:7px">
-                  <div style="width:24px;height:24px;border-radius:50%;background:${ph.is_active ? '#22c55e' : '#e5e7eb'};color:${ph.is_active ? '#fff' : '#9ca3af'};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0">${idx+1}</div>
-                  <div style="flex:1;min-width:0">
-                    <div style="font-size:13px;font-weight:600;color:#1a1a1a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ph.name||'Phase '+(idx+1)}</div>
-                    ${ph.description ? `<div style="font-size:11px;color:#888;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ph.description}</div>` : ''}
+              ${phases.map((ph, idx) => {
+                const sessions = Array.isArray(ph.sessions) ? ph.sessions : [];
+                const totalSessions = sessions.reduce((s, x) => s + (x.sessionCount || 0), 0);
+                return `
+                <div style="border-radius:10px;background:${ph.is_active ? '#f0fdf4' : '#fafafa'};border:1px solid ${ph.is_active ? '#bbf7d0' : '#efefef'};margin-bottom:8px;overflow:hidden">
+                  <div style="display:flex;align-items:center;gap:10px;padding:10px 12px">
+                    <div style="width:26px;height:26px;border-radius:50%;background:${ph.is_active ? '#22c55e' : '#e5e7eb'};color:${ph.is_active ? '#fff' : '#9ca3af'};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0">${idx+1}</div>
+                    <div style="flex:1;min-width:0">
+                      <div style="font-size:13px;font-weight:700;color:#1a1a1a">${ph.name||'Phase '+(idx+1)}</div>
+                      ${ph.description ? `<div style="font-size:11px;color:#888;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ph.description}</div>` : ''}
+                    </div>
+                    <div style="display:flex;gap:0;flex-shrink:0">
+                      <button onclick="togglePtPhase(${a.id},${ph.id},true)"
+                        style="border:1.5px solid ${ph.is_active ? '#16a34a' : '#d1d5db'};background:${ph.is_active ? '#16a34a' : '#fff'};color:${ph.is_active ? '#fff' : '#9ca3af'};font-size:11px;font-weight:600;padding:4px 11px;border-radius:20px 0 0 20px;cursor:pointer;transition:all .15s">
+                        Active
+                      </button>
+                      <button onclick="togglePtPhase(${a.id},${ph.id},false)"
+                        style="border:1.5px solid ${!ph.is_active ? '#e53935' : '#d1d5db'};background:${!ph.is_active ? '#e53935' : '#fff'};color:${!ph.is_active ? '#fff' : '#9ca3af'};font-size:11px;font-weight:600;padding:4px 11px;border-radius:0 20px 20px 0;cursor:pointer;transition:all .15s;margin-left:-1px">
+                        Inactive
+                      </button>
+                    </div>
                   </div>
-                  <div style="display:flex;gap:4px;flex-shrink:0">
-                    <button onclick="togglePtPhase(${a.id},${ph.id},true)"
-                      style="border:1.5px solid ${ph.is_active ? '#16a34a' : '#d1d5db'};background:${ph.is_active ? '#16a34a' : '#fff'};color:${ph.is_active ? '#fff' : '#9ca3af'};font-size:11px;font-weight:600;padding:4px 11px;border-radius:20px 0 0 20px;cursor:pointer;transition:all .15s">
-                      Active
-                    </button>
-                    <button onclick="togglePtPhase(${a.id},${ph.id},false)"
-                      style="border:1.5px solid ${!ph.is_active ? '#e53935' : '#d1d5db'};background:${!ph.is_active ? '#e53935' : '#fff'};color:${!ph.is_active ? '#fff' : '#9ca3af'};font-size:11px;font-weight:600;padding:4px 11px;border-radius:0 20px 20px 0;cursor:pointer;transition:all .15s;margin-left:-1px">
-                      Inactive
-                    </button>
-                  </div>
-                </div>`).join('')}
+                  ${sessions.length > 0 ? `
+                  <div style="padding:0 12px 10px 48px;display:flex;flex-wrap:wrap;gap:5px">
+                    ${sessions.map(s => `
+                      <div style="display:inline-flex;align-items:center;gap:5px;background:#fff;border:1px solid #e5e7eb;border-radius:20px;padding:3px 10px 3px 7px;box-shadow:0 1px 2px rgba(0,0,0,0.04)">
+                        <div style="width:6px;height:6px;border-radius:50%;background:#FF6B22;flex-shrink:0"></div>
+                        <span style="font-size:11px;font-weight:600;color:#374151">${s.sessionType}</span>
+                        <span style="font-size:11px;color:#d1d5db">·</span>
+                        <span style="font-size:11px;font-weight:700;color:#FF6B22">${s.sessionCount} session${s.sessionCount !== 1 ? 's' : ''}</span>
+                      </div>`).join('')}
+                    ${totalSessions > 0 ? `
+                      <div style="display:inline-flex;align-items:center;gap:4px;background:#f3f4f6;border:1px solid #e5e7eb;border-radius:20px;padding:3px 10px">
+                        <span style="font-size:11px;color:#6b7280;font-weight:500">Total</span>
+                        <span style="font-size:11px;font-weight:700;color:#374151">${totalSessions} sessions</span>
+                      </div>` : ''}
+                  </div>` : ''}
+                </div>`;
+              }).join('')}
             </div>` : `<div style="padding:10px 16px;color:#bbb;font-size:12px;border-top:1px solid #f5f5f5">No phases defined for this package</div>`}
           </div>`}).join('')}
 

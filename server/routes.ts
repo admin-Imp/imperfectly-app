@@ -5311,7 +5311,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 'id', aph.id, 'name', aph.name, 'description', aph.description,
                 'sort_order', aph.sort_order,
                 'is_active', COALESCE(ps.is_active, true),
-                'is_locked', COALESCE(ps.is_locked, false)
+                'is_locked', COALESCE(ps.is_locked, false),
+                'sessions', (
+                  SELECT COALESCE(
+                    json_agg(json_build_object(
+                      'sessionType', st.session_type,
+                      'sessionCount', st.session_count
+                    ) ORDER BY st.id),
+                    '[]'::json
+                  )
+                  FROM admin_phase_session_types st
+                  WHERE st.phase_id = aph.id
+                )
               ) ORDER BY aph.sort_order) FILTER (WHERE aph.id IS NOT NULL),
               '[]'::json
             ) as phases
