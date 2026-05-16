@@ -4060,7 +4060,7 @@ function renderPtPackages() {
 
           ${team.length === 0
             ? `<div class="pt-empty">No team members assigned yet.</div>`
-            : `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px">
+            : `<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px;overflow-x:auto">
               ${team.map(m => `
               <div style="background:#fff;border:1.5px solid ${m.role==='primary' ? '#FFD5BC' : '#D0D9FF'};border-radius:14px;overflow:hidden;display:flex;flex-direction:column">
                 <!-- Photo area -->
