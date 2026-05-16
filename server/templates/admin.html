@@ -607,7 +607,7 @@ async function loadPatients() {
     <div class="header">
       <div>
         <h2>Patients (<span id="pt-count">${data.length}</span>)</h2>
-        <div style="font-size:13px;color:#888;margin-top:2px">${selfCount} self-registered &nbsp;·&nbsp; ${expertCount} expert-registered</div>
+        <div style="font-size:13px;color:#888;margin-top:2px">${selfCount} via Imperfectly &nbsp;·&nbsp; ${expertCount} expert-registered</div>
       </div>
       <button class="btn btn-primary" onclick="openRegisterPatient()" style="display:flex;align-items:center;gap:6px">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -625,7 +625,7 @@ async function loadPatients() {
       <select id="pt-filter-source" onchange="filterPatients()"
         style="padding:10px 14px;border:2px solid #eee;border-radius:12px;font-size:13px;font-family:inherit;background:#fff;cursor:pointer;outline:none">
         <option value="">All Types</option>
-        <option value="self">Self-Registered</option>
+        <option value="self">Via Imperfectly</option>
         <option value="expert">Expert-Registered</option>
       </select>
       <button onclick="document.getElementById('pt-search').value='';document.getElementById('pt-filter-source').value='';filterPatients()" 
@@ -639,8 +639,8 @@ function renderPatientRows(rows) {
   if (!rows.length) return '<tr><td colspan="8" class="empty-state">No patients match your search</td></tr>';
   return rows.map(p => {
     const badge = p.source === 'self'
-      ? `<span style="display:inline-block;background:#E8F5E9;color:#2E7D32;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">Self</span>`
-      : `<span style="display:inline-block;background:#FFF0E6;color:#E55A1B;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">${p.registeredBy}</span>`;
+      ? `<span style="display:inline-block;background:#E8F5E9;color:#2E7D32;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">Imperfectly</span>`
+      : `<span style="display:inline-block;background:#FFF0E6;color:#E55A1B;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">Registered By: ${p.registeredBy}</span>`;
     return `<tr>
       <td><strong>${p.name||'-'}</strong></td>
       <td>${p.email||'-'}</td>
@@ -3619,7 +3619,7 @@ function renderPtOverview() {
         ${ptInfoItem('Phone', p.phone)}
         ${ptInfoItem('Age', p.age)}
         ${ptInfoItem('Gender', p.gender)}
-        ${ptInfoItem('Source', p.source === 'self' ? '🟢 Self-Registered' : '🟠 Expert-Registered')}
+        ${ptInfoItem('Registered By', p.source === 'self' ? '🟢 Imperfectly' : `🟠 ${p.registeredBy || p.doctorName || 'Expert'}`)}
         ${p.doctorName ? ptInfoItem('Assigned Expert', p.doctorName) : ''}
         ${p.city ? ptInfoItem('City', p.city) : ''}
         ${ptInfoItem('Joined', ptFmt(p.createdAt))}

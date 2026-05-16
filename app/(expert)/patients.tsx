@@ -588,16 +588,13 @@ export default function ExpertPatients() {
   }, [allPatients, search]);
 
   const renderItem = ({ item: p }: { item: DisplayPatient }) => {
-    // A patient is "assigned" if registeredBy is set to something other than "self",
-    // OR if linkedUserId is set but registeredBy is null/missing (stale cache fallback —
-    // the startup migration ensures any linked patient without a registeredBy value
-    // gets 'Imperfectly', but cached data may not reflect that yet).
-    const isAssigned =
-      (!!p.registeredBy && p.registeredBy !== "self") ||
-      (!p.registeredBy && !!p.linkedUserId);
-    const assignerName = (p.registeredBy && p.registeredBy !== "self")
-      ? p.registeredBy
-      : "Imperfectly";
+    // expertRegistered = this expert added the patient directly (registeredBy is a
+    // real name, not a platform placeholder like "Imperfectly", "self", or null).
+    const expertRegistered =
+      !!p.registeredBy &&
+      p.registeredBy !== "self" &&
+      p.registeredBy !== "Self" &&
+      p.registeredBy !== "Imperfectly";
 
     return (
       <TouchableOpacity
@@ -631,13 +628,13 @@ export default function ExpertPatients() {
             ) : null}
           </View>
 
-          {isAssigned ? (
-            <View style={styles.assignBadge}>
-              <Text style={styles.assignBadgeText}>{assignerName}</Text>
-            </View>
-          ) : (
+          {expertRegistered ? (
             <View style={styles.selfBadge}>
               <Text style={styles.selfBadgeText}>Self Registered</Text>
+            </View>
+          ) : (
+            <View style={styles.assignBadge}>
+              <Text style={styles.assignBadgeText}>Imperfectly</Text>
             </View>
           )}
         </View>

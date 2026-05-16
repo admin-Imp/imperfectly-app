@@ -4589,7 +4589,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         gender:       null,
         notes:        null,
         createdAt:    u.createdAt,
-        registeredBy: "Self",
+        registeredBy: "Imperfectly",
       }));
 
       const expertRows = expertPatients
@@ -4713,6 +4713,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           age: row.age, gender: row.gender, notes: row.notes,
           doctorName: row.doctor_name, createdAt: row.created_at,
           linkedUserId: userId,
+          registeredBy: row.registered_by || row.doctor_name || "Unknown Expert",
         };
       } else {
         userId = rawId;
