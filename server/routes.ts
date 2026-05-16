@@ -5364,7 +5364,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Toggle phase active/inactive for a patient's package assignment
-  app.patch("/api/admin/patients/:id/packages/:assignmentId/phases/:phaseId", adminAuth, async (req: Request, res: Response) => {
+  app.post("/api/admin/patients/:id/packages/:assignmentId/phases/:phaseId/toggle", adminAuth, async (req: Request, res: Response) => {
     try {
       const assignmentId = parseInt(req.params.assignmentId, 10);
       const phaseId = parseInt(req.params.phaseId, 10);

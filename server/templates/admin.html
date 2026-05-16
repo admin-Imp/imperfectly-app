@@ -4037,8 +4037,8 @@ async function togglePtPhase(assignmentId, phaseId, makeActive) {
   const urlId = privatePatientId || _ptId;
   const url = API+'/patients/'+urlId+'/packages/'+assignmentId+'/phases/'+phaseId;
   try {
-    const res = await fetch(url, {
-      method: 'PATCH',
+    const res = await fetch(url + '/toggle', {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
       body: JSON.stringify({ is_active: makeActive })
     });
