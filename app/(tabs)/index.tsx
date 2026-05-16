@@ -180,7 +180,7 @@ export default function HomeScreen() {
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Upcoming Appointments</Text>
           {upcomingAppts.length > 0 && (
-            <TouchableOpacity onPress={() => router.push("/(tabs)/profile" as any)}>
+            <TouchableOpacity onPress={() => router.push("/appointments" as any)}>
               <Text style={styles.seeAll}>See All  <Ionicons name="chevron-forward" size={13} color={Colors.primary} /></Text>
             </TouchableOpacity>
           )}
@@ -246,7 +246,7 @@ export default function HomeScreen() {
                   </View>
                   <TouchableOpacity
                     style={styles.viewDetailsBtn}
-                    onPress={() => router.push("/(tabs)/profile" as any)}
+                    onPress={() => router.push("/appointments" as any)}
                     activeOpacity={0.7}
                   >
                     <Text style={styles.viewDetailsText}>View Details</Text>
