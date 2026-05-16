@@ -335,7 +335,7 @@ function NotificationHistory({ history }: { history: NotificationRecord[] }) {
   );
 }
 
-function RxDetailModal({ rx, onClose }: { rx: RxItem; onClose: () => void }) {
+function RxDetailModal({ rx, onClose, onShare, isSharing }: { rx: RxItem; onClose: () => void; onShare: (item: RxItem) => void; isSharing: boolean }) {
   const insets = useSafeAreaInsets();
   const vitals = parseJson(rx.vitals);
   const comorbData = parseJson(rx.comorbidities);
@@ -350,7 +350,20 @@ function RxDetailModal({ rx, onClose }: { rx: RxItem; onClose: () => void }) {
         <View style={styles.modalHeader}>
           <TouchableOpacity onPress={onClose} activeOpacity={0.7}><Ionicons name="arrow-back" size={24} color={Colors.textPrimary} /></TouchableOpacity>
           <Text style={styles.modalTitle}>Prescription</Text>
-          <View style={styles.badgeSubmitted}><Text style={styles.badgeText}>Submitted</Text></View>
+          <View style={styles.modalHeaderRight}>
+            <View style={styles.badgeSubmitted}><Text style={styles.badgeText}>Submitted</Text></View>
+            <TouchableOpacity
+              onPress={() => onShare(rx)}
+              disabled={isSharing}
+              activeOpacity={0.7}
+              style={styles.modalShareBtn}
+              testID="rx-detail-share"
+            >
+              {isSharing
+                ? <ActivityIndicator size={18} color={Colors.primary} />
+                : <Ionicons name="share-social-outline" size={22} color={Colors.primary} />}
+            </TouchableOpacity>
+          </View>
         </View>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.modalBody}>
           <View style={styles.sectionCard}>
@@ -619,7 +632,7 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
         </ScrollView>
       )}
 
-      {selectedRx ? <RxDetailModal rx={selectedRx} onClose={() => setSelectedRx(null)} /> : null}
+      {selectedRx ? <RxDetailModal rx={selectedRx} onClose={() => setSelectedRx(null)} onShare={handleShare} isSharing={sharingId === selectedRx.id} /> : null}
 
       {/* PDF Preview Modal */}
       <Modal visible={!!pdfPreviewUrl} animationType="slide" transparent={false} onRequestClose={closePdfPreview} statusBarTranslucent>
@@ -682,6 +695,8 @@ const styles = StyleSheet.create({
   modalContainer: { flex: 1, backgroundColor: "#FBF7F4" },
   modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 14, backgroundColor: "#FBF7F4", borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
   modalTitle: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  modalHeaderRight: { flexDirection: "row", alignItems: "center", gap: 10 },
+  modalShareBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: Colors.primary + "12" },
   badgeSubmitted: { backgroundColor: "#E8F5E9", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
   badgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#2E7D32" },
   modalBody: { padding: 20, gap: 12 },
