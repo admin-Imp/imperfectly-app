@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList,
   ActivityIndicator,
@@ -44,6 +44,7 @@ export default function AppointmentsScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
 
   const { data: doctors = [] } = useQuery<any[]>({ queryKey: ["/api/doctors"] });
 
@@ -86,7 +87,9 @@ export default function AppointmentsScreen() {
       .sort((a: any, b: any) => b.appointmentDate.localeCompare(a.appointmentDate)),
   [appointments]);
 
-  const renderAppt = (a: any) => {
+  const activeList = tab === "upcoming" ? upcoming : past;
+
+  const renderAppt = ({ item: a }: { item: any }) => {
     const doc = doctorById.get(a.doctorId);
     const label = a.doctorId && doc
       ? expertDisplayLabel(doc)
@@ -99,7 +102,7 @@ export default function AppointmentsScreen() {
       : "";
 
     return (
-      <View key={a.id} style={styles.card}>
+      <View style={styles.card}>
         <View style={styles.cardTop}>
           <View style={styles.dateBox}>
             <Text style={styles.dateLabel}>{formatApptDate(a.appointmentDate)}</Text>
@@ -122,10 +125,6 @@ export default function AppointmentsScreen() {
     );
   };
 
-  const sections: { title: string; data: any[] }[] = [];
-  if (upcoming.length > 0) sections.push({ title: "Upcoming", data: upcoming });
-  if (past.length > 0) sections.push({ title: "Past", data: past });
-
   return (
     <View style={styles.container}>
       {/* Header */}
@@ -136,34 +135,56 @@ export default function AppointmentsScreen() {
         <Text style={styles.headerTitle}>My Appointments</Text>
         <View style={{ width: 40 }} />
       </View>
-      <View style={styles.headerDivider} />
+
+      {/* Segmented toggle */}
+      <View style={styles.toggleWrap}>
+        <View style={styles.toggleContainer}>
+          <TouchableOpacity
+            style={[styles.toggleBtn, tab === "upcoming" && styles.toggleBtnActive]}
+            onPress={() => setTab("upcoming")}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.toggleText, tab === "upcoming" && styles.toggleTextActive]}>
+              Upcoming ({upcoming.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.toggleBtn, tab === "past" && styles.toggleBtnActive]}
+            onPress={() => setTab("past")}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.toggleText, tab === "past" && styles.toggleTextActive]}>
+              Past ({past.length})
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
 
       {isLoading ? (
         <View style={styles.center}>
           <ActivityIndicator color={Colors.primary} />
         </View>
-      ) : appointments.length === 0 ? (
+      ) : activeList.length === 0 ? (
         <View style={styles.emptyWrap}>
-          <Ionicons name="calendar-outline" size={56} color={Colors.textLight} />
-          <Text style={styles.emptyTitle}>No appointments yet</Text>
-          <Text style={styles.emptySubtitle}>Book a session with a mental health expert to get started.</Text>
-          <TouchableOpacity style={styles.bookBtn} onPress={() => router.push("/(tabs)/experts" as any)} activeOpacity={0.85}>
-            <Text style={styles.bookBtnText}>Browse Experts</Text>
-          </TouchableOpacity>
+          <Ionicons name="calendar-outline" size={52} color={Colors.textLight} />
+          <Text style={styles.emptyTitle}>
+            {tab === "upcoming" ? "No upcoming appointments" : "No past appointments"}
+          </Text>
+          {tab === "upcoming" && (
+            <TouchableOpacity style={styles.bookBtn} onPress={() => router.push("/(tabs)/experts" as any)} activeOpacity={0.85}>
+              <Text style={styles.bookBtnText}>Browse Experts</Text>
+            </TouchableOpacity>
+          )}
         </View>
       ) : (
         <FlatList
-          data={sections}
-          keyExtractor={s => s.title}
+          data={activeList}
+          keyExtractor={a => String(a.id)}
+          renderItem={renderAppt}
           onRefresh={refetch}
           refreshing={isLoading}
           contentContainerStyle={styles.list}
-          renderItem={({ item: section }) => (
-            <View>
-              <Text style={styles.sectionLabel}>{section.title}</Text>
-              {section.data.map(a => renderAppt(a))}
-            </View>
-          )}
+          showsVerticalScrollIndicator={false}
         />
       )}
     </View>
@@ -172,13 +193,29 @@ export default function AppointmentsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FBF7F4" },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 14, backgroundColor: "#FBF7F4" },
+  header: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: 20, paddingBottom: 14, backgroundColor: "#FBF7F4",
+  },
   headerTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
-  headerDivider: { height: 1, backgroundColor: Colors.border, marginHorizontal: 20, marginBottom: 8 },
+  toggleWrap: { paddingHorizontal: 20, paddingBottom: 16 },
+  toggleContainer: {
+    flexDirection: "row", backgroundColor: "#EBEBEB",
+    borderRadius: 12, padding: 4,
+  },
+  toggleBtn: {
+    flex: 1, paddingVertical: 9, borderRadius: 10,
+    alignItems: "center", justifyContent: "center",
+  },
+  toggleBtnActive: {
+    backgroundColor: "#fff",
+    borderWidth: 1.5, borderColor: Colors.primary,
+  },
+  toggleText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  toggleTextActive: { fontFamily: "Inter_700Bold", color: Colors.primary },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  list: { padding: 20, paddingTop: 8 },
-  sectionLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 10, marginTop: 8 },
+  list: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 32 },
   card: {
     backgroundColor: "#fff", borderRadius: 16, marginBottom: 12,
     shadowColor: "#000", shadowOffset: { width: 0, height: 2 },
@@ -196,9 +233,8 @@ const styles = StyleSheet.create({
   modeText: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10 },
   statusText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 16 },
-  emptyTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
-  emptySubtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center" },
+  emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 14 },
+  emptyTitle: { fontSize: 16, fontFamily: "Inter_500Medium", color: Colors.textSecondary, textAlign: "center" },
   bookBtn: { backgroundColor: Colors.primary, paddingVertical: 12, paddingHorizontal: 28, borderRadius: 24, marginTop: 4 },
   bookBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
 });
