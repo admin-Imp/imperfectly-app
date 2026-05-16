@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, FlatList, Image, Modal, TextInput, KeyboardAvoidingView, Alert, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, FlatList, Modal, TextInput, KeyboardAvoidingView, Alert, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -9,16 +9,13 @@ import { parseISO, isToday, isTomorrow, format, isAfter, startOfDay } from "date
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { getApiUrl, apiRequest } from "@/lib/query-client";
+import { MediaImage } from "@/components/MediaImage";
+import { resolveMediaUrl } from "@/lib/media";
 import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { expertDisplayLabel } from "@/lib/expert";
 import TopBar from "@/components/TopBar";
 import { QueryError } from "@/components/QueryError";
 
-function resolveUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) return url;
-  try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
-}
 
 const DAILY_QUOTES: { text: string; sub: string }[] = [
   { text: "Progress is not linear, and that's okay.", sub: "Stay kind to yourself today." },
@@ -76,9 +73,9 @@ const PKG_GRADIENTS: string[][] = [
 
 function MusicCover({ coverUrl, index, style }: { coverUrl?: string | null; index: number; style: any }) {
   const [imgError, setImgError] = useState(false);
-  const url = resolveUrl(coverUrl);
+  const url = resolveMediaUrl(coverUrl);
   if (url && !imgError) {
-    return <Image source={{ uri: url }} style={style} onError={() => setImgError(true)} />;
+    return <MediaImage source={{ uri: url }} style={style} onError={() => setImgError(true)} />;
   }
   return (
     <LinearGradient
@@ -389,7 +386,7 @@ export default function HomeScreen() {
             keyExtractor={(item: any) => `exp-${item.id}`}
             contentContainerStyle={styles.catList}
             renderItem={({ item, index }: { item: any; index: number }) => {
-              const photo = resolveUrl(item.photoUrl);
+              const photo = resolveMediaUrl(item.photoUrl);
               return (
                 <TouchableOpacity
                   style={styles.expertCard}
@@ -398,7 +395,7 @@ export default function HomeScreen() {
                 >
                   <View style={[styles.expertPhotoWrap, { backgroundColor: DOC_COLORS[index % DOC_COLORS.length] }]}>
                     {photo ? (
-                      <Image source={{ uri: photo }} style={styles.expertPhoto} />
+                      <MediaImage source={{ uri: photo }} style={styles.expertPhoto} />
                     ) : (
                       <Ionicons name="person" size={36} color={Colors.primary} />
                     )}

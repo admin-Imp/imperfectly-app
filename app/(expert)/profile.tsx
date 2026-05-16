@@ -15,6 +15,8 @@ import { getApiUrl } from "@/lib/query-client";
 import { apiRequestWithTimeout, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { SwitchHintBanner } from "@/components/SwitchHintBanner";
+import { MediaImage } from "@/components/MediaImage";
+import { resolveMediaUrl } from "@/lib/media";
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -23,11 +25,6 @@ if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental
 const SYNTHETIC_EMAIL_DOMAIN = "no-email.imperfectly.local";
 function isSyntheticEmail(e: string | null | undefined) {
   return !!e && e.toLowerCase().endsWith("@" + SYNTHETIC_EMAIL_DOMAIN);
-}
-function resolveUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) return url;
-  try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
 }
 
 const MODE_OPTIONS = ["Video Call", "Audio Call", "Chat", "In Clinic", "Home Visit"];
@@ -222,7 +219,7 @@ function SectionEditModal({
       setModes(expert.consultationModes ?? []);
     } else if (section === "medical") {
       setRegistrationNumber(expert.registrationNumber ?? "");
-      setStampUri(expert.stampUrl ? resolveUrl(expert.stampUrl) : null);
+      setStampUri(expert.stampUrl ? resolveMediaUrl(expert.stampUrl) : null);
     }
   }, [section]);
 
@@ -254,7 +251,7 @@ function SectionEditModal({
       });
       if (res.ok) {
         const data = await res.json();
-        const resolved = resolveUrl(data.url);
+        const resolved = resolveMediaUrl(data.url);
         setStampUri(resolved);
         updateExpert({ stampUrl: data.url });
         qc.invalidateQueries({ queryKey: ["/api/expert/me"] });
@@ -573,7 +570,7 @@ export default function ExpertProfile() {
     }
   };
 
-  const photoUrl = resolveUrl(expert?.photoUrl as any);
+  const photoUrl = resolveMediaUrl(expert?.photoUrl as any);
   const initials = (expert?.name || "Dr")
     .split(" ").filter(Boolean).slice(0, 2)
     .map((p: string) => p[0]).join("").toUpperCase();
@@ -585,7 +582,7 @@ export default function ExpertProfile() {
         {/* Header card */}
         <View style={styles.headerCard}>
           {photoUrl ? (
-            <Image source={{ uri: photoUrl }} style={styles.avatar} />
+            <MediaImage source={{ uri: photoUrl }} style={styles.avatar} />
           ) : (
             <View style={[styles.avatar, styles.avatarFallback]}>
               <Text style={styles.avatarInitials}>{initials}</Text>
@@ -673,8 +670,8 @@ export default function ExpertProfile() {
           {expert?.stampUrl ? (
             <View style={{ paddingTop: 12 }}>
               <Text style={[styles.infoLabel, { marginBottom: 8 }]}>Expert Stamp</Text>
-              <Image
-                source={{ uri: resolveUrl(expert.stampUrl) ?? undefined }}
+              <MediaImage
+                source={{ uri: resolveMediaUrl(expert.stampUrl) ?? undefined }}
                 style={styles.stampThumb}
                 resizeMode="contain"
               />

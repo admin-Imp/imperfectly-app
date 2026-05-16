@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo, ComponentProps } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
-  ScrollView, Platform, ActivityIndicator, Image, Modal, Pressable,
+  ScrollView, Platform, ActivityIndicator, Modal, Pressable,
 } from "react-native";
 import Slider from "@react-native-community/slider";
 import { Ionicons } from "@expo/vector-icons";
@@ -12,12 +12,8 @@ import Colors from "@/constants/colors";
 import { getApiUrl } from "@/lib/query-client";
 import { mergeSignals, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { expertDisplayLabel } from "@/lib/expert";
-
-function resolveUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:") || url.startsWith("blob:")) return url;
-  try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
-}
+import { MediaImage } from "@/components/MediaImage";
+import { resolveMediaUrl } from "@/lib/media";
 
 const EXPERT_TYPES = ["All", "Psychiatrist", "Psychologist", "Therapist", "Counselor", "Life Coach", "Neurologist", "Nutritionist", "Child Specialist"];
 const MODES = ["All Modes", "Online", "Offline", "Both"];
@@ -181,7 +177,7 @@ export default function SearchScreen() {
       <TouchableOpacity style={styles.expertCard} onPress={() => router.push(`/doctors/${item.id}`)} activeOpacity={0.75}>
         <View style={styles.cardTop}>
           {item.photoUrl ? (
-            <Image source={{ uri: resolveUrl(item.photoUrl) ?? "" }} style={styles.photo} />
+            <MediaImage source={{ uri: resolveMediaUrl(item.photoUrl) ?? "" }} style={styles.photo} />
           ) : (
             <View style={[styles.photo, styles.photoPlaceholder]}>
               <Ionicons name="person" size={22} color={Colors.textLight} />

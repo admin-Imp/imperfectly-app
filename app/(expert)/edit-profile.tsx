@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, Platform, ActivityIndicator, Alert, Image } from "react-native";
+import { View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, Platform, ActivityIndicator, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,6 +9,8 @@ import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { getApiUrl } from "@/lib/query-client";
 import { apiRequestWithTimeout, isTimeoutError, TIMEOUT_MESSAGE } from "@/lib/fetch-with-timeout";
+import { MediaImage } from "@/components/MediaImage";
+import { resolveMediaUrl } from "@/lib/media";
 
 const EXPERT_TYPES = ["Psychiatrist", "Psychologist", "Therapist", "Counselor", "Coach"];
 const MODE_OPTIONS = ["Video Call", "Audio Call", "Chat", "In Clinic", "Home Visit"];
@@ -42,11 +44,6 @@ function textToArray(t: string): string[] {
   return t.split(",").map(s => s.trim()).filter(Boolean);
 }
 
-function resolveUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) return url;
-  try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
-}
 
 export default function ExpertEditProfile() {
   const { expert, updateExpert } = useAuth();
@@ -194,7 +191,7 @@ export default function ExpertEditProfile() {
     setModes(prev => prev.includes(m) ? prev.filter(x => x !== m) : [...prev, m]);
   };
 
-  const photoPreview = resolveUrl(photoUrl);
+  const photoPreview = resolveMediaUrl(photoUrl);
 
   return (
     <View style={[styles.container, { paddingTop: topInset }]}>
@@ -256,7 +253,7 @@ export default function ExpertEditProfile() {
         {/* Photo preview */}
         <View style={styles.photoSection}>
           {photoPreview ? (
-            <Image source={{ uri: photoPreview }} style={styles.photo} />
+            <MediaImage source={{ uri: photoPreview }} style={styles.photo} />
           ) : (
             <View style={[styles.photo, styles.photoFallback]}>
               <Ionicons name="person" size={42} color="#fff" />

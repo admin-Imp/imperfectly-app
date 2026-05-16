@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Platform, Alert } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -8,12 +8,8 @@ import Colors from "@/constants/colors";
 import { apiRequest, getApiUrl } from "@/lib/query-client";
 import { expertDisplayLabel } from "@/lib/expert";
 import { useAuth } from "@/contexts/AuthContext";
-
-function resolveUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:") || url.startsWith("blob:")) return url;
-  try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
-}
+import { MediaImage } from "@/components/MediaImage";
+import { resolveMediaUrl } from "@/lib/media";
 
 export default function DoctorDetailScreen() {
   const { id } = useLocalSearchParams();
@@ -85,7 +81,7 @@ export default function DoctorDetailScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.profileHeader}>
           {doctor.photoUrl ? (
-            <Image source={{ uri: resolveUrl(doctor.photoUrl) ?? "" }} style={styles.photo} />
+            <MediaImage source={{ uri: resolveMediaUrl(doctor.photoUrl) ?? "" }} style={styles.photo} />
           ) : (
             <View style={[styles.photo, styles.photoPlaceholder]}>
               <Ionicons name="person" size={48} color={Colors.textLight} />

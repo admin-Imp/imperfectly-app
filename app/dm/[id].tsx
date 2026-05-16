@@ -16,6 +16,8 @@ import { apiRequest, getApiUrl, queryClient } from "@/lib/query-client";
 import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { getAuthToken } from "@/lib/auth-token";
 import { io, Socket } from "socket.io-client";
+import { MediaImage } from "@/components/MediaImage";
+import { resolveMediaUrl } from "@/lib/media";
 
 function formatMsgTime(dateStr: string) {
   const d = new Date(dateStr);
@@ -24,11 +26,6 @@ function formatMsgTime(dateStr: string) {
   return format(d, "MMM d, h:mm a");
 }
 
-function resolveUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) return url;
-  try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
-}
 
 type DmMessage = {
   id: number;
@@ -217,12 +214,12 @@ export default function DmChatScreen() {
             </Text>
           ) : null}
           {item.fileUrl && isImage ? (
-            <Image source={{ uri: resolveUrl(item.fileUrl) ?? "" }} style={styles.attachImage} resizeMode="cover" />
+            <MediaImage source={{ uri: resolveMediaUrl(item.fileUrl) ?? "" }} style={styles.attachImage} resizeMode="cover" />
           ) : item.fileUrl ? (
             <TouchableOpacity
               style={styles.fileChip}
               onPress={() => {
-                const url = resolveUrl(item.fileUrl);
+                const url = resolveMediaUrl(item.fileUrl);
                 if (url) {
                   if (Platform.OS === "web") window.open(url, "_blank");
                   else import("expo-linking").then(({ openURL }) => openURL(url));

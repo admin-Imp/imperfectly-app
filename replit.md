@@ -22,6 +22,7 @@ The system comprises a React Native (Expo) mobile frontend and a Node.js/Express
 - **Local Storage:** AsyncStorage for persisting user sessions.
 - **UI/UX:** Features a white background with an orange primary color (`#FF6B22`), rounded card designs, and the Inter font family for consistent typography. Design decisions are aimed at a clean, intuitive, and calming user experience.
 - **Technical Implementations:** Leverages Expo modules for gradients, haptics, image handling, and audio playback. Utilizes React Native Gesture Handler and Reanimated for smooth animations.
+- **Media URL utilities:** `lib/media.ts` exports `resolveMediaUrl` (converts stored paths / cloud URLs to absolute URIs) and `localFallbackUrl` (extracts a `/uploads/<filename>` fallback URL from a cloud URL). All media images use the `MediaImage` component (`components/MediaImage.tsx`) which automatically retries with the local `/uploads/*` path served by Express when the primary cloud/CDN URL returns an error, keeping the UI functional during bucket outages.
 
 ### Backend (Express API Server)
 

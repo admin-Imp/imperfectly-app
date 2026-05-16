@@ -5,7 +5,6 @@ import {
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  Image,
   Platform,
   ScrollView,
   ActivityIndicator,
@@ -18,11 +17,8 @@ import { Audio } from "expo-av";
 import Slider from "@react-native-community/slider";
 import Colors from "@/constants/colors";
 import { apiRequest } from "@/lib/query-client";
-
-const resolveUrl = (u?: string | null) => {
-  if (!u) return undefined;
-  return u;
-};
+import { MediaImage } from "@/components/MediaImage";
+import { resolveMediaUrl } from "@/lib/media";
 
 const MUSIC_COLORS = ["#7C3AED", "#06B6D4", "#10B981", "#F59E0B", "#EC4899", "#3B82F6", "#8B5CF6", "#14B8A6"];
 
@@ -49,11 +45,11 @@ function formatTime(ms: number): string {
 
 function Cover({ coverUrl, index, size, radius }: { coverUrl?: string | null; index: number; size: number; radius?: number }) {
   const [imgError, setImgError] = useState(false);
-  const url = resolveUrl(coverUrl);
+  const url = resolveMediaUrl(coverUrl);
   const r = radius ?? 16;
   if (url && !imgError) {
     return (
-      <Image
+      <MediaImage
         source={{ uri: url }}
         style={{ width: size, height: size, borderRadius: r }}
         onError={() => setImgError(true)}

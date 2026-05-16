@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform, Image, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -8,15 +8,11 @@ import { LinearGradient } from "expo-linear-gradient";
 import { parseISO, isToday, isTomorrow, isAfter, isBefore, startOfDay, format } from "date-fns";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiRequest, getApiUrl } from "@/lib/query-client";
+import { apiRequest } from "@/lib/query-client";
 import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { expertDisplayLabel } from "@/lib/expert";
-
-function resolveUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) return url;
-  try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
-}
+import { MediaImage } from "@/components/MediaImage";
+import { resolveMediaUrl } from "@/lib/media";
 
 export default function ExpertDashboard() {
   const { expert } = useAuth();
@@ -78,7 +74,7 @@ export default function ExpertDashboard() {
     return "medical-outline";
   };
 
-  const photoUrl = resolveUrl(expert?.photoUrl as any);
+  const photoUrl = resolveMediaUrl(expert?.photoUrl as any);
   const initials = (expert?.name || "Dr")
     .split(" ")
     .filter(Boolean)
@@ -116,7 +112,7 @@ export default function ExpertDashboard() {
             activeOpacity={0.85}
           >
             {photoUrl ? (
-              <Image source={{ uri: photoUrl }} style={styles.avatar} />
+              <MediaImage source={{ uri: photoUrl }} style={styles.avatar} />
             ) : (
               <View style={[styles.avatar, styles.avatarFallback]}>
                 <Text style={styles.avatarInitials}>{initials}</Text>

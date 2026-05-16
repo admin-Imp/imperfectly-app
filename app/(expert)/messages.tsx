@@ -14,12 +14,9 @@ import { apiRequest, getApiUrl, queryClient } from "@/lib/query-client";
 import { apiRequestWithTimeout, DEFAULT_TIMEOUT_MS } from "@/lib/fetch-with-timeout";
 import { getAuthToken } from "@/lib/auth-token";
 import { useAuth } from "@/contexts/AuthContext";
+import { MediaImage } from "@/components/MediaImage";
+import { resolveMediaUrl } from "@/lib/media";
 
-function resolveUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
-  try { return getApiUrl().replace(/\/$/, "") + url; } catch { return url; }
-}
 
 type ConvItem = {
   id: number;
@@ -143,7 +140,7 @@ export default function ExpertMessagesScreen() {
       <TouchableOpacity style={styles.convItem} onPress={() => openChat(item)} activeOpacity={0.75}>
         <View style={styles.avatar}>
           {item.patient.profileImage ? (
-            <Image source={{ uri: resolveUrl(item.patient.profileImage) ?? "" }} style={styles.avatarImg} />
+            <MediaImage source={{ uri: resolveMediaUrl(item.patient.profileImage) ?? "" }} style={styles.avatarImg} />
           ) : (
             <Ionicons name="person" size={22} color={Colors.primary} />
           )}
@@ -239,7 +236,7 @@ export default function ExpertMessagesScreen() {
                   >
                     <View style={styles.pickerAvatar}>
                       {item.profileImage ? (
-                        <Image source={{ uri: resolveUrl(item.profileImage) ?? "" }} style={styles.pickerAvatarImg} />
+                        <MediaImage source={{ uri: resolveMediaUrl(item.profileImage) ?? "" }} style={styles.pickerAvatarImg} />
                       ) : (
                         <Ionicons name="person" size={20} color={Colors.primary} />
                       )}
