@@ -56,8 +56,8 @@ function initials(name: string) {
 // ── Tabs (same order as patient-detail) ──────────────────────────────────────
 
 const TABS = [
-  "Personal Details", "Appointments", "MH History", "Medical History", "Case Report",
-  "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents", "Package",
+  "Personal Details", "Appointments", "MH History", "Medical History", "Assessment",
+  "Home Work", "Moods/Journal", "eRx", "Documents", "Package",
 ] as const;
 type Tab = typeof TABS[number];
 
@@ -1430,9 +1430,6 @@ export default function ReferredPatientDetail() {
         )}
 
         {/* Assessments */}
-        {activeTab === "Assessments" && userId && (
-          <ReferredAssessmentsTab userId={userId} />
-        )}
 
         {/* Home Work */}
         {activeTab === "Home Work" && userId && (
@@ -1459,8 +1456,8 @@ export default function ReferredPatientDetail() {
           <ReferredPackagesTab userId={userId} />
         )}
 
-        {/* Case Report */}
-        {activeTab === "Case Report" && userId && (
+        {/* Assessment (Case Report) */}
+        {activeTab === "Assessment" && userId && (
           <ReferredCaseReportsTab userId={userId} />
         )}
 
