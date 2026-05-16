@@ -149,10 +149,23 @@ export default function WalletScreen() {
       // DEMO mode: keep the in-app mock checkout.
       setPaymentStep("checkout");
     },
-    onError: (e: any) => {
-      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Could not initiate payment. Try again.");
-      if (Platform.OS === "web") window.alert(msg);
-      else Alert.alert("Error", msg);
+    onError: (e: any, amountRs: number) => {
+      const isTimeout = isTimeoutError(e);
+      const msg = isTimeout ? TIMEOUT_MESSAGE : (e?.message || "Could not initiate payment. Try again.");
+      if (isTimeout) {
+        if (Platform.OS === "web") {
+          const retry = window.confirm(msg + "\n\nTap OK to retry.");
+          if (retry) createOrderMutation.mutate(amountRs);
+        } else {
+          Alert.alert("Request Timed Out", msg, [
+            { text: "Retry", onPress: () => createOrderMutation.mutate(amountRs) },
+            { text: "Cancel", style: "cancel" },
+          ]);
+        }
+      } else {
+        if (Platform.OS === "web") window.alert(msg);
+        else Alert.alert("Error", msg);
+      }
     },
   });
 
@@ -174,14 +187,27 @@ export default function WalletScreen() {
       closeModal();
       router.replace(`/wallet/success?amount=${credited}&paymentId=${encodeURIComponent(paidId)}`);
     },
-    onError: (e: any) => {
+    onError: (e: any, variables: { orderId: string; paymentId: string; signature?: string; amountPaise: number }) => {
       // In live mode there is no in-app "checkout" step to return to — the Razorpay popup
       // has already closed. Fall back to amount selection so the user can retry cleanly.
       const liveMode = !!orderInfo && !orderInfo.demo;
       setPaymentStep(liveMode ? "select" : "checkout");
-      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Payment failed. Please retry.");
-      if (Platform.OS === "web") window.alert(msg);
-      else Alert.alert("Payment Failed", msg);
+      const isTimeout = isTimeoutError(e);
+      const msg = isTimeout ? TIMEOUT_MESSAGE : (e?.message || "Payment failed. Please retry.");
+      if (isTimeout) {
+        if (Platform.OS === "web") {
+          const retry = window.confirm(msg + "\n\nTap OK to retry.");
+          if (retry) verifyMutation.mutate(variables);
+        } else {
+          Alert.alert("Request Timed Out", msg, [
+            { text: "Retry", onPress: () => verifyMutation.mutate(variables) },
+            { text: "Cancel", style: "cancel" },
+          ]);
+        }
+      } else {
+        if (Platform.OS === "web") window.alert(msg);
+        else Alert.alert("Payment Failed", msg);
+      }
     },
   });
 

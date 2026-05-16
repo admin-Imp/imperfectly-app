@@ -360,8 +360,14 @@ export default function BookAppointmentScreen() {
     },
     onSuccess: (data: any) => buildSuccessActions(data, data?.id),
     onError: (e: any) => {
-      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : "Failed to book appointment. Please try again.";
-      Alert.alert("Error", msg);
+      if (isTimeoutError(e)) {
+        Alert.alert("Request Timed Out", TIMEOUT_MESSAGE, [
+          { text: "Retry", onPress: () => bookMutation.mutate() },
+          { text: "Cancel", style: "cancel" },
+        ]);
+      } else {
+        Alert.alert("Error", "Failed to book appointment. Please try again.");
+      }
     },
   });
 
@@ -401,9 +407,15 @@ export default function BookAppointmentScreen() {
       queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
       buildSuccessActions(data, data.appointment?.id);
     },
-    onError: (e: any) => {
-      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (e?.message || "Payment failed. Please try again.");
-      Alert.alert("Error", msg);
+    onError: (e: any, variables: PayOpts) => {
+      if (isTimeoutError(e)) {
+        Alert.alert("Request Timed Out", TIMEOUT_MESSAGE, [
+          { text: "Retry", onPress: () => bookAndPayMutation.mutate(variables) },
+          { text: "Cancel", style: "cancel" },
+        ]);
+      } else {
+        Alert.alert("Error", e?.message || "Payment failed. Please try again.");
+      }
     },
   });
 
@@ -463,9 +475,22 @@ export default function BookAppointmentScreen() {
         signature: undefined,
       });
     } catch (err: any) {
-      const msg = isTimeoutError(err) ? TIMEOUT_MESSAGE : (err?.message || "Could not initiate payment. Please try again.");
-      if (Platform.OS === "web") window.alert(msg);
-      else Alert.alert("Error", msg);
+      const isTimeout = isTimeoutError(err);
+      const msg = isTimeout ? TIMEOUT_MESSAGE : (err?.message || "Could not initiate payment. Please try again.");
+      if (isTimeout) {
+        if (Platform.OS === "web") {
+          const retry = window.confirm(msg + "\n\nTap OK to retry.");
+          if (retry) { setRzpLoading(false); handlePayViaRazorpay(); return; }
+        } else {
+          Alert.alert("Request Timed Out", msg, [
+            { text: "Retry", onPress: () => handlePayViaRazorpay() },
+            { text: "Cancel", style: "cancel" },
+          ]);
+        }
+      } else {
+        if (Platform.OS === "web") window.alert(msg);
+        else Alert.alert("Error", msg);
+      }
     } finally {
       setRzpLoading(false);
     }
