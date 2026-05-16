@@ -640,7 +640,7 @@ function renderPatientRows(rows) {
   return rows.map(p => {
     const badge = p.source === 'self'
       ? `<span style="display:inline-block;background:#E8F5E9;color:#2E7D32;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">Imperfectly</span>`
-      : `<span style="display:inline-block;background:#FFF0E6;color:#E55A1B;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">Registered By: ${p.registeredBy}</span>`;
+      : `<span style="display:inline-block;background:#FFF0E6;color:#E55A1B;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600">${p.registeredBy}</span>`;
     return `<tr>
       <td><strong>${p.name||'-'}</strong></td>
       <td>${p.email||'-'}</td>
