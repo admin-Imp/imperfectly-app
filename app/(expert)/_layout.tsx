@@ -100,12 +100,7 @@ export default function ExpertLayout() {
       />
       <Tabs.Screen
         name="messages"
-        options={{
-          title: "Messages",
-          tabBarIcon: ({ color, size }) => (
-            <MessagesBadgeIcon color={color} size={size} />
-          ),
-        }}
+        options={{ href: null }}
       />
       <Tabs.Screen
         name="portal"
