@@ -3921,31 +3921,40 @@ function renderPtPackages() {
   const available   = _ptData.availablePackages  || [];
   const profile     = _ptData.profile;
   const privatePatientId = profile.privatePatientId || (profile.source === 'expert' ? profile.id : null);
-  const canAssign   = !!privatePatientId;
   const alreadyIds  = new Set(assignments.map(a => a.packageId || a.package_id));
   const unassigned  = available.filter(p => !alreadyIds.has(p.id));
+
+  let panelContent = '';
+  if (!privatePatientId) {
+    panelContent = `<div style="color:#e53935;font-size:13px;padding:4px 0">This patient has no linked expert record. Link them to an expert via the Overview tab first.</div>`;
+  } else if (available.length === 0) {
+    panelContent = `<div style="color:#888;font-size:13px;padding:4px 0">No packages found. Create packages in the <strong>Packages</strong> section first.</div>`;
+  } else if (unassigned.length === 0) {
+    panelContent = `<div style="color:#888;font-size:13px;padding:4px 0">All available packages are already assigned to this patient.</div>`;
+  } else {
+    panelContent = `
+      <div style="font-size:13px;font-weight:600;color:#555;margin-bottom:8px">Select a package to assign</div>
+      <select id="admin-pkg-select" style="width:100%;padding:8px 12px;border:1.5px solid #ddd;border-radius:8px;font-size:13px;background:#fff;margin-bottom:10px">
+        <option value="">— Choose a package —</option>
+        ${unassigned.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}
+      </select>
+      <div style="display:flex;gap:8px">
+        <button onclick="confirmAssignPtPackage()" style="flex:1;background:#FF6B22;color:#fff;border:none;padding:8px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600">Assign</button>
+        <button onclick="toggleAssignPkgPanel()" style="flex:1;background:#f0f0f0;color:#555;border:none;padding:8px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600">Cancel</button>
+      </div>`;
+  }
 
   return `
     <div style="padding:4px 0 12px">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
         <div style="font-size:14px;font-weight:700;color:#1a1a1a">Assigned Packages (${assignments.length})</div>
-        ${canAssign && unassigned.length > 0 ? `
-          <button onclick="toggleAssignPkgPanel()" style="display:flex;align-items:center;gap:5px;background:#FF6B22;color:#fff;border:none;padding:7px 14px;border-radius:9px;cursor:pointer;font-size:13px;font-weight:600">
-            <span style="font-size:16px;line-height:1">＋</span> Assign Package
-          </button>` : ''}
+        <button onclick="toggleAssignPkgPanel()" style="display:flex;align-items:center;gap:5px;background:#FF6B22;color:#fff;border:none;padding:7px 14px;border-radius:9px;cursor:pointer;font-size:13px;font-weight:600">
+          <span style="font-size:16px;line-height:1">＋</span> Assign Package
+        </button>
       </div>
-      ${canAssign && unassigned.length > 0 ? `
-        <div id="assign-pkg-panel" style="display:none;background:#fff7f2;border:1.5px solid #ffd5bb;border-radius:12px;padding:14px;margin-bottom:14px">
-          <div style="font-size:13px;font-weight:600;color:#555;margin-bottom:8px">Select a package to assign</div>
-          <select id="admin-pkg-select" style="width:100%;padding:8px 12px;border:1.5px solid #ddd;border-radius:8px;font-size:13px;background:#fff;margin-bottom:10px">
-            <option value="">— Choose a package —</option>
-            ${unassigned.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}
-          </select>
-          <div style="display:flex;gap:8px">
-            <button onclick="confirmAssignPtPackage()" style="flex:1;background:#FF6B22;color:#fff;border:none;padding:8px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600">Assign</button>
-            <button onclick="toggleAssignPkgPanel()" style="flex:1;background:#f0f0f0;color:#555;border:none;padding:8px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600">Cancel</button>
-          </div>
-        </div>` : ''}
+      <div id="assign-pkg-panel" style="display:none;background:#fff7f2;border:1.5px solid #ffd5bb;border-radius:12px;padding:14px;margin-bottom:14px">
+        ${panelContent}
+      </div>
       ${assignments.length === 0
         ? `<div class="pt-empty">No packages assigned yet.</div>`
         : assignments.map(a => `
