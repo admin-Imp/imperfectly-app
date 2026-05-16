@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useState } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList,
   ActivityIndicator,
@@ -9,9 +9,8 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import Colors from "@/constants/colors";
-import { expertDisplayLabel } from "@/lib/expert";
 
-const PKG_GRADIENTS: string[][] = [
+const GRADIENTS: string[][] = [
   ["#FF8A4C", "#FF6B2C"],
   ["#7C3AED", "#6D28D9"],
   ["#0D7377", "#14A085"],
@@ -20,65 +19,103 @@ const PKG_GRADIENTS: string[][] = [
   ["#EC4899", "#DB2777"],
 ];
 
+function totalPrice(phases: any[]): number {
+  if (!phases?.length) return 0;
+  return phases.filter((p: any) => p.isActive !== false).reduce((s: number, p: any) => s + (p.price ?? 0), 0);
+}
+
+function PhaseRow({ phase, idx }: { phase: any; idx: number }) {
+  const sessions: any[] = phase.sessions ?? [];
+  return (
+    <View style={styles.phaseRow}>
+      <View style={styles.phaseDot} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.phaseName}>{phase.name}</Text>
+        {phase.description ? <Text style={styles.phaseDesc} numberOfLines={2}>{phase.description}</Text> : null}
+        {sessions.length > 0 && (
+          <Text style={styles.phaseSessions}>
+            {sessions.map((s: any) => `${s.sessionCount}× ${s.sessionType}`).join("  ·  ")}
+          </Text>
+        )}
+      </View>
+      {phase.price > 0 && <Text style={styles.phasePrice}>₹{phase.price}</Text>}
+    </View>
+  );
+}
+
+function PackageCard({ item, index }: { item: any; index: number }) {
+  const [expanded, setExpanded] = useState(false);
+  const phases: any[] = item.phases ?? [];
+  const activePhases = phases.filter((p: any) => p.isActive !== false);
+  const price = totalPrice(phases);
+  const experts: any[] = item.assignedExperts ?? [];
+
+  return (
+    <View style={styles.card}>
+      <LinearGradient
+        colors={GRADIENTS[index % GRADIENTS.length] as any}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.cardHeader}
+      >
+        <View style={styles.iconCircle}>
+          <Ionicons name="cube-outline" size={22} color="#fff" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.cardTitle}>{item.name}</Text>
+          {activePhases.length > 0 && (
+            <Text style={styles.phaseCount}>{activePhases.length} phase{activePhases.length !== 1 ? "s" : ""}</Text>
+          )}
+        </View>
+        {price > 0 && (
+          <View style={styles.pricePill}>
+            <Text style={styles.priceText}>₹{price}</Text>
+          </View>
+        )}
+      </LinearGradient>
+
+      <View style={styles.cardBody}>
+        {item.description ? <Text style={styles.cardDesc}>{item.description}</Text> : null}
+
+        {experts.length > 0 && (
+          <View style={styles.expertsRow}>
+            <Ionicons name="people-outline" size={13} color={Colors.textSecondary} />
+            <Text style={styles.expertsText} numberOfLines={1}>
+              {experts.map((e: any) => e.name).join(", ")}
+            </Text>
+          </View>
+        )}
+
+        {activePhases.length > 0 && (
+          <>
+            <TouchableOpacity style={styles.expandBtn} onPress={() => setExpanded(v => !v)} activeOpacity={0.7}>
+              <Text style={styles.expandBtnText}>{expanded ? "Hide Phases" : "View Phases"}</Text>
+              <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={14} color={Colors.primary} />
+            </TouchableOpacity>
+            {expanded && (
+              <View style={styles.phaseList}>
+                {activePhases.map((phase: any, i: number) => (
+                  <PhaseRow key={phase.id} phase={phase} idx={i} />
+                ))}
+              </View>
+            )}
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
+
 export default function PackagesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const { data: catalogue, isLoading } = useQuery<{ experts: any[]; services: any[]; packages: any[] }>({
-    queryKey: ["/api/search"],
+  const { data: packages = [], isLoading, refetch } = useQuery<any[]>({
+    queryKey: ["/api/admin-packages"],
   });
-
-  const packages = useMemo(() => catalogue?.packages ?? [], [catalogue]);
-
-  const renderItem = ({ item, index }: { item: any; index: number }) => {
-    const pkg = item.pkg ?? item;
-    const doctor = item.doctor;
-
-    return (
-      <TouchableOpacity
-        style={styles.card}
-        onPress={() => router.push({ pathname: "/packages/[id]", params: { id: pkg.id } } as any)}
-        activeOpacity={0.85}
-      >
-        <LinearGradient
-          colors={PKG_GRADIENTS[index % PKG_GRADIENTS.length] as any}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.cardHeader}
-        >
-          <View style={styles.iconCircle}>
-            <Ionicons name="gift-outline" size={24} color="#fff" />
-          </View>
-          {pkg.fee ? (
-            <View style={styles.pricePill}>
-              <Text style={styles.priceText}>₹{pkg.fee}</Text>
-            </View>
-          ) : null}
-        </LinearGradient>
-        <View style={styles.cardBody}>
-          <Text style={styles.cardTitle} numberOfLines={2}>{pkg.name ?? pkg.title ?? "Package"}</Text>
-          {doctor ? (
-            <Text style={styles.cardSub} numberOfLines={1}>by {expertDisplayLabel(doctor)}</Text>
-          ) : pkg.sessionCount ? (
-            <Text style={styles.cardSub} numberOfLines={1}>{pkg.sessionCount} sessions</Text>
-          ) : pkg.durationWeeks ? (
-            <Text style={styles.cardSub} numberOfLines={1}>{pkg.durationWeeks} weeks</Text>
-          ) : null}
-          {pkg.description ? (
-            <Text style={styles.cardDesc} numberOfLines={2}>{pkg.description}</Text>
-          ) : null}
-          <View style={styles.bookBtn}>
-            <Text style={styles.bookBtnText}>View Package</Text>
-            <Ionicons name="arrow-forward" size={13} color={Colors.primary} />
-          </View>
-        </View>
-      </TouchableOpacity>
-    );
-  };
 
   return (
     <View style={styles.container}>
-      {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} activeOpacity={0.75}>
           <Ionicons name="arrow-back" size={22} color={Colors.textPrimary} />
@@ -100,12 +137,12 @@ export default function PackagesScreen() {
       ) : (
         <FlatList
           data={packages}
-          keyExtractor={(item: any, idx) => String(item?.pkg?.id ?? item?.id ?? idx)}
-          renderItem={renderItem}
-          numColumns={2}
-          columnWrapperStyle={styles.row}
+          keyExtractor={(item: any) => String(item.id)}
+          renderItem={({ item, index }) => <PackageCard item={item} index={index} />}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
+          onRefresh={refetch}
+          refreshing={isLoading}
         />
       )}
     </View>
@@ -122,26 +159,37 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
   backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  list: { padding: 16, paddingBottom: 40 },
-  row: { gap: 12, marginBottom: 12 },
+  list: { padding: 16, paddingBottom: 40, gap: 14 },
   card: {
-    flex: 1, backgroundColor: "#fff", borderRadius: 18, overflow: "hidden",
+    backgroundColor: "#fff", borderRadius: 20, overflow: "hidden",
     shadowColor: "#000", shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.08, shadowRadius: 10, elevation: 3,
   },
-  cardHeader: { height: 100, padding: 14, flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" },
+  cardHeader: {
+    flexDirection: "row", alignItems: "center", gap: 12,
+    paddingHorizontal: 16, paddingVertical: 16,
+  },
   iconCircle: {
-    width: 42, height: 42, borderRadius: 21,
+    width: 44, height: 44, borderRadius: 22,
     backgroundColor: "rgba(255,255,255,0.25)", alignItems: "center", justifyContent: "center",
   },
-  pricePill: { backgroundColor: "rgba(255,255,255,0.95)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  priceText: { fontSize: 12, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
-  cardBody: { padding: 12 },
-  cardTitle: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textPrimary, lineHeight: 18, marginBottom: 4 },
-  cardSub: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginBottom: 4 },
-  cardDesc: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 15, marginBottom: 8 },
-  bookBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-  bookBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  cardTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: "#fff" },
+  phaseCount: { fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.8)", marginTop: 2 },
+  pricePill: { backgroundColor: "rgba(255,255,255,0.95)", paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14 },
+  priceText: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  cardBody: { padding: 16 },
+  cardDesc: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 19, marginBottom: 10 },
+  expertsRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10 },
+  expertsText: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary, flex: 1 },
+  expandBtn: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start" },
+  expandBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  phaseList: { marginTop: 10, gap: 10 },
+  phaseRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  phaseDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.primary, marginTop: 5 },
+  phaseName: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+  phaseDesc: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
+  phaseSessions: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 3 },
+  phasePrice: { fontSize: 13, fontFamily: "Inter_700Bold", color: Colors.primary },
   emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 12 },
   emptyTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   emptySub: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center" },

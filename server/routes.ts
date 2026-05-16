@@ -4116,6 +4116,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
+  // Public endpoint — active admin packages visible to patients
+  app.get("/api/admin-packages", async (_req: Request, res: Response) => {
+    try {
+      const all = await getAdminPackagesWithPhases();
+      res.json(all.filter((p: any) => p.isActive !== false));
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
   app.post("/api/admin/admin-packages", adminAuth, async (req: Request, res: Response) => {
     try {
       const { name, description, visibility, expertIds } = req.body;
