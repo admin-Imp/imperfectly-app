@@ -13,6 +13,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { uploadPrivateFile, uploadPublicSubdirFile, isCloudEnabled } from "./lib/objectStorage";
 import { scheduleAutoMigrationIfNeeded } from "./lib/autoMigrateToCloud";
+import { startBackupScheduler } from "./lib/backupScheduler";
 import { storage } from "./storage";
 import { createHmac } from "crypto";
 import { setDmIo } from "./dm-emitter";
@@ -1113,6 +1114,10 @@ function setupErrorHandler(app: express.Application) {
       // runs only once (tracked by the `cloud_migration_complete` system_settings
       // key) and never blocks server startup.
       scheduleAutoMigrationIfNeeded();
+
+      // Start the automated DB backup scheduler. Fires every BACKUP_INTERVAL_HOURS
+      // (default 1). Skips silently when cloud storage is not configured.
+      startBackupScheduler();
 
       // In production the app MUST refuse to start when PORTAL_SYNC_SECRET is
       // absent (unless the operator explicitly opts out with PORTAL_SYNC_ENABLED=false).

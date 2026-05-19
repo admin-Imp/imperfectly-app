@@ -254,6 +254,7 @@ table tr:hover{background:#fafafa}
 <a href="#" onclick="showSection('worksheets')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/><polyline points="10 9 9 9 8 9"/></svg><span>Worksheets</span></a>
 <a href="#" onclick="showSection('transactions')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Wallet</span></a>
 <a href="#" onclick="showSection('email')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg><span>Email Health</span></a>
+<a href="#" onclick="showSection('backups')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>Backups</span></a>
 <a href="#" id="nav-link-storage" onclick="showSection('storage')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4.03 3-9 3S3 13.66 3 12"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/></svg><span>Storage</span><span id="storage-warn-badge" style="display:none;margin-left:auto;background:#FF9800;color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:10px;line-height:1.4;flex-shrink:0">!</span></a>
 <a href="#" onclick="showSection('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span></a>
 </nav>
@@ -289,6 +290,7 @@ table tr:hover{background:#fafafa}
 <div id="section-portal-sync" style="display:none"></div>
 <div id="section-transactions" style="display:none"></div>
 <div id="section-email" style="display:none"></div>
+<div id="section-backups" style="display:none"></div>
 <div id="section-storage" style="display:none"></div>
 <div id="section-settings" style="display:none"></div>
 </div>
@@ -609,6 +611,7 @@ async function showSection(name) {
   if (name === 'transactions') await loadTransactions();
   if (name === 'email') await loadEmailHealth();
   if (name === 'storage') loadStorageHealth();
+  if (name === 'backups') loadBackups();
   if (name === 'settings') await loadSettings();
 }
 
@@ -2441,6 +2444,185 @@ async function loadEmailHealth(opts) {
       </table>
     </div>`;
 }
+
+// ── Backups ────────────────────────────────────────────────────────────────
+
+function fmtBytes(bytes) {
+  if (bytes === 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(1024));
+  return (bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 2) + ' ' + units[i];
+}
+
+function fmtRelative(iso) {
+  const diff = Date.now() - new Date(iso).getTime();
+  const m = Math.floor(diff / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.floor(h / 24)}d ago`;
+}
+
+async function loadBackups() {
+  const container = document.getElementById('section-backups');
+  container.innerHTML = `
+    <div class="header"><h2>Database Backups</h2></div>
+    <div class="card" style="max-width:900px"><div class="empty-state">Loading backup status…</div></div>`;
+
+  let data;
+  try {
+    const res = await fetch(API + '/backups', { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('admin_token') } });
+    data = await res.json();
+  } catch (e) {
+    container.innerHTML = `<div class="header"><h2>Database Backups</h2></div><div class="card" style="max-width:900px"><div class="empty-state" style="color:#D32F2F">Failed to load backup status: ${e.message}</div></div>`;
+    return;
+  }
+
+  if (!data.configured) {
+    container.innerHTML = `
+      <div class="header"><h2>Database Backups</h2></div>
+      <div class="card" style="max-width:900px">
+        <div style="background:#FFF3E0;border:1px solid #FF9800;border-radius:10px;padding:18px 20px;display:flex;align-items:flex-start;gap:14px;margin-bottom:0;">
+          <span style="font-size:22px;line-height:1;flex-shrink:0">⚠️</span>
+          <div>
+            <strong style="color:#E65100;font-size:14px;">Cloud storage not configured</strong>
+            <p style="color:#6b7280;font-size:13px;margin:6px 0 0;line-height:1.6;">
+              Automated database backups require S3 credentials.<br>
+              Set <code>STORAGE_ENDPOINT</code>, <code>STORAGE_BUCKET</code>, <code>STORAGE_KEY</code>, and <code>STORAGE_SECRET</code>
+              environment variables to enable backups, then restart the server.
+            </p>
+          </div>
+        </div>
+      </div>`;
+    return;
+  }
+
+  const lastBackupHtml = data.lastBackup
+    ? `<div style="display:flex;gap:32px;flex-wrap:wrap;margin-top:4px;">
+         <div>
+           <div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:2px;">Last Backup</div>
+           <div style="font-size:15px;font-weight:600;color:#1a1a1a;">${fmtRelative(data.lastBackup.lastModified)}</div>
+           <div style="font-size:12px;color:#6b7280;">${new Date(data.lastBackup.lastModified).toLocaleString()}</div>
+         </div>
+         <div>
+           <div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:2px;">Size</div>
+           <div style="font-size:15px;font-weight:600;color:#1a1a1a;">${fmtBytes(data.lastBackup.size)}</div>
+         </div>
+         <div>
+           <div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:2px;">Total Backups</div>
+           <div style="font-size:15px;font-weight:600;color:#1a1a1a;">${data.backups.length}</div>
+         </div>
+       </div>`
+    : `<p style="color:#6b7280;font-size:14px;margin:8px 0 0;">No backups found yet. Click <strong>Run Backup Now</strong> to create the first one.</p>`;
+
+  const rows = data.backups.map(b => `
+    <tr>
+      <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;font-size:13px;color:#374151;">${new Date(b.lastModified).toLocaleString()}</td>
+      <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;font-family:monospace;font-size:12px;color:#6b7280;">${b.filename}</td>
+      <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;font-size:13px;color:#374151;">${fmtBytes(b.size)}</td>
+      <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;text-align:right;">
+        <a href="${API}/backups/download/${encodeURIComponent(b.filename)}?token=${encodeURIComponent(localStorage.getItem('admin_token'))}"
+           onclick="return downloadBackup(event, '${b.filename}')"
+           style="font-size:12px;color:#FF6B22;font-weight:600;text-decoration:none;border:1px solid #FF6B22;border-radius:6px;padding:4px 10px;display:inline-block;">
+          Download
+        </a>
+      </td>
+    </tr>`).join('');
+
+  const tableHtml = data.backups.length === 0
+    ? `<div class="empty-state" style="padding:24px">No backups yet.</div>`
+    : `<table style="width:100%;border-collapse:collapse;">
+         <thead><tr style="background:#f9fafb;">
+           <th style="padding:10px 14px;text-align:left;font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:.5px;">Date</th>
+           <th style="padding:10px 14px;text-align:left;font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:.5px;">Filename</th>
+           <th style="padding:10px 14px;text-align:left;font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:.5px;">Size</th>
+           <th style="padding:10px 14px;text-align:right;font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:.5px;"></th>
+         </tr></thead>
+         <tbody>${rows}</tbody>
+       </table>`;
+
+  container.innerHTML = `
+    <div class="header">
+      <h2>Database Backups</h2>
+      <button class="btn btn-primary btn-sm" id="backup-run-btn" onclick="runBackupNow()">Run Backup Now</button>
+    </div>
+
+    <div class="card" style="max-width:900px;margin-bottom:16px;">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+        <span style="width:10px;height:10px;border-radius:50%;background:#43A047;flex-shrink:0;display:inline-block;"></span>
+        <strong style="font-size:15px;color:#1a1a1a;">Backup scheduler is active</strong>
+      </div>
+      <div style="display:flex;gap:32px;flex-wrap:wrap;margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid #f0f0f0;">
+        <div>
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:2px;">S3 Bucket</div>
+          <div style="font-size:14px;font-weight:600;color:#1a1a1a;font-family:monospace;">${data.bucket}</div>
+        </div>
+        <div>
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:2px;">Interval</div>
+          <div style="font-size:14px;font-weight:600;color:#1a1a1a;">Every ${data.intervalHours}h</div>
+        </div>
+        <div>
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:2px;">Retention</div>
+          <div style="font-size:14px;font-weight:600;color:#1a1a1a;">${data.retentionDays} days</div>
+        </div>
+      </div>
+      ${lastBackupHtml}
+    </div>
+
+    <div class="card" style="max-width:900px;">
+      <div class="header" style="margin-bottom:0;padding-bottom:0;border-bottom:none;">
+        <h3 style="margin:0;font-size:15px;">Recent Backups</h3>
+      </div>
+      <div style="margin-top:12px;border:1px solid #f0f0f0;border-radius:10px;overflow:hidden;">
+        ${tableHtml}
+      </div>
+      <p style="font-size:12px;color:#9ca3af;margin:10px 0 0;line-height:1.5;">
+        Backups are compressed .sql.gz files. To restore, download the file and run:<br>
+        <code style="background:#f5f5f5;padding:2px 6px;border-radius:4px;">gunzip -c backup.sql.gz | psql $DATABASE_URL</code>
+      </p>
+    </div>`;
+}
+
+async function downloadBackup(event, filename) {
+  event.preventDefault();
+  const token = localStorage.getItem('admin_token');
+  const url = API + '/backups/download/' + encodeURIComponent(filename);
+  // Fetch the redirect ourselves so we can follow it with credentials
+  try {
+    const res = await fetch(url, { headers: { 'Authorization': 'Bearer ' + token }, redirect: 'follow' });
+    if (!res.ok) { alert('Download failed: ' + res.status); return false; }
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+  } catch (e) {
+    // Fallback: follow the redirect directly (the presigned URL is accessible without the auth header)
+    window.location.href = url;
+  }
+  return false;
+}
+
+async function runBackupNow() {
+  const btn = document.getElementById('backup-run-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Running…'; }
+  try {
+    const res = await fetch(API + '/backups/run', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + localStorage.getItem('admin_token'), 'Content-Type': 'application/json' }
+    });
+    const data = await res.json();
+    if (!res.ok) { alert('Backup failed: ' + (data.error || res.status)); }
+    else { alert('Backup complete! Size: ' + fmtBytes(data.size)); }
+  } catch (e) {
+    alert('Backup request failed: ' + e.message);
+  } finally {
+    await loadBackups();
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 
 async function loadStorageHealth() {
   const container = document.getElementById('section-storage');

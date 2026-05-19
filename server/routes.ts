@@ -29,6 +29,7 @@ import {
   urlToStorageKey,
   deleteObjectChecked,
 } from "./lib/objectStorage";
+import { runBackup, listBackups, getBackupPresignedUrl, BACKUP_RETENTION_DAYS, BACKUP_INTERVAL_HOURS } from "./lib/dbBackup";
 import { tryCreateMeetLink, buildGoogleOAuthUrl, exchangeGoogleAuthCode, hasGoogleCredentials } from "./lib/googleMeet";
 import {
   notifyWelcome,
@@ -3859,6 +3860,91 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ error: msg });
     }
   });
+
+  // ── Backup admin endpoints ──────────────────────────────────────────────────
+
+  // GET /api/admin/backups
+  // Returns backup configuration, the last backup metadata, and a list of
+  // the 50 most recent backup objects stored in S3.
+  app.get("/api/admin/backups", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      if (!isCloudEnabled) {
+        return res.json({
+          configured: false,
+          retentionDays: BACKUP_RETENTION_DAYS,
+          intervalHours: BACKUP_INTERVAL_HOURS,
+          backups: [],
+          lastBackup: null,
+        });
+      }
+      const backups = await listBackups(50);
+      const lastBackup = backups.length > 0 ? backups[0] : null;
+      return res.json({
+        configured: true,
+        bucket: process.env.STORAGE_BUCKET ?? "",
+        retentionDays: BACKUP_RETENTION_DAYS,
+        intervalHours: BACKUP_INTERVAL_HOURS,
+        backups: backups.map((b) => ({
+          key: b.key,
+          filename: b.filename,
+          size: b.size,
+          lastModified: b.lastModified.toISOString(),
+        })),
+        lastBackup: lastBackup
+          ? {
+              key: lastBackup.key,
+              filename: lastBackup.filename,
+              size: lastBackup.size,
+              lastModified: lastBackup.lastModified.toISOString(),
+            }
+          : null,
+      });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // POST /api/admin/backups/run
+  // Triggers an immediate backup. Returns the new backup metadata.
+  app.post("/api/admin/backups/run", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      if (!isCloudEnabled) {
+        return res.status(400).json({ error: "Cloud storage is not configured — backup requires S3 credentials" });
+      }
+      const result = await runBackup();
+      return res.json(result);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // GET /api/admin/backups/download/:filename
+  // Generates a 15-minute presigned S3 URL for the given backup and redirects.
+  // The filename is the final path component; we reconstruct the full S3 key by
+  // listing backups and matching on filename.
+  app.get("/api/admin/backups/download/:filename", adminAuth, async (req: Request, res: Response) => {
+    try {
+      if (!isCloudEnabled) {
+        return res.status(400).json({ error: "Cloud storage is not configured" });
+      }
+      const { filename } = req.params;
+      if (!filename || !/^[\w.\-]+$/.test(filename)) {
+        return res.status(400).json({ error: "Invalid filename" });
+      }
+      // Find the full S3 key for this filename
+      const backups = await listBackups(200);
+      const match = backups.find((b) => b.filename === filename);
+      if (!match) {
+        return res.status(404).json({ error: "Backup not found" });
+      }
+      const url = await getBackupPresignedUrl(match.key);
+      return res.redirect(url);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────
 
   app.get("/api/admin/dashboard", adminAuth, async (_req: Request, res: Response) => {
     try {
