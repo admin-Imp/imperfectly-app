@@ -7249,16 +7249,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
       const response = (req.body.response ?? "").trim();
       if (!response) return res.status(400).json({ error: "response is required" });
+
+      // Fetch existing assignment so we can clean up the old file after a successful write.
+      const [existing] = await db.select({ patientFileUrl: homeworkAssignments.patientFileUrl })
+        .from(homeworkAssignments)
+        .where(and(eq(homeworkAssignments.id, id), eq(homeworkAssignments.linkedUserId, userId)))
+        .limit(1);
+
       let fileUrl: string | null = null;
+      let newlyUploadedKey: string | null = null;
       if (req.file) {
         const ext = HW_MIME_EXT[req.file.mimetype];
         if (!ext) return res.status(400).json({ error: "Unsupported file type" });
         const safeId = String(parseInt(String(id), 10));
         const filename = `hw_${safeId}_${Date.now()}.${ext}`;
         fileUrl = await uploadPublicSubdirFile("homework", filename, req.file.buffer, req.file.mimetype);
+        newlyUploadedKey = urlToStorageKey(fileUrl);
       }
+
       const hw = await storage.submitHomework(id, userId, response, fileUrl);
-      if (!hw) return res.status(404).json({ error: "Assignment not found or not yours" });
+      if (!hw) {
+        // Write failed (wrong status or not found) — remove the newly uploaded file to avoid an orphan.
+        if (newlyUploadedKey) {
+          try { await deleteObjectChecked(newlyUploadedKey); } catch { /* best-effort */ }
+        }
+        return res.status(404).json({ error: "Assignment not found or not yours" });
+      }
+
+      // Write succeeded — now safe to delete the old file.
+      const oldFileUrl = existing?.patientFileUrl;
+      if (oldFileUrl && fileUrl) {
+        try {
+          const key = urlToStorageKey(oldFileUrl);
+          if (key) await deleteObjectChecked(key);
+        } catch { /* best-effort */ }
+      }
+
       res.json(hw);
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
@@ -7270,16 +7296,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
       const response = (req.body.response ?? "").trim();
       if (!response) return res.status(400).json({ error: "response is required" });
+
+      // Fetch existing assignment to check for an old assignment-level file to clean up after a successful write.
+      const [existing] = await db.select({ patientFileUrl: homeworkAssignments.patientFileUrl })
+        .from(homeworkAssignments)
+        .where(and(eq(homeworkAssignments.id, id), eq(homeworkAssignments.linkedUserId, userId)))
+        .limit(1);
+
       let fileUrl: string | null = null;
+      let newlyUploadedKey: string | null = null;
       if (req.file) {
         const ext = HW_MIME_EXT[req.file.mimetype];
         if (!ext) return res.status(400).json({ error: "Unsupported file type" });
         const safeId = String(parseInt(String(id), 10));
         const filename = `hws_${safeId}_${Date.now()}.${ext}`;
         fileUrl = await uploadPublicSubdirFile("homework", filename, req.file.buffer, req.file.mimetype);
+        newlyUploadedKey = urlToStorageKey(fileUrl);
       }
+
       const result = await storage.addHomeworkSubmission(id, userId, response, fileUrl);
-      if (!result) return res.status(404).json({ error: "Assignment not found, not yours, or multiple submissions not allowed" });
+      if (!result) {
+        // Write failed (not found, not theirs, or multiple submissions not allowed) — remove newly uploaded file.
+        if (newlyUploadedKey) {
+          try { await deleteObjectChecked(newlyUploadedKey); } catch { /* best-effort */ }
+        }
+        return res.status(404).json({ error: "Assignment not found, not yours, or multiple submissions not allowed" });
+      }
+
+      // Write succeeded — clear and delete any old assignment-level file (best-effort, then clear DB reference).
+      const oldFileUrl = existing?.patientFileUrl;
+      if (oldFileUrl && fileUrl) {
+        try {
+          const key = urlToStorageKey(oldFileUrl);
+          if (key) await deleteObjectChecked(key);
+          // Clear the now-deleted reference so no DB row points to the deleted object.
+          await db.update(homeworkAssignments)
+            .set({ patientFileUrl: null })
+            .where(eq(homeworkAssignments.id, id));
+        } catch { /* best-effort */ }
+      }
+
       res.status(201).json(result);
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
