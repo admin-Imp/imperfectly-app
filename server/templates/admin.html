@@ -2691,7 +2691,7 @@ async function loadStorageHealth() {
           ? (bytes / 1024).toFixed(1) + ' KB'
           : bytes + ' B';
     statsHtml = `
-      <div style="display:flex;gap:24px;margin:16px 0 4px;flex-wrap:wrap">
+      <div style="display:flex;gap:24px;margin:8px 0 4px;flex-wrap:wrap">
         <div style="background:#F5F5F5;border-radius:8px;padding:12px 20px;min-width:120px;text-align:center">
           <div style="font-size:22px;font-weight:700;color:#333">${count.toLocaleString()}</div>
           <div style="font-size:12px;color:#6b6b6b;margin-top:2px">objects</div>
@@ -2714,7 +2714,11 @@ async function loadStorageHealth() {
         <strong>${modeLabel}</strong>
       </div>
       <p style="color:#6b6b6b;font-size:13px;margin:0 0 4px">${modeDesc}</p>
-      ${statsHtml}
+      <div style="display:flex;align-items:center;gap:10px;margin-top:16px">
+        <span style="font-size:13px;font-weight:600;color:#555">Storage stats</span>
+        <button class="btn btn-secondary" id="refresh-stats-btn" onclick="refreshStorageStats()" style="padding:4px 12px;font-size:12px">&#8635; Refresh stats</button>
+      </div>
+      <div id="storage-stats-area">${statsHtml}</div>
       ${modeRes.enabled ? `
       <div style="margin-top:20px">
         <button class="btn btn-primary" id="storage-probe-btn" onclick="runStorageProbe()">Test connectivity</button>
@@ -2741,6 +2745,50 @@ async function loadStorageHealth() {
       <button class="btn btn-secondary" id="orphan-find-btn" onclick="findOrphans()">Find orphans</button>
       <div id="orphan-result" style="margin-top:16px"></div>
     </div>`;
+}
+
+async function refreshStorageStats() {
+  const btn = document.getElementById('refresh-stats-btn');
+  const area = document.getElementById('storage-stats-area');
+  if (!btn || !area) return;
+  btn.disabled = true;
+  btn.textContent = 'Refreshing…';
+
+  try {
+    const statsRes = await apiFetch(API+'/storage/stats');
+
+    if (statsRes && !statsRes.error) {
+      const count = statsRes.objectCount ?? 0;
+      const bytes = statsRes.totalBytes ?? 0;
+      const sizeLabel = bytes >= 1073741824
+        ? (bytes / 1073741824).toFixed(2) + ' GB'
+        : bytes >= 1048576
+          ? (bytes / 1048576).toFixed(2) + ' MB'
+          : bytes >= 1024
+            ? (bytes / 1024).toFixed(1) + ' KB'
+            : bytes + ' B';
+      area.innerHTML = `
+        <div style="display:flex;gap:24px;margin:8px 0 4px;flex-wrap:wrap">
+          <div style="background:#F5F5F5;border-radius:8px;padding:12px 20px;min-width:120px;text-align:center">
+            <div style="font-size:22px;font-weight:700;color:#333">${count.toLocaleString()}</div>
+            <div style="font-size:12px;color:#6b6b6b;margin-top:2px">objects</div>
+          </div>
+          <div style="background:#F5F5F5;border-radius:8px;padding:12px 20px;min-width:120px;text-align:center">
+            <div style="font-size:22px;font-weight:700;color:#333">${sizeLabel}</div>
+            <div style="font-size:12px;color:#6b6b6b;margin-top:2px">total size</div>
+          </div>
+        </div>`;
+    } else if (statsRes && statsRes.error) {
+      area.innerHTML = `<p style="color:#E53935;font-size:13px;margin:12px 0 0">Could not load storage stats: ${escapeHtml(statsRes.error)}</p>`;
+    } else {
+      area.innerHTML = `<p style="color:#E53935;font-size:13px;margin:12px 0 0">Failed to fetch storage stats.</p>`;
+    }
+  } catch (err) {
+    area.innerHTML = `<p style="color:#E53935;font-size:13px;margin:12px 0 0">Failed to fetch storage stats: ${escapeHtml(String(err))}</p>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '↻ Refresh stats';
+  }
 }
 
 async function findOrphans() {
