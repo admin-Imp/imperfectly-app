@@ -584,7 +584,7 @@ function _stopSyncPolling() {
 
 async function showSection(name) {
   if (name !== 'portal-sync') _stopSyncPolling();
-  ['overview','users','patients','moods','journals','music','assessments','doctors','catalogue','services','packages','appointments','chat','coupons','corporate','worksheets','portal-tools','portal-sync','transactions','email','storage','settings'].forEach(s => {
+  ['overview','users','patients','moods','journals','music','assessments','doctors','catalogue','services','packages','appointments','chat','coupons','corporate','worksheets','portal-tools','portal-sync','transactions','email','backups','storage','settings'].forEach(s => {
     document.getElementById('section-'+s).style.display = s === name ? 'block' : 'none';
   });
   document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
@@ -2522,8 +2522,8 @@ async function loadBackups() {
       <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;font-family:monospace;font-size:12px;color:#6b7280;">${b.filename}</td>
       <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;font-size:13px;color:#374151;">${fmtBytes(b.size)}</td>
       <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;text-align:right;">
-        <a href="${API}/backups/download/${encodeURIComponent(b.filename)}?token=${encodeURIComponent(localStorage.getItem('admin_token'))}"
-           onclick="return downloadBackup(event, '${b.filename}')"
+        <a href="#"
+           onclick="return downloadBackup(event, '${b.key}', '${b.filename}')"
            style="font-size:12px;color:#FF6B22;font-weight:600;text-decoration:none;border:1px solid #FF6B22;border-radius:6px;padding:4px 10px;display:inline-block;">
           Download
         </a>
@@ -2584,12 +2584,14 @@ async function loadBackups() {
     </div>`;
 }
 
-async function downloadBackup(event, filename) {
+async function downloadBackup(event, key, filename) {
   event.preventDefault();
   const token = localStorage.getItem('admin_token');
-  const url = API + '/backups/download/' + encodeURIComponent(filename);
-  // Fetch the redirect ourselves so we can follow it with credentials
+  // Use the full S3 key as a query param so filenames that share the same
+  // HH-MM-SS component across different days always resolve to the right object.
+  const url = API + '/backups/download?key=' + encodeURIComponent(key);
   try {
+    // Fetch the presigned redirect under our auth header, then stream the blob
     const res = await fetch(url, { headers: { 'Authorization': 'Bearer ' + token }, redirect: 'follow' });
     if (!res.ok) { alert('Download failed: ' + res.status); return false; }
     const blob = await res.blob();
@@ -2598,8 +2600,7 @@ async function downloadBackup(event, filename) {
     a.download = filename;
     a.click();
   } catch (e) {
-    // Fallback: follow the redirect directly (the presigned URL is accessible without the auth header)
-    window.location.href = url;
+    alert('Download error: ' + e);
   }
   return false;
 }

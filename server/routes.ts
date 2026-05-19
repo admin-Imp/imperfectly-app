@@ -3918,26 +3918,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // GET /api/admin/backups/download/:filename
-  // Generates a 15-minute presigned S3 URL for the given backup and redirects.
-  // The filename is the final path component; we reconstruct the full S3 key by
-  // listing backups and matching on filename.
-  app.get("/api/admin/backups/download/:filename", adminAuth, async (req: Request, res: Response) => {
+  // GET /api/admin/backups/download?key=backups/YYYY-MM-DD/HH-MM-SS.sql.gz
+  // Accepts the full S3 object key so day collisions (same HH-MM-SS across days)
+  // are impossible. Generates a 15-minute presigned URL and redirects.
+  app.get("/api/admin/backups/download", adminAuth, async (req: Request, res: Response) => {
     try {
       if (!isCloudEnabled) {
         return res.status(400).json({ error: "Cloud storage is not configured" });
       }
-      const { filename } = req.params;
-      if (!filename || !/^[\w.\-]+$/.test(filename)) {
-        return res.status(400).json({ error: "Invalid filename" });
+      const key = typeof req.query.key === "string" ? req.query.key : "";
+      // Validate: must look like backups/<date>/<time>.sql.gz with no path traversal
+      if (!key || !/^backups\/[\d-]+\/[\w.\-]+\.sql\.gz$/.test(key)) {
+        return res.status(400).json({ error: "Invalid backup key" });
       }
-      // Find the full S3 key for this filename
-      const backups = await listBackups(200);
-      const match = backups.find((b) => b.filename === filename);
-      if (!match) {
-        return res.status(404).json({ error: "Backup not found" });
-      }
-      const url = await getBackupPresignedUrl(match.key);
+      const url = await getBackupPresignedUrl(key);
       return res.redirect(url);
     } catch (error: any) {
       return res.status(500).json({ error: error.message });

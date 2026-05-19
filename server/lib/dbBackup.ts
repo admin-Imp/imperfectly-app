@@ -18,6 +18,7 @@
  */
 
 import { spawn } from "child_process";
+import * as fs from "fs";
 import * as zlib from "zlib";
 import * as path from "path";
 import {
@@ -42,10 +43,19 @@ const REGION     = process.env.STORAGE_REGION ?? "auto";
 export const BACKUP_RETENTION_DAYS = parseInt(process.env.BACKUP_RETENTION_DAYS ?? "30", 10);
 export const BACKUP_INTERVAL_HOURS = parseInt(process.env.BACKUP_INTERVAL_HOURS ?? "1", 10);
 
-// pg_dump binary — prefer the Nix-provided one so we always match the server's
-// PostgreSQL version; fall back to PATH for non-Nix environments.
-const PG_DUMP_BIN =
-  "/nix/store/bgwr5i8jf8jpg75rr53rz3fqv5k8yrwp-postgresql-16.10/bin/pg_dump";
+// pg_dump binary resolution — checked once at module load so startup is fast.
+// Priority:
+//   1. PG_DUMP_BIN env var (explicit override)
+//   2. Known Nix store path for PostgreSQL 16.10 (Replit default)
+//   3. "pg_dump" resolved via PATH (works in Docker, RDS bastion, CI, etc.)
+function resolvePgDumpBin(): string {
+  if (process.env.PG_DUMP_BIN) return process.env.PG_DUMP_BIN;
+  const nixPath = "/nix/store/bgwr5i8jf8jpg75rr53rz3fqv5k8yrwp-postgresql-16.10/bin/pg_dump";
+  if (fs.existsSync(nixPath)) return nixPath;
+  return "pg_dump"; // resolved via PATH at spawn time
+}
+
+const PG_DUMP_BIN = resolvePgDumpBin();
 
 // ── S3 client (lazy — only built when cloud is enabled) ───────────────────────
 
