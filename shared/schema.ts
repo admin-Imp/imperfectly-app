@@ -758,3 +758,21 @@ export const dmMessages = pgTable("dm_messages", {
 
 export type DmConversation = typeof dmConversations.$inferSelect;
 export type DmMessage = typeof dmMessages.$inferSelect;
+
+export const manualSessionNotes = pgTable("manual_session_notes", {
+  id: serial("id").primaryKey(),
+  doctorId: integer("doctor_id").notNull().references(() => doctors.id, { onDelete: "cascade" }),
+  expertPrivatePatientId: integer("expert_private_patient_id").notNull().references(() => expertPrivatePatients.id, { onDelete: "cascade" }),
+  sessionDate: text("session_date"),
+  sessionTime: text("session_time"),
+  concernTargeted: text("concern_targeted"),
+  subjectiveAccount: text("subjective_account"),
+  objectiveAccount: text("objective_account"),
+  interventionUtilised: text("intervention_utilised"),
+  homework: text("homework"),
+  nextAppointmentDate: text("next_appointment_date"),
+  nextAppointmentTime: text("next_appointment_time"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+export type ManualSessionNote = typeof manualSessionNotes.$inferSelect;

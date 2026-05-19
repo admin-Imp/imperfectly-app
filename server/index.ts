@@ -893,6 +893,31 @@ function setupErrorHandler(app: express.Application) {
         log("[system] appointment_notes bootstrap error:", e?.message ?? e);
       }
 
+      // Manual Session Notes table
+      try {
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS manual_session_notes (
+            id SERIAL PRIMARY KEY,
+            doctor_id INTEGER NOT NULL REFERENCES doctors(id) ON DELETE CASCADE,
+            expert_private_patient_id INTEGER NOT NULL REFERENCES expert_private_patients(id) ON DELETE CASCADE,
+            session_date TEXT,
+            session_time TEXT,
+            concern_targeted TEXT,
+            subjective_account TEXT,
+            objective_account TEXT,
+            intervention_utilised TEXT,
+            homework TEXT,
+            next_appointment_date TEXT,
+            next_appointment_time TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+          )
+        `);
+        log("[system] manual_session_notes table ready");
+      } catch (e: any) {
+        log("[system] manual_session_notes bootstrap error:", e?.message ?? e);
+      }
+
       // Admin Package Management tables
       try {
         await db.execute(sql`

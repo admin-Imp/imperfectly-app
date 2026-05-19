@@ -1863,6 +1863,90 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
+  // ── Manual Session Notes ─────────────────────────────────────────────────────
+  // GET  /api/expert/private-patients/:id/session-notes  — list all notes
+  // POST /api/expert/private-patients/:id/session-notes  — create + deduct ₹50
+  // PATCH /api/expert/private-patients/:id/session-notes/:noteId — edit (no charge)
+  // DELETE /api/expert/private-patients/:id/session-notes/:noteId — remove
+
+  const SESSION_NOTE_FEE_PAISE = 5000; // ₹50
+
+  app.get("/api/expert/private-patients/:id/session-notes", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid patient id" });
+      const notes = await storage.getManualSessionNotes(id, doctorId);
+      res.json(notes);
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
+  app.post("/api/expert/private-patients/:id/session-notes", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const expertPrivatePatientId = parseInt(req.params.id, 10);
+      if (isNaN(expertPrivatePatientId)) return res.status(400).json({ error: "Invalid patient id" });
+      const doc = await storage.getDoctorById(doctorId);
+      if (!doc?.userId) return res.status(400).json({ error: "Expert account not linked to a wallet" });
+      const epp = await storage.getExpertPrivatePatientById(expertPrivatePatientId, doctorId);
+      if (!epp) return res.status(403).json({ error: "Forbidden" });
+      const wallet = await storage.getOrCreateWallet(doc.userId);
+      if (wallet.balance < SESSION_NOTE_FEE_PAISE) {
+        return res.status(402).json({
+          error: `Insufficient wallet balance. Adding a session note costs ₹50. Your current balance is ₹${Math.floor(wallet.balance / 100)}.`,
+          balance: wallet.balance,
+        });
+      }
+      const { sessionDate, sessionTime, concernTargeted, subjectiveAccount, objectiveAccount, interventionUtilised, homework, nextAppointmentDate, nextAppointmentTime } = req.body ?? {};
+      const note = await db.transaction(async (tx) => {
+        const walletTx = await storage.deductFromWallet(doc.userId!, SESSION_NOTE_FEE_PAISE, `Session note fee`, undefined, tx);
+        await enqueueEvent("wallet.transaction", "wallet_transaction", String(walletTx.id), {
+          userId: doc.userId, type: "payment", amount: SESSION_NOTE_FEE_PAISE,
+          description: "Session note fee", newBalance: walletTx.newBalance,
+        }, tx);
+        return storage.createManualSessionNote(expertPrivatePatientId, doctorId, {
+          sessionDate: sessionDate ?? null, sessionTime: sessionTime ?? null,
+          concernTargeted: concernTargeted ?? null, subjectiveAccount: subjectiveAccount ?? null,
+          objectiveAccount: objectiveAccount ?? null, interventionUtilised: interventionUtilised ?? null,
+          homework: homework ?? null, nextAppointmentDate: nextAppointmentDate ?? null,
+          nextAppointmentTime: nextAppointmentTime ?? null,
+        }, tx);
+      });
+      res.status(201).json(note);
+    } catch (error: any) {
+      if ((error.message ?? "").includes("Insufficient wallet balance")) {
+        return res.status(402).json({ error: "Insufficient wallet balance. Please top up your wallet." });
+      }
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.patch("/api/expert/private-patients/:id/session-notes/:noteId", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const noteId = parseInt(req.params.noteId, 10);
+      if (isNaN(noteId)) return res.status(400).json({ error: "Invalid note id" });
+      const allowed = ["sessionDate","sessionTime","concernTargeted","subjectiveAccount","objectiveAccount","interventionUtilised","homework","nextAppointmentDate","nextAppointmentTime"];
+      const data: Record<string, any> = {};
+      for (const key of allowed) { if (key in req.body) data[key] = req.body[key]; }
+      const updated = await storage.updateManualSessionNote(noteId, doctorId, data);
+      res.json(updated);
+    } catch (error: any) {
+      if ((error.message ?? "").includes("not found")) return res.status(404).json({ error: error.message });
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/expert/private-patients/:id/session-notes/:noteId", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const noteId = parseInt(req.params.noteId, 10);
+      if (isNaN(noteId)) return res.status(400).json({ error: "Invalid note id" });
+      await storage.deleteManualSessionNote(noteId, doctorId);
+      res.status(204).send();
+    } catch (error: any) { res.status(500).json({ error: error.message }); }
+  });
+
   app.get("/api/expert/private-patients/:id/prescriptions", expertAuth, async (req: Request, res: Response) => {
     try {
       const doctorId = (req as any).doctorId as number;

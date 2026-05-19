@@ -9,12 +9,12 @@ import {
   userPushTokens, corporateCompanies, corporateWellnessResults,
   portalSsoTokens, portalTools, portalToolPurchases, caseReports, prescriptions, prescriptionNotifications,
   patientDocuments, worksheets, worksheetShares, appointmentNotes, homeworkAssignments, homeworkSubmissions,
-  patientReferrals, dmConversations, dmMessages,
+  patientReferrals, dmConversations, dmMessages, manualSessionNotes,
   formatExpertDisplayCode,
   type User, type InsertUser, type MoodEntry, type JournalEntry,
   type MusicTrack, type Assessment, type AssessmentSubmission, type Doctor, type Appointment,
   type PatientDocument, type Worksheet, type WorksheetShare, type AppointmentNote, type HomeworkAssignment, type HomeworkSubmission,
-  type DmConversation, type DmMessage,
+  type DmConversation, type DmMessage, type ManualSessionNote,
 } from "@shared/schema";
 import { eq, desc, and, gte, lte, lt, sql, count, ilike, or, isNotNull, isNull, inArray, not } from "drizzle-orm";
 import { createHash } from "crypto";
@@ -1313,6 +1313,33 @@ export const storage = {
     }
     const [created] = await db.insert(appointmentNotes).values({ appointmentId, doctorId, ...data }).returning();
     return created;
+  },
+
+  async getManualSessionNotes(expertPrivatePatientId: number, doctorId: number): Promise<ManualSessionNote[]> {
+    return db.select().from(manualSessionNotes)
+      .where(and(eq(manualSessionNotes.expertPrivatePatientId, expertPrivatePatientId), eq(manualSessionNotes.doctorId, doctorId)))
+      .orderBy(desc(manualSessionNotes.createdAt));
+  },
+
+  async createManualSessionNote(expertPrivatePatientId: number, doctorId: number, data: Partial<ManualSessionNote>, tx?: DbOrTx): Promise<ManualSessionNote> {
+    const ctx = tx ?? db;
+    const [created] = await (ctx as typeof db).insert(manualSessionNotes).values({ expertPrivatePatientId, doctorId, ...data }).returning();
+    return created;
+  },
+
+  async updateManualSessionNote(noteId: number, doctorId: number, data: Partial<ManualSessionNote>): Promise<ManualSessionNote> {
+    const clean: any = { ...data, updatedAt: new Date() };
+    delete clean.id; delete clean.doctorId; delete clean.expertPrivatePatientId; delete clean.createdAt;
+    const [updated] = await db.update(manualSessionNotes).set(clean)
+      .where(and(eq(manualSessionNotes.id, noteId), eq(manualSessionNotes.doctorId, doctorId)))
+      .returning();
+    if (!updated) throw new Error("Note not found or forbidden");
+    return updated;
+  },
+
+  async deleteManualSessionNote(noteId: number, doctorId: number): Promise<void> {
+    await db.delete(manualSessionNotes)
+      .where(and(eq(manualSessionNotes.id, noteId), eq(manualSessionNotes.doctorId, doctorId)));
   },
 
   // Appointments needing a 24-hour reminder. We pull anything Pending/Confirmed,
