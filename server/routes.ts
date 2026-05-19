@@ -30,6 +30,7 @@ import {
   deleteObjectChecked,
 } from "./lib/objectStorage";
 import { runBackup, listBackups, getBackupPresignedUrl, BACKUP_RETENTION_DAYS, BACKUP_INTERVAL_HOURS } from "./lib/dbBackup";
+import { previewMigration, runMigration } from "./lib/migrationRunner";
 import { tryCreateMeetLink, buildGoogleOAuthUrl, exchangeGoogleAuthCode, hasGoogleCredentials } from "./lib/googleMeet";
 import {
   notifyWelcome,
@@ -3858,6 +3859,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
       res.status(500).json({ error: msg });
+    }
+  });
+
+  // POST /api/admin/storage/migrate-preview
+  // Scans the DB for rows with local file paths and returns counts per table.
+  // No S3 credentials required and no writes are made — safe to call any time.
+  app.post("/api/admin/storage/migrate-preview", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const result = await previewMigration();
+      res.json(result);
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ error: msg });
+    }
+  });
+
+  // POST /api/admin/storage/migrate-run
+  // Uploads local files to S3 and rewrites DB URLs. Streams progress via
+  // Server-Sent Events so the admin panel can display live updates.
+  // S3 credentials MUST be configured before calling this endpoint.
+  app.post("/api/admin/storage/migrate-run", adminAuth, async (_req: Request, res: Response) => {
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders();
+
+    const send = (data: object) => {
+      res.write(`data: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      await runMigration((progress) => send(progress));
+      send({ type: "done" });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      send({ type: "error", message: msg });
+    } finally {
+      res.end();
     }
   });
 

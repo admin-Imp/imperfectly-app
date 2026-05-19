@@ -2721,6 +2721,18 @@ async function loadStorageHealth() {
         <div id="storage-probe-result" style="margin-top:16px"></div>
       </div>` : ''}
       <hr style="border:none;border-top:1px solid #eee;margin:24px 0">
+      <h3 style="font-size:15px;font-weight:600;margin:0 0 6px">Cloud migration</h3>
+      <p style="font-size:13px;color:#6b6b6b;margin:0 0 16px">
+        Move existing locally-stored files to cloud storage. Use <strong>Preview migration</strong> first to
+        see how many files would be moved per table, then confirm with <strong>Run migration</strong>.
+        The run is safe to repeat — files already pointing to a cloud URL are skipped automatically.
+      </p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn btn-secondary" id="migrate-preview-btn" onclick="runMigratePreview()">Preview migration</button>
+        <button class="btn" id="migrate-run-btn" style="background:#E53935;color:#fff;border:none" onclick="runMigrateRun()">Run migration</button>
+      </div>
+      <div id="migrate-result" style="margin-top:16px"></div>
+      <hr style="border:none;border-top:1px solid #eee;margin:24px 0">
       <h3 style="font-size:15px;font-weight:600;margin:0 0 8px">Orphaned files</h3>
       <p style="font-size:13px;color:#6b6b6b;margin:0 0 16px">
         Scan storage for files that are no longer referenced in the database.
@@ -2882,6 +2894,196 @@ async function runStorageProbe() {
   } finally {
     btn.disabled = false;
     btn.textContent = 'Test connectivity';
+  }
+}
+
+async function runMigratePreview() {
+  const btn = document.getElementById('migrate-preview-btn');
+  const resultEl = document.getElementById('migrate-result');
+  btn.disabled = true;
+  btn.textContent = 'Scanning…';
+  resultEl.innerHTML = '';
+
+  try {
+    const data = await apiFetch(API+'/storage/migrate-preview', { method: 'POST' });
+    if (data === null) {
+      resultEl.innerHTML = `<div style="color:#E53935"><strong>Request failed (session expired).</strong></div>`;
+      return;
+    }
+    if (data.error) {
+      resultEl.innerHTML = `<div style="color:#E53935"><strong>Error:</strong> ${escapeHtml(data.error)}</div>`;
+      return;
+    }
+
+    const total = data.totalToMigrate ?? 0;
+    const missing = data.totalMissingOnDisk ?? 0;
+    const tables = data.tables || [];
+    const cloudOk = data.cloudConfigured;
+
+    const tableRows = tables.map(t => {
+      const warn = t.missingOnDisk > 0 ? `<span style="color:#FF9800;margin-left:6px;font-size:11px">(${t.missingOnDisk} file${t.missingOnDisk !== 1 ? 's' : ''} missing on disk)</span>` : '';
+      const countColor = t.toMigrate > 0 ? '#333' : '#6b6b6b';
+      return `<tr>
+        <td style="padding:7px 10px;font-family:monospace;font-size:12px;color:#444">${escapeHtml(t.label)}</td>
+        <td style="padding:7px 10px;font-size:13px;font-weight:600;color:${countColor};text-align:right">${t.toMigrate.toLocaleString()}${warn}</td>
+      </tr>`;
+    }).join('');
+
+    const cloudWarning = !cloudOk ? `
+      <div style="background:#FFF8E1;border:1px solid #FFB300;border-radius:6px;padding:10px 14px;margin-top:12px;font-size:13px;color:#6b6b6b">
+        <strong style="color:#E65100">Cloud storage not configured.</strong>
+        Set <code>STORAGE_ENDPOINT</code>, <code>STORAGE_BUCKET</code>, <code>STORAGE_KEY</code> and <code>STORAGE_SECRET</code> before running the migration.
+      </div>` : '';
+
+    const summaryColor = total === 0 ? '#43A047' : '#1976D2';
+    const summaryIcon = total === 0 ? '✓' : 'ℹ';
+
+    resultEl.innerHTML = `
+      <div style="background:#F5F5F5;border-radius:8px;padding:14px 16px;margin-bottom:12px">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+          <span style="color:${summaryColor};font-size:18px;line-height:1">${summaryIcon}</span>
+          <strong style="color:${summaryColor};font-size:14px">
+            ${total === 0 ? 'Nothing to migrate — all files already point to cloud URLs.' : `${total.toLocaleString()} file${total !== 1 ? 's' : ''} would be migrated to cloud storage.`}
+          </strong>
+        </div>
+        ${total > 0 ? `
+        <div style="overflow:auto;border:1px solid #e0e0e0;border-radius:6px;background:#fff">
+          <table style="width:100%;border-collapse:collapse">
+            <thead>
+              <tr style="background:#FAFAFA">
+                <th style="padding:7px 10px;font-size:11px;text-align:left;font-weight:600;color:#555;border-bottom:1px solid #e0e0e0">Table / column</th>
+                <th style="padding:7px 10px;font-size:11px;text-align:right;font-weight:600;color:#555;border-bottom:1px solid #e0e0e0">Rows to migrate</th>
+              </tr>
+            </thead>
+            <tbody>${tableRows}</tbody>
+          </table>
+        </div>
+        ${missing > 0 ? `<p style="font-size:12px;color:#FF9800;margin:10px 0 0"><strong>⚠ ${missing} file${missing !== 1 ? 's' : ''} referenced in the DB ${missing !== 1 ? 'are' : 'is'} missing from disk</strong> and will be skipped during the real run.</p>` : ''}
+        ` : ''}
+        ${cloudWarning}
+      </div>`;
+  } catch (e) {
+    resultEl.innerHTML = `<div style="color:#E53935"><strong>Request failed:</strong> ${escapeHtml(String(e))}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Preview migration';
+  }
+}
+
+async function runMigrateRun() {
+  const resultEl = document.getElementById('migrate-result');
+
+  if (!confirm('Run the cloud migration now?\n\nThis will upload local files to the S3 bucket and rewrite database URLs. Files already pointing to a cloud URL are skipped.\n\nMake sure cloud storage (STORAGE_ENDPOINT, STORAGE_BUCKET, STORAGE_KEY, STORAGE_SECRET) is configured before proceeding.')) {
+    return;
+  }
+
+  const runBtn = document.getElementById('migrate-run-btn');
+  const previewBtn = document.getElementById('migrate-preview-btn');
+  runBtn.disabled = true;
+  runBtn.textContent = 'Running…';
+  previewBtn.disabled = true;
+
+  const logLines = [];
+  let summaryData = null;
+
+  resultEl.innerHTML = `
+    <div style="background:#F5F5F5;border-radius:8px;padding:14px 16px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+        <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#1976D2;animation:pulse 1s infinite"></span>
+        <strong style="color:#1976D2">Migration in progress…</strong>
+      </div>
+      <div id="migrate-log" style="font-family:monospace;font-size:12px;color:#444;max-height:280px;overflow-y:auto;background:#fff;border:1px solid #e0e0e0;border-radius:6px;padding:10px;line-height:1.7"></div>
+    </div>`;
+
+  const logEl = document.getElementById('migrate-log');
+
+  function appendLog(line) {
+    logLines.push(line);
+    logEl.innerHTML = logLines.map(l => escapeHtml(l)).join('<br>');
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  try {
+    const token = localStorage.getItem('admin_token');
+    const response = await fetch(API+'/storage/migrate-run', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+    });
+
+    if (!response.ok) {
+      resultEl.innerHTML = `<div style="color:#E53935"><strong>Request failed: HTTP ${response.status}</strong></div>`;
+      return;
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split('\n\n');
+      buffer = parts.pop() || '';
+      for (const part of parts) {
+        const line = part.replace(/^data:\s*/, '').trim();
+        if (!line) continue;
+        try {
+          const event = JSON.parse(line);
+          if (event.type === 'progress' && event.message) {
+            appendLog(event.message);
+          } else if (event.type === 'summary') {
+            summaryData = event;
+          } else if (event.type === 'error') {
+            appendLog('ERROR: ' + (event.message || 'Unknown error'));
+            resultEl.innerHTML += `
+              <div style="background:#FFEBEE;border:1px solid #EF9A9A;border-radius:8px;padding:14px 16px;margin-top:10px;display:flex;align-items:flex-start;gap:10px">
+                <span style="display:inline-block;width:16px;height:16px;border-radius:50%;background:#E53935;color:#fff;text-align:center;line-height:16px;font-size:11px;flex-shrink:0;margin-top:1px">✕</span>
+                <div>
+                  <strong style="color:#B71C1C;font-size:14px">Migration failed</strong>
+                  <p style="margin:6px 0 0;font-size:13px;color:#6b6b6b;font-family:monospace;word-break:break-all">${escapeHtml(event.message || 'Unknown error')}</p>
+                </div>
+              </div>`;
+          }
+        } catch {}
+      }
+    }
+
+    if (summaryData) {
+      const { migrated = 0, skipped = 0, failed = 0, remaining = 0 } = summaryData;
+      const hasErrors = failed > 0 || remaining > 0;
+      const color = hasErrors ? '#E65100' : '#43A047';
+      resultEl.innerHTML += `
+        <div style="background:${hasErrors ? '#FFF8E1' : '#E8F5E9'};border:1px solid ${hasErrors ? '#FFB300' : '#A5D6A7'};border-radius:8px;padding:14px 16px;margin-top:10px">
+          <strong style="color:${color};font-size:14px">Migration complete</strong>
+          <div style="display:flex;gap:20px;margin-top:10px;flex-wrap:wrap">
+            <div style="text-align:center">
+              <div style="font-size:22px;font-weight:700;color:#333">${migrated.toLocaleString()}</div>
+              <div style="font-size:11px;color:#6b6b6b">migrated</div>
+            </div>
+            <div style="text-align:center">
+              <div style="font-size:22px;font-weight:700;color:#888">${skipped.toLocaleString()}</div>
+              <div style="font-size:11px;color:#6b6b6b">skipped (missing on disk)</div>
+            </div>
+            <div style="text-align:center">
+              <div style="font-size:22px;font-weight:700;color:${failed > 0 ? '#E53935' : '#333'}">${failed.toLocaleString()}</div>
+              <div style="font-size:11px;color:#6b6b6b">failed</div>
+            </div>
+            <div style="text-align:center">
+              <div style="font-size:22px;font-weight:700;color:${remaining > 0 ? '#E65100' : '#43A047'}">${remaining.toLocaleString()}</div>
+              <div style="font-size:11px;color:#6b6b6b">local refs remaining</div>
+            </div>
+          </div>
+          ${remaining === 0 && failed === 0 ? '<p style="font-size:13px;color:#43A047;margin:10px 0 0">✓ All files successfully migrated to cloud storage.</p>' : ''}
+          ${remaining > 0 ? `<p style="font-size:13px;color:#E65100;margin:10px 0 0">⚠ ${remaining} DB row(s) still reference local paths. Check the log above for details.</p>` : ''}
+        </div>`;
+    }
+  } catch (e) {
+    resultEl.innerHTML = `<div style="color:#E53935"><strong>Request failed:</strong> ${escapeHtml(String(e))}</div>`;
+  } finally {
+    runBtn.disabled = false;
+    runBtn.textContent = 'Run migration';
+    previewBtn.disabled = false;
   }
 }
 
