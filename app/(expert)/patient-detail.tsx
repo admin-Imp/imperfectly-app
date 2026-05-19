@@ -1833,17 +1833,19 @@ export default function PatientDetail() {
         <View style={{ height: 12 }} />
       </ScrollView>
 
-      {/* ── Bottom action bar ── */}
-      <View style={[s.actionBar, { paddingBottom: insets.bottom + 8 }]}>
-        <TouchableOpacity
-          style={s.actionBarBookBtn}
-          onPress={() => setBookVisible(true)}
-          activeOpacity={0.85}
-        >
-          <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
-          <Text style={s.actionBarBookText}>Book Appt</Text>
-        </TouchableOpacity>
-      </View>
+      {/* ── Bottom action bar — only on Appointments tab ── */}
+      {activeTab === "Appointments" && (
+        <View style={[s.actionBar, { paddingBottom: insets.bottom + 8 }]}>
+          <TouchableOpacity
+            style={s.actionBarBookBtn}
+            onPress={() => setBookVisible(true)}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
+            <Text style={s.actionBarBookText}>Book Appt</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       <EditModal visible={editVisible} patient={patient} onClose={() => setEditVisible(false)} onSaved={() => setEditVisible(false)} />
       <BookingModal visible={bookVisible} patientId={patient.id} patientName={patient.name} onClose={() => setBookVisible(false)} onBooked={() => setBookVisible(false)} />
