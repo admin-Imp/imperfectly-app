@@ -3591,6 +3591,45 @@ export const storage = {
     return results;
   },
 
+  async markAllPatientMessagesRead(patientUserId: string): Promise<void> {
+    const convs = await db
+      .select({ id: dmConversations.id })
+      .from(dmConversations)
+      .where(eq(dmConversations.patientUserId, patientUserId));
+    if (convs.length === 0) return;
+    const ids = convs.map(c => c.id);
+    await db
+      .update(dmMessages)
+      .set({ readAt: new Date() })
+      .where(
+        and(
+          inArray(dmMessages.conversationId, ids),
+          eq(dmMessages.senderRole, "expert"),
+          isNull(dmMessages.readAt)
+        )
+      );
+  },
+
+  async getPatientTotalUnreadCount(patientUserId: string): Promise<number> {
+    const convs = await db
+      .select({ id: dmConversations.id })
+      .from(dmConversations)
+      .where(eq(dmConversations.patientUserId, patientUserId));
+    if (convs.length === 0) return 0;
+    const ids = convs.map(c => c.id);
+    const [row] = await db
+      .select({ cnt: count() })
+      .from(dmMessages)
+      .where(
+        and(
+          inArray(dmMessages.conversationId, ids),
+          eq(dmMessages.senderRole, "expert"),
+          isNull(dmMessages.readAt)
+        )
+      );
+    return Number(row?.cnt ?? 0);
+  },
+
   async getTotalExpertUnreadCount(doctorId: number): Promise<number> {
     const convs = await db
       .select({ id: dmConversations.id })

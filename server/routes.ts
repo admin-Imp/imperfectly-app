@@ -7975,6 +7975,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
+  // Patient: get total unread message count (from experts)
+  app.get("/api/dm/unread", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      res.json({ unread: await storage.getPatientTotalUnreadCount(userId) });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Patient: mark all expert messages as read across all conversations
+  app.post("/api/dm/read-all", userAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).userId as string;
+      await storage.markAllPatientMessagesRead(userId);
+      res.json({ ok: true });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
   // ── GET /api/dm/conversations/:id/messages — fetch history ────────────────
   app.get("/api/dm/conversations/:id/messages", eitherAuth, async (req: Request, res: Response) => {
     try {

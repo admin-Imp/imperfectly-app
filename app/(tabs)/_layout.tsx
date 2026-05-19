@@ -4,8 +4,16 @@ import { Tabs, Redirect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
+import { useQuery } from "@tanstack/react-query";
 export default function TabLayout() {
   const { user, role, loading } = useAuth();
+
+  const { data: unreadData } = useQuery<{ unread: number }>({
+    queryKey: ["/api/dm/unread"],
+    enabled: !!user && role !== "expert",
+    refetchInterval: 30_000,
+  });
+  const unreadCount = unreadData?.unread ?? 0;
 
   if (loading) return null;
   if (role === "expert") return <Redirect href={"/(expert)" as any} />;
@@ -124,6 +132,8 @@ export default function TabLayout() {
         name="messages"
         options={{
           title: "Messages",
+          tabBarBadge: unreadCount > 0 ? (unreadCount > 99 ? "99+" : unreadCount) : undefined,
+          tabBarBadgeStyle: { backgroundColor: Colors.primary, fontSize: 10 },
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="chatbubbles-outline" size={size} color={color} />
           ),

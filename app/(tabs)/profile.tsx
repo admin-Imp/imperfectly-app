@@ -80,6 +80,13 @@ export default function ProfileScreen() {
     enabled: !!user,
   });
 
+  const { data: unreadData } = useQuery<{ unread: number }>({
+    queryKey: ["/api/dm/unread"],
+    enabled: !!user,
+    refetchInterval: 30_000,
+  });
+  const unreadCount = unreadData?.unread ?? 0;
+
   const { data: walletData, isError: walletError, error: walletErrorObj, refetch: refetchWallet } = useQuery<{ balance: number }>({
     queryKey: ["/api/wallet", user?.id],
     queryFn: async ({ signal }) => {
@@ -236,7 +243,10 @@ export default function ProfileScreen() {
 
         <TouchableOpacity
           style={styles.walletCard}
-          onPress={() => router.push("/(tabs)/messages")}
+          onPress={() => {
+            queryClient.invalidateQueries({ queryKey: ["/api/dm/unread"] });
+            router.push("/(tabs)/messages");
+          }}
           activeOpacity={0.85}
         >
           <View style={styles.walletCardLeft}>
@@ -249,6 +259,11 @@ export default function ProfileScreen() {
             </View>
           </View>
           <View style={styles.walletCardRight}>
+            {unreadCount > 0 && (
+              <View style={styles.unreadBadge}>
+                <Text style={styles.unreadBadgeText}>{unreadCount > 99 ? "99+" : unreadCount}</Text>
+              </View>
+            )}
             <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
           </View>
         </TouchableOpacity>
@@ -586,6 +601,8 @@ const styles = StyleSheet.create({
   walletLabel:         { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   walletBalance:       { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginTop: 2 },
   walletCardRight:     { flexDirection: "row", alignItems: "center", gap: 4 },
+  unreadBadge:         { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 },
+  unreadBadgeText:     { fontSize: 11, fontFamily: "Inter_700Bold", color: "#fff" },
   walletTopUpText:     { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
 
   miniBtn:          { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1.5, borderColor: Colors.primary + "40", backgroundColor: Colors.primary + "08", alignSelf: "flex-start" },

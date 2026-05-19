@@ -6,6 +6,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatDistanceToNow } from "date-fns";
 import Colors from "@/constants/colors";
@@ -42,6 +43,19 @@ export default function PatientMessagesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [pickerVisible, setPickerVisible] = useState(false);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      apiRequest("POST", "/api/dm/read-all")
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: ["/api/dm/unread"] });
+          queryClient.invalidateQueries({ queryKey: ["/api/dm/conversations"] });
+        })
+        .catch(() => {
+          queryClient.invalidateQueries({ queryKey: ["/api/dm/unread"] });
+        });
+    }, [])
+  );
 
   const { data: conversations = [], isLoading, refetch } = useQuery<ConvItem[]>({
     queryKey: ["/api/dm/conversations"],

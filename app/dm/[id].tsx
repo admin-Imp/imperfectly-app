@@ -91,6 +91,7 @@ export default function DmChatScreen() {
         socket.emit("mark_read", convId);
         queryClient.invalidateQueries({ queryKey: ["/api/dm/conversations"] });
         queryClient.invalidateQueries({ queryKey: ["/api/expert/dm/conversations"] });
+        queryClient.invalidateQueries({ queryKey: ["/api/dm/unread"] });
       }
     });
     socket.on("messages_read", () => {
