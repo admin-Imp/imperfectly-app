@@ -7949,6 +7949,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
+  // ── POST /api/expert/dm/conversations — expert-initiated conversation ────────
+  // Body: { patientUserId: string }
+  // Creates (or retrieves) a DM conversation between the expert and a patient they
+  // have a relationship with.  Mirrors the expert branch of the generic
+  // /api/dm/conversations/start endpoint but uses dedicated expertAuth so the
+  // expert token is accepted unambiguously.
+  app.post("/api/expert/dm/conversations", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { patientUserId } = req.body || {};
+      if (!patientUserId) return res.status(400).json({ error: "patientUserId required" });
+      const hasRel = await expertHasPatientRelationship(doctorId, String(patientUserId));
+      if (!hasRel) return res.status(403).json({ error: "You can only message patients you have a connection with." });
+      const conv = await storage.getOrCreateDmConversation(String(patientUserId), doctorId);
+      return res.json(conv);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
   // Expert: get unread count badge
   app.get("/api/expert/dm/unread", expertAuth, async (req: Request, res: Response) => {
     try {

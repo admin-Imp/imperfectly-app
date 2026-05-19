@@ -799,6 +799,7 @@ export default function PatientDetail() {
   const [activeTab, setActiveTab] = useState<Tab>("Personal Details");
   const [editVisible, setEditVisible] = useState(false);
   const [bookVisible, setBookVisible] = useState(false);
+  const [messageSending, setMessageSending] = useState(false);
   const [rescheduleAppt, setRescheduleAppt] = useState<Appointment | null>(null);
   const [notesAppt, setNotesAppt] = useState<Appointment | null>(null);
   const [notesMode, setNotesMode] = useState<ApptNoteMode>("complete");
@@ -1821,8 +1822,53 @@ export default function PatientDetail() {
           <ExpertPackageTab patient={patient} />
         )}
 
-        <View style={{ height: 48 }} />
+        <View style={{ height: 12 }} />
       </ScrollView>
+
+      {/* ── Bottom action bar ── */}
+      {patient?.linkedUserId ? (
+        <View style={[s.actionBar, { paddingBottom: insets.bottom + 8 }]}>
+          <TouchableOpacity
+            style={s.actionBarBookBtn}
+            onPress={() => setBookVisible(true)}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
+            <Text style={s.actionBarBookText}>Book Appt</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[s.actionBarMsgBtn, messageSending && { opacity: 0.6 }]}
+            disabled={messageSending}
+            onPress={async () => {
+              setMessageSending(true);
+              try {
+                const res = await apiRequest("POST", "/api/expert/dm/conversations", { patientUserId: patient.linkedUserId });
+                if (!res.ok) {
+                  const b = await res.json().catch(() => ({} as { error?: string })) as { error?: string };
+                  Alert.alert("Error", b.error || "Cannot open chat");
+                  return;
+                }
+                const conv = await res.json() as { id: number };
+                router.push({ pathname: "/dm/[id]", params: { id: String(conv.id), name: patient.name } });
+              } catch (e: unknown) {
+                Alert.alert("Error", e instanceof Error ? e.message : "Something went wrong");
+              } finally {
+                setMessageSending(false);
+              }
+            }}
+            activeOpacity={0.85}
+          >
+            {messageSending ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <>
+                <Ionicons name="chatbubble-ellipses-outline" size={16} color="#fff" />
+                <Text style={s.actionBarMsgText}>Message</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       <EditModal visible={editVisible} patient={patient} onClose={() => setEditVisible(false)} onSaved={() => setEditVisible(false)} />
       <BookingModal visible={bookVisible} patientId={patient.id} patientName={patient.name} onClose={() => setBookVisible(false)} onBooked={() => setBookVisible(false)} />
@@ -5922,6 +5968,23 @@ const s = StyleSheet.create({
   apptActionDoneText: { color: "#2E7D32", fontSize: 12, fontFamily: "Inter_600SemiBold" },
   apptActionCancel: { backgroundColor: "#fff", borderColor: "#C62828" },
   apptActionCancelText: { color: "#C62828", fontSize: 12, fontFamily: "Inter_600SemiBold" },
+
+  // Bottom action bar (linked patients only)
+  actionBar: {
+    flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingTop: 10,
+    backgroundColor: "#fff", borderTopWidth: 1, borderTopColor: Colors.borderLight,
+  },
+  actionBarBookBtn: {
+    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center",
+    gap: 6, paddingVertical: 12, borderRadius: 12,
+    borderWidth: 1.5, borderColor: Colors.primary,
+  },
+  actionBarBookText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  actionBarMsgBtn: {
+    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center",
+    gap: 6, paddingVertical: 12, borderRadius: 12, backgroundColor: Colors.primary,
+  },
+  actionBarMsgText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
   emptyCard: {
     backgroundColor: "#fff", borderRadius: 16, padding: 36,
