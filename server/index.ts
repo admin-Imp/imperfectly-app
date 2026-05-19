@@ -12,6 +12,7 @@ import { sql } from "drizzle-orm";
 import * as fs from "fs";
 import * as path from "path";
 import { uploadPrivateFile, uploadPublicSubdirFile, isCloudEnabled } from "./lib/objectStorage";
+import { scheduleAutoMigrationIfNeeded } from "./lib/autoMigrateToCloud";
 import { storage } from "./storage";
 import { createHmac } from "crypto";
 import { setDmIo } from "./dm-emitter";
@@ -1067,6 +1068,12 @@ function setupErrorHandler(app: express.Application) {
           "Run `npx tsx scripts/migrate-to-cloud.ts` after enabling to migrate existing files.",
         );
       }
+
+      // When cloud storage is newly enabled, automatically migrate any remaining
+      // local-path file references to the bucket in the background.  Migration
+      // runs only once (tracked by the `cloud_migration_complete` system_settings
+      // key) and never blocks server startup.
+      scheduleAutoMigrationIfNeeded();
 
       // In production the app MUST refuse to start when PORTAL_SYNC_SECRET is
       // absent (unless the operator explicitly opts out with PORTAL_SYNC_ENABLED=false).
