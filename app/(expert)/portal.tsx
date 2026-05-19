@@ -2,11 +2,12 @@ import React, { useCallback, useState, useMemo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   ActivityIndicator, Alert, Platform, Modal, TextInput,
-  FlatList, KeyboardAvoidingView,
+  FlatList, KeyboardAvoidingView, Image,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system";
+import { WebView } from "react-native-webview";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getApiUrl, apiRequest } from "@/lib/query-client";
@@ -18,6 +19,7 @@ type WorksheetItem = {
   description: string;
   fileName: string;
   fileType: string;
+  fileUrl: string;
   createdAt: string;
 };
 
@@ -61,6 +63,9 @@ export default function ToolsScreen() {
   const { data: patients = [] } = useQuery<PrivatePatient[]>({
     queryKey: ["/api/expert/private-patients"],
   });
+
+  // Viewer state
+  const [viewingWs, setViewingWs] = useState<WorksheetItem | null>(null);
 
   // Share modal state
   const [shareWs, setShareWs] = useState<WorksheetItem | null>(null);
@@ -112,30 +117,8 @@ export default function ToolsScreen() {
     }
   }, [shareWs, selected, qc]);
 
-  const handleView = useCallback(async (ws: WorksheetItem) => {
-    try {
-      const url = new URL(`/api/worksheets/${ws.id}/download`, getApiUrl()).toString();
-      if (Platform.OS === "web") {
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = ws.fileName;
-        a.target = "_blank";
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        return;
-      }
-      const ext = ws.fileName.split(".").pop() ?? "pdf";
-      const localPath = `${FileSystem.cacheDirectory}worksheet_${ws.id}.${ext}`;
-      const { uri } = await FileSystem.downloadAsync(url, localPath);
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri, { mimeType: ws.fileType, UTI: ws.fileType });
-      } else {
-        Alert.alert("File saved", `Saved to: ${uri}`);
-      }
-    } catch {
-      Alert.alert("Error", "Could not open the worksheet. Please try again.");
-    }
+  const handleView = useCallback((ws: WorksheetItem) => {
+    setViewingWs(ws);
   }, []);
 
   return (
@@ -213,6 +196,72 @@ export default function ToolsScreen() {
           </View>
         )}
       </ScrollView>
+
+      {/* ── Inline document viewer ── */}
+      <Modal
+        visible={!!viewingWs}
+        animationType="slide"
+        presentationStyle="fullScreen"
+        onRequestClose={() => setViewingWs(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: "#111" }}>
+          {/* Header */}
+          <View style={[styles.viewerHeader, { paddingTop: insets.top || 20 }]}>
+            <TouchableOpacity
+              style={styles.viewerBack}
+              onPress={() => setViewingWs(null)}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Ionicons name="arrow-back" size={22} color="#fff" />
+            </TouchableOpacity>
+            <Text style={styles.viewerTitle} numberOfLines={1}>
+              {viewingWs?.title ?? "Document"}
+            </Text>
+            <View style={{ width: 40 }} />
+          </View>
+
+          {/* Content */}
+          {viewingWs && (() => {
+            const url = viewingWs.fileUrl;
+            const isImage = viewingWs.fileType.startsWith("image/");
+
+            if (isImage) {
+              return (
+                <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+                  <Image
+                    source={{ uri: url }}
+                    style={{ width: "100%", height: "100%" }}
+                    resizeMode="contain"
+                  />
+                </View>
+              );
+            }
+
+            if (Platform.OS === "web") {
+              return (
+                <iframe
+                  src={url}
+                  style={{ flex: 1, border: "none", width: "100%", height: "100%", backgroundColor: "#fff" }}
+                  title={viewingWs.title}
+                />
+              );
+            }
+
+            return (
+              <WebView
+                source={{ uri: url }}
+                style={{ flex: 1 }}
+                startInLoadingState
+                renderLoading={() => (
+                  <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#fff" }}>
+                    <ActivityIndicator color={Colors.primary} size="large" />
+                  </View>
+                )}
+              />
+            );
+          })()}
+        </View>
+      </Modal>
 
       {/* Share modal */}
       <Modal
@@ -475,5 +524,22 @@ const styles = StyleSheet.create({
   successDoneBtn: {
     alignSelf: "stretch", alignItems: "center", justifyContent: "center",
     paddingVertical: 14, borderRadius: 12, backgroundColor: Colors.primary, marginTop: 8,
+  },
+
+  // Viewer
+  viewerHeader: {
+    flexDirection: "row", alignItems: "center",
+    paddingHorizontal: 12, paddingBottom: 12,
+    backgroundColor: "#1a1a1a",
+  },
+  viewerBack: {
+    width: 40, height: 40, borderRadius: 20,
+    alignItems: "center", justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.12)",
+  },
+  viewerTitle: {
+    flex: 1, textAlign: "center",
+    fontSize: 16, fontFamily: "Inter_600SemiBold", color: "#fff",
+    marginHorizontal: 8,
   },
 });
