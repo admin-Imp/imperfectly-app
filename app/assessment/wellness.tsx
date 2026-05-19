@@ -309,6 +309,11 @@ export default function WellnessAssessmentScreen() {
         emailMutation.mutate(r);
       }
     },
+    onError: (e: unknown) => {
+      const err = e as { message?: string } | null;
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (err?.message || "Could not save your results. Please try again.");
+      Alert.alert("Error", msg);
+    },
   });
 
   const handleBeginCategory = useCallback(() => {
