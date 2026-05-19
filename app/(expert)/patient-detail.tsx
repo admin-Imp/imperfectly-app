@@ -1011,13 +1011,13 @@ export default function PatientDetail() {
 
   const patientAppts = allAppts.filter(a => {
     if (!patient) return false;
-    // Primary match: linked user account
-    if (patient.linkedUserId && a.userId) return a.userId === patient.linkedUserId;
-    // Fallback 1: userName/patientName field matches
+    // Match 1: appointment belongs to patient's linked user account
+    if (patient.linkedUserId && a.userId && a.userId === patient.linkedUserId) return true;
+    // Match 2: userName/patientName field matches patient name
     const nameMatch = (a.userName ?? a.patientName ?? "").toLowerCase() === patient.name.toLowerCase();
     if (nameMatch) return true;
-    // Fallback 2: notes contain "[For: <patient name>]" — used when the expert
-    // books for a private patient who has no linked user account yet
+    // Match 3: notes contain "[For: <patient name>]" — expert-booked appointments
+    // are stored under the doctor's userId but tagged with the patient name in notes
     const forPrefix = `[for: ${patient.name.toLowerCase()}]`;
     const notesLower = (a.notes ?? "").toLowerCase();
     return notesLower.startsWith(forPrefix) || notesLower.includes(forPrefix);
