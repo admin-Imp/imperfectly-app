@@ -4040,6 +4040,10 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
           <Text style={rx.addBtnText}>Add New</Text>
         </TouchableOpacity>
       </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 2, paddingBottom: 10, marginTop: -4 }}>
+        <Ionicons name="wallet-outline" size={13} color="#888" />
+        <Text style={{ fontSize: 12, color: "#888", fontFamily: "Inter_400Regular" }}>₹10 is charged per new prescription</Text>
+      </View>
 
       {isLoading ? (
         <ActivityIndicator color={Colors.primary} style={{ marginTop: 32 }} />
