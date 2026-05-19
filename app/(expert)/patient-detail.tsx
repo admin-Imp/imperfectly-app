@@ -4109,12 +4109,7 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
                       : <Ionicons name="download-outline" size={13} color={Colors.primary} />}
                     <Text style={rx.rxFooterBtnText}>{generatingPdfId === item.id ? "Generating…" : "Download"}</Text>
                   </TouchableOpacity>
-                  {item.status === "approved" ? (
-                    <View style={rx.rxFooterApproved}>
-                      <Ionicons name="checkmark-circle" size={13} color="#2E7D32" />
-                      <Text style={rx.rxFooterApprovedText}>Approved</Text>
-                    </View>
-                  ) : (
+                  {item.status !== "approved" && (
                     <TouchableOpacity
                       style={rx.rxFooterApproveBtn}
                       onPress={(e) => { e.stopPropagation(); handleApprove(item); }}
