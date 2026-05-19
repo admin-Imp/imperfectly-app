@@ -37,17 +37,27 @@ import Animated, {
 type ZoomState = { scale: number; translateX: number; translateY: number };
 const zoomCache = new Map<string, ZoomState>();
 
+type PdfState = { page: number; scale: number };
+const pdfCache = new Map<string, PdfState>();
+
+type PdfWebState = { scrollY: number };
+const pdfWebCache = new Map<string, PdfWebState>();
+
 let _listenersRegistered = false;
 if (!_listenersRegistered) {
   _listenersRegistered = true;
   AppState.addEventListener("change", (state: AppStateStatus) => {
     if (state === "background" || state === "inactive") {
       zoomCache.clear();
+      pdfCache.clear();
+      pdfWebCache.clear();
     }
   });
   if (Platform.OS === "ios") {
     AppState.addEventListener("memoryWarning" as AppStateStatus, () => {
       zoomCache.clear();
+      pdfCache.clear();
+      pdfWebCache.clear();
     });
   }
 }
@@ -81,19 +91,26 @@ function isPdf(fileType: string) {
 function ZoomablePdf({ uri }: { uri: string }) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
-  const [currentPage, setCurrentPage] = React.useState(1);
+  const cachedPdf = pdfCache.get(uri);
+  const [currentPage, setCurrentPage] = React.useState(cachedPdf?.page ?? 1);
   const [totalPages, setTotalPages] = React.useState(0);
-  const [targetPage, setTargetPage] = React.useState(1);
+  const [targetPage, setTargetPage] = React.useState(cachedPdf?.page ?? 1);
+  const [scale, setScale] = React.useState(cachedPdf?.scale ?? 1);
   const [jumpVisible, setJumpVisible] = React.useState(false);
   const [inputValue, setInputValue] = React.useState("");
   const [inputError, setInputError] = React.useState<string | null>(null);
   const inputRef = useRef<TextInput>(null);
 
+  const uriRef = useRef(uri);
+  uriRef.current = uri;
+
   useEffect(() => {
+    const cached = pdfCache.get(uri);
     setLoading(true);
     setError(null);
-    setCurrentPage(1);
-    setTargetPage(1);
+    setCurrentPage(cached?.page ?? 1);
+    setTargetPage(cached?.page ?? 1);
+    setScale(cached?.scale ?? 1);
     setTotalPages(0);
   }, [uri]);
 
@@ -135,12 +152,24 @@ function ZoomablePdf({ uri }: { uri: string }) {
           trustAllCerts={false}
           enablePaging={false}
           page={targetPage}
+          scale={scale}
           onLoadComplete={(numberOfPages) => {
             setLoading(false);
             setTotalPages(numberOfPages);
           }}
           onPageChanged={(page) => {
             setCurrentPage(page);
+            pdfCache.set(uriRef.current, {
+              page,
+              scale: pdfCache.get(uriRef.current)?.scale ?? 1,
+            });
+          }}
+          onScaleChanged={(s) => {
+            setScale(s);
+            pdfCache.set(uriRef.current, {
+              page: pdfCache.get(uriRef.current)?.page ?? 1,
+              scale: s,
+            });
           }}
           onError={(err) => {
             setLoading(false);
@@ -323,6 +352,8 @@ function ZoomableImage({ uri, onLoadEnd }: { uri: string; onLoadEnd: () => void 
 function PdfWebViewer({ uri }: { uri: string }) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const uriRef = useRef(uri);
+  uriRef.current = uri;
 
   useEffect(() => {
     setLoading(true);
@@ -330,6 +361,7 @@ function PdfWebViewer({ uri }: { uri: string }) {
   }, [uri]);
 
   const encodedUri = encodeURIComponent(uri);
+  const savedScrollY = pdfWebCache.get(uri)?.scrollY ?? 0;
 
   const html = `<!DOCTYPE html>
 <html>
@@ -365,6 +397,15 @@ function PdfWebViewer({ uri }: { uri: string }) {
 <script>
 (async function(){
   const url = decodeURIComponent("${encodedUri}");
+  const savedScrollY = ${savedScrollY};
+  let scrollTimer = null;
+  function onScroll() {
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(function() {
+      window.ReactNativeWebView && window.ReactNativeWebView.postMessage("scroll:" + Math.round(window.scrollY));
+    }, 200);
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
   try {
     pdfjsLib.GlobalWorkerOptions.workerSrc =
       "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
@@ -388,6 +429,9 @@ function PdfWebViewer({ uri }: { uri: string }) {
       await page.render({ canvasContext: ctx, viewport }).promise;
     }
     document.getElementById("loading").style.display = "none";
+    if (savedScrollY > 0) {
+      requestAnimationFrame(function() { window.scrollTo(0, savedScrollY); });
+    }
     window.ReactNativeWebView && window.ReactNativeWebView.postMessage("loaded");
   } catch(e) {
     document.getElementById("loading").style.display = "none";
@@ -405,6 +449,11 @@ function PdfWebViewer({ uri }: { uri: string }) {
     if (data === "loaded") {
       setLoading(false);
       setError(null);
+    } else if (data.startsWith("scroll:")) {
+      const scrollY = parseInt(data.slice(7), 10);
+      if (!isNaN(scrollY)) {
+        pdfWebCache.set(uriRef.current, { scrollY });
+      }
     } else if (data.startsWith("error:")) {
       setLoading(false);
       setError(data.slice(6) || "Could not load PDF");
