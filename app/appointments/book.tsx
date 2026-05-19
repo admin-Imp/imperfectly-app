@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  TextInput, Alert, Platform, Linking, ActivityIndicator, Switch,
+  TextInput, Alert, Platform, Linking, ActivityIndicator, Switch, Modal,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, router } from "expo-router";
@@ -987,6 +987,24 @@ export default function BookAppointmentScreen() {
         )}
       </View>
 
+      <Modal
+        visible={bookMutation.isPending || bookAndPayMutation.isPending || rzpLoading}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => {}}
+      >
+        <View style={styles.loadingOverlay}>
+          <View style={styles.loadingCard}>
+            <ActivityIndicator size="large" color={Colors.primary} />
+            <Text style={styles.loadingTitle}>
+              {bookMutation.isPending ? "Booking…" : "Processing Payment…"}
+            </Text>
+            <Text style={styles.loadingSubtitle}>Please wait, do not close the app</Text>
+          </View>
+        </View>
+      </Modal>
+
     </View>
   );
 }
@@ -1115,6 +1133,11 @@ const styles = StyleSheet.create({
   payModalSub:          { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 16 },
   payModalCancel:       { alignItems: "center", paddingVertical: 14, marginTop: 4 },
   payModalCancelText:   { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
+
+  loadingOverlay:     { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" },
+  loadingCard:        { backgroundColor: "#fff", borderRadius: 20, padding: 32, alignItems: "center", gap: 14, width: 240 },
+  loadingTitle:       { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, textAlign: "center" },
+  loadingSubtitle:    { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 18 },
 
   footer:             { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: "#fff", paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#F0EBE8" },
   confirmBtns:        { gap: 8 },

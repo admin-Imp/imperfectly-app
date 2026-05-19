@@ -155,10 +155,10 @@ export default function WalletScreen() {
       if (isTimeout) {
         if (Platform.OS === "web") {
           const retry = window.confirm(msg + "\n\nTap OK to retry.");
-          if (retry) createOrderMutation.mutate(amountRs);
+          if (retry) { setPaymentStep("processing"); createOrderMutation.mutate(amountRs); }
         } else {
           Alert.alert("Request Timed Out", msg, [
-            { text: "Retry", onPress: () => createOrderMutation.mutate(amountRs) },
+            { text: "Retry", onPress: () => { setPaymentStep("processing"); createOrderMutation.mutate(amountRs); } },
             { text: "Cancel", style: "cancel" },
           ]);
         }
@@ -197,10 +197,10 @@ export default function WalletScreen() {
       if (isTimeout) {
         if (Platform.OS === "web") {
           const retry = window.confirm(msg + "\n\nTap OK to retry.");
-          if (retry) verifyMutation.mutate(variables);
+          if (retry) { setPaymentStep("processing"); verifyMutation.mutate(variables); }
         } else {
           Alert.alert("Request Timed Out", msg, [
-            { text: "Retry", onPress: () => verifyMutation.mutate(variables) },
+            { text: "Retry", onPress: () => { setPaymentStep("processing"); verifyMutation.mutate(variables); } },
             { text: "Cancel", style: "cancel" },
           ]);
         }
@@ -535,11 +535,26 @@ export default function WalletScreen() {
         visible={showAddMoney}
         transparent
         animationType="slide"
-        onRequestClose={() => { if (paymentStep === "select" || paymentStep === "checkout") closeModal(); }}
+        onRequestClose={() => {
+          if (!createOrderMutation.isPending && !verifyMutation.isPending &&
+              (paymentStep === "select" || paymentStep === "checkout")) {
+            closeModal();
+          }
+        }}
       >
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalSheet}>
+
+              {(createOrderMutation.isPending || verifyMutation.isPending) && (
+                <View style={styles.walletLoadingOverlay}>
+                  <ActivityIndicator size="large" color={Colors.primary} />
+                  <Text style={styles.statusTitle}>
+                    {createOrderMutation.isPending ? "Creating order…" : "Processing Payment…"}
+                  </Text>
+                  <Text style={styles.statusSub}>Please wait, do not close</Text>
+                </View>
+              )}
 
               {paymentStep === "select" && (
                 <>
@@ -776,7 +791,8 @@ const styles = StyleSheet.create({
   emptySubText:     { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center" },
 
   modalOverlay:     { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
-  modalSheet:       { backgroundColor: "#fff", borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24, paddingBottom: 40, minHeight: 340 },
+  modalSheet:       { backgroundColor: "#fff", borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24, paddingBottom: 40, minHeight: 340, overflow: "hidden" },
+  walletLoadingOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", gap: 14, borderTopLeftRadius: 28, borderTopRightRadius: 28, zIndex: 99 },
   modalHandle:      { width: 40, height: 4, backgroundColor: "#E0DAD6", borderRadius: 2, alignSelf: "center", marginBottom: 20 },
   modalTitle:       { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 4 },
   modalSub:         { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 20 },
