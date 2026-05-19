@@ -710,25 +710,27 @@ export default function ExpertCard({ expert }: { expert: any }) {
                    re-validates and re-applies the percentage and cap. */}
               {feePaise > 0 && (
                 <View style={s.couponBox}>
-                  <View style={s.couponInputRow}>
-                    <Ionicons name="pricetag-outline" size={14} color={Colors.textSecondary} />
-                    <TextInput
-                      style={s.couponInput}
-                      placeholder="Coupon code"
-                      placeholderTextColor={Colors.textSecondary}
-                      autoCapitalize="characters"
-                      autoCorrect={false}
-                      value={couponCode}
-                      onChangeText={(t) => {
-                        setCouponCode(t);
-                        // Any keystroke invalidates a previously-validated
-                        // result so users can't apply CODE-A then edit it
-                        // to CODE-B and keep the first discount.
-                        if (couponResult) setCouponResult(null);
-                      }}
-                      editable={!validatingCoupon}
-                      testID={`coupon-input-${expert.id}`}
-                    />
+                  <View style={s.couponRow}>
+                    <View style={s.couponInputRow}>
+                      <Ionicons name="pricetag-outline" size={14} color={Colors.textSecondary} />
+                      <TextInput
+                        style={s.couponInput}
+                        placeholder="Coupon code"
+                        placeholderTextColor={Colors.textSecondary}
+                        autoCapitalize="characters"
+                        autoCorrect={false}
+                        value={couponCode}
+                        onChangeText={(t) => {
+                          setCouponCode(t);
+                          // Any keystroke invalidates a previously-validated
+                          // result so users can't apply CODE-A then edit it
+                          // to CODE-B and keep the first discount.
+                          if (couponResult) setCouponResult(null);
+                        }}
+                        editable={!validatingCoupon}
+                        testID={`coupon-input-${expert.id}`}
+                      />
+                    </View>
                     {couponResult?.valid ? (
                       <TouchableOpacity
                         onPress={() => { setCouponCode(""); setCouponResult(null); }}
@@ -1072,15 +1074,16 @@ const s = StyleSheet.create({
   payBtnText: { fontSize: 12, fontFamily: "Inter_700Bold", color: "#fff" },
   payHint: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", marginTop: 8 },
   couponBox: { marginTop: 8, marginBottom: 4 },
+  couponRow: { flexDirection: "row", alignItems: "center" },
   couponInputRow: {
-    flexDirection: "row", alignItems: "center",
+    flex: 1, flexDirection: "row", alignItems: "center",
     backgroundColor: "#fff", borderWidth: 1, borderColor: "#E0E0E0",
     borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4,
-    overflow: "hidden",
+    marginRight: 8,
   },
   couponInput: {
     flex: 1, fontSize: 12, fontFamily: "Inter_500Medium",
-    color: Colors.textPrimary, paddingVertical: 6, marginRight: 6,
+    color: Colors.textPrimary, paddingVertical: 6, marginLeft: 6,
   },
   couponBtn: {
     flexShrink: 0, backgroundColor: Colors.primary, borderRadius: 6,
