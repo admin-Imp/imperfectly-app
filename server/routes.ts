@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import { storage, hashPassword, isSyntheticDoctorEmail } from "./storage";
 import { db } from "./db";
 import { sql as drizzleSql, eq, desc, and, inArray } from "drizzle-orm";
-import { users, assessmentSubmissions, adminPackages, adminPackagePhases, adminPhaseSessionTypes, patientReferrals, expertPrivatePatients, homeworkAssignments, prescriptions, patientDocuments, doctors as doctorsTable } from "@shared/schema";
+import { users, assessmentSubmissions, adminPackages, adminPackagePhases, adminPhaseSessionTypes, patientReferrals, expertPrivatePatients, homeworkAssignments, homeworkSubmissions, prescriptions, patientDocuments, doctors as doctorsTable } from "@shared/schema";
 import { createHash, createHmac, randomBytes } from "crypto";
 import {
   enqueueEvent,
@@ -3717,7 +3717,51 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const targetId = req.params.id;
       const existing = await storage.getUserById(targetId).catch(() => null);
-      // Atomically enqueue the event AND perform the delete in one transaction.
+
+      // 1. Collect storage file URLs to clean up after the DB deletion succeeds.
+      //    We must do this before the transaction because cascade/set-null rules
+      //    will wipe or null-out the linking columns when the user row is removed.
+      const fileUrlsToDelete: string[] = [];
+
+      // Patient documents — linked via expert_private_patients.linked_user_id (set null on delete)
+      const linkedPrivatePatients = await db
+        .select({ id: expertPrivatePatients.id })
+        .from(expertPrivatePatients)
+        .where(eq(expertPrivatePatients.linkedUserId, targetId));
+      if (linkedPrivatePatients.length > 0) {
+        const privatePatientIds = linkedPrivatePatients.map((p) => p.id);
+        const docs = await db
+          .select({ fileUrl: patientDocuments.fileUrl })
+          .from(patientDocuments)
+          .where(inArray(patientDocuments.privatePatientId, privatePatientIds));
+        for (const doc of docs) {
+          if (doc.fileUrl) fileUrlsToDelete.push(doc.fileUrl);
+        }
+      }
+
+      // Homework submission files — cascade-deleted when the user row is removed
+      const hwSubs = await db
+        .select({ fileUrl: homeworkSubmissions.fileUrl })
+        .from(homeworkSubmissions)
+        .where(eq(homeworkSubmissions.userId, targetId));
+      for (const sub of hwSubs) {
+        if (sub.fileUrl) fileUrlsToDelete.push(sub.fileUrl);
+      }
+
+      // 2. Best-effort storage cleanup BEFORE the DB transaction so files are
+      //    removed before cascade-delete wipes the referencing rows.
+      //    deleteObjectChecked handles both cloud (S3/R2) and local disk.
+      for (const fileUrl of fileUrlsToDelete) {
+        const key = urlToStorageKey(fileUrl);
+        if (key) {
+          const result = await deleteObjectChecked(key);
+          if (!result.ok) {
+            console.error("[deleteUser] Could not delete file:", fileUrl, result.error);
+          }
+        }
+      }
+
+      // 3. Atomically enqueue the event AND perform the delete in one transaction.
       // If either fails the whole thing rolls back: the portal mirror stays consistent.
       await db.transaction(async (tx) => {
         await enqueueEvent("user.deleted", "user", targetId, {
@@ -3727,6 +3771,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }, tx);
         await storage.deleteUser(targetId, tx);
       });
+
       res.status(204).send();
     } catch (error: any) {
       res.status(500).json({ error: error.message });
