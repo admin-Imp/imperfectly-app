@@ -350,9 +350,11 @@ export async function probeStorageHealth(): Promise<{
   }
 }
 
+export type PrefixStats = Record<string, { count: number; bytes: number }>;
+
 /**
  * Return the total object count and aggregate size (in bytes) for the storage
- * backend currently in use.
+ * backend currently in use, plus a per-folder (top-level prefix) breakdown.
  *
  * Cloud mode: pages through ListObjectsV2 to accumulate counts/sizes.
  * Local mode: walks the `uploads/` and `private-docs/` directories.
@@ -361,10 +363,12 @@ export async function listStorageStats(): Promise<{
   mode: "cloud" | "local";
   objectCount: number;
   totalBytes: number;
+  byPrefix: PrefixStats;
 }> {
   if (isCloudEnabled) {
     let objectCount = 0;
     let totalBytes = 0;
+    const byPrefix: PrefixStats = {};
     let continuationToken: string | undefined;
 
     do {
@@ -375,39 +379,53 @@ export async function listStorageStats(): Promise<{
       const page = await s3!.send(cmd);
       for (const obj of page.Contents ?? []) {
         objectCount++;
-        totalBytes += obj.Size ?? 0;
+        const size = obj.Size ?? 0;
+        totalBytes += size;
+
+        // Derive top-level prefix (first path segment + "/")
+        const key = obj.Key ?? "";
+        const slashIdx = key.indexOf("/");
+        const prefix = slashIdx >= 0 ? key.slice(0, slashIdx + 1) : "(root)/";
+        if (!byPrefix[prefix]) byPrefix[prefix] = { count: 0, bytes: 0 };
+        byPrefix[prefix].count++;
+        byPrefix[prefix].bytes += size;
       }
       continuationToken = page.NextContinuationToken;
     } while (continuationToken);
 
-    return { mode: "cloud", objectCount, totalBytes };
+    return { mode: "cloud", objectCount, totalBytes, byPrefix };
   }
 
   // Local disk — walk uploads/ and private-docs/
-  const dirs = [
-    path.join(process.cwd(), "uploads"),
-    path.join(process.cwd(), "private-docs"),
+  const roots = [
+    { dir: path.join(process.cwd(), "uploads"), prefix: "uploads/" },
+    { dir: path.join(process.cwd(), "private-docs"), prefix: "private-docs/" },
   ];
 
   let objectCount = 0;
   let totalBytes = 0;
+  const byPrefix: PrefixStats = {};
 
-  function walkDir(dir: string): void {
+  function walkDir(dir: string, prefix: string): void {
     if (!fs.existsSync(dir)) return;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        walkDir(fullPath);
+        walkDir(fullPath, prefix);
       } else if (entry.isFile()) {
+        const size = fs.statSync(fullPath).size;
         objectCount++;
-        totalBytes += fs.statSync(fullPath).size;
+        totalBytes += size;
+        if (!byPrefix[prefix]) byPrefix[prefix] = { count: 0, bytes: 0 };
+        byPrefix[prefix].count++;
+        byPrefix[prefix].bytes += size;
       }
     }
   }
 
-  for (const dir of dirs) walkDir(dir);
+  for (const { dir, prefix } of roots) walkDir(dir, prefix);
 
-  return { mode: "local", objectCount, totalBytes };
+  return { mode: "local", objectCount, totalBytes, byPrefix };
 }
 
 /**

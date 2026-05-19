@@ -2679,31 +2679,7 @@ async function loadStorageHealth() {
       </div>
     </div>` : '';
 
-  let statsHtml = '';
-  if (statsRes && !statsRes.error) {
-    const count = statsRes.objectCount ?? 0;
-    const bytes = statsRes.totalBytes ?? 0;
-    const sizeLabel = bytes >= 1073741824
-      ? (bytes / 1073741824).toFixed(2) + ' GB'
-      : bytes >= 1048576
-        ? (bytes / 1048576).toFixed(2) + ' MB'
-        : bytes >= 1024
-          ? (bytes / 1024).toFixed(1) + ' KB'
-          : bytes + ' B';
-    statsHtml = `
-      <div style="display:flex;gap:24px;margin:8px 0 4px;flex-wrap:wrap">
-        <div style="background:#F5F5F5;border-radius:8px;padding:12px 20px;min-width:120px;text-align:center">
-          <div style="font-size:22px;font-weight:700;color:#333">${count.toLocaleString()}</div>
-          <div style="font-size:12px;color:#6b6b6b;margin-top:2px">objects</div>
-        </div>
-        <div style="background:#F5F5F5;border-radius:8px;padding:12px 20px;min-width:120px;text-align:center">
-          <div style="font-size:22px;font-weight:700;color:#333">${sizeLabel}</div>
-          <div style="font-size:12px;color:#6b6b6b;margin-top:2px">total size</div>
-        </div>
-      </div>`;
-  } else if (statsRes && statsRes.error) {
-    statsHtml = `<p style="color:#E53935;font-size:13px;margin:12px 0 0">Could not load storage stats: ${escapeHtml(statsRes.error)}</p>`;
-  }
+  const statsHtml = renderStorageStatsHtml(statsRes);
 
   container.innerHTML = `
     <div class="header"><h2>Storage</h2></div>
@@ -2747,6 +2723,75 @@ async function loadStorageHealth() {
     </div>`;
 }
 
+function fmtBytes(bytes) {
+  if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(2) + ' GB';
+  if (bytes >= 1048576)    return (bytes / 1048576).toFixed(2) + ' MB';
+  if (bytes >= 1024)       return (bytes / 1024).toFixed(1) + ' KB';
+  return bytes + ' B';
+}
+
+function renderStorageStatsHtml(statsRes) {
+  if (!statsRes || statsRes.error) {
+    const msg = statsRes && statsRes.error
+      ? 'Could not load storage stats: ' + escapeHtml(statsRes.error)
+      : 'Failed to fetch storage stats.';
+    return `<p style="color:#E53935;font-size:13px;margin:12px 0 0">${msg}</p>`;
+  }
+  const count = statsRes.objectCount ?? 0;
+  const bytes = statsRes.totalBytes ?? 0;
+  const byPrefix = statsRes.byPrefix ?? {};
+  const prefixes = Object.keys(byPrefix).sort();
+
+  let breakdownHtml = '';
+  if (prefixes.length > 0) {
+    const rows = prefixes.map(p => {
+      const { count: pc, bytes: pb } = byPrefix[p];
+      const pct = bytes > 0 ? Math.round(pb / bytes * 100) : 0;
+      return `<tr>
+        <td style="padding:6px 10px;font-family:monospace;font-size:13px;color:#333">${escapeHtml(p)}</td>
+        <td style="padding:6px 10px;font-size:13px;text-align:right;color:#555">${pc.toLocaleString()}</td>
+        <td style="padding:6px 10px;font-size:13px;text-align:right;color:#555">${fmtBytes(pb)}</td>
+        <td style="padding:6px 10px;min-width:120px">
+          <div style="display:flex;align-items:center;gap:6px">
+            <div style="flex:1;background:#E0E0E0;border-radius:4px;height:6px;overflow:hidden">
+              <div style="height:100%;background:#FF6B22;border-radius:4px;width:${pct}%"></div>
+            </div>
+            <span style="font-size:11px;color:#888;min-width:30px;text-align:right">${pct}%</span>
+          </div>
+        </td>
+      </tr>`;
+    }).join('');
+    breakdownHtml = `
+      <div style="margin-top:16px">
+        <div style="font-size:12px;font-weight:600;color:#888;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">By folder</div>
+        <table style="width:100%;border-collapse:collapse;background:#FAFAFA;border-radius:8px;overflow:hidden;border:1px solid #EBEBEB">
+          <thead>
+            <tr style="background:#F0F0F0">
+              <th style="padding:6px 10px;font-size:11px;font-weight:600;color:#888;text-align:left;text-transform:uppercase;letter-spacing:.4px">Folder</th>
+              <th style="padding:6px 10px;font-size:11px;font-weight:600;color:#888;text-align:right;text-transform:uppercase;letter-spacing:.4px">Objects</th>
+              <th style="padding:6px 10px;font-size:11px;font-weight:600;color:#888;text-align:right;text-transform:uppercase;letter-spacing:.4px">Size</th>
+              <th style="padding:6px 10px;font-size:11px;font-weight:600;color:#888;text-transform:uppercase;letter-spacing:.4px">Share</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }
+
+  return `
+    <div style="display:flex;gap:24px;margin:8px 0 4px;flex-wrap:wrap">
+      <div style="background:#F5F5F5;border-radius:8px;padding:12px 20px;min-width:120px;text-align:center">
+        <div style="font-size:22px;font-weight:700;color:#333">${count.toLocaleString()}</div>
+        <div style="font-size:12px;color:#6b6b6b;margin-top:2px">objects</div>
+      </div>
+      <div style="background:#F5F5F5;border-radius:8px;padding:12px 20px;min-width:120px;text-align:center">
+        <div style="font-size:22px;font-weight:700;color:#333">${fmtBytes(bytes)}</div>
+        <div style="font-size:12px;color:#6b6b6b;margin-top:2px">total size</div>
+      </div>
+    </div>
+    ${breakdownHtml}`;
+}
+
 async function refreshStorageStats() {
   const btn = document.getElementById('refresh-stats-btn');
   const area = document.getElementById('storage-stats-area');
@@ -2756,33 +2801,7 @@ async function refreshStorageStats() {
 
   try {
     const statsRes = await apiFetch(API+'/storage/stats');
-
-    if (statsRes && !statsRes.error) {
-      const count = statsRes.objectCount ?? 0;
-      const bytes = statsRes.totalBytes ?? 0;
-      const sizeLabel = bytes >= 1073741824
-        ? (bytes / 1073741824).toFixed(2) + ' GB'
-        : bytes >= 1048576
-          ? (bytes / 1048576).toFixed(2) + ' MB'
-          : bytes >= 1024
-            ? (bytes / 1024).toFixed(1) + ' KB'
-            : bytes + ' B';
-      area.innerHTML = `
-        <div style="display:flex;gap:24px;margin:8px 0 4px;flex-wrap:wrap">
-          <div style="background:#F5F5F5;border-radius:8px;padding:12px 20px;min-width:120px;text-align:center">
-            <div style="font-size:22px;font-weight:700;color:#333">${count.toLocaleString()}</div>
-            <div style="font-size:12px;color:#6b6b6b;margin-top:2px">objects</div>
-          </div>
-          <div style="background:#F5F5F5;border-radius:8px;padding:12px 20px;min-width:120px;text-align:center">
-            <div style="font-size:22px;font-weight:700;color:#333">${sizeLabel}</div>
-            <div style="font-size:12px;color:#6b6b6b;margin-top:2px">total size</div>
-          </div>
-        </div>`;
-    } else if (statsRes && statsRes.error) {
-      area.innerHTML = `<p style="color:#E53935;font-size:13px;margin:12px 0 0">Could not load storage stats: ${escapeHtml(statsRes.error)}</p>`;
-    } else {
-      area.innerHTML = `<p style="color:#E53935;font-size:13px;margin:12px 0 0">Failed to fetch storage stats.</p>`;
-    }
+    area.innerHTML = renderStorageStatsHtml(statsRes);
   } catch (err) {
     area.innerHTML = `<p style="color:#E53935;font-size:13px;margin:12px 0 0">Failed to fetch storage stats: ${escapeHtml(String(err))}</p>`;
   } finally {
