@@ -3768,6 +3768,9 @@ const rx = StyleSheet.create({
   rxCard: { backgroundColor: "#fff", borderRadius: 14, padding: 14, marginBottom: 12, borderWidth: 1.5, borderColor: Colors.primary + "30", shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
   rxCardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 },
   rxCardLeft: { flexDirection: "row", alignItems: "center", gap: 7 },
+  rxCardRight: { flexDirection: "row", alignItems: "center", gap: 6 },
+  rxMailBadge: { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 20, backgroundColor: "#E3F2FD", borderWidth: 1, borderColor: "#90CAF9" },
+  rxMailBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#1565C0" },
   rxCardType: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   rxCardDate: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginBottom: 2 },
   rxCardCC: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
@@ -4051,14 +4054,22 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
                 <Ionicons name="receipt-outline" size={16} color={Colors.primary} />
                 <Text style={rx.rxCardType}>{item.consultationType || "Prescription"}</Text>
               </View>
-              <View style={[rx.rxBadge,
-                item.status === "approved" ? rx.rxBadgeApproved :
-                item.status === "submitted" ? rx.rxBadgeSubmitted : rx.rxBadgeDraft]}>
-                <Text style={[rx.rxBadgeText,
-                  item.status === "approved" ? rx.rxBadgeTextApproved :
-                  item.status === "submitted" ? rx.rxBadgeTextSubmitted : rx.rxBadgeTextDraft]}>
-                  {item.status === "approved" ? "Approved" : item.status === "submitted" ? "Submitted" : "Draft"}
-                </Text>
+              <View style={rx.rxCardRight}>
+                {(item.status === "submitted" || item.status === "approved") && item.notificationHistory && item.notificationHistory.length > 0 ? (
+                  <View style={rx.rxMailBadge}>
+                    <Ionicons name="mail" size={11} color="#1565C0" />
+                    <Text style={rx.rxMailBadgeText}>{item.notificationHistory.length}</Text>
+                  </View>
+                ) : null}
+                <View style={[rx.rxBadge,
+                  item.status === "approved" ? rx.rxBadgeApproved :
+                  item.status === "submitted" ? rx.rxBadgeSubmitted : rx.rxBadgeDraft]}>
+                  <Text style={[rx.rxBadgeText,
+                    item.status === "approved" ? rx.rxBadgeTextApproved :
+                    item.status === "submitted" ? rx.rxBadgeTextSubmitted : rx.rxBadgeTextDraft]}>
+                    {item.status === "approved" ? "Approved" : item.status === "submitted" ? "Submitted" : "Draft"}
+                  </Text>
+                </View>
               </View>
             </View>
 
