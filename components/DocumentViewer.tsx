@@ -320,6 +320,126 @@ function ZoomableImage({ uri, onLoadEnd }: { uri: string; onLoadEnd: () => void 
   );
 }
 
+function PdfWebViewer({ uri }: { uri: string }) {
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+
+  useEffect(() => {
+    setLoading(true);
+    setError(null);
+  }, [uri]);
+
+  const encodedUri = encodeURIComponent(uri);
+
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5"/>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#fff;font-family:sans-serif}
+  #loading{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fff;gap:12px;z-index:10}
+  #loading .spinner{width:40px;height:40px;border:3px solid #eee;border-top-color:#FF6B22;border-radius:50%;animation:spin 0.7s linear infinite}
+  #loading p{font-size:14px;color:#555}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #error{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#111;gap:12px;padding:32px;display:none}
+  #error svg{opacity:.6}
+  #error h2{font-size:18px;color:#ccc;font-weight:600}
+  #error p{font-size:14px;color:#888;text-align:center;line-height:1.5}
+  #viewer{padding:16px;display:flex;flex-direction:column;gap:16px;align-items:center}
+  canvas{max-width:100%;box-shadow:0 2px 8px rgba(0,0,0,0.15);display:block}
+</style>
+</head>
+<body>
+<div id="loading"><div class="spinner"></div><p>Loading PDF\u2026</p></div>
+<div id="error">
+  <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#666" stroke-width="1.5">
+    <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+  </svg>
+  <h2>Could not load PDF</h2>
+  <p id="errMsg">An error occurred while loading the document.</p>
+</div>
+<div id="viewer"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(async function(){
+  const url = decodeURIComponent("${encodedUri}");
+  try {
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    const loadingTask = pdfjsLib.getDocument({ url, withCredentials: false });
+    const pdf = await loadingTask.promise;
+    const viewer = document.getElementById("viewer");
+    const dpr = window.devicePixelRatio || 1;
+    const viewportWidth = window.innerWidth - 32;
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const unscaled = page.getViewport({ scale: 1 });
+      const scale = viewportWidth / unscaled.width;
+      const viewport = page.getViewport({ scale: scale * dpr });
+      const canvas = document.createElement("canvas");
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      canvas.style.width = (viewport.width / dpr) + "px";
+      canvas.style.height = (viewport.height / dpr) + "px";
+      viewer.appendChild(canvas);
+      const ctx = canvas.getContext("2d");
+      await page.render({ canvasContext: ctx, viewport }).promise;
+    }
+    document.getElementById("loading").style.display = "none";
+    window.ReactNativeWebView && window.ReactNativeWebView.postMessage("loaded");
+  } catch(e) {
+    document.getElementById("loading").style.display = "none";
+    document.getElementById("errMsg").textContent = e && e.message ? e.message : String(e);
+    document.getElementById("error").style.display = "flex";
+    window.ReactNativeWebView && window.ReactNativeWebView.postMessage("error:" + (e && e.message ? e.message : String(e)));
+  }
+})();
+</script>
+</body>
+</html>`;
+
+  function handleMessage(event: { nativeEvent: { data: string } }) {
+    const data = event.nativeEvent.data;
+    if (data === "loaded") {
+      setLoading(false);
+      setError(null);
+    } else if (data.startsWith("error:")) {
+      setLoading(false);
+      setError(data.slice(6) || "Could not load PDF");
+    }
+  }
+
+  return (
+    <View style={styles.pdfWrapper}>
+      {loading && (
+        <View style={styles.loadingOverlay}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+          <Text style={styles.loadingText}>Loading PDF…</Text>
+        </View>
+      )}
+      {error ? (
+        <View style={styles.unsupportedContainer}>
+          <Ionicons name="alert-circle-outline" size={64} color="#666" />
+          <Text style={styles.unsupportedTitle}>Could not load PDF</Text>
+          <Text style={styles.unsupportedSub}>{error}</Text>
+        </View>
+      ) : (
+        <WebView
+          source={{ html }}
+          style={[styles.webView, loading ? { opacity: 0 } : {}]}
+          originWhitelist={["*"]}
+          scrollEnabled
+          onMessage={handleMessage}
+          javaScriptEnabled
+          domStorageEnabled
+        />
+      )}
+    </View>
+  );
+}
+
 export default function DocumentViewer({ doc, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const [imageLoading, setImageLoading] = React.useState(true);
@@ -434,21 +554,7 @@ export default function DocumentViewer({ doc, onClose }: Props) {
 
           {showPdf && <ZoomablePdf uri={doc.uri} />}
 
-          {showPdfWeb && (
-            <WebView
-              source={{ uri: doc.uri }}
-              style={styles.webView}
-              originWhitelist={["*"]}
-              scalesPageToFit
-              startInLoadingState
-              renderLoading={() => (
-                <View style={styles.loadingOverlay}>
-                  <ActivityIndicator size="large" color={Colors.primary} />
-                  <Text style={styles.loadingText}>Loading PDF…</Text>
-                </View>
-              )}
-            />
-          )}
+          {showPdfWeb && <PdfWebViewer uri={doc.uri} />}
 
           {showUnsupported && (
             <View style={styles.unsupportedContainer}>
