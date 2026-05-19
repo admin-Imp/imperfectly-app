@@ -128,17 +128,7 @@ export default function TabLayout() {
           ),
         }}
       />
-      <Tabs.Screen
-        name="messages"
-        options={{
-          title: "Messages",
-          tabBarBadge: unreadCount > 0 ? (unreadCount > 99 ? "99+" : unreadCount) : undefined,
-          tabBarBadgeStyle: { backgroundColor: Colors.primary, fontSize: 10 },
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="chatbubbles-outline" size={size} color={color} />
-          ),
-        }}
-      />
+      <Tabs.Screen name="messages" options={{ href: null }} />
       <Tabs.Screen
         name="profile"
         options={{
