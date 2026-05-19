@@ -63,11 +63,11 @@ function generateTimeSlots(start: string, end: string, stepMins = 30): string[] 
 function getAvailableDates(availability: Record<string, { start: string; end: string }[]>, days = 28) {
   const today = new Date();
   const results: { date: Date; label: string; weekday: string }[] = [];
-  for (let i = 1; i <= days; i++) {
+  for (let i = 0; i <= days; i++) {
     const d = addDays(today, i);
     const weekday = WEEKDAY_NAMES[getDay(d)];
     if (availability[weekday] && availability[weekday].length > 0) {
-      results.push({ date: d, label: format(d, "EEE, MMM d"), weekday });
+      results.push({ date: d, label: i === 0 ? `Today, ${format(d, "MMM d")}` : format(d, "EEE, MMM d"), weekday });
     }
   }
   return results;
@@ -79,9 +79,9 @@ const CATALOG_STEPS = ["Date", "Time", "Confirm"];
 function getGenericDates(days = 14) {
   const out: { date: Date; label: string; weekday: string }[] = [];
   const today = new Date();
-  for (let i = 1; i <= days; i++) {
+  for (let i = 0; i <= days; i++) {
     const d = addDays(today, i);
-    out.push({ date: d, label: format(d, "EEE, MMM d"), weekday: WEEKDAY_NAMES[getDay(d)] });
+    out.push({ date: d, label: i === 0 ? `Today, ${format(d, "MMM d")}` : format(d, "EEE, MMM d"), weekday: WEEKDAY_NAMES[getDay(d)] });
   }
   return out;
 }
@@ -237,18 +237,33 @@ export default function BookAppointmentScreen() {
 
   const timeSlots = useMemo(() => {
     if (!selectedDate) return [];
-    if (bookingTarget !== "doctor") return GENERIC_TIME_SLOTS;
-    const slots = availability[selectedDate.weekday];
-    if (!Array.isArray(slots)) return [];
-    const all: string[] = [];
-    slots.forEach((s: any) => {
-      if (typeof s === "string") {
-        all.push(s);
-      } else if (s && typeof s.start === "string" && typeof s.end === "string") {
-        all.push(...generateTimeSlots(s.start, s.end));
-      }
-    });
-    return all;
+    let raw: string[] = [];
+    if (bookingTarget !== "doctor") {
+      raw = GENERIC_TIME_SLOTS;
+    } else {
+      const slots = availability[selectedDate.weekday];
+      if (!Array.isArray(slots)) return [];
+      slots.forEach((s: any) => {
+        if (typeof s === "string") raw.push(s);
+        else if (s && typeof s.start === "string" && typeof s.end === "string")
+          raw.push(...generateTimeSlots(s.start, s.end));
+      });
+    }
+
+    // If today is selected, hide slots that are less than 30 minutes away.
+    const now = new Date();
+    const todayStr = format(now, "yyyy-MM-dd");
+    const selectedStr = format(selectedDate.date, "yyyy-MM-dd");
+    if (selectedStr === todayStr) {
+      const cutoffMins = now.getHours() * 60 + now.getMinutes() + 30;
+      raw = raw.filter((slot) => {
+        const [timePart, ampm] = slot.split(" ");
+        const [h, m] = timePart.split(":").map(Number);
+        const h24 = ampm === "PM" ? (h === 12 ? 12 : h + 12) : h === 12 ? 0 : h;
+        return h24 * 60 + m >= cutoffMins;
+      });
+    }
+    return raw;
   }, [selectedDate, availability, bookingTarget]);
 
   const consultationModes = useMemo(() => {

@@ -92,6 +92,21 @@ function generatePortalSsoJwt(payload: object): string {
   return `${header}.${body}.${sig}`;
 }
 
+/** Parse "yyyy-MM-dd" + "h:mm AM/PM" into a Unix-ms timestamp, or null on failure. */
+function parseAppointmentDateTime(date: string, time: string): number | null {
+  try {
+    const [timePart, ampm] = time.trim().split(" ");
+    const [h, m] = timePart.split(":").map(Number);
+    if (isNaN(h) || isNaN(m)) return null;
+    const h24 = ampm?.toUpperCase() === "PM" ? (h === 12 ? 12 : h + 12) : h === 12 ? 0 : h;
+    const [year, month, day] = date.split("-").map(Number);
+    if (isNaN(year) || isNaN(month) || isNaN(day)) return null;
+    return new Date(year, month - 1, day, h24, m, 0, 0).getTime();
+  } catch {
+    return null;
+  }
+}
+
 function isOnlineMode(mode: string | null | undefined): boolean {
   if (!mode) return false;
   const m = mode.toLowerCase();
@@ -4600,6 +4615,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!doctorId && !serviceId && !packageId && !subcategoryId) {
         return res.status(400).json({ error: "One of doctorId, serviceId, packageId, or subcategoryId is required" });
       }
+      // Reject slots that are already in the past or fewer than 30 minutes away.
+      {
+        const slotMs = parseAppointmentDateTime(appointmentDate, appointmentTime);
+        if (slotMs !== null && slotMs - Date.now() < 30 * 60 * 1000) {
+          return res.status(400).json({ error: "Appointments must be booked at least 30 minutes before the slot time." });
+        }
+      }
 
       // Enforce wallet-only payment: reject if the target has a non-zero fee.
       let fee = 0;
@@ -4701,6 +4723,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const useWallet: boolean = req.body.useWallet !== false;
       if (!appointmentDate || !appointmentTime || !mode || !paymentMethod) {
         return res.status(400).json({ error: "Missing required booking or payment fields" });
+      }
+      // Reject slots that are already in the past or fewer than 30 minutes away.
+      {
+        const slotMs = parseAppointmentDateTime(appointmentDate, appointmentTime);
+        if (slotMs !== null && slotMs - Date.now() < 30 * 60 * 1000) {
+          return res.status(400).json({ error: "Appointments must be booked at least 30 minutes before the slot time." });
+        }
       }
       if (!doctorId && !serviceId && !packageId && !subcategoryId) {
         return res.status(400).json({ error: "One of doctorId, serviceId, packageId, or subcategoryId is required" });
