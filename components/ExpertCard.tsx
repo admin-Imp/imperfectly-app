@@ -154,11 +154,11 @@ export default function ExpertCard({ expert }: { expert: any }) {
   const availableDates = useMemo(() => {
     const out: { date: Date; label: string; weekday: string }[] = [];
     const today = new Date();
-    for (let i = 1; i <= 21; i++) {
+    for (let i = 0; i <= 21; i++) {
       const d = addDays(today, i);
       const wd = WEEKDAY_NAMES[getDay(d)];
       if (Array.isArray(availability[wd]) && availability[wd].length > 0) {
-        out.push({ date: d, label: format(d, "EEE\nMMM d"), weekday: wd });
+        out.push({ date: d, label: i === 0 ? `Today\n${format(d, "MMM d")}` : format(d, "EEE\nMMM d"), weekday: wd });
       }
     }
     return out;
@@ -168,11 +168,22 @@ export default function ExpertCard({ expert }: { expert: any }) {
     if (!selectedDate) return [];
     const slots = availability[selectedDate.weekday];
     if (!Array.isArray(slots)) return [];
-    const all: string[] = [];
+    let all: string[] = [];
     slots.forEach((slot: any) => {
       if (typeof slot === "string") all.push(slot);
       else if (slot?.start && slot?.end) all.push(...generateTimeSlots(slot.start, slot.end));
     });
+    // On today, hide slots that are fewer than 30 minutes away.
+    const now = new Date();
+    if (format(selectedDate.date, "yyyy-MM-dd") === format(now, "yyyy-MM-dd")) {
+      const cutoffMins = now.getHours() * 60 + now.getMinutes() + 30;
+      all = all.filter((slot) => {
+        const [timePart, ampm] = slot.split(" ");
+        const [h, m] = timePart.split(":").map(Number);
+        const h24 = ampm === "PM" ? (h === 12 ? 12 : h + 12) : h === 12 ? 0 : h;
+        return h24 * 60 + m >= cutoffMins;
+      });
+    }
     return all;
   }, [selectedDate, availability]);
 
