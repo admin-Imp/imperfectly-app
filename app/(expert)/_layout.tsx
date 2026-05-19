@@ -100,12 +100,7 @@ export default function ExpertLayout() {
       />
       <Tabs.Screen
         name="messages"
-        options={{
-          title: "Messages",
-          tabBarIcon: ({ color, size }) => (
-            <MessagesBadgeIcon color={color} size={size} />
-          ),
-        }}
+        options={{ href: null }}
       />
       <Tabs.Screen
         name="portal"
@@ -131,6 +126,7 @@ export default function ExpertLayout() {
       <Tabs.Screen name="referred-patient-detail" options={{ href: null }} />
       <Tabs.Screen name="AppointmentNotesModal" options={{ href: null }} />
       <Tabs.Screen name="AssignHomeworkModal" options={{ href: null }} />
+      <Tabs.Screen name="ManualSessionNoteModal" options={{ href: null }} />
     </Tabs>
   );
 }
