@@ -123,7 +123,6 @@ export default function TabLayout() {
       <Tabs.Screen
         name="messages"
         options={{
-          href: null,
           title: "Messages",
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="chatbubbles-outline" size={size} color={color} />
