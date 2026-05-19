@@ -100,6 +100,11 @@ function buildBackupKey(): string {
  * Run pg_dump and collect the output into a gzip-compressed Buffer.
  * Uses the DATABASE_URL env var for connection parameters.
  * Throws on non-zero exit or pg_dump error output.
+ *
+ * Completion guarantee: resolves only after BOTH pg_dump has exited with
+ * code 0 AND the gzip stream has emitted its `finish` event (meaning all
+ * compressed bytes have been flushed into `chunks`). This prevents the
+ * edge-timing issue where `close` fires before gzip flushes its last block.
  */
 function dumpAndCompress(): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -123,41 +128,53 @@ function dumpAndCompress(): Promise<Buffer> {
     const chunks: Buffer[] = [];
     let stderrOutput = "";
 
-    child.stderr.on("data", (d: Buffer) => {
-      stderrOutput += d.toString();
-    });
+    // Track both completion signals independently; resolve only once both fire.
+    let exitCode: number | null = null;
+    let gzipFinished = false;
+    let settled = false;
+
+    function trySettle() {
+      if (settled) return;
+      if (exitCode === null || !gzipFinished) return; // still waiting for the other signal
+      settled = true;
+      if (exitCode !== 0) {
+        reject(new Error(`pg_dump exited with code ${exitCode}: ${stderrOutput.slice(0, 500)}`));
+      } else {
+        resolve(Buffer.concat(chunks));
+      }
+    }
+
+    child.stderr.on("data", (d: Buffer) => { stderrOutput += d.toString(); });
 
     child.stdout.pipe(gzip);
 
     gzip.on("data", (chunk: Buffer) => chunks.push(chunk));
 
-    gzip.on("end", () => {
-      // Wait for the child to exit before resolving
+    // `finish` fires after all data has been flushed through the compressor.
+    gzip.on("finish", () => {
+      gzipFinished = true;
+      trySettle();
     });
 
+    // `close` fires after the child process and all its stdio streams have ended.
     child.on("close", (code) => {
-      if (code !== 0) {
-        return reject(
-          new Error(
-            `pg_dump exited with code ${code}: ${stderrOutput.slice(0, 500)}`,
-          ),
-        );
-      }
-      // Gzip may not have flushed all chunks yet — wait for finish
-      if (!gzip.writableEnded) {
-        gzip.on("finish", () => resolve(Buffer.concat(chunks)));
-      } else {
-        resolve(Buffer.concat(chunks));
-      }
+      exitCode = code ?? 1;
+      trySettle();
     });
 
     child.on("error", (err) => {
-      reject(new Error(`Failed to start pg_dump: ${err.message}`));
+      if (!settled) {
+        settled = true;
+        reject(new Error(`Failed to start pg_dump: ${err.message}`));
+      }
     });
 
     gzip.on("error", (err) => {
-      child.kill();
-      reject(new Error(`Gzip error: ${err.message}`));
+      if (!settled) {
+        settled = true;
+        child.kill();
+        reject(new Error(`Gzip error: ${err.message}`));
+      }
     });
   });
 }

@@ -2566,6 +2566,18 @@ async function loadBackups() {
           <div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:2px;">Retention</div>
           <div style="font-size:14px;font-weight:600;color:#1a1a1a;">${data.retentionDays} days</div>
         </div>
+        <div>
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:2px;">Next Backup</div>
+          <div style="font-size:14px;font-weight:600;color:#1a1a1a;">${(function() {
+            if (!data.lastBackup) return 'within ' + data.intervalHours + 'h';
+            const lastMs = new Date(data.lastBackup.lastModified).getTime();
+            const nextMs = lastMs + data.intervalHours * 3600000;
+            const diffMs = nextMs - Date.now();
+            if (diffMs <= 0) return 'any moment';
+            const diffMin = Math.round(diffMs / 60000);
+            return diffMin < 60 ? 'in ' + diffMin + 'm' : 'in ' + Math.floor(diffMin / 60) + 'h ' + (diffMin % 60) + 'm';
+          })()}</div>
+        </div>
       </div>
       ${lastBackupHtml}
     </div>
@@ -2587,18 +2599,17 @@ async function loadBackups() {
 async function downloadBackup(event, key, filename) {
   event.preventDefault();
   const token = localStorage.getItem('admin_token');
-  // Use the full S3 key as a query param so filenames that share the same
-  // HH-MM-SS component across different days always resolve to the right object.
-  const url = API + '/backups/download?key=' + encodeURIComponent(key);
+  // Backend returns JSON { url } with a 15-min presigned S3 URL.
+  // We navigate directly to that URL rather than fetching as a blob —
+  // this avoids cross-origin fetch/CORS constraints on private S3/R2 buckets.
   try {
-    // Fetch the presigned redirect under our auth header, then stream the blob
-    const res = await fetch(url, { headers: { 'Authorization': 'Bearer ' + token }, redirect: 'follow' });
+    const res = await fetch(API + '/backups/download?key=' + encodeURIComponent(key), {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
     if (!res.ok) { alert('Download failed: ' + res.status); return false; }
-    const blob = await res.blob();
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = filename;
-    a.click();
+    const { url } = await res.json();
+    if (!url) { alert('No download URL returned'); return false; }
+    window.location.href = url;
   } catch (e) {
     alert('Download error: ' + e);
   }

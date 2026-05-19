@@ -3920,7 +3920,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // GET /api/admin/backups/download?key=backups/YYYY-MM-DD/HH-MM-SS.sql.gz
   // Accepts the full S3 object key so day collisions (same HH-MM-SS across days)
-  // are impossible. Generates a 15-minute presigned URL and redirects.
+  // are impossible. Returns JSON { url } so the browser can navigate directly to
+  // the presigned URL — avoids cross-origin fetch/blob constraints on private
+  // S3/R2 buckets that don't expose permissive CORS headers.
   app.get("/api/admin/backups/download", adminAuth, async (req: Request, res: Response) => {
     try {
       if (!isCloudEnabled) {
@@ -3932,7 +3934,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Invalid backup key" });
       }
       const url = await getBackupPresignedUrl(key);
-      return res.redirect(url);
+      return res.json({ url });
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }
