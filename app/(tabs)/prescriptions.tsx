@@ -329,8 +329,12 @@ table.mt tr.alt td{background-color:#f9f9f9 !important;}
       await onHtml(html);
     }
   } else {
-    const { uri } = await Print.printToFileAsync({ html, base64: false });
-    await Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: "Prescription", UTI: "com.adobe.pdf" });
+    if (onHtml) {
+      await onHtml(html);
+    } else {
+      const { uri } = await Print.printToFileAsync({ html, base64: false });
+      await Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: "Prescription", UTI: "com.adobe.pdf" });
+    }
   }
 }
 
@@ -368,6 +372,15 @@ function NotificationHistory({ history }: { history: NotificationRecord[] }) {
   );
 }
 
+function buildViewerHtml(html: string): string {
+  return html
+    .replace('<meta charset="utf-8"/>', '<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>')
+    .replace("</head>", `<style>
+html,body{margin:0!important;padding:0!important;background:#525659!important;overflow-x:hidden!important;overflow-y:auto!important;}
+.page{width:794px!important;max-width:794px!important;background:#fff!important;box-shadow:0 6px 32px rgba(0,0,0,.5)!important;border-radius:2px!important;}
+</style><script>(function(){function fit(){var p=document.querySelector('.page');if(!p)return;var vw=window.innerWidth;var s=Math.min(1,(vw-16)/794);p.style.transform='scale('+s+')';p.style.transformOrigin='top left';p.style.marginLeft=Math.round((vw-794*s)/2)+'px';p.style.marginBottom=Math.round(p.scrollHeight*(s-1))+'px';p.style.marginTop='20px';}window.addEventListener('DOMContentLoaded',fit);window.addEventListener('load',fit);window.addEventListener('resize',fit);})();</script></head>`);
+}
+
 function ShareByEmailModal({
   rx,
   onClose,
@@ -383,6 +396,9 @@ function ShareByEmailModal({
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
   const [recentEmails, setRecentEmails] = useState<string[]>([]);
+  const [previewVisible, setPreviewVisible] = useState(false);
+  const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   useEffect(() => {
     if (!userId) return;
@@ -393,20 +409,22 @@ function ShareByEmailModal({
     (e) => !email.trim() || e.toLowerCase().includes(email.trim().toLowerCase()),
   );
 
-  const send = async () => {
+  const validateEmail = (): string | null => {
     const trimmed = email.trim();
+    if (!trimmed) { Alert.alert("Email required", "Please enter a recipient email address first."); return null; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) { Alert.alert("Invalid email", "Please enter a valid email address."); return null; }
+    return trimmed;
+  };
+
+  const send = async () => {
+    const trimmed = validateEmail();
     if (!trimmed) return;
-    const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRe.test(trimmed)) {
-      Alert.alert("Invalid email", "Please enter a valid email address.");
-      return;
-    }
     setSending(true);
     try {
       await apiRequest("POST", `/api/patient/prescriptions/${rx.id}/share-email`, { recipientEmail: trimmed });
-      if (userId) {
-        await saveRecentEmail(userId, trimmed);
-      }
+      if (userId) await saveRecentEmail(userId, trimmed);
+      setPreviewVisible(false);
+      if (previewBlobUrl) { URL.revokeObjectURL(previewBlobUrl); setPreviewBlobUrl(null); }
       Alert.alert("Sent!", `Prescription has been emailed to ${trimmed}.`);
       onSent();
       onClose();
@@ -418,71 +436,147 @@ function ShareByEmailModal({
     }
   };
 
+  const handlePreview = async () => {
+    const trimmed = validateEmail();
+    if (!trimmed) return;
+    setPreviewLoading(true);
+    try {
+      await generatePrescriptionPdf(rx, "view", async (html) => {
+        if (Platform.OS === "web") {
+          const viewerHtml = buildViewerHtml(html);
+          const blob = new Blob([viewerHtml], { type: "text/html" });
+          const url = URL.createObjectURL(blob);
+          if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
+          setPreviewBlobUrl(url);
+          setPreviewVisible(true);
+        } else {
+          await Print.printAsync({ html });
+        }
+      });
+    } catch (e: any) {
+      if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not generate preview.");
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const closePreview = () => {
+    if (previewBlobUrl) { URL.revokeObjectURL(previewBlobUrl); setPreviewBlobUrl(null); }
+    setPreviewVisible(false);
+  };
+
   return (
-    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={styles.emailModalOverlay}
-      >
-        <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={onClose} />
-        <View style={[styles.emailModalSheet, { paddingBottom: Platform.OS === "web" ? 34 : insets.bottom + 16 }]}>
-          <View style={styles.emailModalHandle} />
-          <Text style={styles.emailModalTitle}>Share via Email</Text>
-          <Text style={styles.emailModalSubtitle}>
-            Enter the recipient's email address (e.g. pharmacy, clinic). The prescription PDF will be attached.
-          </Text>
-          <TextInput
-            style={styles.emailModalInput}
-            placeholder="recipient@example.com"
-            placeholderTextColor={Colors.textLight}
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="send"
-            onSubmitEditing={send}
-            autoFocus
-            testID="rx-email-input"
-          />
-          {visibleSuggestions.length > 0 && (
-            <View style={styles.emailSuggestionsContainer}>
-              <Text style={styles.emailSuggestionsLabel}>Recent recipients</Text>
-              {visibleSuggestions.map((addr, idx) => (
-                <TouchableOpacity
-                  key={addr}
-                  style={[styles.emailSuggestionRow, idx === visibleSuggestions.length - 1 && { borderBottomWidth: 0 }]}
-                  onPress={() => setEmail(addr)}
-                  activeOpacity={0.7}
-                  testID={`rx-email-suggestion-${addr}`}
-                >
-                  <Ionicons name="time-outline" size={14} color={Colors.textSecondary} style={{ marginRight: 8 }} />
-                  <Text style={styles.emailSuggestionText} numberOfLines={1}>{addr}</Text>
-                  <Ionicons name="arrow-up-outline" size={14} color={Colors.textLight} style={{ marginLeft: "auto", transform: [{ rotate: "45deg" }] }} />
-                </TouchableOpacity>
-              ))}
+    <>
+      <Modal visible={!previewVisible} animationType="slide" transparent onRequestClose={onClose}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.emailModalOverlay}
+        >
+          <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={onClose} />
+          <View style={[styles.emailModalSheet, { paddingBottom: Platform.OS === "web" ? 34 : insets.bottom + 16 }]}>
+            <View style={styles.emailModalHandle} />
+            <Text style={styles.emailModalTitle}>Share via Email</Text>
+            <Text style={styles.emailModalSubtitle}>
+              Enter the recipient's email address (e.g. pharmacy, clinic). The prescription PDF will be attached.
+            </Text>
+            <TextInput
+              style={styles.emailModalInput}
+              placeholder="recipient@example.com"
+              placeholderTextColor={Colors.textLight}
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="send"
+              onSubmitEditing={send}
+              autoFocus
+              testID="rx-email-input"
+            />
+            {visibleSuggestions.length > 0 && (
+              <View style={styles.emailSuggestionsContainer}>
+                <Text style={styles.emailSuggestionsLabel}>Recent recipients</Text>
+                {visibleSuggestions.map((addr, idx) => (
+                  <TouchableOpacity
+                    key={addr}
+                    style={[styles.emailSuggestionRow, idx === visibleSuggestions.length - 1 && { borderBottomWidth: 0 }]}
+                    onPress={() => setEmail(addr)}
+                    activeOpacity={0.7}
+                    testID={`rx-email-suggestion-${addr}`}
+                  >
+                    <Ionicons name="time-outline" size={14} color={Colors.textSecondary} style={{ marginRight: 8 }} />
+                    <Text style={styles.emailSuggestionText} numberOfLines={1}>{addr}</Text>
+                    <Ionicons name="arrow-up-outline" size={14} color={Colors.textLight} style={{ marginLeft: "auto", transform: [{ rotate: "45deg" }] }} />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+            <View style={styles.emailModalActions}>
+              <TouchableOpacity
+                style={[styles.emailPreviewBtn, previewLoading && { opacity: 0.6 }]}
+                onPress={handlePreview}
+                disabled={previewLoading || sending}
+                activeOpacity={0.8}
+                testID="rx-email-preview"
+              >
+                {previewLoading
+                  ? <ActivityIndicator size="small" color={Colors.primary} />
+                  : <>
+                      <Ionicons name="eye-outline" size={16} color={Colors.primary} />
+                      <Text style={styles.emailPreviewBtnText}>Preview</Text>
+                    </>}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.emailModalBtn, { flex: 2 }, sending && { opacity: 0.6 }]}
+                onPress={send}
+                disabled={sending || previewLoading}
+                activeOpacity={0.8}
+                testID="rx-email-send"
+              >
+                {sending
+                  ? <ActivityIndicator size="small" color="#fff" />
+                  : <>
+                      <Ionicons name="send-outline" size={16} color="#fff" />
+                      <Text style={styles.emailModalBtnText}>Send</Text>
+                    </>}
+              </TouchableOpacity>
             </View>
-          )}
-          <TouchableOpacity
-            style={[styles.emailModalBtn, sending && { opacity: 0.6 }]}
-            onPress={send}
-            disabled={sending}
-            activeOpacity={0.8}
-            testID="rx-email-send"
-          >
-            {sending
-              ? <ActivityIndicator size="small" color="#fff" />
-              : <>
-                  <Ionicons name="send-outline" size={16} color="#fff" />
-                  <Text style={styles.emailModalBtnText}>Send Prescription</Text>
-                </>}
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.emailModalCancel} onPress={onClose} activeOpacity={0.7}>
-            <Text style={styles.emailModalCancelText}>Cancel</Text>
-          </TouchableOpacity>
+            <TouchableOpacity style={styles.emailModalCancel} onPress={onClose} activeOpacity={0.7}>
+              <Text style={styles.emailModalCancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <Modal visible={previewVisible} animationType="slide" transparent={false} onRequestClose={closePreview} statusBarTranslucent>
+        <View style={styles.rxPreviewContainer}>
+          <View style={[styles.rxPreviewHeader, { paddingTop: Platform.OS === "web" ? 67 : insets.top + 14 }]}>
+            <TouchableOpacity onPress={closePreview} activeOpacity={0.75} style={styles.rxPreviewBackBtn} testID="rx-preview-back">
+              <Ionicons name="arrow-back" size={20} color="#fff" />
+            </TouchableOpacity>
+            <Text style={styles.rxPreviewTitle} numberOfLines={1}>Prescription Preview</Text>
+            <TouchableOpacity
+              style={[styles.rxPreviewSendBtn, sending && { opacity: 0.6 }]}
+              onPress={send}
+              disabled={sending}
+              activeOpacity={0.8}
+              testID="rx-preview-send"
+            >
+              {sending
+                ? <ActivityIndicator size="small" color="#fff" />
+                : <>
+                    <Ionicons name="send-outline" size={14} color="#fff" />
+                    <Text style={styles.rxPreviewSendText}>Send</Text>
+                  </>}
+            </TouchableOpacity>
+          </View>
+          {previewBlobUrl
+            // @ts-ignore
+            ? <iframe src={previewBlobUrl} style={{ flex: 1, border: "none", width: "100%", height: "100%" }} title="Prescription Preview" />
+            : null}
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </Modal>
+    </>
   );
 }
 
@@ -596,13 +690,7 @@ export default function PrescriptionsScreen() {
     try {
       if (Platform.OS === "web") {
         await generatePrescriptionPdf(item, "view", (html) => {
-          const viewerHtml = html
-            .replace('<meta charset="utf-8"/>', '<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>')
-            .replace("</head>", `<style>
-html,body{margin:0!important;padding:0!important;background:#525659!important;overflow-x:hidden!important;overflow-y:auto!important;}
-.page{width:794px!important;max-width:794px!important;background:#fff!important;box-shadow:0 6px 32px rgba(0,0,0,.5)!important;border-radius:2px!important;}
-</style><script>(function(){function fit(){var p=document.querySelector('.page');if(!p)return;var vw=window.innerWidth;var s=Math.min(1,(vw-16)/794);p.style.transform='scale('+s+')';p.style.transformOrigin='top left';p.style.marginLeft=Math.round((vw-794*s)/2)+'px';p.style.marginBottom=Math.round(p.scrollHeight*(s-1))+'px';p.style.marginTop='20px';}window.addEventListener('DOMContentLoaded',fit);window.addEventListener('load',fit);window.addEventListener('resize',fit);})();</script></head>`);
-          const blob = new Blob([viewerHtml], { type: "text/html" });
+          const blob = new Blob([buildViewerHtml(html)], { type: "text/html" });
           setPdfPreviewUrl(URL.createObjectURL(blob));
         });
       } else {
@@ -908,8 +996,18 @@ const styles = StyleSheet.create({
   emailSuggestionsLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.5, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: "#F7F7F7", borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
   emailSuggestionRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
   emailSuggestionText: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
-  emailModalBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 14, marginBottom: 10 },
+  emailModalActions: { flexDirection: "row", gap: 10, marginBottom: 10 },
+  emailPreviewBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 1.5, borderColor: Colors.primary, borderRadius: 14, paddingVertical: 14 },
+  emailPreviewBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  emailModalBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 14 },
   emailModalBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
   emailModalCancel: { alignItems: "center", paddingVertical: 10, marginBottom: 4 },
   emailModalCancelText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+
+  rxPreviewContainer: { flex: 1, backgroundColor: "#fff" },
+  rxPreviewHeader: { flexDirection: "row", alignItems: "center", backgroundColor: Colors.primary, paddingHorizontal: 16, paddingBottom: 14, gap: 12 },
+  rxPreviewBackBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" },
+  rxPreviewTitle: { flex: 1, fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" },
+  rxPreviewSendBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.25)", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
+  rxPreviewSendText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
 });
