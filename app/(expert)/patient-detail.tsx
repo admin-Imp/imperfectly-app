@@ -4035,7 +4035,20 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
     <>
       <View style={rx.tabHeader}>
         <Text style={rx.tabTitle}>Prescriptions</Text>
-        <TouchableOpacity style={rx.addBtn} onPress={() => { setEditRx(null); setModalVisible(true); }} activeOpacity={0.8}>
+        <TouchableOpacity
+          style={rx.addBtn}
+          onPress={() => {
+            Alert.alert(
+              "New Prescription",
+              "Creating a prescription will deduct ₹10 from your wallet. Continue?",
+              [
+                { text: "Cancel", style: "cancel" },
+                { text: "Continue", onPress: () => { setEditRx(null); setModalVisible(true); } },
+              ]
+            );
+          }}
+          activeOpacity={0.8}
+        >
           <Ionicons name="add" size={16} color="#fff" />
           <Text style={rx.addBtnText}>Add New</Text>
         </TouchableOpacity>
