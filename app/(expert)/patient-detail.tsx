@@ -3939,6 +3939,7 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
   const [approvingId, setApprovingId] = useState<number | null>(null);
   const [deletingRxId, setDeletingRxId] = useState<number | null>(null);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+  const [confirmNewRx, setConfirmNewRx] = useState(false);
 
   const { data: rxList = [], isLoading } = useQuery<RxItem[]>({
     queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"],
@@ -4037,26 +4038,46 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
         <Text style={rx.tabTitle}>Prescriptions</Text>
         <TouchableOpacity
           style={rx.addBtn}
-          onPress={() => {
-            Alert.alert(
-              "New Prescription",
-              "Creating a prescription will deduct ₹10 from your wallet. Continue?",
-              [
-                { text: "Cancel", style: "cancel" },
-                { text: "Continue", onPress: () => { setEditRx(null); setModalVisible(true); } },
-              ]
-            );
-          }}
+          onPress={() => setConfirmNewRx(true)}
           activeOpacity={0.8}
         >
           <Ionicons name="add" size={16} color="#fff" />
           <Text style={rx.addBtnText}>Add New</Text>
         </TouchableOpacity>
       </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 2, paddingBottom: 10, marginTop: -4 }}>
-        <Ionicons name="wallet-outline" size={13} color="#888" />
-        <Text style={{ fontSize: 12, color: "#888", fontFamily: "Inter_400Regular" }}>₹10 is charged per new prescription</Text>
-      </View>
+
+      {confirmNewRx ? (
+        <View style={{ backgroundColor: "#FFF8E1", borderRadius: 10, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: "#FFD54F" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10 }}>
+            <Ionicons name="wallet-outline" size={15} color="#F57F17" />
+            <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#F57F17", flex: 1 }}>₹10 will be deducted from your wallet</Text>
+          </View>
+          <Text style={{ fontSize: 12, color: "#6D4C41", fontFamily: "Inter_400Regular", marginBottom: 12 }}>
+            Creating a new prescription charges ₹10. Do you want to continue?
+          </Text>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <TouchableOpacity
+              onPress={() => setConfirmNewRx(false)}
+              style={{ flex: 1, paddingVertical: 9, borderRadius: 8, borderWidth: 1, borderColor: "#BDBDBD", alignItems: "center" }}
+              activeOpacity={0.8}
+            >
+              <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#555" }}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => { setConfirmNewRx(false); setEditRx(null); setModalVisible(true); }}
+              style={{ flex: 1, paddingVertical: 9, borderRadius: 8, backgroundColor: Colors.primary, alignItems: "center" }}
+              activeOpacity={0.8}
+            >
+              <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Continue</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 2, paddingBottom: 10, marginTop: -4 }}>
+          <Ionicons name="wallet-outline" size={13} color="#888" />
+          <Text style={{ fontSize: 12, color: "#888", fontFamily: "Inter_400Regular" }}>₹10 is charged per new prescription</Text>
+        </View>
+      )}
 
       {isLoading ? (
         <ActivityIndicator color={Colors.primary} style={{ marginTop: 32 }} />
