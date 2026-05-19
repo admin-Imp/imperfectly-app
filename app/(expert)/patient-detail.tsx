@@ -2727,18 +2727,20 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
           </>
         )}
 
-        {/* Create New Report button — shown when unlocked */}
+        {/* Create New Report button — shown when unlocked, only for Psychologist/Counselor */}
         {unlocked && (
           <>
             <View style={s.divider} />
-            <TouchableOpacity
-              style={s.createReportBtn}
-              activeOpacity={0.8}
-              onPress={() => { setEditReport(null); setFormVisible(true); }}
-            >
-              <Ionicons name="add-circle-outline" size={16} color={Colors.primary} />
-              <Text style={s.createReportBtnText}>Create New Report</Text>
-            </TouchableOpacity>
+            {(expertProfile?.expertType === "Psychologist" || expertProfile?.expertType === "Counselor") && (
+              <TouchableOpacity
+                style={s.createReportBtn}
+                activeOpacity={0.8}
+                onPress={() => { setEditReport(null); setFormVisible(true); }}
+              >
+                <Ionicons name="add-circle-outline" size={16} color={Colors.primary} />
+                <Text style={s.createReportBtnText}>Create New Report</Text>
+              </TouchableOpacity>
+            )}
 
             {/* Reports list — eRx style cards */}
             {reports.length > 0 && (
@@ -4039,14 +4041,16 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
     <>
       <View style={rx.tabHeader}>
         <Text style={rx.tabTitle}>Prescriptions</Text>
-        <TouchableOpacity
-          style={rx.addBtn}
-          onPress={() => { setConfirmNewRx(true); setCreateRxError(""); }}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="add" size={16} color="#fff" />
-          <Text style={rx.addBtnText}>Add New</Text>
-        </TouchableOpacity>
+        {(expertProfile?.expertType === "Psychiatrist" || expertProfile?.expertType === "Physician") && (
+          <TouchableOpacity
+            style={rx.addBtn}
+            onPress={() => { setConfirmNewRx(true); setCreateRxError(""); }}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="add" size={16} color="#fff" />
+            <Text style={rx.addBtnText}>Add New</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {confirmNewRx ? (
