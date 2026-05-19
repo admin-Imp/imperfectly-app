@@ -3939,6 +3939,8 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
   const [approvingId, setApprovingId] = useState<number | null>(null);
   const [deletingRxId, setDeletingRxId] = useState<number | null>(null);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+  const [creatingRx, setCreatingRx] = useState(false);
+  const [createRxError, setCreateRxError] = useState("");
 
   const { data: rxList = [], isLoading } = useQuery<RxItem[]>({
     queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"],
@@ -4037,14 +4039,48 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
       <View style={rx.tabHeader}>
         <Text style={rx.tabTitle}>Prescriptions</Text>
         <TouchableOpacity
-          style={rx.addBtn}
-          onPress={() => { setEditRx(null); setModalVisible(true); }}
+          style={[rx.addBtn, creatingRx && { opacity: 0.6 }]}
+          onPress={async () => {
+            if (!patient?.id || creatingRx) return;
+            setCreatingRx(true);
+            setCreateRxError("");
+            try {
+              const res = await apiRequestWithTimeout(
+                "POST",
+                `/api/expert/private-patients/${patient.id}/prescriptions`,
+                { status: "draft" }
+              );
+              if (res.ok) {
+                const newRx = await res.json();
+                setEditRx(newRx);
+                setModalVisible(true);
+                qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient.id, "prescriptions"] });
+                qc.invalidateQueries({ queryKey: ["/api/expert/wallet"] });
+              } else {
+                const d = await res.json();
+                setCreateRxError(d?.error || "Could not create prescription.");
+              }
+            } catch (e: any) {
+              setCreateRxError(isTimeoutError(e) ? TIMEOUT_MESSAGE : "Could not connect. Please try again.");
+            } finally {
+              setCreatingRx(false);
+            }
+          }}
           activeOpacity={0.8}
+          disabled={creatingRx}
         >
-          <Ionicons name="add" size={16} color="#fff" />
-          <Text style={rx.addBtnText}>Add New</Text>
+          {creatingRx
+            ? <ActivityIndicator size={13} color="#fff" />
+            : <Ionicons name="add" size={16} color="#fff" />}
+          <Text style={rx.addBtnText}>{creatingRx ? "Please wait…" : "Add New"}</Text>
         </TouchableOpacity>
       </View>
+      {createRxError ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 8 }}>
+          <Ionicons name="alert-circle-outline" size={13} color="#C62828" />
+          <Text style={{ fontSize: 12, color: "#C62828", fontFamily: "Inter_400Regular", flex: 1 }}>{createRxError}</Text>
+        </View>
+      ) : null}
 
       {isLoading ? (
         <ActivityIndicator color={Colors.primary} style={{ marginTop: 32 }} />
