@@ -52,6 +52,60 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
+function ViewerContent({ ws }: { ws: WorksheetItem }) {
+  const viewUrl = new URL(`/api/worksheets/${ws.id}/view`, getApiUrl()).toString();
+  const isImage = ws.fileType.startsWith("image/");
+  const [imgError, setImgError] = useState(false);
+
+  if (isImage && !imgError) {
+    return (
+      <View style={{ flex: 1, backgroundColor: "#000", alignItems: "center", justifyContent: "center" }}>
+        <Image
+          source={{ uri: viewUrl }}
+          style={{ width: "100%", height: "100%" }}
+          resizeMode="contain"
+          onError={() => setImgError(true)}
+        />
+      </View>
+    );
+  }
+
+  if (imgError) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#fff", gap: 12 }}>
+        <Ionicons name="alert-circle-outline" size={40} color="#999" />
+        <Text style={{ fontSize: 14, color: "#666", fontFamily: "Inter_400Regular" }}>Could not load file</Text>
+      </View>
+    );
+  }
+
+  if (Platform.OS === "web") {
+    return (
+      <View style={{ flex: 1, backgroundColor: "#fff" }}>
+        <iframe
+          src={viewUrl}
+          style={{ width: "100%", height: "100%", border: "none", display: "block" } as any}
+          title={ws.title}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <WebView
+      source={{ uri: viewUrl }}
+      style={{ flex: 1, backgroundColor: "#fff" }}
+      startInLoadingState
+      renderLoading={() => (
+        <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", backgroundColor: "#fff" }}>
+          <ActivityIndicator color={Colors.primary} size="large" />
+          <Text style={{ marginTop: 12, fontSize: 13, color: "#888", fontFamily: "Inter_400Regular" }}>Loading…</Text>
+        </View>
+      )}
+    />
+  );
+}
+
 export default function ToolsScreen() {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
@@ -221,45 +275,9 @@ export default function ToolsScreen() {
           </View>
 
           {/* Content */}
-          {viewingWs && (() => {
-            const url = viewingWs.fileUrl;
-            const isImage = viewingWs.fileType.startsWith("image/");
-
-            if (isImage) {
-              return (
-                <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-                  <Image
-                    source={{ uri: url }}
-                    style={{ width: "100%", height: "100%" }}
-                    resizeMode="contain"
-                  />
-                </View>
-              );
-            }
-
-            if (Platform.OS === "web") {
-              return (
-                <iframe
-                  src={url}
-                  style={{ flex: 1, border: "none", width: "100%", height: "100%", backgroundColor: "#fff" }}
-                  title={viewingWs.title}
-                />
-              );
-            }
-
-            return (
-              <WebView
-                source={{ uri: url }}
-                style={{ flex: 1 }}
-                startInLoadingState
-                renderLoading={() => (
-                  <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#fff" }}>
-                    <ActivityIndicator color={Colors.primary} size="large" />
-                  </View>
-                )}
-              />
-            );
-          })()}
+          {viewingWs && (
+            <ViewerContent ws={viewingWs} />
+          )}
         </View>
       </Modal>
 
