@@ -1,8 +1,9 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
   TextInput, Alert, Platform, Linking, ActivityIndicator, Switch, Modal,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,6 +16,57 @@ import { mergeSignals, apiRequestWithTimeout, DEFAULT_TIMEOUT_MS, BOOKING_TIMEOU
 import { expertDisplayLabel } from "@/lib/expert";
 import { openInvoiceDownload } from "@/lib/invoice-download";
 import { QueryError } from "@/components/QueryError";
+
+const PENDING_BOOKING_KEY_PREFIX = "pending_booking_draft";
+
+function draftKey(userId: number | string): string {
+  return `${PENDING_BOOKING_KEY_PREFIX}:${userId}`;
+}
+
+interface BookingDraft {
+  userId: number | string;
+  targetType: "doctor" | "service" | "package" | "subcategory";
+  targetId: string | undefined;
+  dateIso: string;
+  dateLabel: string;
+  weekday: string;
+  time: string;
+  mode: string | null;
+  notes: string;
+  savedAt: number;
+}
+
+async function saveDraft(draft: BookingDraft): Promise<void> {
+  try {
+    await AsyncStorage.setItem(draftKey(draft.userId), JSON.stringify(draft));
+  } catch (e) {
+    if (__DEV__) console.warn("[booking-draft] save failed", e);
+  }
+}
+
+async function clearDraft(userId: number | string): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(draftKey(userId));
+  } catch (e) {
+    if (__DEV__) console.warn("[booking-draft] clear failed", e);
+  }
+}
+
+async function loadDraft(userId: number | string): Promise<BookingDraft | null> {
+  try {
+    const raw = await AsyncStorage.getItem(draftKey(userId));
+    if (!raw) return null;
+    const draft = JSON.parse(raw) as BookingDraft;
+    if (String(draft.userId) !== String(userId)) {
+      await clearDraft(userId);
+      return null;
+    }
+    return draft;
+  } catch (e) {
+    if (__DEV__) console.warn("[booking-draft] load failed", e);
+    return null;
+  }
+}
 
 const RZP_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
 let rzpScriptPromise: Promise<void> | null = null;
@@ -106,6 +158,8 @@ export default function BookAppointmentScreen() {
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [selectedMode, setSelectedMode] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
+  const draftChecked = useRef(false);
+  const draftBelongsHere = useRef(false);
   const [couponCode, setCouponCode] = useState("");
   const [couponResult, setCouponResult] = useState<{ valid: boolean; discountPercent?: number; maxDiscountAmount?: number | null; error?: string } | null>(null);
   const [validatingCoupon, setValidatingCoupon] = useState(false);
@@ -179,6 +233,85 @@ export default function BookAppointmentScreen() {
       setSelectedMode(subcategory.consultationMode);
     }
   }, [bookingTarget, subcategory?.consultationMode, selectedMode]);
+
+  const targetIdValue =
+    bookingTarget === "doctor"      ? doctorId
+    : bookingTarget === "service"   ? serviceId
+    : bookingTarget === "package"   ? packageId
+    : subcategoryId;
+
+  useEffect(() => {
+    if (draftChecked.current) return;
+    if (!user?.id) return;
+    draftChecked.current = true;
+    const uid = user.id;
+    loadDraft(uid).then((draft) => {
+      if (!draft) return;
+      if (draft.targetType !== bookingTarget || draft.targetId !== targetIdValue) {
+        clearDraft(uid);
+        return;
+      }
+      const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
+      if (Date.now() - draft.savedAt > TWO_DAYS_MS) {
+        clearDraft(uid);
+        return;
+      }
+      const restoredDate = new Date(draft.dateIso);
+      if (isNaN(restoredDate.getTime())) { clearDraft(uid); return; }
+      if (restoredDate < new Date(new Date().toDateString())) {
+        clearDraft(uid);
+        return;
+      }
+      draftBelongsHere.current = true;
+      const confirmResume = () => {
+        setSelectedDate({ date: restoredDate, label: draft.dateLabel, weekday: draft.weekday });
+        setSelectedTime(draft.time);
+        setSelectedMode(draft.mode);
+        setNotes(draft.notes ?? "");
+        const confirmStepIndex = STEP_LABELS.length - 1;
+        setStep(confirmStepIndex);
+      };
+      const confirmDiscard = () => {
+        draftBelongsHere.current = false;
+        clearDraft(uid);
+      };
+      if (Platform.OS === "web") {
+        const want = window.confirm(
+          "You have an unfinished booking.\n\nWould you like to resume where you left off?"
+        );
+        if (want) confirmResume(); else confirmDiscard();
+      } else {
+        Alert.alert(
+          "Resume Booking?",
+          "You have an unfinished booking. Would you like to pick up where you left off?",
+          [
+            { text: "Resume", onPress: confirmResume },
+            { text: "Start Over", style: "destructive", onPress: confirmDiscard },
+          ],
+          { cancelable: false }
+        );
+      }
+    });
+  }, [user?.id]);
+
+  const confirmStepIndex = STEP_LABELS.length - 1;
+  const isOnConfirmStep = step === confirmStepIndex;
+
+  useEffect(() => {
+    if (!isOnConfirmStep || !user?.id || !selectedDate || !selectedTime) return;
+    saveDraft({
+      userId: user.id,
+      targetType: bookingTarget,
+      targetId: targetIdValue,
+      dateIso: selectedDate.date.toISOString(),
+      dateLabel: selectedDate.label,
+      weekday: selectedDate.weekday,
+      time: selectedTime,
+      mode: selectedMode,
+      notes,
+      savedAt: Date.now(),
+    });
+  }, [isOnConfirmStep, notes, selectedDate, selectedTime, selectedMode]);
 
   const subjectTitle =
     bookingTarget === "doctor"      ? expertDisplayLabel(doctor)
@@ -308,6 +441,7 @@ export default function BookAppointmentScreen() {
 
 
   function buildSuccessActions(data: any, bookedId?: number) {
+    if (user?.id) clearDraft(user.id);
     queryClient.invalidateQueries({ queryKey: ["/api/appointments/user", user?.id] });
     queryClient.invalidateQueries({ queryKey: ["/api/wallet", user?.id] });
     const waNumber = data?.bookingWhatsApp || "918448073838";
@@ -521,7 +655,26 @@ export default function BookAppointmentScreen() {
   };
 
   const goNext = () => {
-    if (step < STEP_LABELS.length - 1) setStep((s) => s + 1);
+    if (step < STEP_LABELS.length - 1) {
+      const nextStep = step + 1;
+      const isConfirmStep = nextStep === STEP_LABELS.length - 1;
+      if (isConfirmStep && selectedDate && selectedTime && user?.id) {
+        draftBelongsHere.current = true;
+        saveDraft({
+          userId: user.id,
+          targetType: bookingTarget,
+          targetId: targetIdValue,
+          dateIso: selectedDate.date.toISOString(),
+          dateLabel: selectedDate.label,
+          weekday: selectedDate.weekday,
+          time: selectedTime,
+          mode: selectedMode,
+          notes,
+          savedAt: Date.now(),
+        });
+      }
+      setStep(nextStep);
+    }
   };
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -529,7 +682,14 @@ export default function BookAppointmentScreen() {
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => (step > 0 ? setStep((s) => s - 1) : (router.canGoBack() ? router.back() : router.replace("/(tabs)")))} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => {
+          if (step > 0) {
+            setStep((s) => s - 1);
+          } else {
+            if (user?.id && draftBelongsHere.current) clearDraft(user.id);
+            router.canGoBack() ? router.back() : router.replace("/(tabs)");
+          }
+        }} style={styles.backBtn}>
           <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Book Appointment</Text>
