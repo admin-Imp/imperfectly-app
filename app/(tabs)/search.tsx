@@ -128,7 +128,8 @@ export default function SearchScreen() {
       return res.json();
     },
   });
-  // Source of cities + languages for filter dropdowns
+  // Source of cities + languages for filter dropdowns.
+  // Doctors change rarely — cache for 5 min and don't poll.
   const { data: allDoctors = [] } = useQuery<any[]>({
     queryKey: ["/api/doctors"],
     queryFn: async ({ signal }) => {
@@ -137,6 +138,8 @@ export default function SearchScreen() {
       if (!res.ok) return [];
       return res.json();
     },
+    staleTime: 5 * 60 * 1000,
+    refetchInterval: false,
   });
 
   const cityOptions = useMemo(() => {

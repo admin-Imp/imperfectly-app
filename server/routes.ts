@@ -3894,12 +3894,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // In-memory cache for the public doctors list — refreshed every 60 s.
+  // Avoids a DB round-trip on every app screen mount while still picking up
+  // new/updated expert profiles within a minute.
+  let _doctorsCache: { data: any[]; ts: number } | null = null;
+  const DOCTORS_CACHE_TTL = 60_000;
+
   app.get("/api/doctors", async (req: Request, res: Response) => {
     try {
-      // Doctors are relatively static — allow clients and CDNs to cache the
-      // list for 60 s and serve stale for up to 5 min while revalidating.
       res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
-      let allDoctors = await storage.getActiveDoctors();
+      const now = Date.now();
+      if (!_doctorsCache || now - _doctorsCache.ts > DOCTORS_CACHE_TTL) {
+        _doctorsCache = { data: await storage.getActiveDoctors(), ts: now };
+      }
+      let allDoctors = _doctorsCache.data;
       const { expertType, city, consultationMode, skill, specialty } = req.query;
       if (expertType) {
         allDoctors = allDoctors.filter(d => d.expertType === String(expertType));

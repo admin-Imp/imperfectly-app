@@ -103,6 +103,8 @@ export default function HomeScreen() {
 
   const { data: doctors = [] } = useQuery<any[]>({
     queryKey: ["/api/doctors"],
+    staleTime: 5 * 60 * 1000,
+    refetchInterval: false,
   });
 
   const { data: catalogue } = useQuery<{ experts: any[]; services: any[]; packages: any[] }>({

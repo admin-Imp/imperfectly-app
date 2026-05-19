@@ -787,7 +787,18 @@ export const storage = {
   },
 
   async getActiveDoctors(): Promise<Doctor[]> {
-    return db.select().from(doctors).where(eq(doctors.status, "active")).orderBy(desc(doctors.createdAt));
+    return db.select({
+      id: doctors.id, name: doctors.name, photoUrl: doctors.photoUrl,
+      doctorId: doctors.doctorId, expertType: doctors.expertType,
+      area: doctors.area, city: doctors.city, pincode: doctors.pincode,
+      experienceYears: doctors.experienceYears, availability: doctors.availability,
+      skills: doctors.skills, consultationModes: doctors.consultationModes,
+      specialties: doctors.specialties, languages: doctors.languages,
+      rating: doctors.rating, consultationFee: doctors.consultationFee,
+      status: doctors.status, createdAt: doctors.createdAt,
+      displayCode: doctors.displayCode, qualifications: doctors.qualifications,
+      userId: doctors.userId,
+    } as any).from(doctors).where(eq(doctors.status, "active")).orderBy(desc(doctors.createdAt)) as any;
   },
 
   async getAllDoctors(opts?: { limit?: number; offset?: number }): Promise<Doctor[]> {
@@ -1880,8 +1891,16 @@ export const storage = {
     experience?: number; speciality?: string; pinCode?: string; date?: string;
     qualification?: string;
   }) {
-    let all = await db.select().from(doctors).where(eq(doctors.status, "active"));
-    const { q, expertType, city, language, feeMin, feeMax, rating, mode, experience, speciality, pinCode, date, qualification } = opts;
+    // Push as many filters as possible to the DB to avoid fetching unneeded rows.
+    const dbConditions: any[] = [eq(doctors.status, "active")];
+    if (opts.expertType) dbConditions.push(eq(doctors.expertType, opts.expertType));
+    if (opts.feeMin !== undefined) dbConditions.push(gte(doctors.consultationFee, opts.feeMin));
+    if (opts.feeMax !== undefined) dbConditions.push(lte(doctors.consultationFee, opts.feeMax));
+    if (opts.experience !== undefined) dbConditions.push(gte(doctors.experienceYears, opts.experience));
+    if (opts.city) dbConditions.push(ilike(doctors.city, `%${opts.city}%`));
+    if (opts.pinCode) dbConditions.push(ilike(doctors.pincode, `%${opts.pinCode}%`));
+    let all = await db.select().from(doctors).where(and(...dbConditions));
+    const { q, language, feeMin, feeMax, rating, mode, experience, speciality, date, qualification } = opts;
     if (q) {
       const lq = q.toLowerCase();
       all = all.filter(d =>
@@ -1892,9 +1911,6 @@ export const storage = {
         (Array.isArray(d.skills) && (d.skills as string[]).some(s => s.toLowerCase().includes(lq)))
       );
     }
-    if (expertType) all = all.filter(d => d.expertType === expertType);
-    if (city) all = all.filter(d => d.city && d.city.toLowerCase().includes(city.toLowerCase()));
-    if (pinCode) all = all.filter(d => d.pincode && d.pincode.includes(pinCode));
     if (language) all = all.filter(d => Array.isArray(d.languages) && (d.languages as string[]).some(l => l.toLowerCase().includes(language.toLowerCase())));
     if (speciality) all = all.filter(d => Array.isArray(d.specialties) && (d.specialties as string[]).some(s => s.toLowerCase().includes(speciality.toLowerCase())));
     if (qualification) {
