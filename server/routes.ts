@@ -1860,8 +1860,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doctorId = (req as any).doctorId as number;
       const privatePatientId = parseInt(req.params.id, 10);
       if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid id" });
+
+      // ₹10 per new prescription — deducted from the expert's wallet.
+      const RX_FEE_PAISE = 1000;
+      const doc = await storage.getDoctorById(doctorId);
+      if (!doc?.userId) return res.status(400).json({ error: "Expert account not linked to a wallet" });
+      const wallet = await storage.getOrCreateWallet(doc.userId);
+      if (wallet.balance < RX_FEE_PAISE) {
+        return res.status(402).json({
+          error: `Insufficient wallet balance. Adding a prescription costs ₹10. Your current balance is ₹${Math.floor(wallet.balance / 100)}.`,
+          balance: wallet.balance,
+        });
+      }
+
       const { status, consultationType, vitals, chiefComplaint, comorbidities, pastTreatmentHistory,
         provisionalDiagnosis, medications, investigationsAdvised, therapyAdvised, nextFollowUp } = req.body;
+      const patient = await storage.getExpertPrivatePatientById(privatePatientId, doctorId);
+      const patientLabel = patient?.name ? `: ${patient.name}` : "";
       const rx = await storage.createPrescription({
         privatePatientId, doctorId, status: status || "draft",
         consultationType: consultationType || null, vitals: vitals || null,
@@ -1870,6 +1885,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         medications: medications || null, investigationsAdvised: investigationsAdvised || null,
         therapyAdvised: therapyAdvised || null, nextFollowUp: nextFollowUp || null,
       });
+      await storage.deductFromWallet(doc.userId, RX_FEE_PAISE, `Prescription created${patientLabel}`);
       if ((status || "draft") === "submitted") {
         notifyPrescriptionSubmitted({
           prescriptionId: rx.id,
@@ -2231,8 +2247,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!referral) return res.status(403).json({ error: "No active referral for this patient" });
       const privatePatient = await storage.getPatientProfileByUserId(userId);
       if (!privatePatient) return res.status(404).json({ error: "Private patient record not found for this user" });
+
+      // ₹10 per new prescription — deducted from the expert's wallet.
+      const RX_FEE_PAISE = 1000;
+      const doc = await storage.getDoctorById(doctorId);
+      if (!doc?.userId) return res.status(400).json({ error: "Expert account not linked to a wallet" });
+      const wallet = await storage.getOrCreateWallet(doc.userId);
+      if (wallet.balance < RX_FEE_PAISE) {
+        return res.status(402).json({
+          error: `Insufficient wallet balance. Adding a prescription costs ₹10. Your current balance is ₹${Math.floor(wallet.balance / 100)}.`,
+          balance: wallet.balance,
+        });
+      }
+
       const { status, consultationType, vitals, chiefComplaint, comorbidities, pastTreatmentHistory,
         provisionalDiagnosis, medications, investigationsAdvised, therapyAdvised, nextFollowUp } = req.body;
+      const patientLabel = privatePatient.name ? `: ${privatePatient.name}` : "";
       const rx = await storage.createPrescription({
         privatePatientId: privatePatient.id, doctorId, status: status || "draft",
         consultationType: consultationType || null, vitals: vitals || null,
@@ -2241,6 +2271,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         medications: medications || null, investigationsAdvised: investigationsAdvised || null,
         therapyAdvised: therapyAdvised || null, nextFollowUp: nextFollowUp || null,
       });
+      await storage.deductFromWallet(doc.userId, RX_FEE_PAISE, `Prescription created${patientLabel}`);
       res.status(201).json(rx);
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
