@@ -1328,16 +1328,8 @@ export default function PatientDetail() {
         {activeTab === "Appointments" && (
           <View style={{ marginTop: 16 }}>
             <View style={s.divider} />
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, marginBottom: 12 }}>
+            <View style={{ marginTop: 16, marginBottom: 12 }}>
               <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: "#1a1a1a" }}>Session Notes</Text>
-              <TouchableOpacity
-                style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: Colors.primary, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 }}
-                onPress={() => { setConfirmSessionNote(true); setSessionNoteConfirmError(""); }}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="add" size={15} color="#fff" />
-                <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Add Note</Text>
-              </TouchableOpacity>
             </View>
 
             {confirmSessionNote && (
