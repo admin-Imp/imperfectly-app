@@ -25,6 +25,9 @@ import {
   isCloudEnabled,
   probeStorageHealth,
   listStorageStats,
+  listAllStorageObjects,
+  urlToStorageKey,
+  deleteObjectChecked,
 } from "./lib/objectStorage";
 import { tryCreateMeetLink, buildGoogleOAuthUrl, exchangeGoogleAuthCode, hasGoogleCredentials } from "./lib/googleMeet";
 import {
@@ -3560,6 +3563,96 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(stats);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
+    }
+  });
+
+  // POST /api/admin/storage/purge-orphans
+  // Cross-references all file URLs in the DB against objects in storage and
+  // deletes (or previews, when dryRun=true) any files not referenced anywhere.
+  app.post("/api/admin/storage/purge-orphans", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const dryRun = req.body?.dryRun !== false; // default to dry-run for safety
+
+      // 1. Collect all stored file references from the DB (union of every file-URL column).
+      //    MAINTENANCE: when adding a new text column that stores a file URL/path to any
+      //    table in shared/schema.ts, add a corresponding SELECT here so those files are
+      //    never incorrectly classified as orphans.
+      const dbResult = await db.execute<{ url: string | null }>(drizzleSql`
+        SELECT profile_image    AS url FROM users                   WHERE profile_image    IS NOT NULL
+        UNION ALL
+        SELECT photo_url        AS url FROM doctors                  WHERE photo_url        IS NOT NULL
+        UNION ALL
+        SELECT stamp_url        AS url FROM doctors                  WHERE stamp_url        IS NOT NULL
+        UNION ALL
+        SELECT profile_photo    AS url FROM expert_private_patients  WHERE profile_photo    IS NOT NULL
+        UNION ALL
+        SELECT file_url         AS url FROM medical_records          WHERE file_url         IS NOT NULL
+        UNION ALL
+        SELECT file_url         AS url FROM patient_documents        WHERE file_url         IS NOT NULL
+        UNION ALL
+        SELECT file_url         AS url FROM worksheets               WHERE file_url         IS NOT NULL
+        UNION ALL
+        SELECT content_url      AS url FROM portal_tools             WHERE content_url      IS NOT NULL
+        UNION ALL
+        SELECT cover_url        AS url FROM music_tracks             WHERE cover_url        IS NOT NULL
+        UNION ALL
+        SELECT audio_url        AS url FROM music_tracks             WHERE audio_url        IS NOT NULL
+        UNION ALL
+        SELECT patient_file_url AS url FROM homework_assignments     WHERE patient_file_url IS NOT NULL
+        UNION ALL
+        SELECT file_url         AS url FROM homework_submissions     WHERE file_url         IS NOT NULL
+        UNION ALL
+        SELECT file_url         AS url FROM dm_messages              WHERE file_url         IS NOT NULL
+      `);
+
+      // Build a Set of normalised storage keys referenced by the DB
+      const referencedKeys = new Set<string>();
+      for (const row of dbResult.rows) {
+        const key = urlToStorageKey(row.url);
+        if (key) referencedKeys.add(key);
+      }
+
+      // 2. List every object currently in storage
+      const allObjects = await listAllStorageObjects();
+
+      // 3. Find orphans (objects not referenced by the DB)
+      const orphans = allObjects.filter(obj => !referencedKeys.has(obj.key));
+
+      const totalBytes = orphans.reduce((sum, o) => sum + o.size, 0);
+
+      if (dryRun) {
+        return res.json({
+          dryRun: true,
+          orphanCount: orphans.length,
+          totalBytes,
+          orphans: orphans.map(o => ({ key: o.key, size: o.size })),
+        });
+      }
+
+      // 4. Delete orphans — use deleteObjectChecked so we only count genuine successes
+      let deletedCount = 0;
+      let deletedBytes = 0;
+      const errors: string[] = [];
+
+      for (const obj of orphans) {
+        const result = await deleteObjectChecked(obj.key);
+        if (result.ok) {
+          deletedCount++;
+          deletedBytes += obj.size;
+        } else {
+          errors.push(`${obj.key}: ${result.error}`);
+        }
+      }
+
+      res.json({
+        dryRun: false,
+        deletedCount,
+        deletedBytes,
+        errors,
+      });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ error: msg });
     }
   });
 

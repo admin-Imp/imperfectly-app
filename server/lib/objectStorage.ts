@@ -276,6 +276,35 @@ export async function deleteObject(key: string): Promise<void> {
 }
 
 /**
+ * Delete an object from the bucket and return whether it succeeded.
+ * Unlike deleteObject this function surfaces errors to the caller instead of
+ * swallowing them, so deletion accounting is always accurate.
+ *
+ * Cloud mode: deletes from S3/R2.
+ * Local mode: deletes from disk.
+ */
+export async function deleteObjectChecked(
+  key: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    if (isCloudEnabled && s3) {
+      await s3.send(new DeleteObjectCommand({ Bucket: BUCKET!, Key: key }));
+    } else {
+      const diskPath = path.resolve(process.cwd(), key);
+      if (!fs.existsSync(diskPath)) {
+        return { ok: false, error: `File not found on disk: ${diskPath}` };
+      }
+      fs.unlinkSync(diskPath);
+    }
+    return { ok: true };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("[storage] deleteObjectChecked failed for key:", key, err);
+    return { ok: false, error: msg };
+  }
+}
+
+/**
  * Probe the bucket by writing and immediately deleting a tiny sentinel object.
  * Returns a structured result so the admin panel can surface it cleanly.
  */
@@ -379,6 +408,98 @@ export async function listStorageStats(): Promise<{
   for (const dir of dirs) walkDir(dir);
 
   return { mode: "local", objectCount, totalBytes };
+}
+
+/**
+ * List every object currently in storage, with its key and size in bytes.
+ *
+ * Cloud mode: pages through ListObjectsV2.
+ * Local mode: walks `uploads/` and `private-docs/`, returning paths like
+ *   `uploads/foo.png` and `private-docs/bar.pdf`.
+ */
+export async function listAllStorageObjects(): Promise<Array<{ key: string; size: number }>> {
+  if (isCloudEnabled) {
+    const objects: Array<{ key: string; size: number }> = [];
+    let continuationToken: string | undefined;
+
+    do {
+      const cmd = new ListObjectsV2Command({
+        Bucket: BUCKET!,
+        ContinuationToken: continuationToken,
+      });
+      const page = await s3!.send(cmd);
+      for (const obj of page.Contents ?? []) {
+        if (obj.Key) {
+          objects.push({ key: obj.Key, size: obj.Size ?? 0 });
+        }
+      }
+      continuationToken = page.NextContinuationToken;
+    } while (continuationToken);
+
+    return objects;
+  }
+
+  // Local disk
+  const objects: Array<{ key: string; size: number }> = [];
+  const roots = [
+    { dir: path.join(process.cwd(), "uploads"), prefix: "uploads" },
+    { dir: path.join(process.cwd(), "private-docs"), prefix: "private-docs" },
+  ];
+
+  function walkDir(dir: string, prefix: string): void {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      const relKey = `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) {
+        walkDir(fullPath, relKey);
+      } else if (entry.isFile()) {
+        objects.push({ key: relKey, size: fs.statSync(fullPath).size });
+      }
+    }
+  }
+
+  for (const { dir, prefix } of roots) walkDir(dir, prefix);
+  return objects;
+}
+
+/**
+ * Convert a stored file URL / path (as found in DB columns) to a normalised
+ * storage key that can be compared against the results of listAllStorageObjects().
+ *
+ * Returns null when the value is not a recognisable storage reference (e.g. an
+ * external URL that was pasted in manually, a Meet link, an icon name, etc.).
+ */
+export function urlToStorageKey(url: string | null | undefined): string | null {
+  if (!url) return null;
+
+  // Private cloud objects: "s3:private-docs/..."
+  if (url.startsWith("s3:")) return url.slice(3);
+
+  // Local disk paths: "/uploads/..." or "private-docs/..."
+  if (url.startsWith("/uploads/")) return url.slice(1); // "uploads/..."
+  if (url.startsWith("private-docs/")) return url;
+
+  // Cloud public URLs — try to strip the known public base URL first
+  if (url.startsWith("http://") || url.startsWith("https://")) {
+    // Try PUBLIC_URL prefix (e.g. https://cdn.example.com/uploads/foo.png)
+    if (PUBLIC_URL && url.startsWith(PUBLIC_URL + "/")) {
+      return url.slice(PUBLIC_URL.length + 1); // "uploads/..."
+    }
+
+    // Try path-style URL: https://ENDPOINT/BUCKET/uploads/foo.png
+    if (ENDPOINT && BUCKET) {
+      const pathStyleBase = `${ENDPOINT}/${BUCKET}/`;
+      if (url.startsWith(pathStyleBase)) {
+        return url.slice(pathStyleBase.length);
+      }
+    }
+
+    // Couldn't map to a known storage key — treat as external/unmanaged URL
+    return null;
+  }
+
+  return null;
 }
 
 // ── Private helpers ───────────────────────────────────────────────────────────

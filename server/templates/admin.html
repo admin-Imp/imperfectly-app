@@ -2513,7 +2513,137 @@ async function loadStorageHealth() {
         <button class="btn btn-primary" id="storage-probe-btn" onclick="runStorageProbe()">Test connectivity</button>
         <div id="storage-probe-result" style="margin-top:16px"></div>
       </div>` : ''}
+      <hr style="border:none;border-top:1px solid #eee;margin:24px 0">
+      <h3 style="font-size:15px;font-weight:600;margin:0 0 8px">Orphaned files</h3>
+      <p style="font-size:13px;color:#6b6b6b;margin:0 0 16px">
+        Scan storage for files that are no longer referenced in the database.
+        Use <strong>Find orphans</strong> first to preview what would be removed, then confirm the deletion.
+      </p>
+      <button class="btn btn-secondary" id="orphan-find-btn" onclick="findOrphans()">Find orphans</button>
+      <div id="orphan-result" style="margin-top:16px"></div>
     </div>`;
+}
+
+async function findOrphans() {
+  const btn = document.getElementById('orphan-find-btn');
+  const resultEl = document.getElementById('orphan-result');
+  btn.disabled = true;
+  btn.textContent = 'Scanning…';
+  resultEl.innerHTML = '';
+
+  try {
+    const data = await apiFetch(API+'/storage/purge-orphans', { method: 'POST', body: JSON.stringify({ dryRun: true }) });
+    if (data === null) {
+      resultEl.innerHTML = `<div style="color:#E53935"><strong>Request failed (session expired).</strong></div>`;
+      return;
+    }
+    if (data.error) {
+      resultEl.innerHTML = `<div style="color:#E53935"><strong>Error:</strong> ${escapeHtml(data.error)}</div>`;
+      return;
+    }
+
+    const count = data.orphanCount ?? 0;
+    const bytes = data.totalBytes ?? 0;
+    const sizeLabel = bytes >= 1073741824
+      ? (bytes / 1073741824).toFixed(2) + ' GB'
+      : bytes >= 1048576
+        ? (bytes / 1048576).toFixed(2) + ' MB'
+        : bytes >= 1024
+          ? (bytes / 1024).toFixed(1) + ' KB'
+          : bytes + ' B';
+
+    if (count === 0) {
+      resultEl.innerHTML = `<div style="display:flex;align-items:center;gap:10px;color:#43A047;font-size:13px">
+        <span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:#43A047;color:#fff;text-align:center;line-height:14px;font-size:10px">&#10003;</span>
+        <strong>No orphaned files found.</strong> Storage is clean.
+      </div>`;
+      return;
+    }
+
+    const orphanRows = (data.orphans || []).map(o => {
+      const sz = o.size >= 1048576
+        ? (o.size / 1048576).toFixed(2) + ' MB'
+        : o.size >= 1024
+          ? (o.size / 1024).toFixed(1) + ' KB'
+          : o.size + ' B';
+      return `<tr>
+        <td style="padding:6px 8px;font-family:monospace;font-size:12px;word-break:break-all">${escapeHtml(o.key)}</td>
+        <td style="padding:6px 8px;font-size:12px;color:#6b6b6b;white-space:nowrap;text-align:right">${sz}</td>
+      </tr>`;
+    }).join('');
+
+    resultEl.innerHTML = `
+      <div style="background:#FFF8E1;border:1px solid #FFB300;border-radius:8px;padding:14px 16px;margin-bottom:12px">
+        <strong style="color:#E65100">${count.toLocaleString()} orphaned file${count !== 1 ? 's' : ''} found (${sizeLabel} total)</strong>
+        <p style="font-size:13px;color:#6b6b6b;margin:6px 0 0">These files exist in storage but are not referenced by any database record. Review the list below, then click <strong>Delete orphans</strong> to permanently remove them.</p>
+      </div>
+      <div style="max-height:240px;overflow-y:auto;border:1px solid #eee;border-radius:6px;margin-bottom:12px">
+        <table style="width:100%;border-collapse:collapse">
+          <thead>
+            <tr style="background:#F5F5F5;position:sticky;top:0">
+              <th style="padding:6px 8px;font-size:12px;text-align:left;font-weight:600">File key</th>
+              <th style="padding:6px 8px;font-size:12px;text-align:right;font-weight:600">Size</th>
+            </tr>
+          </thead>
+          <tbody>${orphanRows}</tbody>
+        </table>
+      </div>
+      <button class="btn" style="background:#E53935;color:#fff;border:none" id="orphan-delete-btn" onclick="deleteOrphans()">Delete ${count.toLocaleString()} orphaned file${count !== 1 ? 's' : ''}</button>
+    `;
+  } catch (e) {
+    resultEl.innerHTML = `<div style="color:#E53935"><strong>Request failed:</strong> ${escapeHtml(String(e))}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Find orphans';
+  }
+}
+
+async function deleteOrphans() {
+  const btn = document.getElementById('orphan-delete-btn');
+  const resultEl = document.getElementById('orphan-result');
+  if (!confirm('Permanently delete all orphaned files? This cannot be undone.')) return;
+
+  btn.disabled = true;
+  btn.textContent = 'Deleting…';
+
+  try {
+    const data = await apiFetch(API+'/storage/purge-orphans', { method: 'POST', body: JSON.stringify({ dryRun: false }) });
+    if (data === null) {
+      resultEl.innerHTML = `<div style="color:#E53935"><strong>Request failed (session expired).</strong></div>`;
+      return;
+    }
+    if (data.error) {
+      resultEl.innerHTML = `<div style="color:#E53935"><strong>Error:</strong> ${escapeHtml(data.error)}</div>`;
+      return;
+    }
+
+    const count = data.deletedCount ?? 0;
+    const bytes = data.deletedBytes ?? 0;
+    const sizeLabel = bytes >= 1073741824
+      ? (bytes / 1073741824).toFixed(2) + ' GB'
+      : bytes >= 1048576
+        ? (bytes / 1048576).toFixed(2) + ' MB'
+        : bytes >= 1024
+          ? (bytes / 1024).toFixed(1) + ' KB'
+          : bytes + ' B';
+
+    const errHtml = (data.errors || []).length > 0
+      ? `<p style="color:#E53935;font-size:12px;margin:8px 0 0"><strong>Errors (${data.errors.length}):</strong> ${data.errors.map(escapeHtml).join(', ')}</p>`
+      : '';
+
+    resultEl.innerHTML = `<div style="display:flex;align-items:flex-start;gap:10px;color:#43A047">
+      <span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:#43A047;color:#fff;text-align:center;line-height:14px;font-size:10px;flex-shrink:0;margin-top:1px">&#10003;</span>
+      <div>
+        <strong>Done. ${count.toLocaleString()} file${count !== 1 ? 's' : ''} deleted (${sizeLabel} freed).</strong>
+        ${errHtml}
+      </div>
+    </div>`;
+
+    // Refresh the storage stats so totals update
+    loadStorageHealth();
+  } catch (e) {
+    resultEl.innerHTML = `<div style="color:#E53935"><strong>Request failed:</strong> ${escapeHtml(String(e))}</div>`;
+  }
 }
 
 async function runStorageProbe() {
