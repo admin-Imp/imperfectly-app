@@ -346,8 +346,16 @@ export default function ExpertAppointments() {
                       <Text style={styles.cardMeta}>{resolvePhone(a)}</Text>
                     ) : null}
                   </View>
-                  <View style={[styles.statusPill, statusStyle(a.status)]}>
-                    <Text style={[styles.statusText, statusTextStyle(a.status)]}>{a.status}</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    {/^\[For:/i.test(a.notes ?? "") && (
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#EDE7F6", borderRadius: 8, paddingHorizontal: 7, paddingVertical: 3 }}>
+                        <Ionicons name="medkit-outline" size={11} color="#7B1FA2" />
+                        <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#7B1FA2" }}>Doctor Booked</Text>
+                      </View>
+                    )}
+                    <View style={[styles.statusPill, statusStyle(a.status)]}>
+                      <Text style={[styles.statusText, statusTextStyle(a.status)]}>{a.status}</Text>
+                    </View>
                   </View>
                 </View>
 
