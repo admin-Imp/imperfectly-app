@@ -1011,8 +1011,16 @@ export default function PatientDetail() {
 
   const patientAppts = allAppts.filter(a => {
     if (!patient) return false;
+    // Primary match: linked user account
     if (patient.linkedUserId && a.userId) return a.userId === patient.linkedUserId;
-    return (a.userName ?? a.patientName ?? "").toLowerCase() === patient.name.toLowerCase();
+    // Fallback 1: userName/patientName field matches
+    const nameMatch = (a.userName ?? a.patientName ?? "").toLowerCase() === patient.name.toLowerCase();
+    if (nameMatch) return true;
+    // Fallback 2: notes contain "[For: <patient name>]" — used when the expert
+    // books for a private patient who has no linked user account yet
+    const forPrefix = `[for: ${patient.name.toLowerCase()}]`;
+    const notesLower = (a.notes ?? "").toLowerCase();
+    return notesLower.startsWith(forPrefix) || notesLower.includes(forPrefix);
   }).sort((a, b) => b.appointmentDate.localeCompare(a.appointmentDate));
 
   const apptUpdateMutation = useMutation({
