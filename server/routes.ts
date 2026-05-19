@@ -1600,22 +1600,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!doc) return res.status(404).json({ error: "Document not found" });
       if (!doc.fileUrl) return res.status(409).json({ error: "Document has no file path — migration may be incomplete" });
 
-      const resolved = await resolveDownloadUrl(doc.fileUrl);
-      if (resolved.kind === "presigned" || resolved.kind === "redirect") {
-        res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(doc.fileName)}"`);
-        return res.redirect(302, resolved.url);
-      }
-
-      const privateRoot = path.join(process.cwd(), "private-docs") + path.sep;
-      const diskPath = resolved.diskPath;
-      if (!diskPath.startsWith(privateRoot)) {
-        return res.status(403).json({ error: "Access denied" });
-      }
-      if (!fs.existsSync(diskPath)) return res.status(404).json({ error: "File not found on disk" });
       res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(doc.fileName)}"`);
       res.setHeader("Content-Type", doc.fileType);
-      res.sendFile(diskPath);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+      const { stream: docStream, contentType: docCT } = await streamPrivateObject(doc.fileUrl);
+      if (docCT && !doc.fileType) res.setHeader("Content-Type", docCT);
+      docStream.on("error", (streamErr: Error) => {
+        console.error("[patient-documents] stream error:", streamErr.message);
+        if (!res.headersSent) res.status(500).json({ error: "File read error" });
+        else res.destroy();
+      });
+      docStream.pipe(res);
+    } catch (err: any) {
+      const msg: string = err?.message ?? String(err);
+      const code: string = err?.code ?? err?.name ?? "";
+      const isNotFound = code === "ENOENT" || code === "NoSuchKey" || msg.includes("not found") || msg.includes("NoSuchKey");
+      res.status(isNotFound ? 404 : 500).json({ error: isNotFound ? "File not found" : msg });
+    }
   });
 
   // ── Case Reports ─────────────────────────────────────────────────────────────
@@ -1778,22 +1778,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!doc) return res.status(404).json({ error: "Document not found" });
       if (!doc.fileUrl) return res.status(409).json({ error: "Document has no file path — migration may be incomplete" });
 
-      const resolved = await resolveDownloadUrl(doc.fileUrl);
-      if (resolved.kind === "presigned" || resolved.kind === "redirect") {
-        res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(doc.fileName)}"`);
-        return res.redirect(302, resolved.url);
-      }
-
-      const privateRoot = path.join(process.cwd(), "private-docs") + path.sep;
-      const diskPath = resolved.diskPath;
-      if (!diskPath.startsWith(privateRoot)) {
-        return res.status(403).json({ error: "Access denied" });
-      }
-      if (!fs.existsSync(diskPath)) return res.status(404).json({ error: "File not found on disk" });
       res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(doc.fileName)}"`);
       res.setHeader("Content-Type", doc.fileType);
-      res.sendFile(diskPath);
-    } catch (err: any) { res.status(500).json({ error: err.message }); }
+      const { stream: docStream2, contentType: docCT2 } = await streamPrivateObject(doc.fileUrl);
+      if (docCT2 && !doc.fileType) res.setHeader("Content-Type", docCT2);
+      docStream2.on("error", (streamErr: Error) => {
+        console.error("[expert-patient-documents] stream error:", streamErr.message);
+        if (!res.headersSent) res.status(500).json({ error: "File read error" });
+        else res.destroy();
+      });
+      docStream2.pipe(res);
+    } catch (err: any) {
+      const msg: string = err?.message ?? String(err);
+      const code: string = err?.code ?? err?.name ?? "";
+      const isNotFound = code === "ENOENT" || code === "NoSuchKey" || msg.includes("not found") || msg.includes("NoSuchKey");
+      res.status(isNotFound ? 404 : 500).json({ error: isNotFound ? "File not found" : msg });
+    }
   });
 
   app.delete("/api/expert/private-patients/:id/documents/:docId", expertAuth, async (req: Request, res: Response) => {
@@ -6411,15 +6411,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
       const ws = await storage.getWorksheetById(id);
       if (!ws) return res.status(404).json({ error: "Worksheet not found" });
-      const resolved = await resolveDownloadUrl(ws.fileUrl);
-      if (resolved.kind === "presigned" || resolved.kind === "redirect") {
-        return res.redirect(302, resolved.url);
-      }
-      if (!fs.existsSync(resolved.diskPath)) return res.status(404).json({ error: "File not found on disk" });
       res.set("Content-Type", ws.fileType);
       res.set("Content-Disposition", `attachment; filename="${ws.fileName}"`);
-      res.sendFile(resolved.diskPath);
-    } catch (error: any) { res.status(500).json({ error: error.message }); }
+      const { stream: wsStream, contentType: wsCT } = await streamPrivateObject(ws.fileUrl);
+      if (wsCT && !ws.fileType) res.set("Content-Type", wsCT);
+      wsStream.on("error", (streamErr: Error) => {
+        console.error("[worksheets] stream error:", streamErr.message);
+        if (!res.headersSent) res.status(500).json({ error: "File read error" });
+        else res.destroy();
+      });
+      wsStream.pipe(res);
+    } catch (error: any) {
+      const msg: string = error?.message ?? String(error);
+      const code: string = error?.code ?? error?.name ?? "";
+      const isNotFound = code === "ENOENT" || code === "NoSuchKey" || msg.includes("not found") || msg.includes("NoSuchKey");
+      res.status(isNotFound ? 404 : 500).json({ error: isNotFound ? "File not found" : msg });
+    }
   });
 
   app.post("/api/admin/worksheets", adminAuth, async (req: Request, res: Response) => {
