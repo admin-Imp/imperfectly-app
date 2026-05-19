@@ -2975,7 +2975,7 @@ export const storage = {
     consultationType?: string | null; vitals?: string | null; chiefComplaint?: string | null;
     comorbidities?: string | null; pastTreatmentHistory?: string | null; provisionalDiagnosis?: string | null;
     medications?: string | null; investigationsAdvised?: string | null; therapyAdvised?: string | null;
-    nextFollowUp?: string | null;
+    nextFollowUp?: string | null; expiryDate?: string | null;
   }) {
     const [row] = await db.insert(prescriptions).values(data).returning();
     return row;
@@ -2993,8 +2993,20 @@ export const storage = {
     chiefComplaint: string | null; comorbidities: string | null; pastTreatmentHistory: string | null;
     provisionalDiagnosis: string | null; medications: string | null;
     investigationsAdvised: string | null; therapyAdvised: string | null; nextFollowUp: string | null;
+    expiryDate: string | null; expiryReminderSentAt: Date | null;
   }>) {
-    const [row] = await db.update(prescriptions).set({ ...data, updatedAt: new Date() })
+    const setData: typeof data & { updatedAt: Date } = { ...data, updatedAt: new Date() };
+    // When the expiry date itself is being changed, reset the sent-at flag so
+    // the patient receives a fresh reminder for the new window.
+    if ("expiryDate" in data) {
+      const [current] = await db.select({ expiryDate: prescriptions.expiryDate })
+        .from(prescriptions)
+        .where(and(eq(prescriptions.id, id), eq(prescriptions.doctorId, doctorId)));
+      if (current && current.expiryDate !== (data.expiryDate ?? null)) {
+        setData.expiryReminderSentAt = null;
+      }
+    }
+    const [row] = await db.update(prescriptions).set(setData)
       .where(and(eq(prescriptions.id, id), eq(prescriptions.doctorId, doctorId)))
       .returning();
     return row ?? null;
@@ -3010,6 +3022,52 @@ export const storage = {
       .from(prescriptionNotifications)
       .where(inArray(prescriptionNotifications.prescriptionId, prescriptionIds))
       .orderBy(desc(prescriptionNotifications.sentAt));
+  },
+
+  async getPrescriptionsExpiringSoon(withinDays: number) {
+    const nowUtc = new Date();
+    const todayUtc = new Date(Date.UTC(nowUtc.getUTCFullYear(), nowUtc.getUTCMonth(), nowUtc.getUTCDate()));
+    const cutoffUtc = new Date(todayUtc);
+    cutoffUtc.setUTCDate(cutoffUtc.getUTCDate() + withinDays);
+
+    const todayStr = todayUtc.toISOString().slice(0, 10);
+    const cutoffStr = cutoffUtc.toISOString().slice(0, 10);
+
+    return db
+      .select({
+        id: prescriptions.id,
+        privatePatientId: prescriptions.privatePatientId,
+        doctorId: prescriptions.doctorId,
+        status: prescriptions.status,
+        medications: prescriptions.medications,
+        expiryDate: prescriptions.expiryDate,
+        expiryReminderSentAt: prescriptions.expiryReminderSentAt,
+        linkedUserId: expertPrivatePatients.linkedUserId,
+        patientName: expertPrivatePatients.name,
+        patientEmail: expertPrivatePatients.email,
+        doctorName: doctors.name,
+      })
+      .from(prescriptions)
+      .leftJoin(expertPrivatePatients, eq(prescriptions.privatePatientId, expertPrivatePatients.id))
+      .leftJoin(doctors, eq(prescriptions.doctorId, doctors.id))
+      .where(
+        and(
+          not(eq(prescriptions.status, "draft")),
+          isNotNull(prescriptions.expiryDate),
+          isNull(prescriptions.expiryReminderSentAt),
+          sql`${prescriptions.expiryDate} >= ${todayStr}`,
+          sql`${prescriptions.expiryDate} <= ${cutoffStr}`,
+        ),
+      );
+  },
+
+  async markPrescriptionExpiryReminderSent(prescriptionId: number): Promise<boolean> {
+    const rows = await db
+      .update(prescriptions)
+      .set({ expiryReminderSentAt: new Date() })
+      .where(and(eq(prescriptions.id, prescriptionId), isNull(prescriptions.expiryReminderSentAt)))
+      .returning({ id: prescriptions.id });
+    return rows.length > 0;
   },
 
   async createCaseReport(data: {

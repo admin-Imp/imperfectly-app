@@ -113,6 +113,25 @@ function isOnlineMode(mode: string | null | undefined): boolean {
   return m.includes("online") || /video|audio|chat|phone/.test(m);
 }
 
+function validateExpiryDate(raw: unknown): { value: string | null } | { error: string } {
+  if (!raw) return { value: null };
+  const s = String(raw).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    return { error: "expiryDate must be in YYYY-MM-DD format" };
+  }
+  const [y, m, d] = s.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (
+    isNaN(dt.getTime()) ||
+    dt.getUTCFullYear() !== y ||
+    dt.getUTCMonth() + 1 !== m ||
+    dt.getUTCDate() !== d
+  ) {
+    return { error: "expiryDate is not a valid calendar date" };
+  }
+  return { value: s };
+}
+
 function generateToken(data: string): string {
   return createHash("sha256").update(data + _SESSION_SECRET + Date.now()).digest("hex");
 }
@@ -1874,7 +1893,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const { status, consultationType, vitals, chiefComplaint, comorbidities, pastTreatmentHistory,
-        provisionalDiagnosis, medications, investigationsAdvised, therapyAdvised, nextFollowUp } = req.body;
+        provisionalDiagnosis, medications, investigationsAdvised, therapyAdvised, nextFollowUp, expiryDate } = req.body;
+      const expiryDateResult = validateExpiryDate(expiryDate);
+      if ("error" in expiryDateResult) return res.status(400).json({ error: expiryDateResult.error });
       const patient = await storage.getExpertPrivatePatientById(privatePatientId, doctorId);
       const patientLabel = patient?.name ? `: ${patient.name}` : "";
       const rx = await storage.createPrescription({
@@ -1884,6 +1905,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         pastTreatmentHistory: pastTreatmentHistory || null, provisionalDiagnosis: provisionalDiagnosis || null,
         medications: medications || null, investigationsAdvised: investigationsAdvised || null,
         therapyAdvised: therapyAdvised || null, nextFollowUp: nextFollowUp || null,
+        expiryDate: expiryDateResult.value,
       });
       await storage.deductFromWallet(doc.userId, RX_FEE_PAISE, `Prescription created${patientLabel}`);
       if ((status || "draft") === "submitted") {
@@ -1918,7 +1940,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const id = parseInt(req.params.rxId, 10);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
       const { status, consultationType, vitals, chiefComplaint, comorbidities, pastTreatmentHistory,
-        provisionalDiagnosis, medications, investigationsAdvised, therapyAdvised, nextFollowUp } = req.body;
+        provisionalDiagnosis, medications, investigationsAdvised, therapyAdvised, nextFollowUp, expiryDate } = req.body;
+      if (expiryDate !== undefined) {
+        const expiryDateResult = validateExpiryDate(expiryDate);
+        if ("error" in expiryDateResult) return res.status(400).json({ error: expiryDateResult.error });
+      }
       const updated = await storage.updatePrescription(id, doctorId, {
         ...(status !== undefined && { status }),
         ...(consultationType !== undefined && { consultationType }),
@@ -1931,6 +1957,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ...(investigationsAdvised !== undefined && { investigationsAdvised }),
         ...(therapyAdvised !== undefined && { therapyAdvised }),
         ...(nextFollowUp !== undefined && { nextFollowUp }),
+        ...(expiryDate !== undefined && { expiryDate: expiryDate ? String(expiryDate).trim() : null }),
       });
       if (!updated) return res.status(404).json({ error: "Not found" });
       if (status === "submitted") {
@@ -2261,7 +2288,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const { status, consultationType, vitals, chiefComplaint, comorbidities, pastTreatmentHistory,
-        provisionalDiagnosis, medications, investigationsAdvised, therapyAdvised, nextFollowUp } = req.body;
+        provisionalDiagnosis, medications, investigationsAdvised, therapyAdvised, nextFollowUp, expiryDate } = req.body;
+      const expiryDateResult2 = validateExpiryDate(expiryDate);
+      if ("error" in expiryDateResult2) return res.status(400).json({ error: expiryDateResult2.error });
       const patientLabel = privatePatient.name ? `: ${privatePatient.name}` : "";
       const rx = await storage.createPrescription({
         privatePatientId: privatePatient.id, doctorId, status: status || "draft",
@@ -2270,6 +2299,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         pastTreatmentHistory: pastTreatmentHistory || null, provisionalDiagnosis: provisionalDiagnosis || null,
         medications: medications || null, investigationsAdvised: investigationsAdvised || null,
         therapyAdvised: therapyAdvised || null, nextFollowUp: nextFollowUp || null,
+        expiryDate: expiryDateResult2.value,
       });
       await storage.deductFromWallet(doc.userId, RX_FEE_PAISE, `Prescription created${patientLabel}`);
       res.status(201).json(rx);

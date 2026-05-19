@@ -3,6 +3,7 @@ import { storage } from "../storage";
 import {
   sendReminderForAppointment,
   sendStartingSoonReminderForAppointment,
+  notifyPrescriptionExpiringSoon,
 } from "./notifications";
 import { sendStartingSoonPushForAppointment } from "../push/notifications";
 import { sendMail, ADMIN_BCC, FROM_ADDRESS, getAppBaseUrl } from "./mailer";
@@ -407,6 +408,56 @@ export function _resetDnsAlertDebounceForTests(): void {
 }
 
 // ---------------------------------------------------------------------------
+// Daily prescription-expiry push reminder
+// ---------------------------------------------------------------------------
+// Runs once a day. Finds all non-draft prescriptions whose `expiryDate` falls
+// within the next EXPIRY_REMINDER_DAYS days AND whose `expiryReminderSentAt`
+// is NULL (not yet reminded). For each candidate it atomically marks the row
+// as reminded BEFORE sending so concurrent ticks can't double-deliver. If the
+// push fails, the row is left marked (we prefer one missed reminder over
+// spamming the patient on every subsequent tick).
+const EXPIRY_REMINDER_DAYS = 3;
+
+async function runPrescriptionExpiryReminderTick(): Promise<void> {
+  try {
+    const candidates = await storage.getPrescriptionsExpiringSoon(EXPIRY_REMINDER_DAYS);
+    if (candidates.length === 0) return;
+
+    for (const rx of candidates) {
+      if (!rx.linkedUserId || !rx.expiryDate) continue;
+
+      // Claim first — mark as sent before we attempt delivery. The UPDATE uses
+      // a WHERE expiry_reminder_sent_at IS NULL guard so only one concurrent
+      // tick can win per prescription. If the claim returns false, another tick
+      // already claimed this row; skip to avoid a duplicate push.
+      const claimed = await storage.markPrescriptionExpiryReminderSent(rx.id);
+      if (!claimed) {
+        console.log(`[push:prescription-expiry] skipping prescription #${rx.id} — already claimed by another tick`);
+        continue;
+      }
+
+      const result = await notifyPrescriptionExpiringSoon({
+        prescriptionId: rx.id,
+        linkedUserId: rx.linkedUserId,
+        patientName: rx.patientName ?? "Patient",
+        expiryDate: rx.expiryDate,
+        doctorName: rx.doctorName ?? "Your Expert",
+      }).catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`[push:prescription-expiry] unexpected error for prescription #${rx.id}: ${msg}`);
+        return { ok: false };
+      });
+
+      if (!result.ok && !result.skipped) {
+        console.error(`[push:prescription-expiry] failed for prescription #${rx.id} (patient ${rx.linkedUserId})`);
+      }
+    }
+  } catch (err: any) {
+    console.error("[push:prescription-expiry] tick error:", err?.message || err);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Hourly portal-sync stuck-events alert
 // ---------------------------------------------------------------------------
 // Checks if any outbound_events row has been in `pending` or `failed` state
@@ -576,4 +627,16 @@ export function startReminderCron(): void {
     void runSyncStuckAlertTick();
   });
   console.log("[sync-alert] stuck-events alert scheduled (hourly)");
+
+  // Daily prescription-expiry push reminder at 08:00 UTC. Finds prescriptions
+  // whose expiryDate is within the next 3 days and whose expiryReminderSentAt
+  // is NULL (not yet reminded). Each eligible prescription is marked as
+  // reminded atomically before the push is sent so concurrent instances (or a
+  // restart mid-tick) cannot double-deliver. We deliberately skip a boot tick
+  // here — every restart would otherwise re-evaluate the same zero-notified
+  // rows, and the daily schedule is tight enough to ensure timely delivery.
+  cron.schedule("0 8 * * *", () => {
+    void runPrescriptionExpiryReminderTick();
+  });
+  console.log("[push:prescription-expiry] expiry reminder cron scheduled (daily 08:00 UTC)");
 }

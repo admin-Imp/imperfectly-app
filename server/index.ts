@@ -1054,6 +1054,19 @@ function setupErrorHandler(app: express.Application) {
       } catch (e: any) {
         log("[system] dm tables bootstrap error:", e?.message ?? e);
       }
+      // Prescription expiry columns (added for expiry push reminders)
+      try {
+        await db.execute(sql`
+          ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS expiry_date TEXT
+        `);
+        await db.execute(sql`
+          ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS expiry_reminder_sent_at TIMESTAMP
+        `);
+        log("[system] prescriptions.expiry_date + expiry_reminder_sent_at ready");
+      } catch (e: any) {
+        log("[system] prescriptions expiry columns migration error:", e?.message ?? e);
+      }
+
       // Warn when cloud object storage is not configured in production.
       // Uploaded files (worksheets, medical records, thumbnails) are stored on the
       // container's local disk which is wiped on every restart/redeploy, causing

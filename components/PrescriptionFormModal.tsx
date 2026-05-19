@@ -167,6 +167,7 @@ export function PrescriptionFormModal({ visible, patientInfo, editRx, createUrl,
   const [therapyOther, setTherapyOther] = useState("");
   const [followUpPreset, setFollowUpPreset] = useState<string | null>(null);
   const [followUpCustom, setFollowUpCustom] = useState("");
+  const [expiryDate, setExpiryDate] = useState("");
 
   const toggleChip = (list: string[], setList: (v: string[]) => void, opt: string) => {
     setList(list.includes(opt) ? list.filter(x => x !== opt) : [...list, opt]);
@@ -188,6 +189,7 @@ export function PrescriptionFormModal({ visible, patientInfo, editRx, createUrl,
     setShowInv("No"); setInvestigations([]); setInvOther("");
     setShowTherapy("No"); setTherapies([]); setTherapyOther("");
     setFollowUpPreset(null); setFollowUpCustom("");
+    setExpiryDate("");
   };
 
   const parseJsonField = (v: string | null | undefined) => {
@@ -216,6 +218,7 @@ export function PrescriptionFormModal({ visible, patientInfo, editRx, createUrl,
         if (presets.includes(editRx.nextFollowUp)) { setFollowUpPreset(editRx.nextFollowUp); }
         else { setFollowUpPreset("Custom"); setFollowUpCustom(editRx.nextFollowUp); }
       }
+      setExpiryDate(editRx.expiryDate || "");
     } else if (patientInfo?.chiefComplaint) {
       setShowCC("Yes"); setChiefComplaint(patientInfo.chiefComplaint);
     }
@@ -233,6 +236,7 @@ export function PrescriptionFormModal({ visible, patientInfo, editRx, createUrl,
     investigationsAdvised: showInv === "Yes" ? JSON.stringify({ selected: investigations, other: invOther.trim() || null }) : null,
     therapyAdvised: showTherapy === "Yes" ? JSON.stringify({ selected: therapies, other: therapyOther.trim() || null }) : null,
     nextFollowUp: followUpPreset === "Custom" ? followUpCustom.trim() || null : followUpPreset,
+    expiryDate: expiryDate.trim() || null,
   });
 
   const handleSave = async (status: "draft" | "submitted") => {
@@ -440,7 +444,22 @@ export function PrescriptionFormModal({ visible, patientInfo, editRx, createUrl,
             </View>
 
             <View style={rxStyles.sectionCard}>
-              <Text style={rxStyles.sectionCardTitle}>11. Next Follow-up</Text>
+              <Text style={rxStyles.sectionCardTitle}>11. Prescription Expiry Date</Text>
+              <TextInput
+                style={[rxStyles.textInput, { marginTop: 8 }]}
+                value={expiryDate}
+                onChangeText={setExpiryDate}
+                placeholder="YYYY-MM-DD (optional)"
+                placeholderTextColor={Colors.textLight}
+                keyboardType="numeric"
+              />
+              <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 4 }}>
+                Patient receives a push reminder 3 days before this date.
+              </Text>
+            </View>
+
+            <View style={rxStyles.sectionCard}>
+              <Text style={rxStyles.sectionCardTitle}>12. Next Follow-up</Text>
               <View style={rxStyles.followUpChips}>
                 {([...FOLLOWUP_PRESETS, "Custom"] as string[]).map(opt => (
                   <TouchableOpacity key={opt} style={[rxStyles.followUpChip, followUpPreset === opt && rxStyles.followUpChipActive]} onPress={() => setFollowUpPreset(prev => prev === opt ? null : opt)} activeOpacity={0.8}>

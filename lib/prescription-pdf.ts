@@ -9,7 +9,7 @@ import { getApiUrl } from "@/lib/query-client";
 export type RxItem = {
   id: number; status: string; consultationType?: string | null;
   chiefComplaint?: string | null; medications?: string | null;
-  nextFollowUp?: string | null; createdAt: string;
+  nextFollowUp?: string | null; expiryDate?: string | null; createdAt: string;
   vitals?: string | null; comorbidities?: string | null;
   pastTreatmentHistory?: string | null; provisionalDiagnosis?: string | null;
   investigationsAdvised?: string | null; therapyAdvised?: string | null;

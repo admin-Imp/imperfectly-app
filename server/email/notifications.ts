@@ -518,6 +518,57 @@ export function notifyPrescriptionUpdated(args: {
   );
 }
 
+export async function notifyPrescriptionExpiringSoon(args: {
+  prescriptionId: number;
+  linkedUserId: string;
+  patientName: string;
+  expiryDate: string;
+  doctorName: string;
+}): Promise<{ ok: boolean; skipped?: boolean }> {
+  const tokens = await storage.getUserPushTokens(args.linkedUserId);
+  if (tokens.length === 0) {
+    return { ok: false, skipped: true };
+  }
+
+  const displayDate = (() => {
+    const [y, m, d] = args.expiryDate.split("-").map(Number);
+    if (!y || !m || !d) return args.expiryDate;
+    return new Date(y, m - 1, d).toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+  })();
+
+  const messages = tokens.map((to) => ({
+    to,
+    title: "Prescription Expiring Soon",
+    body: `Your prescription expires on ${displayDate}. Contact your expert to renew.`,
+    data: {
+      type: "prescription-expiry",
+      prescriptionId: args.prescriptionId,
+      deepLink: "/(tabs)/prescriptions",
+    },
+    sound: "default" as const,
+    priority: "high" as const,
+    channelId: "prescriptions",
+  }));
+
+  const pushResult = await sendExpoPushMessages(messages).catch((err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`[push:prescription-expiry] send threw: ${msg}`);
+    return { ok: false as const, error: msg };
+  });
+
+  if (!pushResult.ok) {
+    console.error(`[push:prescription-expiry] delivery failed for prescription #${args.prescriptionId}: ${(pushResult as { ok: false; error?: string }).error ?? "unknown"}`);
+    return { ok: false };
+  }
+
+  console.log(`[push:prescription-expiry] sent ${pushResult.delivered}/${tokens.length} for patient ${args.linkedUserId} (prescription #${args.prescriptionId}, expires ${args.expiryDate})`);
+  return { ok: true };
+}
+
 export function notifyWalletRecharge(args: {
   userId: string;
   amount: number; // in INR
