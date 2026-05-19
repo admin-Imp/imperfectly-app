@@ -677,7 +677,7 @@ export default function BookAppointmentScreen() {
     }
   };
 
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const topPad = Platform.OS === "web" ? 20 : Math.max(insets.top - 10, 4);
 
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
