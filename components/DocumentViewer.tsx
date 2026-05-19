@@ -33,9 +33,78 @@ import Animated, {
   clamp,
   runOnJS,
 } from "react-native-reanimated";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+const MIN_SCALE = 1;
+const MAX_SCALE = 5;
 
 type ZoomState = { scale: number; translateX: number; translateY: number };
 const zoomCache = new Map<string, ZoomState>();
+
+const ZOOM_STORAGE_KEY = "@imperfectly/zoom_cache_v1";
+const ZOOM_CACHE_MAX = 50;
+
+function lruZoomSet(uri: string, state: ZoomState) {
+  if (zoomCache.has(uri)) {
+    zoomCache.delete(uri);
+  }
+  zoomCache.set(uri, state);
+  if (zoomCache.size > ZOOM_CACHE_MAX) {
+    const firstKey = zoomCache.keys().next().value;
+    if (firstKey !== undefined) zoomCache.delete(firstKey);
+  }
+}
+
+async function saveZoomCache() {
+  try {
+    const entries = Array.from(zoomCache.entries());
+    await AsyncStorage.setItem(ZOOM_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    // ignore storage errors silently
+  }
+}
+
+function isValidZoomState(v: unknown): v is ZoomState {
+  if (!v || typeof v !== "object") return false;
+  const s = v as Record<string, unknown>;
+  return (
+    typeof s.scale === "number" &&
+    typeof s.translateX === "number" &&
+    typeof s.translateY === "number" &&
+    s.scale >= MIN_SCALE &&
+    s.scale <= MAX_SCALE &&
+    isFinite(s.translateX as number) &&
+    isFinite(s.translateY as number)
+  );
+}
+
+async function loadZoomCache() {
+  try {
+    const raw = await AsyncStorage.getItem(ZOOM_STORAGE_KEY);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const entries = parsed as [string, unknown][];
+        // Slice to last ZOOM_CACHE_MAX to honour the cap even on corrupt/oversized stored data
+        const capped = entries.slice(-ZOOM_CACHE_MAX);
+        for (const entry of capped) {
+          if (
+            Array.isArray(entry) &&
+            entry.length === 2 &&
+            typeof entry[0] === "string" &&
+            isValidZoomState(entry[1])
+          ) {
+            lruZoomSet(entry[0], entry[1]);
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors silently
+  }
+}
+
+const zoomCacheReady: Promise<void> = loadZoomCache();
 
 type PdfState = { page: number; scale: number };
 const pdfCache = new Map<string, PdfState>();
@@ -48,7 +117,6 @@ if (!_listenersRegistered) {
   _listenersRegistered = true;
   AppState.addEventListener("change", (state: AppStateStatus) => {
     if (state === "background" || state === "inactive") {
-      zoomCache.clear();
       pdfCache.clear();
       pdfWebCache.clear();
     }
@@ -76,9 +144,6 @@ type Props = {
 
 const SCREEN_WIDTH = Dimensions.get("window").width;
 const SCREEN_HEIGHT = Dimensions.get("window").height;
-
-const MIN_SCALE = 1;
-const MAX_SCALE = 5;
 
 function isImage(fileType: string) {
   return fileType.startsWith("image/");
@@ -244,23 +309,44 @@ function ZoomablePdf({ uri }: { uri: string }) {
 }
 
 function ZoomableImage({ uri, onLoadEnd }: { uri: string; onLoadEnd: () => void }) {
-  const cached = zoomCache.get(uri);
-  const scale = useSharedValue(cached?.scale ?? 1);
-  const savedScale = useSharedValue(cached?.scale ?? 1);
-  const translateX = useSharedValue(cached?.translateX ?? 0);
-  const translateY = useSharedValue(cached?.translateY ?? 0);
-  const savedTranslateX = useSharedValue(cached?.translateX ?? 0);
-  const savedTranslateY = useSharedValue(cached?.translateY ?? 0);
+  // Initialise with defaults; apply persisted state once the async load settles
+  const scale = useSharedValue(1);
+  const savedScale = useSharedValue(1);
+  const translateX = useSharedValue(0);
+  const translateY = useSharedValue(0);
+  const savedTranslateX = useSharedValue(0);
+  const savedTranslateY = useSharedValue(0);
 
   const uriRef = useRef(uri);
   uriRef.current = uri;
 
+  // Wait for the cache to be loaded from AsyncStorage before reading it so the
+  // first document opened after a cold launch still gets its restored zoom state.
+  useEffect(() => {
+    let cancelled = false;
+    zoomCacheReady.then(() => {
+      if (cancelled) return;
+      const cached = zoomCache.get(uri);
+      if (cached) {
+        scale.value = cached.scale;
+        savedScale.value = cached.scale;
+        translateX.value = cached.translateX;
+        translateY.value = cached.translateY;
+        savedTranslateX.value = cached.translateX;
+        savedTranslateY.value = cached.translateY;
+      }
+    });
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uri]);
+
   function persistCache() {
-    zoomCache.set(uriRef.current, {
+    lruZoomSet(uriRef.current, {
       scale: savedScale.value,
       translateX: savedTranslateX.value,
       translateY: savedTranslateY.value,
     });
+    saveZoomCache();
   }
 
   function getMaxPan(currentScale: number) {
