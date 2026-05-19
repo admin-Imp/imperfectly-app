@@ -81,7 +81,15 @@ export default function DoctorDetailScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.profileHeader}>
           {doctor.photoUrl ? (
-            <MediaImage source={{ uri: resolveMediaUrl(doctor.photoUrl) ?? "" }} style={styles.photo} />
+            <MediaImage
+              source={{ uri: resolveMediaUrl(doctor.photoUrl) ?? "" }}
+              style={styles.photo}
+              fallbackElement={
+                <View style={[styles.photo, styles.photoPlaceholder]}>
+                  <Ionicons name="person" size={48} color={Colors.textLight} />
+                </View>
+              }
+            />
           ) : (
             <View style={[styles.photo, styles.photoPlaceholder]}>
               <Ionicons name="person" size={48} color={Colors.textLight} />

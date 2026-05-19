@@ -112,7 +112,15 @@ export default function ExpertDashboard() {
             activeOpacity={0.85}
           >
             {photoUrl ? (
-              <MediaImage source={{ uri: photoUrl }} style={styles.avatar} />
+              <MediaImage
+                source={{ uri: photoUrl }}
+                style={styles.avatar}
+                fallbackElement={
+                  <View style={[styles.avatar, styles.avatarFallback]}>
+                    <Text style={styles.avatarInitials}>{initials}</Text>
+                  </View>
+                }
+              />
             ) : (
               <View style={[styles.avatar, styles.avatarFallback]}>
                 <Text style={styles.avatarInitials}>{initials}</Text>

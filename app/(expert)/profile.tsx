@@ -584,7 +584,15 @@ export default function ExpertProfile() {
         {/* Header card */}
         <View style={styles.headerCard}>
           {photoUrl ? (
-            <MediaImage source={{ uri: photoUrl }} style={styles.avatar} />
+            <MediaImage
+              source={{ uri: photoUrl }}
+              style={styles.avatar}
+              fallbackElement={
+                <View style={[styles.avatar, styles.avatarFallback]}>
+                  <Text style={styles.avatarInitials}>{initials}</Text>
+                </View>
+              }
+            />
           ) : (
             <View style={[styles.avatar, styles.avatarFallback]}>
               <Text style={styles.avatarInitials}>{initials}</Text>
@@ -676,6 +684,12 @@ export default function ExpertProfile() {
                 source={{ uri: resolveMediaUrl(expert.stampUrl) ?? undefined }}
                 style={styles.stampThumb}
                 resizeMode="contain"
+                fallbackElement={
+                  <View style={[styles.stampThumb, styles.stampUnavailable]}>
+                    <Ionicons name="image-outline" size={24} color={Colors.textLight} />
+                    <Text style={styles.stampUnavailableText}>Stamp unavailable</Text>
+                  </View>
+                }
               />
             </View>
           ) : (
@@ -1136,4 +1150,6 @@ const styles = StyleSheet.create({
   policyText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 20, paddingTop: 10 },
   policyHeading: { fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   stampThumb: { width: 180, height: 110, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: "#f9f9f9" },
+  stampUnavailable: { alignItems: "center", justifyContent: "center", gap: 4 },
+  stampUnavailableText: { fontSize: 11, color: Colors.textLight, marginTop: 2 },
 });
