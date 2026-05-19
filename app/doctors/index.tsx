@@ -182,16 +182,18 @@ export default function DoctorsListScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: Platform.OS === "web" ? 79 : insets.top + 4 }]}>
-        {router.canGoBack() && (
-          <View style={styles.headerRow}>
+      <View style={[styles.header, { paddingTop: Platform.OS === "web" ? 20 : insets.top + 4 }]}>
+        <View style={styles.headerRow}>
+          {router.canGoBack() ? (
             <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
               <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Find a Doctor</Text>
+          ) : (
             <View style={{ width: 40 }} />
-          </View>
-        )}
+          )}
+          <Text style={styles.headerTitle}>Find a Doctor</Text>
+          <View style={{ width: 40 }} />
+        </View>
         <View style={styles.searchRow}>
           <View style={styles.searchContainer}>
             <Ionicons name="search" size={18} color={Colors.textLight} style={styles.searchIcon} />
