@@ -1368,19 +1368,30 @@ export default function PatientDetail() {
                           `/api/expert/private-patients/${patient.id}/session-notes`,
                           { sessionDate: new Date().toISOString().slice(0, 10), sessionTime: "9:00 AM" }
                         );
-                        if (res.ok) {
-                          const newNote: ManualSessionNote = await res.json();
-                          setConfirmSessionNote(false);
-                          setEditSessionNote(newNote);
-                          setSessionNoteModalVisible(true);
-                          qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient.id, "session-notes"] });
-                          qc.invalidateQueries({ queryKey: ["/api/expert/wallet"] });
-                        } else {
-                          const d = await res.json();
-                          setSessionNoteConfirmError(d?.error || "Could not create session note.");
-                        }
+                        const newNote: ManualSessionNote = await res.json();
+                        setConfirmSessionNote(false);
+                        setEditSessionNote(newNote);
+                        setSessionNoteModalVisible(true);
+                        qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient.id, "session-notes"] });
+                        qc.invalidateQueries({ queryKey: ["/api/expert/wallet"] });
                       } catch (e: any) {
-                        setSessionNoteConfirmError(isTimeoutError(e) ? TIMEOUT_MESSAGE : "Could not connect. Please try again.");
+                        if (isTimeoutError(e)) {
+                          setSessionNoteConfirmError(TIMEOUT_MESSAGE);
+                        } else {
+                          // apiRequest throws with message "STATUS: body" for non-2xx responses
+                          const raw = e?.message ?? "";
+                          const bodyMatch = raw.match(/^\d+:\s*([\s\S]+)/);
+                          if (bodyMatch) {
+                            try {
+                              const parsed = JSON.parse(bodyMatch[1]);
+                              setSessionNoteConfirmError(parsed.error || "Could not create session note.");
+                            } catch {
+                              setSessionNoteConfirmError(raw || "Could not create session note.");
+                            }
+                          } else {
+                            setSessionNoteConfirmError("Could not connect. Please try again.");
+                          }
+                        }
                       } finally {
                         setSessionNoteCreating(false);
                       }
