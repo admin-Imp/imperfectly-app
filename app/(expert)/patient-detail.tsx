@@ -3941,6 +3941,7 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
   const [creatingRx, setCreatingRx] = useState(false);
   const [createRxError, setCreateRxError] = useState("");
+  const [confirmNewRx, setConfirmNewRx] = useState(false);
 
   const { data: rxList = [], isLoading } = useQuery<RxItem[]>({
     queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"],
@@ -4039,46 +4040,76 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
       <View style={rx.tabHeader}>
         <Text style={rx.tabTitle}>Prescriptions</Text>
         <TouchableOpacity
-          style={[rx.addBtn, creatingRx && { opacity: 0.6 }]}
-          onPress={async () => {
-            if (!patient?.id || creatingRx) return;
-            setCreatingRx(true);
-            setCreateRxError("");
-            try {
-              const res = await apiRequestWithTimeout(
-                "POST",
-                `/api/expert/private-patients/${patient.id}/prescriptions`,
-                { status: "draft" }
-              );
-              if (res.ok) {
-                const newRx = await res.json();
-                setEditRx(newRx);
-                setModalVisible(true);
-                qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient.id, "prescriptions"] });
-                qc.invalidateQueries({ queryKey: ["/api/expert/wallet"] });
-              } else {
-                const d = await res.json();
-                setCreateRxError(d?.error || "Could not create prescription.");
-              }
-            } catch (e: any) {
-              setCreateRxError(isTimeoutError(e) ? TIMEOUT_MESSAGE : "Could not connect. Please try again.");
-            } finally {
-              setCreatingRx(false);
-            }
-          }}
+          style={rx.addBtn}
+          onPress={() => { setConfirmNewRx(true); setCreateRxError(""); }}
           activeOpacity={0.8}
-          disabled={creatingRx}
         >
-          {creatingRx
-            ? <ActivityIndicator size={13} color="#fff" />
-            : <Ionicons name="add" size={16} color="#fff" />}
-          <Text style={rx.addBtnText}>{creatingRx ? "Please wait…" : "Add New"}</Text>
+          <Ionicons name="add" size={16} color="#fff" />
+          <Text style={rx.addBtnText}>Add New</Text>
         </TouchableOpacity>
       </View>
-      {createRxError ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 8 }}>
-          <Ionicons name="alert-circle-outline" size={13} color="#C62828" />
-          <Text style={{ fontSize: 12, color: "#C62828", fontFamily: "Inter_400Regular", flex: 1 }}>{createRxError}</Text>
+
+      {confirmNewRx ? (
+        <View style={{ backgroundColor: "#FFF8E1", borderRadius: 10, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: "#FFD54F" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
+            <Ionicons name="wallet-outline" size={15} color="#F57F17" />
+            <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#F57F17", flex: 1 }}>₹10 will be deducted from your wallet</Text>
+          </View>
+          <Text style={{ fontSize: 12, color: "#6D4C41", fontFamily: "Inter_400Regular", marginBottom: 12 }}>
+            A new prescription costs ₹10. Tap Continue to deduct and open the form.
+          </Text>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <TouchableOpacity
+              onPress={() => { setConfirmNewRx(false); setCreateRxError(""); }}
+              style={{ flex: 1, paddingVertical: 9, borderRadius: 8, borderWidth: 1, borderColor: "#BDBDBD", alignItems: "center" }}
+              activeOpacity={0.8}
+              disabled={creatingRx}
+            >
+              <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#555" }}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={async () => {
+                if (!patient?.id || creatingRx) return;
+                setCreatingRx(true);
+                setCreateRxError("");
+                try {
+                  const res = await apiRequestWithTimeout(
+                    "POST",
+                    `/api/expert/private-patients/${patient.id}/prescriptions`,
+                    { status: "draft" }
+                  );
+                  if (res.ok) {
+                    const newRx = await res.json();
+                    setConfirmNewRx(false);
+                    setEditRx(newRx);
+                    setModalVisible(true);
+                    qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient.id, "prescriptions"] });
+                    qc.invalidateQueries({ queryKey: ["/api/expert/wallet"] });
+                  } else {
+                    const d = await res.json();
+                    setCreateRxError(d?.error || "Could not create prescription.");
+                  }
+                } catch (e: any) {
+                  setCreateRxError(isTimeoutError(e) ? TIMEOUT_MESSAGE : "Could not connect. Please try again.");
+                } finally {
+                  setCreatingRx(false);
+                }
+              }}
+              style={{ flex: 1, paddingVertical: 9, borderRadius: 8, backgroundColor: Colors.primary, alignItems: "center", opacity: creatingRx ? 0.6 : 1 }}
+              activeOpacity={0.8}
+              disabled={creatingRx}
+            >
+              {creatingRx
+                ? <ActivityIndicator size={13} color="#fff" />
+                : <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Continue</Text>}
+            </TouchableOpacity>
+          </View>
+          {createRxError ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 8 }}>
+              <Ionicons name="alert-circle-outline" size={13} color="#C62828" />
+              <Text style={{ fontSize: 12, color: "#C62828", fontFamily: "Inter_400Regular", flex: 1 }}>{createRxError}</Text>
+            </View>
+          ) : null}
         </View>
       ) : null}
 
