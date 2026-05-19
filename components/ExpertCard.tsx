@@ -1073,16 +1073,17 @@ const s = StyleSheet.create({
   payHint: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, textAlign: "center", marginTop: 8 },
   couponBox: { marginTop: 8, marginBottom: 4 },
   couponInputRow: {
-    flexDirection: "row", alignItems: "center", gap: 6,
+    flexDirection: "row", alignItems: "center",
     backgroundColor: "#fff", borderWidth: 1, borderColor: "#E0E0E0",
     borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4,
+    overflow: "hidden",
   },
   couponInput: {
     flex: 1, fontSize: 12, fontFamily: "Inter_500Medium",
-    color: Colors.textPrimary, paddingVertical: 6,
+    color: Colors.textPrimary, paddingVertical: 6, marginRight: 6,
   },
   couponBtn: {
-    backgroundColor: Colors.primary, borderRadius: 6,
+    flexShrink: 0, backgroundColor: Colors.primary, borderRadius: 6,
     paddingHorizontal: 12, paddingVertical: 6, minWidth: 60, alignItems: "center",
   },
   couponBtnText: { fontSize: 11, fontFamily: "Inter_700Bold", color: "#fff" },
