@@ -350,7 +350,7 @@ export default function ExpertAppointments() {
                     {/^\[For:/i.test(a.notes ?? "") && (
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#EDE7F6", borderRadius: 8, paddingHorizontal: 7, paddingVertical: 3 }}>
                         <Ionicons name="medkit-outline" size={11} color="#7B1FA2" />
-                        <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#7B1FA2" }}>Doctor Booked</Text>
+                        <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#7B1FA2" }}>Expert Booked</Text>
                       </View>
                     )}
                     <View style={[styles.statusPill, statusStyle(a.status)]}>
