@@ -199,7 +199,7 @@ const styles = StyleSheet.create({
 
   header: {
     flexDirection: "row", alignItems: "center",
-    paddingHorizontal: 16, paddingVertical: 12,
+    paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12,
   },
   headerBack: { padding: 4, marginRight: 8 },
   headerTitle: { flex: 1, fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
