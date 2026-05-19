@@ -35,6 +35,12 @@ function handleNotificationData(data: unknown): void {
     return;
   }
 
+  if (d.type === "dm-message") {
+    const deepLink = typeof d.deepLink === "string" ? d.deepLink : null;
+    if (deepLink) router.push(deepLink as Href);
+    return;
+  }
+
   if (d.type !== "appointment-starting-soon") return;
 
   const meetingLink = typeof d.meetingLink === "string" ? d.meetingLink : "";

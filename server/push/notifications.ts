@@ -284,3 +284,96 @@ export async function sendStartingSoonPushForAppointment(
   );
   return { ok: true };
 }
+
+// Sends a push notification to the recipient of a new DM message.
+// Fire-and-forget — callers should not await this; any delivery failure
+// is logged but never surfaces to the sender.
+//
+// Token lookup:
+//   patient sender  → notify the expert via doctors.userId
+//   expert sender   → notify the patient via users.id (patientUserId)
+//
+// Both roles store their device tokens in user_push_tokens keyed by userId,
+// so the same getUserPushTokens call works for both.
+export async function sendDmPushNotification(opts: {
+  conversationId: number;
+  senderRole: "patient" | "expert";
+  senderId: string;
+  content: string | null | undefined;
+  fileUrl: string | null | undefined;
+}): Promise<void> {
+  const { conversationId, senderRole, senderId, content, fileUrl } = opts;
+
+  try {
+    const conv = await storage.getDmConversationById(conversationId);
+    if (!conv) return;
+
+    // Determine the recipient's userId for token lookup, and the sender's
+    // display name for the notification title.
+    let recipientUserId: string | null = null;
+    let senderName = "Someone";
+
+    if (senderRole === "patient") {
+      // Patient sent the message → push the expert.
+      // The expert's push tokens live under doctors.userId.
+      const expertDoctor = await storage.getDoctorById(conv.doctorId);
+      recipientUserId = expertDoctor?.userId ?? null;
+
+      // Sender display name from the patient's user row.
+      const senderUser = await storage.getUserById(senderId);
+      senderName = senderUser?.fullName || "A patient";
+    } else {
+      // Sender is an expert → recipient is the patient.
+      recipientUserId = conv.patientUserId;
+
+      // Sender name from the doctor row.
+      const senderDoctor = await storage.getDoctorById(Number(senderId));
+      senderName = senderDoctor?.name || "Your expert";
+    }
+
+    if (!recipientUserId) {
+      console.log(`[push:dm] no userId for recipient of conv #${conversationId}, skipping`);
+      return;
+    }
+
+    const tokens = await storage.getUserPushTokens(recipientUserId);
+    if (tokens.length === 0) return;
+
+    // Build the notification body. Attachment messages use a paperclip emoji
+    // to signal a file without exposing the raw URL.
+    const MAX_PREVIEW = 100;
+    const body = fileUrl
+      ? "📎 Attachment"
+      : content
+        ? content.length > MAX_PREVIEW
+          ? content.slice(0, MAX_PREVIEW) + "…"
+          : content
+        : "";
+
+    const messages: ExpoPushMessage[] = tokens.map((to) => ({
+      to,
+      title: senderName,
+      body,
+      data: {
+        type: "dm-message",
+        conversationId,
+        deepLink: `/dm/${conversationId}`,
+      },
+      sound: "default",
+      priority: "high",
+      channelId: "messages",
+    }));
+
+    const result = await sendExpoPushMessages(messages);
+    if (!result.ok) {
+      console.error(`[push:dm] send failed for conv #${conversationId}: ${result.error || "unknown"}`);
+    } else {
+      console.log(
+        `[push:dm] sent ${result.delivered}/${tokens.length} for conv #${conversationId}` +
+          (result.invalidTokens.length ? ` (evicted ${result.invalidTokens.length} dead token(s))` : ""),
+      );
+    }
+  } catch (err: any) {
+    console.error(`[push:dm] unexpected error for conv #${conversationId}: ${err?.message || err}`);
+  }
+}

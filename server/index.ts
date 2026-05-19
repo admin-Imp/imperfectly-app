@@ -16,6 +16,7 @@ import { scheduleAutoMigrationIfNeeded } from "./lib/autoMigrateToCloud";
 import { storage } from "./storage";
 import { createHmac } from "crypto";
 import { setDmIo } from "./dm-emitter";
+import { createDmMessageAndNotify } from "./dm/service";
 
 const _SOCKET_SESSION_SECRET = process.env.SESSION_SECRET || "dev-only-secret-do-not-use-in-prod";
 const SOCKET_TOKEN_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -712,7 +713,7 @@ function setupErrorHandler(app: express.Application) {
         const conv = await storage.getDmConversationById(conversationId);
         if (!conv) return;
 
-        const msg = await storage.createDmMessage({
+        const msg = await createDmMessageAndNotify({
           conversationId,
           senderRole: role,
           senderId: actorId,

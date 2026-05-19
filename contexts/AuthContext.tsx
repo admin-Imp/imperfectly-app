@@ -3,7 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiRequest, getApiUrl, queryClient } from "@/lib/query-client";
 import { apiRequestWithTimeout } from "@/lib/fetch-with-timeout";
 import { setAuthToken } from "@/lib/auth-token";
-import { registerDeviceForPush, unregisterDeviceForPush } from "@/lib/push";
+import { registerDeviceForPush, registerDeviceForPushAsExpert, unregisterDeviceForPush, unregisterDeviceForPushAsExpert } from "@/lib/push";
 
 interface User {
   id: string;
@@ -183,6 +183,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               const fresh = await res.json();
               setExpert(fresh);
               await AsyncStorage.setItem(KEY_EXPERT, JSON.stringify(fresh));
+              void registerDeviceForPushAsExpert();
             } else if (res.status === 401 || res.status === 403) {
               setAuthToken(null);
               setExpert(null);
@@ -303,6 +304,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setRole("expert");
       setAuthToken(primaryToken);
+      void registerDeviceForPushAsExpert();
     }
   }, []);
 
@@ -356,11 +358,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [applyLoginResponse]);
 
   const logout = useCallback(async () => {
-    // Drop the server-side push registration BEFORE clearing the auth token
-    // — the DELETE endpoint is auth-protected, so once the token is gone
-    // the request would 401 and leave a stale row pointing at this device.
+    // Drop the server-side push registrations BEFORE clearing the auth tokens
+    // — the DELETE endpoints are auth-protected, so once the tokens are gone
+    // the requests would 401 and leave stale rows pointing at this device.
     try {
-      await unregisterDeviceForPush();
+      // Pass expert token explicitly so the expert unregister call uses
+      // the correct Bearer token regardless of which role is currently active.
+      await Promise.all([
+        unregisterDeviceForPush(),
+        unregisterDeviceForPushAsExpert(expertToken),
+      ]);
     } catch {}
     setAuthToken(null);
     setUser(null);
@@ -376,7 +383,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Sweep the legacy keys too in case a stale install still carries them.
       LEGACY_TOKEN, LEGACY_ROLE,
     ]);
-  }, []);
+  }, [expertToken]);
 
   const updateProfile = useCallback(async (data: Partial<User>) => {
     if (!user) return;
@@ -411,6 +418,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthToken(userToken);
       setRole("user");
       await AsyncStorage.setItem(KEY_ACTIVE_ROLE, "user");
+    }
+    // Register push token for the newly active role so this device
+    // receives DM push notifications under the correct identity.
+    if (target === "expert") {
+      void registerDeviceForPushAsExpert();
+    } else {
+      void registerDeviceForPush();
     }
     // Clear React Query cache so the new mode doesn't paint stale data
     // owned by the other role (e.g. patient appointments leaking into the

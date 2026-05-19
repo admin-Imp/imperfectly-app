@@ -43,6 +43,7 @@ import {
   notifyPrescriptionUpdated,
 } from "./email/notifications";
 import { sendMail, getAppBaseUrl, ADMIN_BCC, fireAndForget } from "./email/mailer";
+import { createDmMessageAndNotify } from "./dm/service";
 import { buildDnsHealth, type DnsHealth } from "./email/dnsHealth";
 import {
   welcomePatient,
@@ -3075,6 +3076,54 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.log(
           `[push] DELETE token: no row deleted for user ${userId} — token unknown or owned by another user`,
         );
+      }
+      res.status(204).send();
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Expert push-token registration — mirrors the patient path but uses
+  // expertAuth and stores the token under doctors.userId so the DM push
+  // lookup (which keys on userId) finds it.
+  app.post("/api/expert/me/push-token", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const { token, platform } = req.body || {};
+      if (typeof token !== "string" || token.length < 5) {
+        return res.status(400).json({ error: "Invalid push token" });
+      }
+      if (!/^Expo(nent)?PushToken\[[^\]]+\]$/.test(token)) {
+        return res.status(400).json({ error: "Token does not look like an Expo push token" });
+      }
+      const doctor = await storage.getDoctorById(doctorId);
+      if (!doctor?.userId) {
+        // Expert not yet paired with a user account — push cannot be delivered.
+        return res.status(422).json({ error: "Expert account not linked to a user profile; push not available" });
+      }
+      const platformVal = typeof platform === "string" && platform.length <= 32 ? platform : null;
+      await storage.upsertUserPushToken(doctor.userId, token, platformVal);
+      res.status(204).send();
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/expert/me/push-token", expertAuth, async (req: Request, res: Response) => {
+    try {
+      const doctorId = (req as any).doctorId as number;
+      const tokenFromBody = (req.body || {}).token;
+      const tokenFromQuery = req.query?.token;
+      const token =
+        typeof tokenFromBody === "string"
+          ? tokenFromBody
+          : typeof tokenFromQuery === "string"
+            ? tokenFromQuery
+            : "";
+      if (!token) return res.status(400).json({ error: "Token is required" });
+      const doctor = await storage.getDoctorById(doctorId);
+      if (doctor?.userId) {
+        await storage.deleteUserPushTokenForUser(doctor.userId, token);
       }
       res.status(204).send();
     } catch (error: any) {
@@ -7942,7 +7991,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ? ((req as any).userId as string)
         : String((req as any).doctorId as number);
 
-      const msg = await storage.createDmMessage({
+      const msg = await createDmMessageAndNotify({
         conversationId: convId,
         senderRole: role,
         senderId,
