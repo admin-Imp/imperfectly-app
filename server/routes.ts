@@ -388,6 +388,10 @@ function buildWellnessEmailContent(params: {
   return { subject: `Your Wellness Report — ${overallEmoji} ${overallLabel} (${overallPct}%)`, html, text };
 }
 
+// Module-level cache so any route handler can bust it immediately.
+let _doctorsCache: { data: any[]; ts: number } | null = null;
+const DOCTORS_CACHE_TTL = 60_000;
+
 export async function registerRoutes(app: Express): Promise<Server> {
   await storage.ensureDefaultAdmin();
   await storage.seedMusicTracks();
@@ -856,6 +860,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return u;
       });
       const { password: _, ...safe } = updated;
+      // Bust the public doctors cache so patients see the new schedule instantly.
+      _doctorsCache = null;
       res.json(safe);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -893,6 +899,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return u;
       });
       const { password: _, ...safe } = updated;
+      _doctorsCache = null;
       res.json(safe);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -3959,14 +3966,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // In-memory cache for the public doctors list — refreshed every 60 s.
-  // Avoids a DB round-trip on every app screen mount while still picking up
-  // new/updated expert profiles within a minute.
-  let _doctorsCache: { data: any[]; ts: number } | null = null;
-  const DOCTORS_CACHE_TTL = 60_000;
-
+  // Busted immediately when any expert updates their availability or profile.
   app.get("/api/doctors", async (req: Request, res: Response) => {
     try {
-      res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+      res.set("Cache-Control", "no-cache");
       const now = Date.now();
       if (!_doctorsCache || now - _doctorsCache.ts > DOCTORS_CACHE_TTL) {
         _doctorsCache = { data: await storage.getActiveDoctors(), ts: now };
