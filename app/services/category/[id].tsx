@@ -56,7 +56,7 @@ export default function CategoryDetailScreen() {
   }, [data, search]);
 
   return (
-    <View style={[styles.root, { paddingTop: Platform.OS === "web" ? 67 : insets.top }]}>
+    <View style={[styles.root, { paddingTop: Platform.OS === "web" ? 20 : Math.max(insets.top - 10, 4) }]}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* ---- Header ---- */}
