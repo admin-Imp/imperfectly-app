@@ -3940,6 +3940,8 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
   const [deletingRxId, setDeletingRxId] = useState<number | null>(null);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
   const [confirmNewRx, setConfirmNewRx] = useState(false);
+  const [confirmLoading, setConfirmLoading] = useState(false);
+  const [confirmError, setConfirmError] = useState("");
 
   const { data: rxList = [], isLoading } = useQuery<RxItem[]>({
     queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"],
@@ -4064,13 +4066,48 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
               <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#555" }}>Cancel</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={() => { setConfirmNewRx(false); setEditRx(null); setModalVisible(true); }}
-              style={{ flex: 1, paddingVertical: 9, borderRadius: 8, backgroundColor: Colors.primary, alignItems: "center" }}
+              onPress={async () => {
+                if (!patient?.id) return;
+                setConfirmLoading(true);
+                setConfirmError("");
+                try {
+                  const res = await apiRequestWithTimeout(
+                    "POST",
+                    `/api/expert/private-patients/${patient.id}/prescriptions`,
+                    { status: "draft" }
+                  );
+                  if (res.ok) {
+                    const newRx = await res.json();
+                    setConfirmNewRx(false);
+                    setConfirmError("");
+                    setEditRx(newRx);
+                    setModalVisible(true);
+                    qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient.id, "prescriptions"] });
+                  } else {
+                    const d = await res.json();
+                    setConfirmError(d?.error || "Could not create prescription.");
+                  }
+                } catch (e: any) {
+                  setConfirmError(isTimeoutError(e) ? TIMEOUT_MESSAGE : "Could not connect. Please try again.");
+                } finally {
+                  setConfirmLoading(false);
+                }
+              }}
+              style={{ flex: 1, paddingVertical: 9, borderRadius: 8, backgroundColor: Colors.primary, alignItems: "center", opacity: confirmLoading ? 0.6 : 1 }}
               activeOpacity={0.8}
+              disabled={confirmLoading}
             >
-              <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Continue</Text>
+              <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" }}>
+                {confirmLoading ? "Deducting…" : "Continue"}
+              </Text>
             </TouchableOpacity>
           </View>
+          {confirmError ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 8 }}>
+              <Ionicons name="alert-circle-outline" size={13} color="#C62828" />
+              <Text style={{ fontSize: 12, color: "#C62828", fontFamily: "Inter_400Regular", flex: 1 }}>{confirmError}</Text>
+            </View>
+          ) : null}
         </View>
       ) : (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 2, paddingBottom: 10, marginTop: -4 }}>
