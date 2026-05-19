@@ -182,7 +182,7 @@ export default function DoctorsListScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: Platform.OS === "web" ? 79 : insets.top + 12 }]}>
+      <View style={[styles.header, { paddingTop: Platform.OS === "web" ? 79 : insets.top + 4 }]}>
         {router.canGoBack() && (
           <View style={styles.headerRow}>
             <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
