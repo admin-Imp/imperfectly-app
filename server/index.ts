@@ -6,6 +6,7 @@ import { registerRoutes } from "./routes";
 import { setupWellKnown } from "./wellKnown";
 import { startReminderCron } from "./email/cron";
 import { startSyncDispatcher } from "./sync/dispatcher";
+import { startMedicalRecordResecureJob } from "./jobs/resecureMedicalRecords";
 import { db } from "./db";
 import { sql } from "drizzle-orm";
 import * as fs from "fs";
@@ -478,6 +479,14 @@ function setupErrorHandler(app: express.Application) {
   } catch (e: unknown) {
     log("[migrate] medical_records migration error:", e instanceof Error ? e.message : e);
   }
+
+  // ── medical_records: re-secure any rows still pointing at public https:// URLs ──
+  // Rows migrated from an older version of the app that used uploadPublicFile
+  // may still have a raw public bucket/CDN URL in file_url.  The startup
+  // migration above only handles /uploads/medical-records/ local paths, so
+  // this job covers the cloud-public case.  It runs immediately at startup and
+  // then repeats every hour so newly-discovered rows are caught automatically.
+  startMedicalRecordResecureJob();
 
   // ── patient_documents: migrate file_data → file_url ──────────────────────
   // Must run before routes are registered so Drizzle's `file_url` column
