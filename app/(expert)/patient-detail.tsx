@@ -3939,9 +3939,6 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
   const [approvingId, setApprovingId] = useState<number | null>(null);
   const [deletingRxId, setDeletingRxId] = useState<number | null>(null);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
-  const [confirmNewRx, setConfirmNewRx] = useState(false);
-  const [confirmLoading, setConfirmLoading] = useState(false);
-  const [confirmError, setConfirmError] = useState("");
 
   const { data: rxList = [], isLoading } = useQuery<RxItem[]>({
     queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"],
@@ -4025,6 +4022,7 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
     setModalVisible(false);
     setEditRx(null);
     qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"] });
+    qc.invalidateQueries({ queryKey: ["/api/expert/wallet"] });
   };
 
   const handleEditFromDetail = () => {
@@ -4040,82 +4038,13 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
         <Text style={rx.tabTitle}>Prescriptions</Text>
         <TouchableOpacity
           style={rx.addBtn}
-          onPress={() => setConfirmNewRx(true)}
+          onPress={() => { setEditRx(null); setModalVisible(true); }}
           activeOpacity={0.8}
         >
           <Ionicons name="add" size={16} color="#fff" />
           <Text style={rx.addBtnText}>Add New</Text>
         </TouchableOpacity>
       </View>
-
-      {confirmNewRx ? (
-        <View style={{ backgroundColor: "#FFF8E1", borderRadius: 10, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: "#FFD54F" }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10 }}>
-            <Ionicons name="wallet-outline" size={15} color="#F57F17" />
-            <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#F57F17", flex: 1 }}>₹10 will be deducted from your wallet</Text>
-          </View>
-          <Text style={{ fontSize: 12, color: "#6D4C41", fontFamily: "Inter_400Regular", marginBottom: 12 }}>
-            Creating a new prescription charges ₹10. Do you want to continue?
-          </Text>
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <TouchableOpacity
-              onPress={() => setConfirmNewRx(false)}
-              style={{ flex: 1, paddingVertical: 9, borderRadius: 8, borderWidth: 1, borderColor: "#BDBDBD", alignItems: "center" }}
-              activeOpacity={0.8}
-            >
-              <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#555" }}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={async () => {
-                if (!patient?.id) return;
-                setConfirmLoading(true);
-                setConfirmError("");
-                try {
-                  const res = await apiRequestWithTimeout(
-                    "POST",
-                    `/api/expert/private-patients/${patient.id}/prescriptions`,
-                    { status: "draft" }
-                  );
-                  if (res.ok) {
-                    const newRx = await res.json();
-                    setConfirmNewRx(false);
-                    setConfirmError("");
-                    setEditRx(newRx);
-                    setModalVisible(true);
-                    qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient.id, "prescriptions"] });
-                    qc.invalidateQueries({ queryKey: ["/api/expert/wallet"] });
-                  } else {
-                    const d = await res.json();
-                    setConfirmError(d?.error || "Could not create prescription.");
-                  }
-                } catch (e: any) {
-                  setConfirmError(isTimeoutError(e) ? TIMEOUT_MESSAGE : "Could not connect. Please try again.");
-                } finally {
-                  setConfirmLoading(false);
-                }
-              }}
-              style={{ flex: 1, paddingVertical: 9, borderRadius: 8, backgroundColor: Colors.primary, alignItems: "center", opacity: confirmLoading ? 0.6 : 1 }}
-              activeOpacity={0.8}
-              disabled={confirmLoading}
-            >
-              <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" }}>
-                {confirmLoading ? "Deducting…" : "Continue"}
-              </Text>
-            </TouchableOpacity>
-          </View>
-          {confirmError ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 8 }}>
-              <Ionicons name="alert-circle-outline" size={13} color="#C62828" />
-              <Text style={{ fontSize: 12, color: "#C62828", fontFamily: "Inter_400Regular", flex: 1 }}>{confirmError}</Text>
-            </View>
-          ) : null}
-        </View>
-      ) : (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 2, paddingBottom: 10, marginTop: -4 }}>
-          <Ionicons name="wallet-outline" size={13} color="#888" />
-          <Text style={{ fontSize: 12, color: "#888", fontFamily: "Inter_400Regular" }}>₹10 is charged per new prescription</Text>
-        </View>
-      )}
 
       {isLoading ? (
         <ActivityIndicator color={Colors.primary} style={{ marginTop: 32 }} />

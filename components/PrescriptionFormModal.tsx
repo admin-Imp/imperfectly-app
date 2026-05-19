@@ -483,12 +483,10 @@ export function PrescriptionFormModal({ visible, patientInfo, editRx, createUrl,
           </ScrollView>
 
           <View style={[rxStyles.actionBar, { paddingBottom: insets.bottom + 8 }]}>
-            {!editRx ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 5, width: "100%", marginBottom: 8 }}>
-                <Ionicons name="wallet-outline" size={13} color="#888" />
-                <Text style={{ fontSize: 12, color: "#888", fontFamily: "Inter_400Regular" }}>₹10 will be deducted from your wallet</Text>
-              </View>
-            ) : null}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5, width: "100%", marginBottom: 8 }}>
+              <Ionicons name="wallet-outline" size={13} color="#888" />
+              <Text style={{ fontSize: 12, color: "#888", fontFamily: "Inter_400Regular" }}>₹10 will be deducted when you confirm</Text>
+            </View>
             <View style={{ flexDirection: "row", gap: 10, width: "100%" }}>
               <TouchableOpacity style={rxStyles.draftBtn} onPress={() => handleSave("draft")} disabled={saving} activeOpacity={0.8}>
                 <Text style={rxStyles.draftBtnText}>{saving ? "Saving…" : "Save as Draft"}</Text>

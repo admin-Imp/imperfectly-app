@@ -1880,24 +1880,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const privatePatientId = parseInt(req.params.id, 10);
       if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid id" });
 
-      // ₹10 per new prescription — deducted from the expert's wallet.
-      const RX_FEE_PAISE = 1000;
-      const doc = await storage.getDoctorById(doctorId);
-      if (!doc?.userId) return res.status(400).json({ error: "Expert account not linked to a wallet" });
-      const wallet = await storage.getOrCreateWallet(doc.userId);
-      if (wallet.balance < RX_FEE_PAISE) {
-        return res.status(402).json({
-          error: `Insufficient wallet balance. Adding a prescription costs ₹10. Your current balance is ₹${Math.floor(wallet.balance / 100)}.`,
-          balance: wallet.balance,
-        });
-      }
-
       const { status, consultationType, vitals, chiefComplaint, comorbidities, pastTreatmentHistory,
         provisionalDiagnosis, medications, investigationsAdvised, therapyAdvised, nextFollowUp, expiryDate } = req.body;
       const expiryDateResult = validateExpiryDate(expiryDate);
       if ("error" in expiryDateResult) return res.status(400).json({ error: expiryDateResult.error });
-      const patient = await storage.getExpertPrivatePatientById(privatePatientId, doctorId);
-      const patientLabel = patient?.name ? `: ${patient.name}` : "";
       const rx = await storage.createPrescription({
         privatePatientId, doctorId, status: status || "draft",
         consultationType: consultationType || null, vitals: vitals || null,
@@ -1907,7 +1893,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         therapyAdvised: therapyAdvised || null, nextFollowUp: nextFollowUp || null,
         expiryDate: expiryDateResult.value,
       });
-      await storage.deductFromWallet(doc.userId, RX_FEE_PAISE, `Prescription created${patientLabel}`);
       if ((status || "draft") === "submitted") {
         notifyPrescriptionSubmitted({
           prescriptionId: rx.id,
@@ -1945,6 +1930,55 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const expiryDateResult = validateExpiryDate(expiryDate);
         if ("error" in expiryDateResult) return res.status(400).json({ error: expiryDateResult.error });
       }
+
+      // ₹10 charged when expert confirms (submits) a prescription — only once per prescription.
+      if (status === "submitted") {
+        const [existing] = await db.select({ currentStatus: prescriptions.status, privatePatientId: prescriptions.privatePatientId })
+          .from(prescriptions)
+          .where(and(eq(prescriptions.id, id), eq(prescriptions.doctorId, doctorId)));
+        if (!existing) return res.status(404).json({ error: "Not found" });
+
+        if (existing.currentStatus !== "submitted") {
+          const RX_FEE_PAISE = 1000;
+          const doc = await storage.getDoctorById(doctorId);
+          if (!doc?.userId) return res.status(400).json({ error: "Expert account not linked to a wallet" });
+          const wallet = await storage.getOrCreateWallet(doc.userId);
+          if (wallet.balance < RX_FEE_PAISE) {
+            return res.status(402).json({
+              error: `Insufficient wallet balance. Confirming a prescription costs ₹10. Your current balance is ₹${Math.floor(wallet.balance / 100)}.`,
+              balance: wallet.balance,
+            });
+          }
+          const updated = await storage.updatePrescription(id, doctorId, {
+            status,
+            ...(consultationType !== undefined && { consultationType }),
+            ...(vitals !== undefined && { vitals }),
+            ...(chiefComplaint !== undefined && { chiefComplaint }),
+            ...(comorbidities !== undefined && { comorbidities }),
+            ...(pastTreatmentHistory !== undefined && { pastTreatmentHistory }),
+            ...(provisionalDiagnosis !== undefined && { provisionalDiagnosis }),
+            ...(medications !== undefined && { medications }),
+            ...(investigationsAdvised !== undefined && { investigationsAdvised }),
+            ...(therapyAdvised !== undefined && { therapyAdvised }),
+            ...(nextFollowUp !== undefined && { nextFollowUp }),
+            ...(expiryDate !== undefined && { expiryDate: expiryDate ? String(expiryDate).trim() : null }),
+          });
+          if (!updated) return res.status(404).json({ error: "Not found" });
+          const patientLabel = existing.privatePatientId ? ` (patient #${existing.privatePatientId})` : "";
+          await storage.deductFromWallet(doc.userId, RX_FEE_PAISE, `Prescription confirmed${patientLabel}`);
+          notifyPrescriptionUpdated({
+            prescriptionId: updated.id,
+            privatePatientId: updated.privatePatientId,
+            doctorId,
+            consultationType: updated.consultationType,
+            medications: updated.medications,
+            nextFollowUp: updated.nextFollowUp,
+            updatedAt: updated.updatedAt ?? updated.createdAt,
+          });
+          return res.json(updated);
+        }
+      }
+
       const updated = await storage.updatePrescription(id, doctorId, {
         ...(status !== undefined && { status }),
         ...(consultationType !== undefined && { consultationType }),
@@ -1960,17 +1994,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ...(expiryDate !== undefined && { expiryDate: expiryDate ? String(expiryDate).trim() : null }),
       });
       if (!updated) return res.status(404).json({ error: "Not found" });
-      if (status === "submitted") {
-        notifyPrescriptionUpdated({
-          prescriptionId: updated.id,
-          privatePatientId: updated.privatePatientId,
-          doctorId,
-          consultationType: updated.consultationType,
-          medications: updated.medications,
-          nextFollowUp: updated.nextFollowUp,
-          updatedAt: updated.updatedAt ?? updated.createdAt,
-        });
-      }
       res.json(updated);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
@@ -2275,23 +2298,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const privatePatient = await storage.getPatientProfileByUserId(userId);
       if (!privatePatient) return res.status(404).json({ error: "Private patient record not found for this user" });
 
-      // ₹10 per new prescription — deducted from the expert's wallet.
-      const RX_FEE_PAISE = 1000;
-      const doc = await storage.getDoctorById(doctorId);
-      if (!doc?.userId) return res.status(400).json({ error: "Expert account not linked to a wallet" });
-      const wallet = await storage.getOrCreateWallet(doc.userId);
-      if (wallet.balance < RX_FEE_PAISE) {
-        return res.status(402).json({
-          error: `Insufficient wallet balance. Adding a prescription costs ₹10. Your current balance is ₹${Math.floor(wallet.balance / 100)}.`,
-          balance: wallet.balance,
-        });
-      }
-
       const { status, consultationType, vitals, chiefComplaint, comorbidities, pastTreatmentHistory,
         provisionalDiagnosis, medications, investigationsAdvised, therapyAdvised, nextFollowUp, expiryDate } = req.body;
       const expiryDateResult2 = validateExpiryDate(expiryDate);
       if ("error" in expiryDateResult2) return res.status(400).json({ error: expiryDateResult2.error });
-      const patientLabel = privatePatient.name ? `: ${privatePatient.name}` : "";
       const rx = await storage.createPrescription({
         privatePatientId: privatePatient.id, doctorId, status: status || "draft",
         consultationType: consultationType || null, vitals: vitals || null,
@@ -2301,7 +2311,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         therapyAdvised: therapyAdvised || null, nextFollowUp: nextFollowUp || null,
         expiryDate: expiryDateResult2.value,
       });
-      await storage.deductFromWallet(doc.userId, RX_FEE_PAISE, `Prescription created${patientLabel}`);
       res.status(201).json(rx);
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
