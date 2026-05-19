@@ -12,6 +12,9 @@ import {
   Alert,
   AppState,
   AppStateStatus,
+  TextInput,
+  KeyboardAvoidingView,
+  Pressable,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -78,11 +81,38 @@ function isPdf(fileType: string) {
 function ZoomablePdf({ uri }: { uri: string }) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const [totalPages, setTotalPages] = React.useState(0);
+  const [targetPage, setTargetPage] = React.useState(1);
+  const [jumpVisible, setJumpVisible] = React.useState(false);
+  const [inputValue, setInputValue] = React.useState("");
+  const [inputError, setInputError] = React.useState<string | null>(null);
+  const inputRef = useRef<TextInput>(null);
 
   useEffect(() => {
     setLoading(true);
     setError(null);
+    setCurrentPage(1);
+    setTargetPage(1);
+    setTotalPages(0);
   }, [uri]);
+
+  function openJump() {
+    setInputValue(String(currentPage));
+    setInputError(null);
+    setJumpVisible(true);
+    setTimeout(() => inputRef.current?.focus(), 100);
+  }
+
+  function confirmJump() {
+    const parsed = parseInt(inputValue, 10);
+    if (isNaN(parsed) || parsed < 1 || parsed > totalPages) {
+      setInputError(`Enter a number between 1 and ${totalPages}`);
+      return;
+    }
+    setTargetPage(parsed);
+    setJumpVisible(false);
+  }
 
   return (
     <View style={styles.pdfWrapper}>
@@ -104,16 +134,82 @@ function ZoomablePdf({ uri }: { uri: string }) {
           style={styles.pdf}
           trustAllCerts={false}
           enablePaging={false}
-          onLoadComplete={() => setLoading(false)}
+          page={targetPage}
+          onLoadComplete={(numberOfPages) => {
+            setLoading(false);
+            setTotalPages(numberOfPages);
+          }}
+          onPageChanged={(page) => {
+            setCurrentPage(page);
+          }}
           onError={(err) => {
             setLoading(false);
             setError(err instanceof Error ? err.message : String(err));
           }}
         />
       )}
+
+      {!loading && !error && totalPages > 1 && (
+        <TouchableOpacity
+          style={styles.pageIndicator}
+          onPress={openJump}
+          activeOpacity={0.8}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="document-text-outline" size={13} color="rgba(255,255,255,0.85)" />
+          <Text style={styles.pageIndicatorText}>
+            Page {currentPage} of {totalPages}
+          </Text>
+          <Ionicons name="create-outline" size={13} color="rgba(255,255,255,0.85)" />
+        </TouchableOpacity>
+      )}
+
       {!loading && !error && (
         <Text style={styles.zoomHintDark}>Pinch to zoom · Drag to pan</Text>
       )}
+
+      <Modal
+        visible={jumpVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setJumpVisible(false)}
+      >
+        <KeyboardAvoidingView
+          style={styles.jumpOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setJumpVisible(false)} />
+          <View style={styles.jumpCard}>
+            <Text style={styles.jumpTitle}>Go to page</Text>
+            <Text style={styles.jumpSub}>Enter a page number (1 – {totalPages})</Text>
+            <TextInput
+              ref={inputRef}
+              style={[styles.jumpInput, inputError ? styles.jumpInputError : null]}
+              value={inputValue}
+              onChangeText={(v) => { setInputValue(v); setInputError(null); }}
+              keyboardType="number-pad"
+              returnKeyType="go"
+              onSubmitEditing={confirmJump}
+              selectTextOnFocus
+              maxLength={6}
+            />
+            {inputError ? (
+              <Text style={styles.jumpErrorText}>{inputError}</Text>
+            ) : null}
+            <View style={styles.jumpActions}>
+              <TouchableOpacity
+                style={styles.jumpCancel}
+                onPress={() => setJumpVisible(false)}
+              >
+                <Text style={styles.jumpCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.jumpConfirm} onPress={confirmJump}>
+                <Text style={styles.jumpConfirmText}>Go</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -494,5 +590,106 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontFamily: "Inter_600SemiBold",
     color: "#fff",
+  },
+  pageIndicator: {
+    position: "absolute",
+    bottom: 40,
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  pageIndicatorText: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+    color: "rgba(255,255,255,0.9)",
+  },
+  jumpOverlay: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.5)",
+  },
+  jumpCard: {
+    width: 280,
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    padding: 24,
+    alignItems: "center",
+    gap: 8,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  jumpTitle: {
+    fontSize: 17,
+    fontFamily: "Inter_700Bold",
+    color: "#111",
+  },
+  jumpSub: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    color: "#666",
+    marginBottom: 4,
+  },
+  jumpInput: {
+    width: "100%",
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 20,
+    fontFamily: "Inter_600SemiBold",
+    color: "#111",
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  jumpActions: {
+    flexDirection: "row",
+    gap: 10,
+    width: "100%",
+  },
+  jumpCancel: {
+    flex: 1,
+    paddingVertical: 11,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: "#ddd",
+    alignItems: "center",
+  },
+  jumpCancelText: {
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+    color: "#555",
+  },
+  jumpConfirm: {
+    flex: 1,
+    paddingVertical: 11,
+    borderRadius: 10,
+    backgroundColor: Colors.primary,
+    alignItems: "center",
+  },
+  jumpConfirmText: {
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+    color: "#fff",
+  },
+  jumpInputError: {
+    borderColor: "#e53e3e",
+  },
+  jumpErrorText: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    color: "#e53e3e",
+    textAlign: "center",
+    marginTop: -4,
+    marginBottom: 4,
   },
 });
