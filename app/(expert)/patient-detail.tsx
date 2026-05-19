@@ -2706,6 +2706,9 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
 
   const { data: expertProfile } = useQuery<ExpertProfile>({ queryKey: ["/api/expert/me"] });
 
+  // Case Reports are only available to Psychologists and Counselors
+  const canAccessCaseReports = !expertProfile || expertProfile.expertType === "Psychologist" || expertProfile.expertType === "Counselor";
+
   const handleEdit = (r: CaseReport) => { setEditReport(r); setFormVisible(true); };
 
   const closeCrPdfPreview = () => {
@@ -2816,6 +2819,8 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
       setLoading(false);
     }
   };
+
+  if (!canAccessCaseReports) return null;
 
   return (
     <>
