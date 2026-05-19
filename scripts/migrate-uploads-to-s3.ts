@@ -12,8 +12,20 @@
  *   # Preview what would be migrated without touching anything:
  *   npx tsx scripts/migrate-uploads-to-s3.ts --dry-run
  *
+ *   # Check for missing files before committing to the migration:
+ *   npx tsx scripts/migrate-uploads-to-s3.ts --preflight
+ *
+ *   # Preflight but continue even if files are missing:
+ *   npx tsx scripts/migrate-uploads-to-s3.ts --preflight --allow-missing
+ *
  *   # Dry run combined with --allow-remaining (both flags work together):
  *   npx tsx scripts/migrate-uploads-to-s3.ts --dry-run --allow-remaining
+ *
+ * Preflight mode (--preflight):
+ *   Scans every candidate DB row and checks whether its local file exists on
+ *   disk. Prints a consolidated list of missing files grouped by table, then
+ *   exits with a non-zero code if any are missing. No S3 credentials required.
+ *   Pass --allow-missing to suppress the non-zero exit when files are absent.
  *
  * What it does:
  *   1. Scans patient_documents rows with local private-docs/ paths, uploads each
@@ -44,8 +56,15 @@ import { sql } from "drizzle-orm";
 
 // ── Flags ──────────────────────────────────────────────────────────────────────
 
-const DRY_RUN         = process.argv.includes("--dry-run");
+const DRY_RUN       = process.argv.includes("--dry-run");
 const ALLOW_REMAINING = process.argv.includes("--allow-remaining");
+const PREFLIGHT     = process.argv.includes("--preflight");
+const ALLOW_MISSING = process.argv.includes("--allow-missing");
+
+if (PREFLIGHT) {
+  console.log("[migrate] PREFLIGHT mode — scanning for missing files. No uploads or DB writes will occur.");
+  console.log();
+}
 
 if (DRY_RUN) {
   console.log("[migrate] DRY RUN mode — no S3 uploads or DB writes will be made.");
@@ -64,15 +83,15 @@ const SECRET_KEY = process.env.STORAGE_SECRET;
 const REGION     = process.env.STORAGE_REGION ?? "auto";
 const PUBLIC_URL = process.env.STORAGE_PUBLIC_URL?.replace(/\/$/, "");
 
-if (!DRY_RUN && (!ENDPOINT || !BUCKET || !ACCESS_KEY || !SECRET_KEY)) {
+if (!DRY_RUN && !PREFLIGHT && (!ENDPOINT || !BUCKET || !ACCESS_KEY || !SECRET_KEY)) {
   console.error(
     "ERROR: Set STORAGE_ENDPOINT, STORAGE_BUCKET, STORAGE_KEY, STORAGE_SECRET before running this script.",
   );
   process.exit(1);
 }
 
-// S3 client is only created when we actually need it (not in dry-run mode)
-const s3: S3Client | null = DRY_RUN
+// S3 client is only created when we actually need it (not in dry-run or preflight mode)
+const s3: S3Client | null = DRY_RUN || PREFLIGHT
   ? null
   : new S3Client({
       endpoint: ENDPOINT!,
@@ -117,6 +136,124 @@ function guessMime(filename: string): string {
 let totalMigrated = 0;
 let totalSkipped = 0;
 let totalFailed = 0;
+
+// ── Preflight: check all candidate rows for missing files ─────────────────────
+
+interface MissingEntry { id: number; column: string; path: string; diskPath: string; }
+type MissingByTable = Record<string, MissingEntry[]>;
+
+function checkFileMissing(localUrl: string): string | null {
+  const rel = localUrl.replace(/^\//, "");
+  const diskPath = path.resolve(process.cwd(), rel);
+  return fs.existsSync(diskPath) ? null : diskPath;
+}
+
+async function runPreflight(): Promise<void> {
+  const missing: MissingByTable = {};
+
+  function record(table: string, id: number, column: string, localPath: string, diskPath: string) {
+    if (!missing[table]) missing[table] = [];
+    missing[table].push({ id, column, path: localPath, diskPath });
+  }
+
+  // patient_documents
+  {
+    const result = await db.execute(sql`
+      SELECT id, file_url FROM patient_documents
+      WHERE file_url IS NOT NULL
+        AND file_url NOT LIKE 's3:%'
+        AND file_url NOT LIKE 'http%'
+    `);
+    for (const row of result.rows as { id: number; file_url: string }[]) {
+      const miss = checkFileMissing(row.file_url);
+      if (miss) record("patient_documents", row.id, "file_url", row.file_url, miss);
+    }
+  }
+
+  // expert_private_patients.profile_photo
+  {
+    const result = await db.execute(sql`
+      SELECT id, profile_photo FROM expert_private_patients
+      WHERE profile_photo IS NOT NULL
+        AND profile_photo NOT LIKE 'http%'
+    `);
+    for (const row of result.rows as { id: number; profile_photo: string }[]) {
+      const miss = checkFileMissing(row.profile_photo);
+      if (miss) record("expert_private_patients", row.id, "profile_photo", row.profile_photo, miss);
+    }
+  }
+
+  // doctors.stamp_url
+  {
+    const result = await db.execute(sql`
+      SELECT id, stamp_url FROM doctors
+      WHERE stamp_url IS NOT NULL
+        AND stamp_url NOT LIKE 'http%'
+    `);
+    for (const row of result.rows as { id: number; stamp_url: string }[]) {
+      const miss = checkFileMissing(row.stamp_url);
+      if (miss) record("doctors", row.id, "stamp_url", row.stamp_url, miss);
+    }
+  }
+
+  // homework_assignments.patient_file_url
+  {
+    const result = await db.execute(sql`
+      SELECT id, patient_file_url AS file_url FROM homework_assignments
+      WHERE patient_file_url IS NOT NULL
+        AND patient_file_url NOT LIKE 'http%'
+    `);
+    for (const row of result.rows as { id: number; file_url: string }[]) {
+      const miss = checkFileMissing(row.file_url);
+      if (miss) record("homework_assignments", row.id, "patient_file_url", row.file_url, miss);
+    }
+  }
+
+  // homework_submissions.file_url
+  {
+    const result = await db.execute(sql`
+      SELECT id, file_url FROM homework_submissions
+      WHERE file_url IS NOT NULL
+        AND file_url NOT LIKE 'http%'
+    `);
+    for (const row of result.rows as { id: number; file_url: string }[]) {
+      const miss = checkFileMissing(row.file_url);
+      if (miss) record("homework_submissions", row.id, "file_url", row.file_url, miss);
+    }
+  }
+
+  // ── Report ──────────────────────────────────────────────────────────────────
+
+  const tables = Object.keys(missing);
+  const totalMissing = tables.reduce((sum, t) => sum + missing[t].length, 0);
+
+  if (totalMissing === 0) {
+    console.log("[preflight] All candidate files found on disk. Safe to run migration.");
+    process.exit(0);
+  }
+
+  console.error(`[preflight] ${totalMissing} file(s) missing on disk, grouped by table:\n`);
+  for (const table of tables) {
+    console.error(`  Table: ${table} (${missing[table].length} missing)`);
+    for (const entry of missing[table]) {
+      console.error(`    row id=${entry.id}  column=${entry.column}`);
+      console.error(`      DB value : ${entry.path}`);
+      console.error(`      Disk path: ${entry.diskPath}`);
+    }
+    console.error();
+  }
+
+  if (ALLOW_MISSING) {
+    console.warn("[preflight] --allow-missing set — continuing despite missing files.");
+    process.exit(0);
+  }
+
+  console.error(
+    "[preflight] Aborting. Investigate the missing files above before running the migration.",
+  );
+  console.error("            Re-run with --allow-missing to skip this check.");
+  process.exit(1);
+}
 
 // ── Helper: migrate a single file ref ────────────────────────────────────────
 
@@ -331,6 +468,12 @@ async function validateNoRemainingLocalRefs(): Promise<number> {
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 (async () => {
+  // --preflight: scan all rows for missing files then stop — no uploads or writes.
+  if (PREFLIGHT) {
+    await runPreflight();
+    return; // runPreflight always exits, but return for clarity
+  }
+
   if (DRY_RUN) {
     console.log(`[migrate] DRY RUN — scanning DB for rows that would be migrated (no writes will happen)`);
   } else {
