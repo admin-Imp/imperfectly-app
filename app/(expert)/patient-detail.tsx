@@ -24,7 +24,7 @@ import ManualSessionNoteModal, { type ManualSessionNote } from "./ManualSessionN
 import { getAuthToken } from "@/lib/auth-token";
 import DocumentViewer, { type ViewerDoc } from "@/components/DocumentViewer";
 
-const TABS = ["Personal Details", "Appointments", "MH History", "Medical History", "Assessments", "Home Work", "Moods/Journal", "eRx", "Session Notes", "Documents", "Package"] as const;
+const TABS = ["Personal Details", "Appointments", "MH History", "Medical History", "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents", "Package"] as const;
 type Tab = typeof TABS[number];
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -1323,6 +1323,128 @@ export default function PatientDetail() {
           )
         )}
 
+        {/* Session Notes — inside Appointments tab */}
+        {activeTab === "Appointments" && (
+          <View style={{ marginTop: 16 }}>
+            <View style={s.divider} />
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, marginBottom: 12 }}>
+              <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: "#1a1a1a" }}>Session Notes</Text>
+              <TouchableOpacity
+                style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: Colors.primary, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 }}
+                onPress={() => { setConfirmSessionNote(true); setSessionNoteConfirmError(""); }}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="add" size={15} color="#fff" />
+                <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Add Note</Text>
+              </TouchableOpacity>
+            </View>
+
+            {confirmSessionNote && (
+              <View style={{ backgroundColor: "#FFF8E1", borderRadius: 10, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: "#FFD54F" }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
+                  <Ionicons name="wallet-outline" size={15} color="#F57F17" />
+                  <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#F57F17", flex: 1 }}>₹50 will be deducted from your wallet</Text>
+                </View>
+                <Text style={{ fontSize: 12, color: "#6D4C41", fontFamily: "Inter_400Regular", marginBottom: 12 }}>
+                  Adding a manual session note costs ₹50. Tap Continue to proceed and open the form.
+                </Text>
+                <View style={{ flexDirection: "row", gap: 10 }}>
+                  <TouchableOpacity
+                    onPress={() => { setConfirmSessionNote(false); setSessionNoteConfirmError(""); }}
+                    style={{ flex: 1, paddingVertical: 9, borderRadius: 8, borderWidth: 1, borderColor: "#BDBDBD", alignItems: "center" }}
+                    activeOpacity={0.8}
+                    disabled={sessionNoteCreating}
+                  >
+                    <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#555" }}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={async () => {
+                      if (!patient?.id || sessionNoteCreating) return;
+                      setSessionNoteCreating(true);
+                      setSessionNoteConfirmError("");
+                      try {
+                        const res = await apiRequestWithTimeout(
+                          "POST",
+                          `/api/expert/private-patients/${patient.id}/session-notes`,
+                          { sessionDate: new Date().toISOString().slice(0, 10), sessionTime: "9:00 AM" }
+                        );
+                        if (res.ok) {
+                          const newNote: ManualSessionNote = await res.json();
+                          setConfirmSessionNote(false);
+                          setEditSessionNote(newNote);
+                          setSessionNoteModalVisible(true);
+                          qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient.id, "session-notes"] });
+                          qc.invalidateQueries({ queryKey: ["/api/expert/wallet"] });
+                        } else {
+                          const d = await res.json();
+                          setSessionNoteConfirmError(d?.error || "Could not create session note.");
+                        }
+                      } catch (e: any) {
+                        setSessionNoteConfirmError(isTimeoutError(e) ? TIMEOUT_MESSAGE : "Could not connect. Please try again.");
+                      } finally {
+                        setSessionNoteCreating(false);
+                      }
+                    }}
+                    style={{ flex: 1, paddingVertical: 9, borderRadius: 8, backgroundColor: Colors.primary, alignItems: "center", opacity: sessionNoteCreating ? 0.6 : 1 }}
+                    activeOpacity={0.8}
+                    disabled={sessionNoteCreating}
+                  >
+                    {sessionNoteCreating
+                      ? <ActivityIndicator size={13} color="#fff" />
+                      : <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Continue</Text>}
+                  </TouchableOpacity>
+                </View>
+                {sessionNoteConfirmError ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 8 }}>
+                    <Ionicons name="alert-circle-outline" size={13} color="#C62828" />
+                    <Text style={{ fontSize: 12, color: "#C62828", fontFamily: "Inter_400Regular", flex: 1 }}>{sessionNoteConfirmError}</Text>
+                  </View>
+                ) : null}
+              </View>
+            )}
+
+            {sessionNotesLoading ? (
+              <ActivityIndicator size="small" color={Colors.primary} style={{ marginTop: 12 }} />
+            ) : sessionNotesList.length === 0 && !confirmSessionNote ? (
+              <View style={{ alignItems: "center", paddingTop: 24, gap: 6 }}>
+                <Ionicons name="document-text-outline" size={32} color="#ccc" />
+                <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: "#aaa" }}>No session notes yet</Text>
+              </View>
+            ) : (
+              <View style={{ gap: 10 }}>
+                {sessionNotesList.map((note) => {
+                  const dateLabel = note.sessionDate
+                    ? (() => { try { return format(new Date(note.sessionDate), "d MMM yyyy"); } catch { return note.sessionDate; } })()
+                    : "—";
+                  return (
+                    <View key={note.id} style={{ backgroundColor: "#fff", borderRadius: 12, padding: 14, borderWidth: 1, borderColor: "#e8e8e8" }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                          <Ionicons name="document-text-outline" size={15} color={Colors.primary} />
+                          <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#1a1a1a" }}>{dateLabel}</Text>
+                          {note.sessionTime ? <Text style={{ fontSize: 12, color: "#888", fontFamily: "Inter_400Regular" }}>· {note.sessionTime}</Text> : null}
+                        </View>
+                        <TouchableOpacity
+                          onPress={() => { setEditSessionNote(note); setSessionNoteModalVisible(true); }}
+                          style={{ padding: 4 }}
+                          activeOpacity={0.7}
+                        >
+                          <Ionicons name="pencil-outline" size={16} color="#888" />
+                        </TouchableOpacity>
+                      </View>
+                      {note.concernTargeted ? (
+                        <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "#555" }} numberOfLines={2}>
+                          <Text style={{ fontFamily: "Inter_600SemiBold" }}>Concern: </Text>{note.concernTargeted}
+                        </Text>
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+        )}
+
         {/* MH History */}
         {activeTab === "MH History" && (
           <>
@@ -1676,131 +1798,6 @@ export default function PatientDetail() {
         {/* eRx */}
         {activeTab === "eRx" && (
           <PrescriptionsTab patient={patient} />
-        )}
-
-        {/* Session Notes */}
-        {activeTab === "Session Notes" && (
-          <View>
-            {/* Header row with Add button */}
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-              <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: "#1a1a1a" }}>Session Notes</Text>
-              <TouchableOpacity
-                style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: Colors.primary, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 }}
-                onPress={() => { setConfirmSessionNote(true); setSessionNoteConfirmError(""); }}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="add" size={15} color="#fff" />
-                <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Add Note</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Confirmation card */}
-            {confirmSessionNote && (
-              <View style={{ backgroundColor: "#FFF8E1", borderRadius: 10, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: "#FFD54F" }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
-                  <Ionicons name="wallet-outline" size={15} color="#F57F17" />
-                  <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#F57F17", flex: 1 }}>₹50 will be deducted from your wallet</Text>
-                </View>
-                <Text style={{ fontSize: 12, color: "#6D4C41", fontFamily: "Inter_400Regular", marginBottom: 12 }}>
-                  Adding a manual session note costs ₹50. Tap Continue to proceed and open the form.
-                </Text>
-                <View style={{ flexDirection: "row", gap: 10 }}>
-                  <TouchableOpacity
-                    onPress={() => { setConfirmSessionNote(false); setSessionNoteConfirmError(""); }}
-                    style={{ flex: 1, paddingVertical: 9, borderRadius: 8, borderWidth: 1, borderColor: "#BDBDBD", alignItems: "center" }}
-                    activeOpacity={0.8}
-                    disabled={sessionNoteCreating}
-                  >
-                    <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#555" }}>Cancel</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={async () => {
-                      if (!patient?.id || sessionNoteCreating) return;
-                      setSessionNoteCreating(true);
-                      setSessionNoteConfirmError("");
-                      try {
-                        const res = await apiRequestWithTimeout(
-                          "POST",
-                          `/api/expert/private-patients/${patient.id}/session-notes`,
-                          { sessionDate: new Date().toISOString().slice(0, 10), sessionTime: "9:00 AM" }
-                        );
-                        if (res.ok) {
-                          const newNote: ManualSessionNote = await res.json();
-                          setConfirmSessionNote(false);
-                          setEditSessionNote(newNote);
-                          setSessionNoteModalVisible(true);
-                          qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient.id, "session-notes"] });
-                          qc.invalidateQueries({ queryKey: ["/api/expert/wallet"] });
-                        } else {
-                          const d = await res.json();
-                          setSessionNoteConfirmError(d?.error || "Could not create session note.");
-                        }
-                      } catch (e: any) {
-                        setSessionNoteConfirmError(isTimeoutError(e) ? TIMEOUT_MESSAGE : "Could not connect. Please try again.");
-                      } finally {
-                        setSessionNoteCreating(false);
-                      }
-                    }}
-                    style={{ flex: 1, paddingVertical: 9, borderRadius: 8, backgroundColor: Colors.primary, alignItems: "center", opacity: sessionNoteCreating ? 0.6 : 1 }}
-                    activeOpacity={0.8}
-                    disabled={sessionNoteCreating}
-                  >
-                    {sessionNoteCreating
-                      ? <ActivityIndicator size={13} color="#fff" />
-                      : <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Continue</Text>}
-                  </TouchableOpacity>
-                </View>
-                {sessionNoteConfirmError ? (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 8 }}>
-                    <Ionicons name="alert-circle-outline" size={13} color="#C62828" />
-                    <Text style={{ fontSize: 12, color: "#C62828", fontFamily: "Inter_400Regular", flex: 1 }}>{sessionNoteConfirmError}</Text>
-                  </View>
-                ) : null}
-              </View>
-            )}
-
-            {/* List */}
-            {sessionNotesLoading ? (
-              <ActivityIndicator size="small" color={Colors.primary} style={{ marginTop: 24 }} />
-            ) : sessionNotesList.length === 0 && !confirmSessionNote ? (
-              <View style={{ alignItems: "center", paddingTop: 40, gap: 8 }}>
-                <Ionicons name="document-text-outline" size={36} color="#ccc" />
-                <Text style={{ fontSize: 14, fontFamily: "Inter_500Medium", color: "#aaa" }}>No session notes yet</Text>
-                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "#bbb" }}>Tap "Add Note" to create the first manual session note.</Text>
-              </View>
-            ) : (
-              <View style={{ gap: 10 }}>
-                {sessionNotesList.map((note) => {
-                  const dateLabel = note.sessionDate
-                    ? (() => { try { return format(new Date(note.sessionDate), "d MMM yyyy"); } catch { return note.sessionDate; } })()
-                    : "—";
-                  return (
-                    <View key={note.id} style={{ backgroundColor: "#fff", borderRadius: 12, padding: 14, borderWidth: 1, borderColor: "#e8e8e8" }}>
-                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                          <Ionicons name="document-text-outline" size={15} color={Colors.primary} />
-                          <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#1a1a1a" }}>{dateLabel}</Text>
-                          {note.sessionTime ? <Text style={{ fontSize: 12, color: "#888", fontFamily: "Inter_400Regular" }}>· {note.sessionTime}</Text> : null}
-                        </View>
-                        <TouchableOpacity
-                          onPress={() => { setEditSessionNote(note); setSessionNoteModalVisible(true); }}
-                          style={{ padding: 4 }}
-                          activeOpacity={0.7}
-                        >
-                          <Ionicons name="pencil-outline" size={16} color="#888" />
-                        </TouchableOpacity>
-                      </View>
-                      {note.concernTargeted ? (
-                        <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "#555" }} numberOfLines={2}>
-                          <Text style={{ fontFamily: "Inter_600SemiBold" }}>Concern: </Text>{note.concernTargeted}
-                        </Text>
-                      ) : null}
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-          </View>
         )}
 
         {/* Documents */}
