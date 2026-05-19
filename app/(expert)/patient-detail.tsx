@@ -4083,6 +4083,7 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
                     setEditRx(newRx);
                     setModalVisible(true);
                     qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient.id, "prescriptions"] });
+                    qc.invalidateQueries({ queryKey: ["/api/expert/wallet"] });
                   } else {
                     const d = await res.json();
                     setConfirmError(d?.error || "Could not create prescription.");
