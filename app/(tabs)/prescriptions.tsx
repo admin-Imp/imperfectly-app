@@ -13,6 +13,7 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system";
 import { Asset } from "expo-asset";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import Colors from "@/constants/colors";
 import { getApiUrl, apiRequest } from "@/lib/query-client";
@@ -63,6 +64,37 @@ function hasWebShare(nav: Navigator): nav is WebNavigatorWithShare {
 
 function parseJson(v: string | null | undefined): any {
   try { return v ? JSON.parse(v) : null; } catch { return null; }
+}
+
+const RECENT_EMAILS_MAX = 5;
+
+function recentEmailsKey(userId: number | string) {
+  return `rx_recent_emails_${userId}`;
+}
+
+async function loadRecentEmails(userId: number | string): Promise<string[]> {
+  try {
+    const raw = await AsyncStorage.getItem(recentEmailsKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((e): e is string => typeof e === "string" && e.trim().length > 0)
+      .slice(0, RECENT_EMAILS_MAX);
+  } catch {
+    return [];
+  }
+}
+
+async function saveRecentEmail(userId: number | string, email: string): Promise<void> {
+  try {
+    const existing = await loadRecentEmails(userId);
+    const filtered = existing.filter((e) => e.toLowerCase() !== email.toLowerCase());
+    const updated = [email, ...filtered].slice(0, RECENT_EMAILS_MAX);
+    await AsyncStorage.setItem(recentEmailsKey(userId), JSON.stringify(updated));
+  } catch {
+    // silently ignore storage errors
+  }
 }
 
 function MedicationsSummary({ medications }: { medications: string | null }) {
@@ -340,14 +372,26 @@ function ShareByEmailModal({
   rx,
   onClose,
   onSent,
+  userId,
 }: {
   rx: RxItem;
   onClose: () => void;
   onSent: () => void;
+  userId?: number | string;
 }) {
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
+  const [recentEmails, setRecentEmails] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!userId) return;
+    loadRecentEmails(userId).then(setRecentEmails);
+  }, [userId]);
+
+  const visibleSuggestions = recentEmails.filter(
+    (e) => !email.trim() || e.toLowerCase().includes(email.trim().toLowerCase()),
+  );
 
   const send = async () => {
     const trimmed = email.trim();
@@ -360,6 +404,9 @@ function ShareByEmailModal({
     setSending(true);
     try {
       await apiRequest("POST", `/api/patient/prescriptions/${rx.id}/share-email`, { recipientEmail: trimmed });
+      if (userId) {
+        await saveRecentEmail(userId, trimmed);
+      }
       Alert.alert("Sent!", `Prescription has been emailed to ${trimmed}.`);
       onSent();
       onClose();
@@ -398,6 +445,24 @@ function ShareByEmailModal({
             autoFocus
             testID="rx-email-input"
           />
+          {visibleSuggestions.length > 0 && (
+            <View style={styles.emailSuggestionsContainer}>
+              <Text style={styles.emailSuggestionsLabel}>Recent recipients</Text>
+              {visibleSuggestions.map((addr, idx) => (
+                <TouchableOpacity
+                  key={addr}
+                  style={[styles.emailSuggestionRow, idx === visibleSuggestions.length - 1 && { borderBottomWidth: 0 }]}
+                  onPress={() => setEmail(addr)}
+                  activeOpacity={0.7}
+                  testID={`rx-email-suggestion-${addr}`}
+                >
+                  <Ionicons name="time-outline" size={14} color={Colors.textSecondary} style={{ marginRight: 8 }} />
+                  <Text style={styles.emailSuggestionText} numberOfLines={1}>{addr}</Text>
+                  <Ionicons name="arrow-up-outline" size={14} color={Colors.textLight} style={{ marginLeft: "auto", transform: [{ rotate: "45deg" }] }} />
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
           <TouchableOpacity
             style={[styles.emailModalBtn, sending && { opacity: 0.6 }]}
             onPress={send}
@@ -739,6 +804,7 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
           rx={emailShareRx}
           onClose={() => setEmailShareRx(null)}
           onSent={() => queryClient.invalidateQueries({ queryKey: ["/api/patient/prescriptions"] })}
+          userId={user?.id}
         />
       ) : null}
 
@@ -837,7 +903,11 @@ const styles = StyleSheet.create({
   emailModalHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: Colors.borderLight, alignSelf: "center", marginBottom: 16 },
   emailModalTitle: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 8 },
   emailModalSubtitle: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 19, marginBottom: 16 },
-  emailModalInput: { borderWidth: 1.5, borderColor: Colors.borderLight, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, marginBottom: 14, backgroundColor: "#FAFAFA" },
+  emailModalInput: { borderWidth: 1.5, borderColor: Colors.borderLight, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, marginBottom: 8, backgroundColor: "#FAFAFA" },
+  emailSuggestionsContainer: { borderWidth: 1, borderColor: Colors.borderLight, borderRadius: 12, marginBottom: 14, overflow: "hidden" },
+  emailSuggestionsLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.5, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: "#F7F7F7", borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
+  emailSuggestionRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
+  emailSuggestionText: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
   emailModalBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 14, marginBottom: 10 },
   emailModalBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
   emailModalCancel: { alignItems: "center", paddingVertical: 10, marginBottom: 4 },
