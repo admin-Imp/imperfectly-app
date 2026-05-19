@@ -21,7 +21,7 @@ import { apiRequestWithTimeout, BOOKING_TIMEOUT_MS, isTimeoutError, TIMEOUT_MESS
 import AppointmentNotesModal, { type ApptNoteMode } from "./AppointmentNotesModal";
 import AssignHomeworkModal from "./AssignHomeworkModal";
 import ManualSessionNoteModal, { type ManualSessionNote } from "./ManualSessionNoteModal";
-import { getAuthToken } from "@/lib/auth-token";
+import { getAuthToken, getAuthTokenAsync } from "@/lib/auth-token";
 import DocumentViewer, { type ViewerDoc } from "@/components/DocumentViewer";
 
 const TABS = ["Personal Details", "Appointments", "MH History", "Medical History", "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents", "Package"] as const;
@@ -1916,7 +1916,7 @@ function HomeworkTab({ patient }: { patient: PrivatePatient }) {
     if (loadedSubs[hwId] !== undefined) return;
     setLoadingSubs(hwId);
     try {
-      const token = await getAuthToken();
+      const token = await getAuthTokenAsync();
       const res = await fetch(new URL(`/api/expert/homework/${hwId}/submissions`, getApiUrl()).toString(), {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });

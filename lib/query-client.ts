@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
-import { getAuthToken } from "@/lib/auth-token";
+import { getAuthTokenAsync } from "@/lib/auth-token";
 
 export function getApiUrl(): string {
   const domain = process.env.EXPO_PUBLIC_DOMAIN;
@@ -32,7 +32,7 @@ export async function apiRequest(
   const baseUrl = getApiUrl();
   const url = new URL(route, baseUrl);
 
-  const token = getAuthToken();
+  const token = await getAuthTokenAsync();
   const headers: Record<string, string> = data ? { "Content-Type": "application/json" } : {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
@@ -57,7 +57,7 @@ export const getQueryFn: <T>(options: {
     const baseUrl = getApiUrl();
     const url = new URL(queryKey.join("/") as string, baseUrl);
 
-    const token = getAuthToken();
+    const token = await getAuthTokenAsync();
     const headers: Record<string, string> = {};
     if (token) headers["Authorization"] = `Bearer ${token}`;
 
