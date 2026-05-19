@@ -1082,7 +1082,7 @@ const s = StyleSheet.create({
     marginRight: 8,
   },
   couponInput: {
-    flex: 1, fontSize: 12, fontFamily: "Inter_500Medium",
+    flex: 1, minWidth: 0, fontSize: 12, fontFamily: "Inter_500Medium",
     color: Colors.textPrimary, paddingVertical: 6, marginLeft: 6,
   },
   couponBtn: {

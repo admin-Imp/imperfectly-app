@@ -1048,9 +1048,9 @@ const styles = StyleSheet.create({
 
   couponCard:         { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 2 },
   couponLabel:        { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, marginBottom: 10 },
-  couponRow:          { flexDirection: "row", alignItems: "stretch" },
-  couponInput:        { flex: 1, backgroundColor: "#FBF7F4", borderWidth: 1.5, borderColor: Colors.border, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textPrimary, marginRight: 8 },
-  couponApplyBtn:     { flexShrink: 0, width: 72, backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 0, paddingVertical: 10, justifyContent: "center" as const, alignItems: "center" as const },
+  couponRow:          { flexDirection: "row", alignItems: "center" },
+  couponInput:        { flex: 1, minWidth: 0, backgroundColor: "#FBF7F4", borderWidth: 1.5, borderColor: Colors.border, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textPrimary, marginRight: 8 },
+  couponApplyBtn:     { flexShrink: 0, width: 72, backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 10, justifyContent: "center" as const, alignItems: "center" as const },
   couponApplyText:    { color: "#fff", fontSize: 14, fontFamily: "Inter_600SemiBold" },
   couponBadge:        { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, marginTop: 8 },
   couponBadgeText:    { fontSize: 12, fontFamily: "Inter_500Medium" },
