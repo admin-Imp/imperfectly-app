@@ -10,8 +10,9 @@
  *
  * Fallback behaviour (see components/MediaImage.tsx):
  *   1. Render the primary URL (bucket or local).
- *   2. On error (network failure, 4xx, 5xx), extract the filename from the
- *      cloud URL and retry via <apiBase>/uploads/<filename>.
+ *   2. On error (network failure, 4xx, 5xx), locate the /uploads/ anchor in
+ *      the cloud URL and retry via <apiBase>/uploads/[subdir/]<filename>,
+ *      preserving any subdirectory structure (worksheets, dm-attachments, etc.).
  *   3. If the fallback also fails, show nothing (transparent placeholder).
  */
 
@@ -46,12 +47,18 @@ export function resolveMediaUrl(url: string | null | undefined): string | null {
  * Given a cloud/CDN URL that failed to load, return a fallback URL that
  * attempts to serve the same file from the Express /uploads/* static route.
  *
- * Extracts only the final path segment (filename) to avoid directory traversal
- * and because the local uploads/ folder is flat per file type.
+ * Finds the `/uploads/` anchor in the URL path and extracts everything from
+ * that point onwards to build the local fallback path. This correctly handles:
+ *   - Flat files:          …/uploads/abc.png          → /uploads/abc.png
+ *   - Subdir files:        …/uploads/worksheets/x.pdf → /uploads/worksheets/x.pdf
+ *   - DM attachments:      …/uploads/dm-attachments/y.jpg → /uploads/dm-attachments/y.jpg
+ *   - Homework files:      …/uploads/homework/z.mp4   → /uploads/homework/z.mp4
+ *   - Path-style S3 URLs:  endpoint/bucket/uploads/…  → /uploads/… (bucket prefix ignored)
+ *   - CDN-prefixed URLs:   cdn.example.com/media/uploads/… → /uploads/…
  *
  * Returns null when:
- *   - The URL is not an https:// bucket URL (already local — no fallback needed).
- *   - The filename cannot be determined.
+ *   - The URL is not an https:// or http:// URL (already local — no fallback needed).
+ *   - No `/uploads/` segment can be found in the URL path.
  */
 export function localFallbackUrl(primaryUrl: string | null | undefined): string | null {
   if (!primaryUrl) return null;
@@ -62,20 +69,20 @@ export function localFallbackUrl(primaryUrl: string | null | undefined): string 
 
   try {
     const parsed = new URL(primaryUrl);
-    const segments = parsed.pathname.split("/").filter(Boolean);
-    if (segments.length === 0) return null;
+    const pathname = parsed.pathname;
 
-    const filename = segments[segments.length - 1];
-    if (!filename) return null;
-
-    const subdir = segments.length >= 2 ? segments[segments.length - 2] : null;
-
-    const base = getApiUrl().replace(/\/$/, "");
-
-    if (subdir && subdir !== "uploads") {
-      return `${base}/uploads/${subdir}/${filename}`;
+    // Locate the /uploads/ anchor and extract the relative path from there.
+    // This is robust regardless of how many path segments appear before it
+    // (e.g. bucket name in path-style S3 URLs, CDN route prefixes, etc.).
+    const uploadsIdx = pathname.indexOf("/uploads/");
+    if (uploadsIdx !== -1) {
+      const relativePath = pathname.slice(uploadsIdx); // "/uploads/..."
+      const base = getApiUrl().replace(/\/$/, "");
+      return `${base}${relativePath}`;
     }
-    return `${base}/uploads/${filename}`;
+
+    // No /uploads/ anchor found — cannot build a meaningful local fallback.
+    return null;
   } catch {
     return null;
   }
