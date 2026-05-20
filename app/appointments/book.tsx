@@ -1,11 +1,11 @@
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  TextInput, Alert, Platform, Linking, ActivityIndicator, Switch, Modal,
+  TextInput, Alert, Platform, Linking, ActivityIndicator, Switch, Modal, BackHandler,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams, router } from "expo-router";
+import { useLocalSearchParams, router, useFocusEffect, useNavigation } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, addDays, getDay } from "date-fns";
@@ -568,6 +568,34 @@ export default function BookAppointmentScreen() {
     },
   });
 
+  const navigation = useNavigation();
+  const isMutationPending = bookMutation.isPending || bookAndPayMutation.isPending || rzpLoading;
+
+  useEffect(() => {
+    if (Platform.OS !== "web") {
+      navigation.setOptions({ gestureEnabled: !isMutationPending });
+    }
+  }, [isMutationPending, navigation]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === "web") return;
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (isMutationPending) {
+          Alert.alert(
+            "Booking in Progress",
+            "Your booking is being processed. Please wait — navigating away now may leave your booking in an uncertain state.",
+            [{ text: "Stay", style: "cancel" }],
+            { cancelable: false }
+          );
+          return true;
+        }
+        return false;
+      });
+      return () => subscription.remove();
+    }, [isMutationPending])
+  );
+
   async function handlePayViaRazorpay() {
     setRzpLoading(true);
     try {
@@ -683,6 +711,15 @@ export default function BookAppointmentScreen() {
     <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => {
+          if (isMutationPending) {
+            Alert.alert(
+              "Booking in Progress",
+              "Your booking is being processed. Please wait — navigating away now may leave your booking in an uncertain state.",
+              [{ text: "Stay", style: "cancel" }],
+              { cancelable: false }
+            );
+            return;
+          }
           if (step > 0) {
             setStep((s) => s - 1);
           } else {
@@ -690,7 +727,7 @@ export default function BookAppointmentScreen() {
             router.canGoBack() ? router.back() : router.replace("/(tabs)");
           }
         }} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
+          <Ionicons name="chevron-back" size={24} color={isMutationPending ? Colors.textSecondary : Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Book Appointment</Text>
         <View style={{ width: 40 }} />
