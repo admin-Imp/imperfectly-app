@@ -100,6 +100,16 @@
   },
   "private": true,
   "overrides": {
-    "node-forge": ">=1.4.0"
+    "node-forge": ">=1.4.0",
+    "minimatch": "3.1.4",
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "9.0.7"
+    },
+    "@expo/fingerprint": {
+      "minimatch": "9.0.7"
+    },
+    "@expo/metro-config": {
+      "minimatch": "9.0.7"
+    }
   }
 }
