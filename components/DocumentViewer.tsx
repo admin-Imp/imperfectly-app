@@ -244,18 +244,48 @@ function ZoomablePdf({ uri }: { uri: string }) {
       )}
 
       {!loading && !error && totalPages > 1 && (
-        <TouchableOpacity
-          style={styles.pageIndicator}
-          onPress={openJump}
-          activeOpacity={0.8}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Ionicons name="document-text-outline" size={13} color="rgba(255,255,255,0.85)" />
-          <Text style={styles.pageIndicatorText}>
-            Page {currentPage} of {totalPages}
-          </Text>
-          <Ionicons name="create-outline" size={13} color="rgba(255,255,255,0.85)" />
-        </TouchableOpacity>
+        <View style={styles.pageNavRow}>
+          <TouchableOpacity
+            style={[styles.pageNavBtn, currentPage <= 1 && styles.pageNavBtnDisabled]}
+            onPress={() => { if (currentPage > 1) setTargetPage(currentPage - 1); }}
+            disabled={currentPage <= 1}
+            activeOpacity={0.75}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons
+              name="chevron-back"
+              size={18}
+              color={currentPage <= 1 ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.9)"}
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.pageIndicator}
+            onPress={openJump}
+            activeOpacity={0.8}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="document-text-outline" size={13} color="rgba(255,255,255,0.85)" />
+            <Text style={styles.pageIndicatorText}>
+              Page {currentPage} of {totalPages}
+            </Text>
+            <Ionicons name="create-outline" size={13} color="rgba(255,255,255,0.85)" />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.pageNavBtn, currentPage >= totalPages && styles.pageNavBtnDisabled]}
+            onPress={() => { if (currentPage < totalPages) setTargetPage(currentPage + 1); }}
+            disabled={currentPage >= totalPages}
+            activeOpacity={0.75}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={currentPage >= totalPages ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.9)"}
+            />
+          </TouchableOpacity>
+        </View>
       )}
 
       {!loading && !error && (
@@ -832,10 +862,26 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_600SemiBold",
     color: "#fff",
   },
-  pageIndicator: {
+  pageNavRow: {
     position: "absolute",
     bottom: 40,
     alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  pageNavBtn: {
+    backgroundColor: "rgba(0,0,0,0.55)",
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pageNavBtnDisabled: {
+    backgroundColor: "rgba(0,0,0,0.3)",
+  },
+  pageIndicator: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
