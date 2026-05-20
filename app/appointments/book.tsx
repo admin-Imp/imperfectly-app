@@ -33,6 +33,7 @@ interface BookingDraft {
   time: string;
   mode: string | null;
   notes: string;
+  couponCode: string;
   savedAt: number;
 }
 
@@ -265,11 +266,24 @@ export default function BookAppointmentScreen() {
       draftBelongsHere.current = true;
       const confirmResume = () => {
         setSelectedDate({ date: restoredDate, label: draft.dateLabel, weekday: draft.weekday });
-        setSelectedTime(draft.time);
-        setSelectedMode(draft.mode);
+        if (draft.time) setSelectedTime(draft.time);
+        if (draft.mode) setSelectedMode(draft.mode);
         setNotes(draft.notes ?? "");
-        const confirmStepIndex = STEP_LABELS.length - 1;
-        setStep(confirmStepIndex);
+        if (draft.couponCode) setCouponCode(draft.couponCode);
+        // Resume at the furthest completed step
+        let resumeStep = 0;
+        if (draft.dateIso) resumeStep = 1;
+        if (draft.time) {
+          const needsMode = bookingTarget === "doctor";
+          if (needsMode && draft.mode) {
+            resumeStep = STEP_LABELS.length - 1; // confirm
+          } else if (!needsMode) {
+            resumeStep = STEP_LABELS.length - 1; // confirm
+          } else {
+            resumeStep = 2; // mode step
+          }
+        }
+        setStep(resumeStep);
       };
       const confirmDiscard = () => {
         draftBelongsHere.current = false;
@@ -298,7 +312,8 @@ export default function BookAppointmentScreen() {
   const isOnConfirmStep = step === confirmStepIndex;
 
   useEffect(() => {
-    if (!isOnConfirmStep || !user?.id || !selectedDate || !selectedTime) return;
+    if (!user?.id || !selectedDate) return;
+    draftBelongsHere.current = true;
     saveDraft({
       userId: user.id,
       targetType: bookingTarget,
@@ -306,12 +321,13 @@ export default function BookAppointmentScreen() {
       dateIso: selectedDate.date.toISOString(),
       dateLabel: selectedDate.label,
       weekday: selectedDate.weekday,
-      time: selectedTime,
+      time: selectedTime ?? "",
       mode: selectedMode,
       notes,
+      couponCode,
       savedAt: Date.now(),
     });
-  }, [isOnConfirmStep, notes, selectedDate, selectedTime, selectedMode]);
+  }, [selectedDate, selectedTime, selectedMode, notes, couponCode]);
 
   const subjectTitle =
     bookingTarget === "doctor"      ? expertDisplayLabel(doctor)
@@ -684,24 +700,7 @@ export default function BookAppointmentScreen() {
 
   const goNext = () => {
     if (step < STEP_LABELS.length - 1) {
-      const nextStep = step + 1;
-      const isConfirmStep = nextStep === STEP_LABELS.length - 1;
-      if (isConfirmStep && selectedDate && selectedTime && user?.id) {
-        draftBelongsHere.current = true;
-        saveDraft({
-          userId: user.id,
-          targetType: bookingTarget,
-          targetId: targetIdValue,
-          dateIso: selectedDate.date.toISOString(),
-          dateLabel: selectedDate.label,
-          weekday: selectedDate.weekday,
-          time: selectedTime,
-          mode: selectedMode,
-          notes,
-          savedAt: Date.now(),
-        });
-      }
-      setStep(nextStep);
+      setStep(step + 1);
     }
   };
 
