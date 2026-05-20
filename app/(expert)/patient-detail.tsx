@@ -878,7 +878,7 @@ export default function PatientDetail() {
   const patient = patients.find(p => p.id === patientId) ?? null;
   const { data: caseReportsList = [] } = useQuery<CaseReport[]>({
     queryKey: ["/api/expert/private-patients", patientId, "case-reports"],
-    enabled: !!(patient?.caseReportsUnlocked) && !!patientId,
+    enabled: !!patientId,
   });
   const { data: sessionNotesList = [], isLoading: sessionNotesLoading } = useQuery<ManualSessionNote[]>({
     queryKey: ["/api/expert/private-patients", patientId, "session-notes"],
@@ -2726,7 +2726,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
   const [approvingId, setApprovingId] = useState<number | null>(null);
   const [submittingId, setSubmittingId] = useState<number | null>(null);
   const [crPdfPreviewUrl, setCrPdfPreviewUrl] = useState<string | null>(null);
-  const unlocked = !!patient?.caseReportsUnlocked;
+  const unlocked = true; // Case Reports are free for all expert dashboard patients
 
   const { data: expertProfile } = useQuery<ExpertProfile>({ queryKey: ["/api/expert/me"] });
 
@@ -2856,29 +2856,11 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
             <Text style={s.toolCardTitle}>Case Reports</Text>
           </View>
 
-            {/* Right side: unlock button or unlocked badge */}
-          {!unlocked ? (
-            <TouchableOpacity
-              style={s.unlockBtn}
-              activeOpacity={0.8}
-              onPress={handleUnlock}
-              disabled={loading || confirming}
-            >
-              {loading && !confirming ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <>
-                  <Ionicons name="lock-open-outline" size={13} color="#fff" />
-                  <Text style={s.unlockBtnText}>Unlock ₹50</Text>
-                </>
-              )}
-            </TouchableOpacity>
-          ) : (
-            <View style={s.unlockedBadge}>
-              <Ionicons name="checkmark-circle" size={12} color="#2E7D32" />
-              <Text style={s.unlockedBadgeText}>Unlocked</Text>
-            </View>
-          )}
+            {/* Case Reports are free for all expert dashboard patients */}
+          <View style={s.unlockedBadge}>
+            <Ionicons name="checkmark-circle" size={12} color="#2E7D32" />
+            <Text style={s.unlockedBadgeText}>Free</Text>
+          </View>
         </View>
 
         {/* Inline confirmation panel — no Alert needed */}
@@ -4171,10 +4153,6 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
   const [deletingRxId, setDeletingRxId] = useState<number | null>(null);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
   const [creatingRx, setCreatingRx] = useState(false);
-  const [createRxError, setCreateRxError] = useState("");
-  const [confirmNewRx, setConfirmNewRx] = useState(false);
-  const [rxWalletBalance, setRxWalletBalance] = useState(0);
-  const [rxConfirmLoading, setRxConfirmLoading] = useState(false);
 
   const { data: rxList = [], isLoading } = useQuery<RxItem[]>({
     queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"],
@@ -4274,126 +4252,40 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
         <Text style={rx.tabTitle}>Prescriptions</Text>
         {(expertProfile?.expertType === "Psychiatrist" || expertProfile?.expertType === "Physician") && (
           <TouchableOpacity
-            style={[rx.addBtn, rxConfirmLoading && { opacity: 0.7 }]}
+            style={[rx.addBtn, creatingRx && { opacity: 0.7 }]}
             onPress={async () => {
-              if (rxConfirmLoading) return;
-              setRxConfirmLoading(true);
-              setCreateRxError("");
+              if (!patient?.id || creatingRx) return;
+              setCreatingRx(true);
               try {
-                const res = await apiRequestWithTimeout("GET", "/api/expert/wallet");
-                const data = await res.json();
-                setRxWalletBalance(data.balance ?? 0);
-              } catch {}
-              setRxConfirmLoading(false);
-              setConfirmNewRx(true);
+                const res = await apiRequestWithTimeout(
+                  "POST",
+                  `/api/expert/private-patients/${patient.id}/prescriptions`,
+                  { status: "draft" }
+                );
+                if (res.ok) {
+                  const newRx = await res.json();
+                  setEditRx(newRx);
+                  setModalVisible(true);
+                  qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient.id, "prescriptions"] });
+                } else {
+                  const d = await res.json();
+                  Alert.alert("Error", d?.error || "Could not create prescription.");
+                }
+              } catch (e: any) {
+                Alert.alert("Error", isTimeoutError(e) ? TIMEOUT_MESSAGE : "Could not connect. Please try again.");
+              } finally {
+                setCreatingRx(false);
+              }
             }}
             activeOpacity={0.8}
-            disabled={rxConfirmLoading}
+            disabled={creatingRx}
           >
-            {rxConfirmLoading
+            {creatingRx
               ? <ActivityIndicator size={14} color="#fff" />
               : <><Ionicons name="add" size={16} color="#fff" /><Text style={rx.addBtnText}>Add New</Text></>}
           </TouchableOpacity>
         )}
       </View>
-
-      <Modal visible={confirmNewRx} transparent animationType="fade" onRequestClose={() => !creatingRx && setConfirmNewRx(false)}>
-        <Pressable style={rx.rxModalBackdrop} onPress={() => !creatingRx && setConfirmNewRx(false)}>
-          <Pressable style={rx.rxModalCard} onPress={e => e.stopPropagation()}>
-            <View style={rx.rxModalIconRow}>
-              <View style={rx.rxModalIconWrap}>
-                <Ionicons name="document-text-outline" size={22} color={Colors.primary} />
-              </View>
-            </View>
-            <Text style={rx.rxModalTitle}>New Prescription</Text>
-            <Text style={rx.rxModalSub}>Creating a prescription deducts from your wallet.</Text>
-            <View style={rx.rxModalDivider} />
-            <View style={rx.rxModalRow}>
-              <Text style={rx.rxModalLabel}>Cost</Text>
-              <Text style={rx.rxModalValue}>₹10</Text>
-            </View>
-            <View style={rx.rxModalRow}>
-              <Text style={rx.rxModalLabel}>Wallet Balance</Text>
-              <Text style={rx.rxModalValue}>₹{Math.floor(rxWalletBalance / 100)}</Text>
-            </View>
-            <View style={rx.rxModalRow}>
-              <Text style={rx.rxModalLabel}>Balance After</Text>
-              <Text style={[rx.rxModalValue, rxWalletBalance < 1000 && { color: "#C62828" }]}>
-                ₹{Math.floor(rxWalletBalance / 100) - 10}
-              </Text>
-            </View>
-            {rxWalletBalance < 1000 ? (
-              <View style={rx.rxModalInsufficientBox}>
-                <Ionicons name="warning-outline" size={15} color="#C62828" />
-                <Text style={rx.rxModalError}>Insufficient balance. Please top up your wallet.</Text>
-              </View>
-            ) : null}
-            {createRxError ? (
-              <View style={rx.rxModalInsufficientBox}>
-                <Ionicons name="alert-circle-outline" size={15} color="#C62828" />
-                <Text style={rx.rxModalError}>{createRxError}</Text>
-              </View>
-            ) : null}
-            <View style={rx.rxModalBtns}>
-              <TouchableOpacity
-                style={rx.rxModalCancelBtn}
-                onPress={() => { setConfirmNewRx(false); setCreateRxError(""); }}
-                activeOpacity={0.85}
-                disabled={creatingRx}
-              >
-                <Text style={rx.rxModalCancelText}>Cancel</Text>
-              </TouchableOpacity>
-              {rxWalletBalance < 1000 ? (
-                <TouchableOpacity
-                  style={rx.rxModalTopUpBtn}
-                  onPress={() => { setConfirmNewRx(false); router.push("/(expert)/wallet" as any); }}
-                  activeOpacity={0.85}
-                >
-                  <Ionicons name="wallet-outline" size={15} color="#fff" />
-                  <Text style={rx.rxModalOkText}>Top Up Wallet</Text>
-                </TouchableOpacity>
-              ) : (
-                <TouchableOpacity
-                  style={[rx.rxModalOkBtn, creatingRx && { opacity: 0.6 }]}
-                  onPress={async () => {
-                    if (!patient?.id || creatingRx) return;
-                    setCreatingRx(true);
-                    setCreateRxError("");
-                    try {
-                      const res = await apiRequestWithTimeout(
-                        "POST",
-                        `/api/expert/private-patients/${patient.id}/prescriptions`,
-                        { status: "draft" }
-                      );
-                      if (res.ok) {
-                        const newRx = await res.json();
-                        setConfirmNewRx(false);
-                        setEditRx(newRx);
-                        setModalVisible(true);
-                        qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient.id, "prescriptions"] });
-                        qc.invalidateQueries({ queryKey: ["/api/expert/wallet"] });
-                      } else {
-                        const d = await res.json();
-                        setCreateRxError(d?.error || "Could not create prescription.");
-                      }
-                    } catch (e: any) {
-                      setCreateRxError(isTimeoutError(e) ? TIMEOUT_MESSAGE : "Could not connect. Please try again.");
-                    } finally {
-                      setCreatingRx(false);
-                    }
-                  }}
-                  activeOpacity={0.85}
-                  disabled={creatingRx}
-                >
-                  {creatingRx
-                    ? <ActivityIndicator size={14} color="#fff" />
-                    : <Text style={rx.rxModalOkText}>Proceed</Text>}
-                </TouchableOpacity>
-              )}
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
 
       {isLoading ? (
         <ActivityIndicator color={Colors.primary} style={{ marginTop: 32 }} />
