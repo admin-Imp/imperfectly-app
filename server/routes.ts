@@ -3536,13 +3536,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const host        = req.get("host") || "";
     const redirectUri = process.env.GOOGLE_OAUTH_REDIRECT_URI
       || `${proto}://${host}/api/admin/google-meet-setup/callback`;
-    const state = Date.now().toString(36);
-    try {
-      const authUrl = buildGoogleOAuthUrl(redirectUri, state);
-      return res.redirect(authUrl);
-    } catch (err: any) {
-      return res.status(500).send(`<p style="font-family:sans-serif">Error: ${err.message}</p>`);
+
+    // If ?go=1 is present, start the actual OAuth redirect
+    if (req.query.go === "1") {
+      const state = Date.now().toString(36);
+      try {
+        const authUrl = buildGoogleOAuthUrl(redirectUri, state);
+        return res.redirect(authUrl);
+      } catch (err: any) {
+        return res.status(500).send(`<p style="font-family:sans-serif">Error: ${err.message}</p>`);
+      }
     }
+
+    // Otherwise show a pre-check page with the exact redirect URI
+    return res.send(`<!DOCTYPE html><html><head><title>Google Meet Setup</title>
+      <style>
+        body{font-family:sans-serif;max-width:640px;margin:60px auto;padding:0 20px;color:#222}
+        h2{margin-bottom:4px}
+        .step{margin:24px 0}
+        .step h3{margin:0 0 8px;font-size:15px;color:#555}
+        .uri-box{background:#f0f7ff;border:2px solid #1a73e8;border-radius:8px;padding:14px 18px;font-size:15px;font-family:monospace;word-break:break-all;margin:8px 0}
+        .copy-btn{margin-top:8px;padding:7px 16px;background:#1a73e8;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px}
+        .go-btn{display:inline-block;margin-top:24px;padding:13px 28px;background:#34a853;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:16px;font-weight:bold;text-decoration:none}
+        .warn{background:#fff8e1;border:1px solid #f9a825;border-radius:8px;padding:12px 16px;font-size:13px;margin-top:16px}
+      </style></head><body>
+      <h2>Google Meet — One-Time Setup</h2>
+      <p style="color:#666">Before authorising, make sure this exact URI is saved in your Google Cloud Console OAuth client.</p>
+
+      <div class="step">
+        <h3>Step 1 — Add this URI to Google Cloud Console</h3>
+        <p style="font-size:13px;color:#555">Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank">console.cloud.google.com/apis/credentials</a> → click your OAuth 2.0 client → <b>Authorised redirect URIs</b> → Add URI → paste this exactly:</p>
+        <div class="uri-box" id="uri">${redirectUri}</div>
+        <button class="copy-btn" onclick="navigator.clipboard.writeText('${redirectUri}').then(()=>this.innerText='Copied ✓')">Copy URI</button>
+        <div class="warn">⚠️ After saving in Google Cloud Console, wait <b>2–5 minutes</b> before clicking the button below.</div>
+      </div>
+
+      <div class="step">
+        <h3>Step 2 — Authorise</h3>
+        <p style="font-size:13px;color:#555">Once the URI is saved and the wait is done, click below:</p>
+        <a class="go-btn" href="/api/admin/google-meet-setup?go=1">Authorise with Google →</a>
+      </div>
+      </body></html>`);
   });
 
   // Step 2: Google redirects here with ?code= — we exchange it for a refresh token
