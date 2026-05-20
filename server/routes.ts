@@ -8263,6 +8263,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const unread = await storage.getTotalExpertUnreadCount(expertDoctorId);
       dmEmitToRoom(`expert:${expertDoctorId}`, "unread_count", { unread });
 
+      // Push fresh unread count to the patient's personal room when the
+      // sender is an expert, so the patient badge updates instantly.
+      if (role === "expert") {
+        const patientUnread = await storage.getPatientTotalUnreadCount(conv.patientUserId);
+        dmEmitToRoom(`patient:${conv.patientUserId}`, "unread_count", { unread: patientUnread });
+      }
+
       res.status(201).json(msg);
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });

@@ -1,12 +1,17 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 import { Tabs, Redirect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQuery } from "@tanstack/react-query";
+import { io, Socket } from "socket.io-client";
+import { getApiUrl, queryClient } from "@/lib/query-client";
+import { getAuthToken } from "@/lib/auth-token";
+
 export default function TabLayout() {
   const { user, role, loading } = useAuth();
+  const socketRef = useRef<Socket | null>(null);
 
   const { data: unreadData } = useQuery<{ unread: number }>({
     queryKey: ["/api/dm/unread"],
@@ -14,6 +19,29 @@ export default function TabLayout() {
     refetchInterval: 30_000,
   });
   const unreadCount = unreadData?.unread ?? 0;
+
+  // Connect a socket for patients so the unread badge updates instantly
+  // when an expert sends a message, instead of waiting for the poll interval.
+  useEffect(() => {
+    if (!user || role === "expert") return;
+    const token = getAuthToken();
+    if (!token) return;
+    const baseUrl = getApiUrl().replace(/\/$/, "");
+    const socket = io(baseUrl, {
+      auth: { token },
+      path: "/socket.io",
+      transports: ["websocket"],
+    });
+    socketRef.current = socket;
+    socket.on("unread_count", () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/dm/unread"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dm/conversations"] });
+    });
+    return () => {
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, [user, role]);
 
   if (loading) return null;
   if (role === "expert") return <Redirect href={"/(expert)" as any} />;

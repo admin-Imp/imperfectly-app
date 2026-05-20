@@ -684,8 +684,9 @@ function setupErrorHandler(app: express.Application) {
     const actorId = (socket as any).actorId as string;
     log(`[socket] ${role} ${actorId} connected`);
 
-    // Join personal room for expert unread-count pushes
+    // Join personal room for unread-count pushes (expert and patient)
     if (role === "expert") socket.join(`expert:${actorId}`);
+    if (role === "patient") socket.join(`patient:${actorId}`);
 
     socket.on("join_conversation", async (conversationId: number) => {
       try {
@@ -745,6 +746,13 @@ function setupErrorHandler(app: express.Application) {
         const expertDoctorId = role === "patient" ? conv.doctorId : Number(actorId);
         const unread = await storage.getTotalExpertUnreadCount(expertDoctorId);
         io.to(`expert:${expertDoctorId}`).emit("unread_count", { unread });
+
+        // Push fresh unread count to the patient's personal room when the
+        // sender is an expert, so the patient badge updates instantly.
+        if (role === "expert") {
+          const patientUnread = await storage.getPatientTotalUnreadCount(conv.patientUserId);
+          io.to(`patient:${conv.patientUserId}`).emit("unread_count", { unread: patientUnread });
+        }
       } catch (e: any) {
         log("[socket] send_message error:", e.message);
       }
