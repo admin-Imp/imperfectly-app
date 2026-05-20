@@ -4528,8 +4528,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (typeof data.specialties === "string") try { data.specialties = JSON.parse(data.specialties); } catch { data.specialties = []; }
       if (typeof data.languages === "string") try { data.languages = JSON.parse(data.languages); } catch { data.languages = []; }
       if (typeof data.qualifications === "string") try { data.qualifications = JSON.parse(data.qualifications); } catch { data.qualifications = []; }
+      // Plan upgrade: validate the new plan, reject downgrades, and compute
+      // the wallet top-up amount (difference between new and old plan credit).
+      const VALID_PLANS_EDIT = ["Demo", "Starter", "Pro"] as const;
+      type PlanEdit = typeof VALID_PLANS_EDIT[number];
+      const planCreditsEdit: Record<PlanEdit, number> = { Demo: 10000, Starter: 100000, Pro: 150000 };
+      const planAmountsEdit: Record<PlanEdit, string> = { Demo: "₹100", Starter: "₹1,000", Pro: "₹1,500" };
+      let planWalletTopUp: { userId: string; amount: number; description: string } | null = null;
+      if (typeof data.plan === "string" && data.plan !== "") {
+        if (!(VALID_PLANS_EDIT as readonly string[]).includes(data.plan)) {
+          return res.status(400).json({ error: "Invalid plan. Must be Demo, Starter, or Pro." });
+        }
+        const newPlan = data.plan as PlanEdit;
+        const oldPlan = (existing.plan ?? "") as string;
+        const oldIdx = VALID_PLANS_EDIT.indexOf(oldPlan as PlanEdit);
+        const newIdx = VALID_PLANS_EDIT.indexOf(newPlan);
+        if (oldPlan && oldIdx >= 0 && newIdx < oldIdx) {
+          return res.status(400).json({ error: "Plan can only be upgraded, not downgraded." });
+        }
+        // Credit the difference only when it's a genuine upgrade to a new tier.
+        if (oldPlan !== newPlan && existing.userId && oldIdx >= 0 && newIdx > oldIdx) {
+          const diff = planCreditsEdit[newPlan] - planCreditsEdit[oldPlan as PlanEdit];
+          planWalletTopUp = {
+            userId: String(existing.userId),
+            amount: diff,
+            description: `Plan upgrade: ${oldPlan} → ${newPlan} — ${planAmountsEdit[newPlan]} (${planAmountsEdit[newPlan]} − ${planAmountsEdit[oldPlan as PlanEdit]} difference added)`,
+          };
+        } else if (!oldPlan && existing.userId) {
+          // Expert registered before plan tracking — treat as fresh credit for new plan
+          planWalletTopUp = {
+            userId: String(existing.userId),
+            amount: planCreditsEdit[newPlan],
+            description: `Plan assigned: ${newPlan} — ${planAmountsEdit[newPlan]} added`,
+          };
+        }
+      } else {
+        // No plan field in request — strip it so updateDoctor doesn't null it out
+        delete data.plan;
+      }
       const doc = await db.transaction(async (tx) => {
         const d = await storage.updateDoctor(id, data, tx);
+        if (planWalletTopUp) {
+          await storage.addToWallet(planWalletTopUp.userId, planWalletTopUp.amount, planWalletTopUp.description, {}, tx);
+        }
         await enqueueEvent("doctor.updated", "doctor", String(id), {
           id: d.id, doctorId: d.doctorId, name: d.name,
           email: d.email, expertType: d.expertType,
