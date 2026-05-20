@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   Platform, ActivityIndicator, Alert, Modal, Share,
-  KeyboardAvoidingView, TextInput, Animated, Image, Linking,
+  KeyboardAvoidingView, TextInput, Animated, Image, Linking, Pressable,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -3987,6 +3987,26 @@ const rx = StyleSheet.create({
   rxBadgeTextDraft: { color: "#757575" },
   rxBadgeTextSubmitted: { color: "#2E7D32" },
 
+  // Prescription wallet confirmation modal
+  rxModalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "center", alignItems: "center", paddingHorizontal: 24 },
+  rxModalCard: { backgroundColor: "#fff", borderRadius: 20, padding: 24, width: "100%", maxWidth: 360, shadowColor: "#000", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.18, shadowRadius: 24, elevation: 12 },
+  rxModalIconRow: { alignItems: "center", marginBottom: 12 },
+  rxModalIconWrap: { width: 48, height: 48, borderRadius: 24, backgroundColor: Colors.primary + "15", alignItems: "center", justifyContent: "center" },
+  rxModalTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.textPrimary, textAlign: "center", marginBottom: 4 },
+  rxModalSub: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", marginBottom: 16 },
+  rxModalDivider: { height: 1, backgroundColor: Colors.borderLight, marginBottom: 14 },
+  rxModalRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 },
+  rxModalLabel: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  rxModalValue: { fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.textPrimary },
+  rxModalInsufficientBox: { flexDirection: "row", alignItems: "flex-start", gap: 6, backgroundColor: "#FFEBEE", borderRadius: 10, padding: 10, marginTop: 4, marginBottom: 4 },
+  rxModalError: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#C62828", flex: 1 },
+  rxModalBtns: { flexDirection: "row", gap: 10, marginTop: 18 },
+  rxModalCancelBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, borderWidth: 1.5, borderColor: Colors.borderLight, alignItems: "center", justifyContent: "center" },
+  rxModalCancelText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
+  rxModalOkBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center" },
+  rxModalTopUpBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, backgroundColor: Colors.primary, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+  rxModalOkText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
+
   // Full-screen modal
   modalContainer: { flex: 1, backgroundColor: "#F6F2EF" },
   modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 14, backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
@@ -4126,6 +4146,8 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
   const [creatingRx, setCreatingRx] = useState(false);
   const [createRxError, setCreateRxError] = useState("");
   const [confirmNewRx, setConfirmNewRx] = useState(false);
+  const [rxWalletBalance, setRxWalletBalance] = useState(0);
+  const [rxConfirmLoading, setRxConfirmLoading] = useState(false);
 
   const { data: rxList = [], isLoading } = useQuery<RxItem[]>({
     queryKey: ["/api/expert/private-patients", patient?.id, "prescriptions"],
@@ -4225,79 +4247,126 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
         <Text style={rx.tabTitle}>Prescriptions</Text>
         {(expertProfile?.expertType === "Psychiatrist" || expertProfile?.expertType === "Physician") && (
           <TouchableOpacity
-            style={rx.addBtn}
-            onPress={() => { setConfirmNewRx(true); setCreateRxError(""); }}
+            style={[rx.addBtn, rxConfirmLoading && { opacity: 0.7 }]}
+            onPress={async () => {
+              if (rxConfirmLoading) return;
+              setRxConfirmLoading(true);
+              setCreateRxError("");
+              try {
+                const res = await apiRequestWithTimeout("GET", "/api/expert/wallet");
+                const data = await res.json();
+                setRxWalletBalance(data.balance ?? 0);
+              } catch {}
+              setRxConfirmLoading(false);
+              setConfirmNewRx(true);
+            }}
             activeOpacity={0.8}
+            disabled={rxConfirmLoading}
           >
-            <Ionicons name="add" size={16} color="#fff" />
-            <Text style={rx.addBtnText}>Add New</Text>
+            {rxConfirmLoading
+              ? <ActivityIndicator size={14} color="#fff" />
+              : <><Ionicons name="add" size={16} color="#fff" /><Text style={rx.addBtnText}>Add New</Text></>}
           </TouchableOpacity>
         )}
       </View>
 
-      {confirmNewRx ? (
-        <View style={{ backgroundColor: "#FFF8E1", borderRadius: 10, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: "#FFD54F" }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
-            <Ionicons name="wallet-outline" size={15} color="#F57F17" />
-            <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#F57F17", flex: 1 }}>₹10 will be deducted from your wallet</Text>
-          </View>
-          <Text style={{ fontSize: 12, color: "#6D4C41", fontFamily: "Inter_400Regular", marginBottom: 12 }}>
-            A new prescription costs ₹10. Tap Continue to deduct and open the form.
-          </Text>
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <TouchableOpacity
-              onPress={() => { setConfirmNewRx(false); setCreateRxError(""); }}
-              style={{ flex: 1, paddingVertical: 9, borderRadius: 8, borderWidth: 1, borderColor: "#BDBDBD", alignItems: "center" }}
-              activeOpacity={0.8}
-              disabled={creatingRx}
-            >
-              <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#555" }}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={async () => {
-                if (!patient?.id || creatingRx) return;
-                setCreatingRx(true);
-                setCreateRxError("");
-                try {
-                  const res = await apiRequestWithTimeout(
-                    "POST",
-                    `/api/expert/private-patients/${patient.id}/prescriptions`,
-                    { status: "draft" }
-                  );
-                  if (res.ok) {
-                    const newRx = await res.json();
-                    setConfirmNewRx(false);
-                    setEditRx(newRx);
-                    setModalVisible(true);
-                    qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient.id, "prescriptions"] });
-                    qc.invalidateQueries({ queryKey: ["/api/expert/wallet"] });
-                  } else {
-                    const d = await res.json();
-                    setCreateRxError(d?.error || "Could not create prescription.");
-                  }
-                } catch (e: any) {
-                  setCreateRxError(isTimeoutError(e) ? TIMEOUT_MESSAGE : "Could not connect. Please try again.");
-                } finally {
-                  setCreatingRx(false);
-                }
-              }}
-              style={{ flex: 1, paddingVertical: 9, borderRadius: 8, backgroundColor: Colors.primary, alignItems: "center", opacity: creatingRx ? 0.6 : 1 }}
-              activeOpacity={0.8}
-              disabled={creatingRx}
-            >
-              {creatingRx
-                ? <ActivityIndicator size={13} color="#fff" />
-                : <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" }}>Continue</Text>}
-            </TouchableOpacity>
-          </View>
-          {createRxError ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 8 }}>
-              <Ionicons name="alert-circle-outline" size={13} color="#C62828" />
-              <Text style={{ fontSize: 12, color: "#C62828", fontFamily: "Inter_400Regular", flex: 1 }}>{createRxError}</Text>
+      <Modal visible={confirmNewRx} transparent animationType="fade" onRequestClose={() => !creatingRx && setConfirmNewRx(false)}>
+        <Pressable style={rx.rxModalBackdrop} onPress={() => !creatingRx && setConfirmNewRx(false)}>
+          <Pressable style={rx.rxModalCard} onPress={e => e.stopPropagation()}>
+            <View style={rx.rxModalIconRow}>
+              <View style={rx.rxModalIconWrap}>
+                <Ionicons name="document-text-outline" size={22} color={Colors.primary} />
+              </View>
             </View>
-          ) : null}
-        </View>
-      ) : null}
+            <Text style={rx.rxModalTitle}>New Prescription</Text>
+            <Text style={rx.rxModalSub}>Creating a prescription deducts from your wallet.</Text>
+            <View style={rx.rxModalDivider} />
+            <View style={rx.rxModalRow}>
+              <Text style={rx.rxModalLabel}>Cost</Text>
+              <Text style={rx.rxModalValue}>₹10</Text>
+            </View>
+            <View style={rx.rxModalRow}>
+              <Text style={rx.rxModalLabel}>Wallet Balance</Text>
+              <Text style={rx.rxModalValue}>₹{Math.floor(rxWalletBalance / 100)}</Text>
+            </View>
+            <View style={rx.rxModalRow}>
+              <Text style={rx.rxModalLabel}>Balance After</Text>
+              <Text style={[rx.rxModalValue, rxWalletBalance < 1000 && { color: "#C62828" }]}>
+                ₹{Math.floor(rxWalletBalance / 100) - 10}
+              </Text>
+            </View>
+            {rxWalletBalance < 1000 ? (
+              <View style={rx.rxModalInsufficientBox}>
+                <Ionicons name="warning-outline" size={15} color="#C62828" />
+                <Text style={rx.rxModalError}>Insufficient balance. Please top up your wallet.</Text>
+              </View>
+            ) : null}
+            {createRxError ? (
+              <View style={rx.rxModalInsufficientBox}>
+                <Ionicons name="alert-circle-outline" size={15} color="#C62828" />
+                <Text style={rx.rxModalError}>{createRxError}</Text>
+              </View>
+            ) : null}
+            <View style={rx.rxModalBtns}>
+              <TouchableOpacity
+                style={rx.rxModalCancelBtn}
+                onPress={() => { setConfirmNewRx(false); setCreateRxError(""); }}
+                activeOpacity={0.85}
+                disabled={creatingRx}
+              >
+                <Text style={rx.rxModalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              {rxWalletBalance < 1000 ? (
+                <TouchableOpacity
+                  style={rx.rxModalTopUpBtn}
+                  onPress={() => { setConfirmNewRx(false); router.push("/(expert)/wallet" as any); }}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="wallet-outline" size={15} color="#fff" />
+                  <Text style={rx.rxModalOkText}>Top Up Wallet</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  style={[rx.rxModalOkBtn, creatingRx && { opacity: 0.6 }]}
+                  onPress={async () => {
+                    if (!patient?.id || creatingRx) return;
+                    setCreatingRx(true);
+                    setCreateRxError("");
+                    try {
+                      const res = await apiRequestWithTimeout(
+                        "POST",
+                        `/api/expert/private-patients/${patient.id}/prescriptions`,
+                        { status: "draft" }
+                      );
+                      if (res.ok) {
+                        const newRx = await res.json();
+                        setConfirmNewRx(false);
+                        setEditRx(newRx);
+                        setModalVisible(true);
+                        qc.invalidateQueries({ queryKey: ["/api/expert/private-patients", patient.id, "prescriptions"] });
+                        qc.invalidateQueries({ queryKey: ["/api/expert/wallet"] });
+                      } else {
+                        const d = await res.json();
+                        setCreateRxError(d?.error || "Could not create prescription.");
+                      }
+                    } catch (e: any) {
+                      setCreateRxError(isTimeoutError(e) ? TIMEOUT_MESSAGE : "Could not connect. Please try again.");
+                    } finally {
+                      setCreatingRx(false);
+                    }
+                  }}
+                  activeOpacity={0.85}
+                  disabled={creatingRx}
+                >
+                  {creatingRx
+                    ? <ActivityIndicator size={14} color="#fff" />
+                    : <Text style={rx.rxModalOkText}>Proceed</Text>}
+                </TouchableOpacity>
+              )}
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {isLoading ? (
         <ActivityIndicator color={Colors.primary} style={{ marginTop: 32 }} />
