@@ -35,6 +35,7 @@ interface BookingDraft {
   notes: string;
   couponCode: string;
   savedAt: number;
+  step?: number;
 }
 
 async function saveDraft(draft: BookingDraft): Promise<void> {
@@ -270,17 +271,21 @@ export default function BookAppointmentScreen() {
         if (draft.mode) setSelectedMode(draft.mode);
         setNotes(draft.notes ?? "");
         if (draft.couponCode) setCouponCode(draft.couponCode);
-        // Resume at the furthest completed step
+        // Resume at the exact step the user was on, falling back to inference
         let resumeStep = 0;
-        if (draft.dateIso) resumeStep = 1;
-        if (draft.time) {
-          const needsMode = bookingTarget === "doctor";
-          if (needsMode && draft.mode) {
-            resumeStep = STEP_LABELS.length - 1; // confirm
-          } else if (!needsMode) {
-            resumeStep = STEP_LABELS.length - 1; // confirm
-          } else {
-            resumeStep = 2; // mode step
+        if (draft.step !== undefined && draft.step >= 0 && draft.step < STEP_LABELS.length) {
+          resumeStep = draft.step;
+        } else {
+          if (draft.dateIso) resumeStep = 1;
+          if (draft.time) {
+            const needsMode = bookingTarget === "doctor";
+            if (needsMode && draft.mode) {
+              resumeStep = STEP_LABELS.length - 1; // confirm
+            } else if (!needsMode) {
+              resumeStep = STEP_LABELS.length - 1; // confirm
+            } else {
+              resumeStep = 2; // mode step
+            }
           }
         }
         setStep(resumeStep);
@@ -326,8 +331,9 @@ export default function BookAppointmentScreen() {
       notes,
       couponCode,
       savedAt: Date.now(),
+      step,
     });
-  }, [selectedDate, selectedTime, selectedMode, notes, couponCode]);
+  }, [selectedDate, selectedTime, selectedMode, notes, couponCode, step]);
 
   const subjectTitle =
     bookingTarget === "doctor"      ? expertDisplayLabel(doctor)
