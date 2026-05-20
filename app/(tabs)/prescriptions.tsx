@@ -98,6 +98,25 @@ async function saveRecentEmail(userId: number | string, email: string): Promise<
   }
 }
 
+async function removeRecentEmail(userId: number | string, email: string): Promise<string[]> {
+  try {
+    const existing = await loadRecentEmails(userId);
+    const updated = existing.filter((e) => e.toLowerCase() !== email.toLowerCase());
+    await AsyncStorage.setItem(recentEmailsKey(userId), JSON.stringify(updated));
+    return updated;
+  } catch {
+    return [];
+  }
+}
+
+async function clearAllRecentEmails(userId: number | string): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(recentEmailsKey(userId));
+  } catch {
+    // silently ignore storage errors
+  }
+}
+
 function MedicationsSummary({ medications }: { medications: string | null }) {
   const meds: MedRow[] = parseJson(medications) ?? [];
   if (meds.length === 0) return <Text style={styles.rxCardMeds}>No medications listed</Text>;
@@ -496,19 +515,50 @@ function ShareByEmailModal({
             />
             {visibleSuggestions.length > 0 && (
               <View style={styles.emailSuggestionsContainer}>
-                <Text style={styles.emailSuggestionsLabel}>Recent recipients</Text>
-                {visibleSuggestions.map((addr, idx) => (
+                <View style={styles.emailSuggestionsHeader}>
+                  <Text style={styles.emailSuggestionsLabel}>Recent recipients</Text>
                   <TouchableOpacity
+                    onPress={async () => {
+                      if (!userId) return;
+                      await clearAllRecentEmails(userId);
+                      setRecentEmails([]);
+                    }}
+                    activeOpacity={0.7}
+                    testID="rx-email-clear-all"
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Text style={styles.emailSuggestionsClearAll}>Clear all</Text>
+                  </TouchableOpacity>
+                </View>
+                {visibleSuggestions.map((addr, idx) => (
+                  <View
                     key={addr}
                     style={[styles.emailSuggestionRow, idx === visibleSuggestions.length - 1 && { borderBottomWidth: 0 }]}
-                    onPress={() => setEmail(addr)}
-                    activeOpacity={0.7}
-                    testID={`rx-email-suggestion-${addr}`}
                   >
-                    <Ionicons name="time-outline" size={14} color={Colors.textSecondary} style={{ marginRight: 8 }} />
-                    <Text style={styles.emailSuggestionText} numberOfLines={1}>{addr}</Text>
-                    <Ionicons name="arrow-up-outline" size={14} color={Colors.textLight} style={{ marginLeft: "auto", transform: [{ rotate: "45deg" }] }} />
-                  </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.emailSuggestionMain}
+                      onPress={() => setEmail(addr)}
+                      activeOpacity={0.7}
+                      testID={`rx-email-suggestion-${addr}`}
+                    >
+                      <Ionicons name="time-outline" size={14} color={Colors.textSecondary} style={{ marginRight: 8 }} />
+                      <Text style={styles.emailSuggestionText} numberOfLines={1}>{addr}</Text>
+                      <Ionicons name="arrow-up-outline" size={14} color={Colors.textLight} style={{ marginLeft: 8, transform: [{ rotate: "45deg" }] }} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={async () => {
+                        if (!userId) return;
+                        const updated = await removeRecentEmail(userId, addr);
+                        setRecentEmails(updated);
+                      }}
+                      activeOpacity={0.7}
+                      testID={`rx-email-remove-${addr}`}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      style={styles.emailSuggestionDeleteBtn}
+                    >
+                      <Ionicons name="close-circle" size={17} color={Colors.textLight} />
+                    </TouchableOpacity>
+                  </View>
                 ))}
               </View>
             )}
@@ -1030,9 +1080,13 @@ const styles = StyleSheet.create({
   emailModalSubtitle: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 19, marginBottom: 16 },
   emailModalInput: { borderWidth: 1.5, borderColor: Colors.borderLight, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, marginBottom: 8, backgroundColor: "#FAFAFA" },
   emailSuggestionsContainer: { borderWidth: 1, borderColor: Colors.borderLight, borderRadius: 12, marginBottom: 14, overflow: "hidden" },
-  emailSuggestionsLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.5, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: "#F7F7F7", borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
-  emailSuggestionRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
+  emailSuggestionsHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12, paddingVertical: 8, backgroundColor: "#F7F7F7", borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
+  emailSuggestionsLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textLight, textTransform: "uppercase" as const, letterSpacing: 0.5 },
+  emailSuggestionsClearAll: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.primary },
+  emailSuggestionRow: { flexDirection: "row", alignItems: "center", paddingLeft: 12, paddingRight: 8, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
+  emailSuggestionMain: { flex: 1, flexDirection: "row", alignItems: "center" },
   emailSuggestionText: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary },
+  emailSuggestionDeleteBtn: { paddingHorizontal: 6, paddingVertical: 4, marginLeft: 8 },
   emailModalActions: { flexDirection: "row", gap: 10, marginBottom: 10 },
   emailPreviewBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 1.5, borderColor: Colors.primary, borderRadius: 14, paddingVertical: 14 },
   emailPreviewBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.primary },
