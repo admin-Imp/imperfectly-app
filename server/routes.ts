@@ -3567,6 +3567,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       `);
     }
   });
+  // ── Admin: regenerate Google Meet link for an appointment ────────────────
+  app.post("/api/admin/appointments/:id/regenerate-meet-link", adminAuth, async (req: Request, res: Response) => {
+    const apptId = parseInt(req.params.id, 10);
+    if (isNaN(apptId)) return res.status(400).json({ error: "Invalid id" });
+    const appt = await storage.getAppointmentById(apptId);
+    if (!appt) return res.status(404).json({ error: "Appointment not found" });
+    try {
+      const link = await tryCreateMeetLink(appt.appointmentDate, appt.appointmentTime);
+      await storage.updateAppointment(apptId, { meetingLink: link ?? undefined });
+      return res.json({ meetingLink: link });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message ?? "Failed to generate meet link" });
+    }
+  });
   // ─────────────────────────────────────────────────────────────────────────
 
   app.get("/api/settings", (_req: Request, res: Response) => {
