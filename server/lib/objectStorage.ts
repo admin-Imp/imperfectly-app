@@ -320,7 +320,7 @@ export async function probeStorageHealth(): Promise<{
     return { enabled: false, mode: "local", ok: true };
   }
 
-  const probeKey = `_health-probe-${Date.now()}.txt`;
+  const probeKey = `_internal/_health-probe-${Date.now()}.txt`;
   try {
     await s3!.send(
       new PutObjectCommand({
@@ -447,7 +447,7 @@ export async function listAllStorageObjects(): Promise<Array<{ key: string; size
       });
       const page = await s3!.send(cmd);
       for (const obj of page.Contents ?? []) {
-        if (obj.Key) {
+        if (obj.Key && !obj.Key.startsWith("_internal/")) {
           objects.push({ key: obj.Key, size: obj.Size ?? 0 });
         }
       }
