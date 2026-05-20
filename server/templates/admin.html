@@ -5375,6 +5375,40 @@ function _baSlotsForDay(av, wd) {
   return all;
 }
 
+// Returns { iso, wd, label, slot } for the next future slot today, or null.
+function _baTodayNextSlot() {
+  const av = (_BA.doctor?.availability && typeof _BA.doctor.availability === 'object') ? _BA.doctor.availability : {};
+  const now  = new Date();
+  const wd   = _BA_WEEKDAYS[now.getDay()];
+  const iso  = now.toISOString().slice(0, 10);
+  const all  = _baSlotsForDay(av, wd);
+  if (!all.length) return null;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const future = all.filter(s => {
+    const parts = s.split(' ');
+    const [h, m] = parts[0].split(':').map(Number);
+    const ampm = parts[1] || '';
+    let hr = h;
+    if (ampm === 'PM' && h !== 12) hr += 12;
+    if (ampm === 'AM' && h === 12) hr = 0;
+    return hr * 60 + m > nowMin;
+  });
+  if (!future.length) return null;
+  const label = 'Today, ' + now.toLocaleDateString('en-IN', { weekday:'short', month:'short', day:'numeric' });
+  return { iso, wd, label, slot: future[0], allFuture: future };
+}
+
+function _baBookNextToday() {
+  if (!_BA.patientId) { alert('Please select a patient.'); return; }
+  if (!_BA.doctorId)  { alert('Please select an expert.'); return; }
+  const info = _baTodayNextSlot();
+  if (!info) { alert('No available time slots left today for this expert.'); return; }
+  _BA.dateIso = info.iso; _BA.dateWeekday = info.wd; _BA.dateLabel = info.label;
+  _BA.time    = info.slot;
+  _BA.step    = 3;
+  _baRender();
+}
+
 function _baUpdateDots() {
   [1,2,3].forEach(n => {
     const el = document.getElementById('ba-step-dot-'+n);
@@ -5421,8 +5455,9 @@ function _baRender() {
         <div id="ba-dlist" style="max-height:160px;overflow-y:auto;border:2px solid #eee;border-radius:10px"></div>
         <div id="ba-dsel" style="margin-top:8px;padding:10px 14px;background:#E8F5E9;border-radius:10px;font-size:14px;font-weight:600;color:#2E7D32;display:${_BA.doctorId?'block':'none'}">${_BA.doctorLabel}</div>
       </div>
-      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px">
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap">
         <button class="btn btn-outline btn-sm" onclick="closeBookApptModal()">Cancel</button>
+        ${_BA.patientId && _BA.doctorId ? `<button onclick="_baBookNextToday()" style="padding:8px 16px;background:#fff;border:2px solid #FF6B22;border-radius:8px;color:#FF6B22;font-weight:600;font-size:13px;cursor:pointer">⚡ Next Available Today</button>` : ''}
         <button class="btn btn-primary btn-sm" onclick="_baNext1()">Next →</button>
       </div>`;
     _baFilterP(); _baFilterD();
@@ -5430,15 +5465,32 @@ function _baRender() {
   } else if (_BA.step === 2) {
     const av = (_BA.doctor?.availability && typeof _BA.doctor.availability === 'object') ? _BA.doctor.availability : {};
     const dates = _baAvailDates(av);
+    const todayInfo = _baTodayNextSlot();
+    const todayCard = todayInfo
+      ? `<button onclick="_baBookNextToday()"
+           style="width:100%;margin-bottom:14px;padding:13px 16px;background:linear-gradient(135deg,#FF6B22 0%,#ff8c42 100%);border:none;border-radius:12px;cursor:pointer;text-align:left;transition:opacity .15s;display:flex;align-items:center;gap:12px"
+           onmouseover="this.style.opacity='.88'" onmouseout="this.style.opacity='1'">
+           <span style="font-size:24px;line-height:1">⚡</span>
+           <div style="flex:1">
+             <div style="font-size:14px;font-weight:700;color:#fff">Book Next Available Today</div>
+             <div style="font-size:12px;color:rgba(255,255,255,.85);margin-top:3px">Next slot: <strong>${todayInfo.slot}</strong> &nbsp;·&nbsp; ${todayInfo.label} &nbsp;·&nbsp; ${todayInfo.allFuture.length} slot${todayInfo.allFuture.length===1?'':'s'} remaining</div>
+           </div>
+           <span style="color:rgba(255,255,255,.7);font-size:20px">→</span>
+         </button>`
+      : `<div style="width:100%;margin-bottom:14px;padding:12px 16px;background:#f9f9f9;border:2px solid #eee;border-radius:12px;display:flex;align-items:center;gap:10px;color:#aaa;font-size:13px">
+           <span style="font-size:18px">⚡</span>
+           <span>No available slots remaining for this expert today — pick a future date below</span>
+         </div>`;
     body.innerHTML = `
-      <div style="margin-bottom:10px;font-size:13px;color:#6b6b6b;background:#f9f9f9;padding:10px 14px;border-radius:10px">
+      <div style="margin-bottom:12px;font-size:13px;color:#6b6b6b;background:#f9f9f9;padding:10px 14px;border-radius:10px">
         Patient: <strong style="color:#1a1a1a">${_BA.patientLabel}</strong><br>
         Expert: <strong style="color:#1a1a1a">${_BA.doctorLabel}</strong>
       </div>
-      <div style="font-size:13px;font-weight:600;color:#6b6b6b;margin-bottom:10px;text-transform:uppercase;letter-spacing:.5px">Select Date</div>
+      ${todayCard}
+      <div style="font-size:13px;font-weight:600;color:#6b6b6b;margin-bottom:10px;text-transform:uppercase;letter-spacing:.5px">Or Pick a Future Date</div>
       ${!dates.length
-        ? `<div style="padding:20px;text-align:center;color:#aaa;background:#f9f9f9;border-radius:10px;font-size:13px">This expert has no availability configured yet.</div>`
-        : `<div style="display:flex;flex-wrap:wrap;gap:8px;max-height:240px;overflow-y:auto">
+        ? `<div style="padding:20px;text-align:center;color:#aaa;background:#f9f9f9;border-radius:10px;font-size:13px">This expert has no upcoming availability configured.</div>`
+        : `<div style="display:flex;flex-wrap:wrap;gap:8px;max-height:220px;overflow-y:auto">
             ${dates.map(d => `<button onclick="_baPickDate('${d.iso}','${d.wd}','${d.label}',this)"
               style="padding:10px 14px;border:2px solid ${_BA.dateIso===d.iso?'#FF6B22':'#eee'};border-radius:10px;font-size:13px;cursor:pointer;background:${_BA.dateIso===d.iso?'#FF6B22':'#fff'};color:${_BA.dateIso===d.iso?'#fff':'#1a1a1a'};font-weight:500;transition:all .15s">${d.label}</button>`).join('')}
            </div>`}
