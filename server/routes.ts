@@ -1273,14 +1273,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!age)                                                  return res.status(400).json({ error: "Age is required" });
       if (!gender || typeof gender !== "string" || !gender.trim()) return res.status(400).json({ error: "Gender is required" });
 
-      const PATIENT_COST_PAISE = 10000; // ₹100
       const doc = await storage.getDoctorById(doctorId);
       if (!doc || !doc.userId) return res.status(404).json({ error: "Expert not linked to a user account" });
+
+      const isPsychologistOrCounselor = doc.expertType === "Psychologist" || doc.expertType === "Counselor";
+      const PATIENT_COST_PAISE = isPsychologistOrCounselor ? 10000 : 5000; // ₹100 or ₹50
+      const patientCostRupees = PATIENT_COST_PAISE / 100;
+
       const wallet = await storage.getOrCreateWallet(doc.userId);
       if (wallet.balance < PATIENT_COST_PAISE) {
         return res.status(402).json({
-          error: `Insufficient wallet balance. Adding a patient costs ₹100. Your current balance is ₹${Math.floor(wallet.balance / 100)}.`,
+          error: `Insufficient wallet balance. Adding a patient costs ₹${patientCostRupees}. Your current balance is ₹${Math.floor(wallet.balance / 100)}.`,
           balance: wallet.balance,
+          cost: PATIENT_COST_PAISE,
         });
       }
 

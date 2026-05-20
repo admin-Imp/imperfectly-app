@@ -520,6 +520,15 @@ export default function ExpertPatients() {
   const [walletBalance, setWalletBalance] = useState(0);
   const qc = useQueryClient();
 
+  const { data: expertProfile } = useQuery<{ expertType?: string }>({
+    queryKey: ["/api/expert/me"],
+  });
+  const patientCostPaise =
+    expertProfile?.expertType === "Psychologist" || expertProfile?.expertType === "Counselor"
+      ? 10000
+      : 5000;
+  const patientCostRupees = patientCostPaise / 100;
+
   const [activeSection, setActiveSection] = useState<"mine" | "referred">("mine");
 
   const { data: privatePatients = [], isLoading } = useQuery<PrivatePatient[]>({
@@ -850,7 +859,7 @@ export default function ExpertPatients() {
             <View style={styles.preConfirmDivider} />
             <View style={styles.preConfirmRow}>
               <Text style={styles.preConfirmLabel}>Cost</Text>
-              <Text style={styles.preConfirmValue}>₹100</Text>
+              <Text style={styles.preConfirmValue}>₹{patientCostRupees}</Text>
             </View>
             <View style={styles.preConfirmRow}>
               <Text style={styles.preConfirmLabel}>Wallet Balance</Text>
@@ -858,11 +867,11 @@ export default function ExpertPatients() {
             </View>
             <View style={styles.preConfirmRow}>
               <Text style={styles.preConfirmLabel}>Balance After</Text>
-              <Text style={[styles.preConfirmValue, walletBalance < 10000 && { color: "#C62828" }]}>
-                ₹{Math.floor(walletBalance / 100) - 100}
+              <Text style={[styles.preConfirmValue, walletBalance < patientCostPaise && { color: "#C62828" }]}>
+                ₹{Math.floor(walletBalance / 100) - patientCostRupees}
               </Text>
             </View>
-            {walletBalance < 10000 ? (
+            {walletBalance < patientCostPaise ? (
               <View style={styles.preConfirmInsufficientBox}>
                 <Ionicons name="warning-outline" size={15} color="#C62828" />
                 <Text style={styles.preConfirmError}>Insufficient balance. Please top up your wallet.</Text>
@@ -876,7 +885,7 @@ export default function ExpertPatients() {
               >
                 <Text style={styles.preConfirmCancelText}>Cancel</Text>
               </TouchableOpacity>
-              {walletBalance < 10000 ? (
+              {walletBalance < patientCostPaise ? (
                 <TouchableOpacity
                   style={styles.preConfirmTopUpBtn}
                   onPress={() => { setPreConfirm(false); router.push("/(expert)/wallet" as any); }}
