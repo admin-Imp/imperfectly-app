@@ -14,6 +14,7 @@ export type RxItem = {
   pastTreatmentHistory?: string | null; provisionalDiagnosis?: string | null;
   investigationsAdvised?: string | null; therapyAdvised?: string | null;
   notificationHistory?: { sentAt: Date | string; sentToEmail: string }[];
+  expiryReminderSentAt?: string | null;
 };
 
 export type ExpertProfile = {

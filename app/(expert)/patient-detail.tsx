@@ -3559,11 +3559,12 @@ type RxNotification = { sentAt: string; sentToEmail: string };
 type RxItem = {
   id: number; status: string; consultationType?: string | null;
   chiefComplaint?: string | null; medications?: string | null;
-  nextFollowUp?: string | null; createdAt: string;
+  nextFollowUp?: string | null; expiryDate?: string | null; createdAt: string;
   vitals?: string | null; comorbidities?: string | null;
   pastTreatmentHistory?: string | null; provisionalDiagnosis?: string | null;
   investigationsAdvised?: string | null; therapyAdvised?: string | null;
   notificationHistory?: RxNotification[];
+  expiryReminderSentAt?: string | null;
 };
 
 type MedRow = { id: string; name: string; strength: string; dose: string; frequency: string; duration: string; instructions: string };
@@ -3977,6 +3978,8 @@ const rx = StyleSheet.create({
   rxCardRight: { flexDirection: "row", alignItems: "center", gap: 6 },
   rxMailBadge: { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 20, backgroundColor: "#E3F2FD", borderWidth: 1, borderColor: "#90CAF9" },
   rxMailBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#1565C0" },
+  rxReminderBadge: { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 20, backgroundColor: "#FFF8E1", borderWidth: 1, borderColor: "#FFD54F" },
+  rxReminderBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#7B5800" },
   rxCardType: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   rxCardDate: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight, marginBottom: 2 },
   rxCardCC: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
@@ -4406,6 +4409,17 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
                 <Text style={rx.rxCardType}>{item.consultationType || "Prescription"}</Text>
               </View>
               <View style={rx.rxCardRight}>
+                {item.expiryReminderSentAt ? (
+                  <TouchableOpacity
+                    style={rx.rxReminderBadge}
+                    onPress={(e) => { e.stopPropagation(); Alert.alert("Expiry Reminder Sent", `A reminder was sent to the patient on ${format(new Date(item.expiryReminderSentAt!), "dd MMM yyyy, hh:mm a")}.`); }}
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Ionicons name="alarm-outline" size={11} color="#7B5800" />
+                    <Text style={rx.rxReminderBadgeText}>Reminder sent</Text>
+                  </TouchableOpacity>
+                ) : null}
                 {(item.status === "submitted" || item.status === "approved") && item.notificationHistory && item.notificationHistory.length > 0 ? (
                   <TouchableOpacity
                     style={rx.rxMailBadge}
