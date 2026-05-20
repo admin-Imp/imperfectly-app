@@ -353,12 +353,24 @@ const MODES = ["In-person", "Video", "Phone"];
 function getNextDates(days = 14) {
   const out = [];
   for (let i = 0; i < days; i++) {
-    const d = addDays(new Date(), i + 1);
-    out.push({ label: format(d, "EEE"), sub: format(d, "d MMM"), value: format(d, "yyyy-MM-dd") });
+    const d = addDays(new Date(), i);
+    out.push({ label: i === 0 ? "Today" : format(d, "EEE"), sub: format(d, "d MMM"), value: format(d, "yyyy-MM-dd") });
   }
   return out;
 }
 const DATES = getNextDates();
+
+function getNextAvailableSlot(): { date: string; time: string } | null {
+  const now = new Date();
+  const todayStr = format(now, "yyyy-MM-dd");
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+  const startMins = 9 * 60, endMins = 19 * 60;
+  const nextMins = Math.max(Math.ceil((nowMins + 1) / 30) * 30, startMins);
+  if (nextMins >= endMins) return null;
+  const h = Math.floor(nextMins / 60), mn = nextMins % 60;
+  const ampm = h >= 12 ? "PM" : "AM", hh = h % 12 === 0 ? 12 : h % 12;
+  return { date: todayStr, time: `${hh}:${mn.toString().padStart(2, "0")} ${ampm}` };
+}
 
 function BookingModal({ visible, patientId, patientName, onClose, onBooked }: {
   visible: boolean; patientId: number; patientName: string;
@@ -401,6 +413,16 @@ function BookingModal({ visible, patientId, patientName, onClose, onBooked }: {
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={[m.body, { gap: 0 }]} keyboardShouldPersistTaps="handled">
             {error ? <View style={m.errorBox}><Ionicons name="alert-circle-outline" size={14} color="#C62828" /><Text style={m.errorText}>{error}</Text></View> : null}
+            {(() => {
+              const slot = getNextAvailableSlot();
+              if (!slot) return null;
+              return (
+                <TouchableOpacity style={bk.nextAvailBtn} onPress={() => { setDate(slot.date); setTime(slot.time); }} activeOpacity={0.85}>
+                  <Ionicons name="flash" size={14} color={Colors.primary} />
+                  <Text style={bk.nextAvailText}>Next Available · Today {slot.time}</Text>
+                </TouchableOpacity>
+              );
+            })()}
             <Text style={m.label}>Date *</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
               {DATES.map(d => (
@@ -6353,6 +6375,8 @@ const m = StyleSheet.create({
 });
 
 const bk = StyleSheet.create({
+  nextAvailBtn: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: Colors.primary + "12", borderWidth: 1.5, borderColor: Colors.primary + "40", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8, marginBottom: 14 },
+  nextAvailText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   dateChip: { alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: Colors.borderLight, backgroundColor: "#FAFAFA", minWidth: 60 },
   dateChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   dateDay: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
