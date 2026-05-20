@@ -2642,10 +2642,11 @@ async function loadStorageHealth() {
     <div class="header"><h2>Storage</h2></div>
     <div class="card" style="max-width:900px"><div class="empty-state">Loading storage configuration...</div></div>`;
 
-  const [modeRes, statsRes, cleanupRes] = await Promise.all([
+  const [modeRes, statsRes, cleanupRes, resecureRes] = await Promise.all([
     apiFetch(API+'/storage/mode'),
     apiFetch(API+'/storage/stats'),
     apiFetch(API+'/storage/last-cleanup'),
+    apiFetch(API+'/storage/resecure-stats'),
   ]);
   if (!modeRes) return;
 
@@ -2727,6 +2728,13 @@ async function loadStorageHealth() {
       </p>
       <button class="btn btn-secondary" id="orphan-find-btn" onclick="findOrphans()">Find orphans</button>
       <div id="orphan-result" style="margin-top:16px"></div>
+      <hr style="border:none;border-top:1px solid #eee;margin:24px 0">
+      <h3 style="font-size:15px;font-weight:600;margin:0 0 6px">Medical Records Security</h3>
+      <p style="font-size:13px;color:#6b6b6b;margin:0 0 12px">
+        Hourly background job that detects medical records still stored under a public URL and
+        re-uploads them to private storage. Runs once at startup then every hour.
+      </p>
+      ${renderResecureStatsHtml(resecureRes)}
     </div>`;
 }
 
@@ -2735,6 +2743,50 @@ function fmtBytes(bytes) {
   if (bytes >= 1048576)    return (bytes / 1048576).toFixed(2) + ' MB';
   if (bytes >= 1024)       return (bytes / 1024).toFixed(1) + ' KB';
   return bytes + ' B';
+}
+
+function renderResecureStatsHtml(stats) {
+  if (!stats) {
+    return `<p style="font-size:13px;color:#888;margin:0"><em>No sweep has completed yet — the job runs once at startup then every hour.</em></p>`;
+  }
+  if (stats.error) {
+    return `<p style="font-size:13px;color:#E53935;margin:0">Failed to load re-secure stats: ${escapeHtml(stats.error)}</p>`;
+  }
+
+  const ranAtLabel = stats.ranAt
+    ? new Date(stats.ranAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+    : '—';
+
+  const statusColor = stats.failed > 0 ? '#E53935' : stats.secured > 0 ? '#FF9800' : '#43A047';
+  const statusIcon  = stats.failed > 0 ? '⚠️' : stats.secured > 0 ? '🔒' : '✅';
+  const statusLabel = stats.failed > 0
+    ? `${stats.failed} record${stats.failed !== 1 ? 's' : ''} failed`
+    : stats.secured > 0
+      ? `${stats.secured} record${stats.secured !== 1 ? 's' : ''} secured`
+      : 'All records are private';
+
+  const cells = [
+    { label: 'Last sweep',  value: ranAtLabel },
+    { label: 'Checked',     value: (stats.checked  ?? 0).toLocaleString() },
+    { label: 'Secured',     value: (stats.secured  ?? 0).toLocaleString() },
+    { label: 'Failed',      value: (stats.failed   ?? 0).toLocaleString() },
+    { label: 'Skipped',     value: (stats.skipped  ?? 0).toLocaleString() },
+  ];
+
+  const cellsHtml = cells.map(c => `
+    <div style="display:flex;flex-direction:column;gap:2px;min-width:90px">
+      <span style="font-size:11px;color:#888;text-transform:uppercase;letter-spacing:.4px">${c.label}</span>
+      <span style="font-size:14px;font-weight:600;color:#333">${escapeHtml(String(c.value))}</span>
+    </div>`).join('');
+
+  return `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+      <span style="font-size:16px;line-height:1">${statusIcon}</span>
+      <span style="font-size:13px;font-weight:600;color:${statusColor}">${escapeHtml(statusLabel)}</span>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:16px 28px;background:#F9F9F9;border:1px solid #eee;border-radius:8px;padding:14px 16px">
+      ${cellsHtml}
+    </div>`;
 }
 
 function renderStorageStatsHtml(statsRes) {

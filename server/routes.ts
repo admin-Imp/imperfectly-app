@@ -31,6 +31,7 @@ import {
 } from "./lib/objectStorage";
 import { runBackup, listBackups, getBackupPresignedUrl, BACKUP_RETENTION_DAYS, BACKUP_INTERVAL_HOURS } from "./lib/dbBackup";
 import { runOrphanPurge, getLastOrphanCleanupTimestamp } from "./jobs/orphanCleanup";
+import { getResecureStats } from "./jobs/resecureMedicalRecords";
 import { previewMigration, runMigration } from "./lib/migrationRunner";
 import { tryCreateMeetLink, buildGoogleOAuthUrl, exchangeGoogleAuthCode, hasGoogleCredentials } from "./lib/googleMeet";
 import {
@@ -3855,6 +3856,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const ranAt = await getLastOrphanCleanupTimestamp();
       res.json({ ranAt });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ error: msg });
+    }
+  });
+
+  // GET /api/admin/storage/resecure-stats
+  // Returns the stats from the most recent medical-records re-secure sweep,
+  // or null when no sweep has completed yet.
+  app.get("/api/admin/storage/resecure-stats", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const stats = await getResecureStats();
+      res.json(stats ?? null);
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
       res.status(500).json({ error: msg });
