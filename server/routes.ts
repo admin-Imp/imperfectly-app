@@ -8048,7 +8048,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   }
 
   // ── Direct Messaging REST endpoints ──────────────────────────────────────────
-  const { dmEmitToRoom } = await import("./dm-emitter");
+  const { dmEmitToRoom, isDmRecipientActiveInRoom } = await import("./dm-emitter");
 
   // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -8236,6 +8236,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ? ((req as any).userId as string)
         : String((req as any).doctorId as number);
 
+      // Suppress push notification when the recipient already has this
+      // conversation open (active socket in the conv room).
+      const recipientRole: "patient" | "expert" =
+        role === "patient" ? "expert" : "patient";
+      const recipientActorId =
+        role === "patient" ? String(conv.doctorId) : conv.patientUserId;
+      const skipPush = isDmRecipientActiveInRoom(convId, recipientRole, recipientActorId);
+
       const msg = await createDmMessageAndNotify({
         conversationId: convId,
         senderRole: role,
@@ -8244,6 +8252,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         fileUrl: fileUrl || null,
         fileName: fileName || null,
         fileMimeType: fileMimeType || null,
+        skipPush,
       });
 
       // Broadcast to all participants currently in the room

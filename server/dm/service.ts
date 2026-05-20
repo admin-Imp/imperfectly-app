@@ -14,17 +14,22 @@ export async function createDmMessageAndNotify(data: {
   fileUrl?: string | null;
   fileName?: string | null;
   fileMimeType?: string | null;
+  skipPush?: boolean;
 }) {
   const msg = await storage.createDmMessage(data);
 
   // Best-effort push — never throws back to the caller.
-  sendDmPushNotification({
-    conversationId: data.conversationId,
-    senderRole: data.senderRole,
-    senderId: data.senderId,
-    content: data.content,
-    fileUrl: data.fileUrl,
-  }).catch(() => {});
+  // Skipped when the caller has already determined the recipient is actively
+  // viewing the conversation (they have a live socket in the conv room).
+  if (!data.skipPush) {
+    sendDmPushNotification({
+      conversationId: data.conversationId,
+      senderRole: data.senderRole,
+      senderId: data.senderId,
+      content: data.content,
+      fileUrl: data.fileUrl,
+    }).catch(() => {});
+  }
 
   return msg;
 }

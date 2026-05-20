@@ -16,7 +16,7 @@ import { scheduleAutoMigrationIfNeeded } from "./lib/autoMigrateToCloud";
 import { startBackupScheduler } from "./lib/backupScheduler";
 import { storage } from "./storage";
 import { createHmac } from "crypto";
-import { setDmIo } from "./dm-emitter";
+import { setDmIo, isDmRecipientActiveInRoom } from "./dm-emitter";
 import { createDmMessageAndNotify } from "./dm/service";
 
 const _SOCKET_SESSION_SECRET = process.env.SESSION_SECRET || "dev-only-secret-do-not-use-in-prod";
@@ -714,6 +714,20 @@ function setupErrorHandler(app: express.Application) {
         const conv = await storage.getDmConversationById(conversationId);
         if (!conv) return;
 
+        // Determine the recipient's role and actorId so we can check whether
+        // they already have an active socket inside this conversation room.
+        // If they do, skip the push notification — they are already reading.
+        const recipientRole: "patient" | "expert" =
+          role === "patient" ? "expert" : "patient";
+        const recipientActorId =
+          role === "patient" ? String(conv.doctorId) : conv.patientUserId;
+
+        const recipientIsActive = isDmRecipientActiveInRoom(
+          conversationId,
+          recipientRole,
+          recipientActorId,
+        );
+
         const msg = await createDmMessageAndNotify({
           conversationId,
           senderRole: role,
@@ -722,6 +736,7 @@ function setupErrorHandler(app: express.Application) {
           fileUrl: fileUrl || null,
           fileName: fileName || null,
           fileMimeType: fileMimeType || null,
+          skipPush: recipientIsActive,
         });
         io.to(`conv:${conversationId}`).emit("new_message", msg);
 
