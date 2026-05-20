@@ -96,3 +96,6 @@ timeoutMs = 120000
 STORAGE_ENDPOINT = "https://s3.ap-south-1.amazonaws.com"
 STORAGE_BUCKET = "imperfectly-app"
 STORAGE_REGION = "ap-south-1"
+
+[userenv.production]
+GOOGLE_OAUTH_REDIRECT_URI = "https://app.imperfectly.co/api/admin/google-meet-setup/callback"
