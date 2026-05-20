@@ -1197,6 +1197,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           throw insertErr;
         }
 
+        // Generate Google Meet link for online appointments (fire-and-forget update)
+        if (/online|video|audio|chat|phone/i.test(String(mode))) {
+          tryCreateMeetLink(String(date), String(time)).then(link => {
+            if (link) storage.updateAppointment(appt.id, { meetingLink: link }).catch(() => {});
+          }).catch(() => {});
+        }
+
         return res.json({ ok: true, appAppointmentId: appt.id });
 
       } else if (event === "updated" || event === "cancelled") {
@@ -5549,6 +5556,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }, tx);
         return a;
       });
+
+      // Generate Google Meet link for online appointments (fire-and-forget)
+      if (/online|video|audio|chat|phone/i.test(String(mode))) {
+        tryCreateMeetLink(String(appointmentDate), String(appointmentTime)).then(link => {
+          if (link) storage.updateAppointment(appt.id, { meetingLink: link }).catch(() => {});
+        }).catch(() => {});
+      }
+
       res.status(201).json(appt);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
