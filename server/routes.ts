@@ -4445,6 +4445,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (isNaN(id)) return res.status(400).json({ error: "Invalid doctor ID" });
       const existing = await storage.getDoctorById(id);
       if (!existing) return res.status(404).json({ error: "Doctor not found" });
+
+      // Best-effort cleanup of stored files before the DB delete.
+      const fileUrlsToClean = [existing.photoUrl, existing.stampUrl].filter(Boolean) as string[];
+      for (const fileUrl of fileUrlsToClean) {
+        const key = urlToStorageKey(fileUrl);
+        if (key) {
+          const result = await deleteObjectChecked(key);
+          if (!result.ok) {
+            console.error("[deleteDoctor] Could not delete file:", fileUrl, result.error);
+          }
+        }
+      }
+
       await db.transaction(async (tx) => {
         await storage.deleteDoctor(id, tx);
         await enqueueEvent("doctor.deleted", "doctor", String(id), {
