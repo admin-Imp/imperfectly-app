@@ -1246,30 +1246,198 @@ async function deleteAppt(id) {
   await loadAppointments();
 }
 
+let _allDoctors = [];
+
+function _buildDoctorRow(d) {
+  const photo = d.photoUrl
+    ? '<img src="' + d.photoUrl + '" style="width:36px;height:36px;border-radius:50%;object-fit:cover">'
+    : '<div style="width:36px;height:36px;border-radius:50%;background:#E8E3DF;display:flex;align-items:center;justify-content:center;font-size:16px">👤</div>';
+  const code = d.displayCode
+    ? '<code style="background:#f5f0ed;padding:2px 6px;border-radius:4px;font-size:12px">' + d.displayCode + '</code>'
+    : '<span style="color:#aaa">—</span>';
+  const placeholder = isSyntheticDoctorEmail(d.email)
+    ? ' <span title="Placeholder email — expert can\'t receive password-reset links until updated" style="display:inline-block;background:#FFF4E5;color:#8A4B00;border:1px solid #FFB74D;padding:1px 6px;border-radius:6px;font-size:10px;font-weight:600;margin-left:4px">⚠ no email</span>'
+    : '';
+  const noPush = !d.userId
+    ? ' <span title="No linked user account — expert can\'t receive push notifications until paired" style="display:inline-block;background:#EDE7F6;color:#4527A0;border:1px solid #9575CD;padding:1px 6px;border-radius:6px;font-size:10px;font-weight:600;margin-left:4px">⚠ no push</span>'
+    : '';
+  const planBadge = d.plan ? (function() {
+    const ps = { Demo: ['#888','#eee'], Starter: ['#1565C0','#E3F2FD'], Pro: ['#8A4B00','#FFF4E5'] };
+    const cb = ps[d.plan] || ['#555','#f0f0f0'];
+    return ' <span style="display:inline-block;background:' + cb[1] + ';color:' + cb[0] + ';padding:1px 7px;border-radius:6px;font-size:10px;font-weight:700;margin-left:4px">' + d.plan + '</span>';
+  })() : '';
+  const isActive = d.status === 'active';
+  const toggleLabel = isActive ? 'Deactivate' : 'Activate';
+  const toggleDot  = isActive ? 'inactive' : 'active';
+  const menuId = 'kebab-doc-' + d.id;
+  return '<tr>'
+    + '<td>' + photo + '</td>'
+    + '<td>' + code + '</td>'
+    + '<td><strong>' + d.name + '</strong>' + placeholder + noPush + planBadge + '</td>'
+    + '<td>' + d.doctorId + '</td>'
+    + '<td>' + d.expertType + '</td>'
+    + '<td>' + (d.city || '-') + '</td>'
+    + '<td>' + (d.experienceYears || 0) + ' yrs</td>'
+    + '<td>₹' + (d.consultationFee || 0) + '</td>'
+    + '<td><span style="color:' + (isActive ? '#43A047' : '#E53935') + '">' + d.status + '</span></td>'
+    + '<td><div class="kebab-wrap">'
+      + '<button class="kebab-btn" title="Actions" onclick="toggleKebab(event,\'' + menuId + '\')">⋮</button>'
+      + '<div class="kebab-menu" id="' + menuId + '">'
+        + '<button class="kebab-item" onclick="closeKebabs(); editDoctor(' + d.id + ')">✎ Edit</button>'
+        + '<button class="kebab-item" onclick="closeKebabs(); toggleDoctorStatus(' + d.id + ',\'' + d.status + '\')"><span class="dot ' + toggleDot + '"></span>' + toggleLabel + '</button>'
+        + '<button class="kebab-item" onclick="closeKebabs(); duplicateDoctor(' + d.id + ')">⧉ Copy</button>'
+        + '<button class="kebab-item danger" onclick="closeKebabs(); deleteDoctor(' + d.id + ')">🗑 Delete</button>'
+      + '</div>'
+    + '</div></td>'
+    + '</tr>';
+}
+
+function renderDoctorsTable(data) {
+  const countEl = document.getElementById('df-count');
+  if (countEl) countEl.textContent = data.length;
+  const tbody = document.getElementById('df-tbody');
+  if (!tbody) return;
+  tbody.innerHTML = data.length
+    ? data.map(_buildDoctorRow).join('')
+    : '<tr><td colspan="10" class="empty-state">No experts match the current filters</td></tr>';
+}
+
+function _saveDoctorFilters() {
+  const ids = ['df-search','df-type','df-status','df-plan','df-avail','df-city','df-phone','df-spec','df-lang','df-fee-min','df-fee-max','df-exp-min','df-exp-max','df-date-from','df-date-to'];
+  const s = {};
+  ids.forEach(function(id) { const el = document.getElementById(id); if (el) s[id] = el.value; });
+  return s;
+}
+function _restoreDoctorFilters(s) {
+  if (!s) return;
+  Object.entries(s).forEach(function(e) { const el = document.getElementById(e[0]); if (el) el.value = e[1]; });
+}
+
+function applyDoctorFilters() {
+  const q       = (document.getElementById('df-search')?.value   || '').toLowerCase().trim();
+  const type    =  document.getElementById('df-type')?.value     || '';
+  const status  =  document.getElementById('df-status')?.value   || '';
+  const plan    =  document.getElementById('df-plan')?.value     || '';
+  const avail   =  document.getElementById('df-avail')?.value    || '';
+  const city    = (document.getElementById('df-city')?.value     || '').toLowerCase().trim();
+  const phone   = (document.getElementById('df-phone')?.value    || '').trim();
+  const spec    = (document.getElementById('df-spec')?.value     || '').toLowerCase().trim();
+  const lang    = (document.getElementById('df-lang')?.value     || '').toLowerCase().trim();
+  const feeMin  =  document.getElementById('df-fee-min')?.value  || '';
+  const feeMax  =  document.getElementById('df-fee-max')?.value  || '';
+  const expMin  =  document.getElementById('df-exp-min')?.value  || '';
+  const expMax  =  document.getElementById('df-exp-max')?.value  || '';
+  const dateFrom=  document.getElementById('df-date-from')?.value|| '';
+  const dateTo  =  document.getElementById('df-date-to')?.value  || '';
+
+  const filtered = _allDoctors.filter(function(d) {
+    if (q) {
+      const hay = [(d.name||''),(d.email||''),(d.doctorId||''),(d.displayCode||'')].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (type   && d.expertType !== type)                                    return false;
+    if (status && d.status     !== status)                                  return false;
+    if (plan   && (d.plan||'') !== plan)                                    return false;
+    if (city   && !(d.city||'').toLowerCase().includes(city))               return false;
+    if (phone  && !(d.phone||'').includes(phone))                           return false;
+    if (spec) {
+      const sp = Array.isArray(d.specialties) ? d.specialties : [];
+      if (!sp.some(function(s){ return s.toLowerCase().includes(spec); }))  return false;
+    }
+    if (lang) {
+      const ls = Array.isArray(d.languages) ? d.languages : [];
+      if (!ls.some(function(l){ return l.toLowerCase().includes(lang); }))  return false;
+    }
+    if (avail) {
+      const av = (d.availability && typeof d.availability === 'object' && !Array.isArray(d.availability)) ? d.availability : {};
+      if (!av[avail] || !av[avail].length)                                  return false;
+    }
+    if (feeMin  && (d.consultationFee  || 0) < parseInt(feeMin))           return false;
+    if (feeMax  && (d.consultationFee  || 0) > parseInt(feeMax))           return false;
+    if (expMin  && (d.experienceYears  || 0) < parseInt(expMin))           return false;
+    if (expMax  && (d.experienceYears  || 0) > parseInt(expMax))           return false;
+    if (dateFrom && d.createdAt && new Date(d.createdAt) < new Date(dateFrom))              return false;
+    if (dateTo   && d.createdAt && new Date(d.createdAt) > new Date(dateTo + 'T23:59:59')) return false;
+    return true;
+  });
+
+  renderDoctorsTable(filtered);
+}
+
+function clearDoctorFilters() {
+  ['df-search','df-type','df-status','df-plan','df-avail','df-city','df-phone','df-spec','df-lang',
+   'df-fee-min','df-fee-max','df-exp-min','df-exp-max','df-date-from','df-date-to'].forEach(function(id) {
+    const el = document.getElementById(id); if (el) el.value = '';
+  });
+  applyDoctorFilters();
+}
+
 async function loadDoctors() {
   const data = await apiFetch(API+'/doctors');
   if (!data) return;
-  document.getElementById('section-doctors').innerHTML = `
-    <div class="header"><h2>Doctors (${data.length})</h2><button class="btn btn-primary btn-sm" onclick="showAddDoctor()">Add Doctor</button></div>
-    <div class="card"><div style="font-size:12px;color:#666;margin-bottom:8px">Users see experts only by their public Display Code (e.g. <code>IMPPY260099</code>). Names are admin-only.</div><table><thead><tr><th>Photo</th><th>Display Code</th><th>Name</th><th>Internal ID</th><th>Expert Type</th><th>City</th><th>Experience</th><th>Fee</th><th>Status</th><th>Actions</th></tr></thead>
-    <tbody>${data.length ? data.map(d => {
-      const photo = d.photoUrl ? `<img src="${d.photoUrl}" style="width:36px;height:36px;border-radius:50%;object-fit:cover">` : '<div style="width:36px;height:36px;border-radius:50%;background:#E8E3DF;display:flex;align-items:center;justify-content:center;font-size:16px">👤</div>';
-      const skills = d.skills ? (typeof d.skills === 'string' ? JSON.parse(d.skills) : d.skills) : [];
-      const modes = d.consultationModes ? (typeof d.consultationModes === 'string' ? JSON.parse(d.consultationModes) : d.consultationModes) : [];
-      const code = d.displayCode ? `<code style="background:#f5f0ed;padding:2px 6px;border-radius:4px;font-size:12px">${d.displayCode}</code>` : '<span style="color:#aaa">—</span>';
-      const placeholder = isSyntheticDoctorEmail(d.email) ? ' <span title="Placeholder email — expert can\'t receive password-reset links until updated" style="display:inline-block;background:#FFF4E5;color:#8A4B00;border:1px solid #FFB74D;padding:1px 6px;border-radius:6px;font-size:10px;font-weight:600;margin-left:4px">⚠ no email</span>' : '';
-      const noPush = !d.userId ? ' <span title="No linked user account — expert can\'t receive push notifications until paired" style="display:inline-block;background:#EDE7F6;color:#4527A0;border:1px solid #9575CD;padding:1px 6px;border-radius:6px;font-size:10px;font-weight:600;margin-left:4px">⚠ no push</span>' : '';
-      const planBadge = d.plan ? (() => {
-        const ps = { Demo: ['#888','#eee'], Starter: ['#1565C0','#E3F2FD'], Pro: ['#8A4B00','#FFF4E5'] };
-        const [c,bg] = ps[d.plan] || ['#555','#f0f0f0'];
-        return ` <span style="display:inline-block;background:${bg};color:${c};padding:1px 7px;border-radius:6px;font-size:10px;font-weight:700;margin-left:4px">${d.plan}</span>`;
-      })() : '';
-      const isActive = d.status === 'active';
-      const toggleLabel = isActive ? 'Deactivate' : 'Activate';
-      const toggleDot = isActive ? 'inactive' : 'active';
-      const menuId = 'kebab-doc-' + d.id;
-      return `<tr><td>${photo}</td><td>${code}</td><td><strong>${d.name}</strong>${placeholder}${noPush}${planBadge}</td><td>${d.doctorId}</td><td>${d.expertType}</td><td>${d.city||'-'}</td><td>${d.experienceYears||0} yrs</td><td>₹${d.consultationFee||0}</td><td><span style="color:${isActive?'#43A047':'#E53935'}">${d.status}</span></td><td><div class="kebab-wrap"><button class="kebab-btn" title="Actions" onclick="toggleKebab(event, '${menuId}')">⋮</button><div class="kebab-menu" id="${menuId}"><button class="kebab-item" onclick="closeKebabs(); editDoctor(${d.id})">✎ Edit</button><button class="kebab-item" onclick="closeKebabs(); toggleDoctorStatus(${d.id}, '${d.status}')"><span class="dot ${toggleDot}"></span>${toggleLabel}</button><button class="kebab-item" onclick="closeKebabs(); duplicateDoctor(${d.id})">⧉ Copy</button><button class="kebab-item danger" onclick="closeKebabs(); deleteDoctor(${d.id})">🗑 Delete</button></div></div></td></tr>`;
-    }).join('') : '<tr><td colspan="10" class="empty-state">No doctors added yet</td></tr>'}</tbody></table></div>`;
+  _allDoctors = data;
+
+  const saved = _saveDoctorFilters();
+
+  const is = 'padding:8px 12px;border:2px solid #eee;border-radius:8px;font-size:13px;background:#fff';
+  const allTypes = [...new Set(data.map(function(d){ return d.expertType; }).filter(Boolean))].sort();
+
+  document.getElementById('section-doctors').innerHTML =
+    '<div class="header"><h2>Experts (<span id="df-count">' + data.length + '</span>)</h2>'
+    + '<button class="btn btn-primary btn-sm" onclick="showAddDoctor()">Add Doctor</button></div>'
+
+    + '<div class="card" style="margin-bottom:16px;padding:16px">'
+      // Row 1 — full-width keyword search
+      + '<div style="margin-bottom:10px">'
+        + '<input id="df-search" placeholder="🔍  Search by name, email, internal ID or display code…" oninput="applyDoctorFilters()" '
+        + 'style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px;box-sizing:border-box">'
+      + '</div>'
+      // Row 2 — dropdown filters
+      + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">'
+        + '<select id="df-type" onchange="applyDoctorFilters()" style="' + is + '">'
+          + '<option value="">All Expert Types</option>'
+          + allTypes.map(function(t){ return '<option value="' + t + '">' + t + '</option>'; }).join('')
+        + '</select>'
+        + '<select id="df-status" onchange="applyDoctorFilters()" style="' + is + '">'
+          + '<option value="">All Statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>'
+        + '</select>'
+        + '<select id="df-plan" onchange="applyDoctorFilters()" style="' + is + '">'
+          + '<option value="">All Plans</option><option value="Demo">Demo</option><option value="Starter">Starter</option><option value="Pro">Pro</option>'
+        + '</select>'
+        + '<select id="df-avail" onchange="applyDoctorFilters()" style="' + is + '">'
+          + '<option value="">Any Availability</option>'
+          + WEEKDAYS.map(function(d){ return '<option value="' + d + '">' + d + '</option>'; }).join('')
+        + '</select>'
+      + '</div>'
+      // Row 3 — text field filters
+      + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">'
+        + '<input id="df-city"  placeholder="City"           oninput="applyDoctorFilters()" style="' + is + ';width:130px">'
+        + '<input id="df-phone" placeholder="Phone"          oninput="applyDoctorFilters()" style="' + is + ';width:130px">'
+        + '<input id="df-spec"  placeholder="Specialization" oninput="applyDoctorFilters()" style="' + is + ';width:160px">'
+        + '<input id="df-lang"  placeholder="Language"       oninput="applyDoctorFilters()" style="' + is + ';width:130px">'
+      + '</div>'
+      // Row 4 — numeric + date ranges + clear button
+      + '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">'
+        + '<input id="df-fee-min" type="number" min="0" placeholder="Min fee ₹"   oninput="applyDoctorFilters()" style="' + is + ';width:115px">'
+        + '<input id="df-fee-max" type="number" min="0" placeholder="Max fee ₹"   oninput="applyDoctorFilters()" style="' + is + ';width:115px">'
+        + '<input id="df-exp-min" type="number" min="0" placeholder="Min exp yrs" oninput="applyDoctorFilters()" style="' + is + ';width:120px">'
+        + '<input id="df-exp-max" type="number" min="0" placeholder="Max exp yrs" oninput="applyDoctorFilters()" style="' + is + ';width:120px">'
+        + '<span style="font-size:12px;color:#888;white-space:nowrap">Reg date:</span>'
+        + '<input id="df-date-from" type="date" oninput="applyDoctorFilters()" style="' + is + ';font-size:12px">'
+        + '<span style="color:#aaa">–</span>'
+        + '<input id="df-date-to"   type="date" oninput="applyDoctorFilters()" style="' + is + ';font-size:12px">'
+        + '<button onclick="clearDoctorFilters()" class="btn btn-outline btn-sm" style="margin-left:auto">✕ Clear Filters</button>'
+      + '</div>'
+    + '</div>'
+
+    + '<div class="card">'
+      + '<div style="font-size:12px;color:#666;margin-bottom:8px">Users see experts only by their public Display Code (e.g. <code>IMPPY260099</code>). Names are admin-only.</div>'
+      + '<table><thead><tr><th>Photo</th><th>Display Code</th><th>Name</th><th>Internal ID</th><th>Expert Type</th><th>City</th><th>Experience</th><th>Fee</th><th>Status</th><th>Actions</th></tr></thead>'
+      + '<tbody id="df-tbody"></tbody></table>'
+    + '</div>';
+
+  _restoreDoctorFilters(saved);
+  applyDoctorFilters();
 }
 
 let doctorsList = [];
