@@ -4441,9 +4441,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
           availability: d.availability ?? {},
           createdAt: d.createdAt instanceof Date ? d.createdAt.toISOString() : null,
         }, tx);
-        // Credit ₹1,000 welcome bonus to the expert's wallet on registration
+        // Credit welcome bonus based on plan (Demo=₹100, Starter=₹1,000, Pro=₹1,500)
         if (d.userId) {
-          await storage.addToWallet(String(d.userId), 100000, "Welcome bonus — ₹1,000 added on registration", {}, tx);
+          const plan = (typeof req.body?.plan === "string" ? req.body.plan : "") || "Starter";
+          const planCredits: Record<string, number> = { Demo: 10000, Starter: 100000, Pro: 150000 };
+          const planAmounts: Record<string, string> = { Demo: "₹100", Starter: "₹1,000", Pro: "₹1,500" };
+          const creditPaise = planCredits[plan] ?? 100000;
+          const creditLabel = planAmounts[plan] ?? "₹1,000";
+          await storage.addToWallet(String(d.userId), creditPaise, `Welcome bonus — ${creditLabel} added on registration (${plan} plan)`, {}, tx);
         }
         return d;
       });

@@ -1259,11 +1259,16 @@ async function loadDoctors() {
       const code = d.displayCode ? `<code style="background:#f5f0ed;padding:2px 6px;border-radius:4px;font-size:12px">${d.displayCode}</code>` : '<span style="color:#aaa">—</span>';
       const placeholder = isSyntheticDoctorEmail(d.email) ? ' <span title="Placeholder email — expert can\'t receive password-reset links until updated" style="display:inline-block;background:#FFF4E5;color:#8A4B00;border:1px solid #FFB74D;padding:1px 6px;border-radius:6px;font-size:10px;font-weight:600;margin-left:4px">⚠ no email</span>' : '';
       const noPush = !d.userId ? ' <span title="No linked user account — expert can\'t receive push notifications until paired" style="display:inline-block;background:#EDE7F6;color:#4527A0;border:1px solid #9575CD;padding:1px 6px;border-radius:6px;font-size:10px;font-weight:600;margin-left:4px">⚠ no push</span>' : '';
+      const planBadge = d.plan ? (() => {
+        const ps = { Demo: ['#888','#eee'], Starter: ['#1565C0','#E3F2FD'], Pro: ['#8A4B00','#FFF4E5'] };
+        const [c,bg] = ps[d.plan] || ['#555','#f0f0f0'];
+        return ` <span style="display:inline-block;background:${bg};color:${c};padding:1px 7px;border-radius:6px;font-size:10px;font-weight:700;margin-left:4px">${d.plan}</span>`;
+      })() : '';
       const isActive = d.status === 'active';
       const toggleLabel = isActive ? 'Deactivate' : 'Activate';
       const toggleDot = isActive ? 'inactive' : 'active';
       const menuId = 'kebab-doc-' + d.id;
-      return `<tr><td>${photo}</td><td>${code}</td><td><strong>${d.name}</strong>${placeholder}${noPush}</td><td>${d.doctorId}</td><td>${d.expertType}</td><td>${d.city||'-'}</td><td>${d.experienceYears||0} yrs</td><td>₹${d.consultationFee||0}</td><td><span style="color:${isActive?'#43A047':'#E53935'}">${d.status}</span></td><td><div class="kebab-wrap"><button class="kebab-btn" title="Actions" onclick="toggleKebab(event, '${menuId}')">⋮</button><div class="kebab-menu" id="${menuId}"><button class="kebab-item" onclick="closeKebabs(); editDoctor(${d.id})">✎ Edit</button><button class="kebab-item" onclick="closeKebabs(); toggleDoctorStatus(${d.id}, '${d.status}')"><span class="dot ${toggleDot}"></span>${toggleLabel}</button><button class="kebab-item" onclick="closeKebabs(); duplicateDoctor(${d.id})">⧉ Copy</button><button class="kebab-item danger" onclick="closeKebabs(); deleteDoctor(${d.id})">🗑 Delete</button></div></div></td></tr>`;
+      return `<tr><td>${photo}</td><td>${code}</td><td><strong>${d.name}</strong>${placeholder}${noPush}${planBadge}</td><td>${d.doctorId}</td><td>${d.expertType}</td><td>${d.city||'-'}</td><td>${d.experienceYears||0} yrs</td><td>₹${d.consultationFee||0}</td><td><span style="color:${isActive?'#43A047':'#E53935'}">${d.status}</span></td><td><div class="kebab-wrap"><button class="kebab-btn" title="Actions" onclick="toggleKebab(event, '${menuId}')">⋮</button><div class="kebab-menu" id="${menuId}"><button class="kebab-item" onclick="closeKebabs(); editDoctor(${d.id})">✎ Edit</button><button class="kebab-item" onclick="closeKebabs(); toggleDoctorStatus(${d.id}, '${d.status}')"><span class="dot ${toggleDot}"></span>${toggleLabel}</button><button class="kebab-item" onclick="closeKebabs(); duplicateDoctor(${d.id})">⧉ Copy</button><button class="kebab-item danger" onclick="closeKebabs(); deleteDoctor(${d.id})">🗑 Delete</button></div></div></td></tr>`;
     }).join('') : '<tr><td colspan="10" class="empty-state">No doctors added yet</td></tr>'}</tbody></table></div>`;
 }
 
@@ -1309,6 +1314,10 @@ function doctorFormHtml(doc) {
       <div class="form-group"><label>Email * <span style="font-weight:normal;color:#888;font-size:12px">(used for password-reset links)</span></label><input id="d-email" type="email" autocomplete="email" placeholder="expert@example.com" value="${(n.email||'').replace(/"/g,'&quot;')}">${syntheticEmail ? '<div style="margin-top:6px;padding:8px 10px;background:#FFF4E5;border:1px solid #FFB74D;border-radius:8px;color:#8A4B00;font-size:12px"><strong>⚠ Placeholder email.</strong> This expert can\'t receive password-reset links until a real email is set.</div>' : ''}</div>
       <div class="form-group"><label>Password ${isEdit ? '<span style="font-weight:normal;color:#888;font-size:12px">(leave blank to keep current)</span>' : '* <span style="font-weight:normal;color:#888;font-size:12px">(min 6 characters)</span>'}</label><div style="display:flex;gap:8px;align-items:stretch"><input id="d-password" type="password" autocomplete="new-password" placeholder="${isEdit ? 'Leave blank to keep current password' : 'At least 6 characters'}" style="flex:1"><button class="btn btn-outline btn-sm" onclick="togglePasswordVisibility()" type="button" id="d-password-toggle" title="Show / hide password" style="padding:0 14px">Show</button></div><div style="margin-top:6px;font-size:12px;color:#888">The expert will use Email + Password to sign in to the app.</div></div>
       <div class="form-group"><label>Expert Type *</label><select id="d-expert" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px">${EXPERT_TYPES.map(t=>`<option${t===n.expertType?' selected':''}>${t}</option>`).join('')}</select></div>
+      ${isEdit
+        ? `<div class="form-group"><label>Plan</label><div style="padding:10px 14px;border:2px solid #eee;border-radius:12px;background:#fafafa;font-size:14px;color:#6b6b6b">${n.plan||'—'} <span style="font-size:12px">(cannot be changed after registration)</span></div></div>`
+        : `<div class="form-group"><label>Plan <span style="font-weight:normal;color:#888;font-size:12px">(sets the welcome wallet credit)</span></label><select id="d-plan" style="width:100%;padding:14px;border:2px solid #eee;border-radius:12px;font-size:15px"><option value="Demo">Demo — ₹100 credit</option><option value="Starter" selected>Starter — ₹1,000 credit</option><option value="Pro">Pro — ₹1,500 credit</option></select></div>`
+      }
       <div class="form-group"><label>Experience (years)</label><input id="d-exp" type="number" value="${n.experienceYears||0}"></div>
       <div class="form-group"><label>Consultation Fee (₹)</label><input id="d-fee" type="number" value="${n.consultationFee||0}"></div>
       <div class="form-group"><label>Rating (0-5)</label><input id="d-rating" type="number" step="0.1" min="0" max="5" value="${n.rating||0}"></div>
@@ -1434,8 +1443,11 @@ function collectDoctorData(opts) {
     }
     if (slots.length > 0) availability[day] = slots;
   });
+  const planEl = document.getElementById('d-plan');
+  const plan = planEl ? planEl.value : undefined;
   return {
     name, doctorId, expertType, email, password,
+    ...(plan ? { plan } : {}),
     experienceYears: parseInt(document.getElementById('d-exp').value) || 0,
     consultationFee: parseInt(document.getElementById('d-fee').value) || 0,
     rating: document.getElementById('d-rating').value || '0',

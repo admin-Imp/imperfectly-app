@@ -138,6 +138,7 @@ export const doctors = pgTable("doctors", {
   userId: varchar("user_id").references(() => users.id),
   registrationNumber: text("registration_number"),
   stampUrl: text("stamp_url"),
+  plan: text("plan"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
