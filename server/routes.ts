@@ -122,7 +122,7 @@ function validateExpiryDate(raw: unknown): { value: string | null } | { error: s
   if (!raw) return { value: null };
   const s = String(raw).trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) {
-    return { error: "expiryDate must be in YYYY-MM-DD format" };
+    return { error: "expiryDate must be in YYYY-MM-DD format (e.g. 2026-12-31)" };
   }
   const [y, m, d] = s.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
@@ -133,6 +133,11 @@ function validateExpiryDate(raw: unknown): { value: string | null } | { error: s
     dt.getUTCDate() !== d
   ) {
     return { error: "expiryDate is not a valid calendar date" };
+  }
+  const todayUtc = new Date();
+  todayUtc.setUTCHours(0, 0, 0, 0);
+  if (dt < todayUtc) {
+    return { error: "expiryDate must be today or a future date" };
   }
   return { value: s };
 }

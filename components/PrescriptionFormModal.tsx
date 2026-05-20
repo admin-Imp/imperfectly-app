@@ -168,6 +168,7 @@ export function PrescriptionFormModal({ visible, patientInfo, editRx, createUrl,
   const [followUpPreset, setFollowUpPreset] = useState<string | null>(null);
   const [followUpCustom, setFollowUpCustom] = useState("");
   const [expiryDate, setExpiryDate] = useState("");
+  const [expiryDateError, setExpiryDateError] = useState("");
 
   const toggleChip = (list: string[], setList: (v: string[]) => void, opt: string) => {
     setList(list.includes(opt) ? list.filter(x => x !== opt) : [...list, opt]);
@@ -190,6 +191,25 @@ export function PrescriptionFormModal({ visible, patientInfo, editRx, createUrl,
     setShowTherapy("No"); setTherapies([]); setTherapyOther("");
     setFollowUpPreset(null); setFollowUpCustom("");
     setExpiryDate("");
+    setExpiryDateError("");
+  };
+
+  const validateExpiryDateClient = (raw: string): string => {
+    const s = raw.trim();
+    if (!s) return "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return "Use YYYY-MM-DD format (e.g. 2026-12-31)";
+    const [y, m, d] = s.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (
+      isNaN(dt.getTime()) ||
+      dt.getUTCFullYear() !== y ||
+      dt.getUTCMonth() + 1 !== m ||
+      dt.getUTCDate() !== d
+    ) return "Not a valid calendar date";
+    const todayUtc = new Date();
+    todayUtc.setUTCHours(0, 0, 0, 0);
+    if (dt < todayUtc) return "Expiry date must be today or a future date";
+    return "";
   };
 
   const parseJsonField = (v: string | null | undefined) => {
@@ -240,6 +260,8 @@ export function PrescriptionFormModal({ visible, patientInfo, editRx, createUrl,
   });
 
   const handleSave = async (status: "draft" | "submitted") => {
+    const expiryErr = validateExpiryDateClient(expiryDate);
+    if (expiryErr) { setExpiryDateError(expiryErr); return; }
     setSaving(true); setError("");
     try {
       let res;
@@ -446,16 +468,22 @@ export function PrescriptionFormModal({ visible, patientInfo, editRx, createUrl,
             <View style={rxStyles.sectionCard}>
               <Text style={rxStyles.sectionCardTitle}>11. Prescription Expiry Date</Text>
               <TextInput
-                style={[rxStyles.textInput, { marginTop: 8 }]}
+                style={[rxStyles.textInput, { marginTop: 8, borderColor: expiryDateError ? "#C62828" : undefined }]}
                 value={expiryDate}
-                onChangeText={setExpiryDate}
+                onChangeText={(v) => { setExpiryDate(v); if (expiryDateError) setExpiryDateError(""); }}
                 placeholder="YYYY-MM-DD (optional)"
                 placeholderTextColor={Colors.textLight}
                 keyboardType="numeric"
               />
-              <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 4 }}>
-                Patient receives a push reminder 3 days before this date.
-              </Text>
+              {expiryDateError ? (
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "#C62828", marginTop: 4 }}>
+                  {expiryDateError}
+                </Text>
+              ) : (
+                <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 4 }}>
+                  Patient receives a push reminder 3 days before this date.
+                </Text>
+              )}
             </View>
 
             <View style={rxStyles.sectionCard}>
