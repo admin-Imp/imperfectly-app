@@ -238,49 +238,39 @@ export async function createMeetLink(
 }
 
 /**
- * Generates a unique Jitsi Meet room URL that requires no credentials.
- * Used as a fallback when Google Calendar is not configured.
- */
-function jitsiFallbackLink(): string {
-  const suffix = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  const room   = `Imperfectly${suffix}`;
-  console.log("[meet] Using Jitsi fallback room:", room);
-  return `https://meet.jit.si/${room}`;
-}
-
-/**
  * Safe wrapper around `createMeetLink` — parses an appointment date/time pair
- * into ISO strings, delegates to `createMeetLink`, and returns a Jitsi fallback
- * URL on any failure (including missing credentials) so bookings never fail.
+ * into ISO strings, delegates to `createMeetLink`, and returns null on any
+ * failure or when Google credentials are not configured.
  */
 export async function tryCreateMeetLink(
   appointmentDate: string,
   appointmentTime: string,
 ): Promise<string | null> {
-  if (hasGoogleCredentials()) {
-    try {
-      const [year, month, day] = appointmentDate.split("-").map(Number);
-      const match = appointmentTime.match(/^(\d+):(\d+)\s*(AM|PM)$/i);
-      let hours = 0, minutes = 0;
-      if (match) {
-        hours   = parseInt(match[1], 10);
-        minutes = parseInt(match[2], 10);
-        const ampm = match[3].toUpperCase();
-        if (ampm === "PM" && hours !== 12) hours += 12;
-        if (ampm === "AM" && hours === 12) hours  = 0;
-      }
-      const start = new Date(year, month - 1, day, hours, minutes, 0);
-      const end   = new Date(start.getTime() + 60 * 60 * 1000);
-
-      return await createMeetLink(
-        "Imperfectly Consultation",
-        start.toISOString(),
-        end.toISOString(),
-      );
-    } catch (err: any) {
-      console.error("[googleMeet] Failed to create Google Meet link:", err?.message ?? err);
-    }
+  if (!hasGoogleCredentials()) {
+    console.log("[googleMeet] No credentials configured — meeting link skipped");
+    return null;
   }
+  try {
+    const [year, month, day] = appointmentDate.split("-").map(Number);
+    const match = appointmentTime.match(/^(\d+):(\d+)\s*(AM|PM)$/i);
+    let hours = 0, minutes = 0;
+    if (match) {
+      hours   = parseInt(match[1], 10);
+      minutes = parseInt(match[2], 10);
+      const ampm = match[3].toUpperCase();
+      if (ampm === "PM" && hours !== 12) hours += 12;
+      if (ampm === "AM" && hours === 12) hours  = 0;
+    }
+    const start = new Date(year, month - 1, day, hours, minutes, 0);
+    const end   = new Date(start.getTime() + 60 * 60 * 1000);
 
-  return jitsiFallbackLink();
+    return await createMeetLink(
+      "Imperfectly Consultation",
+      start.toISOString(),
+      end.toISOString(),
+    );
+  } catch (err: any) {
+    console.error("[googleMeet] Failed to create Google Meet link:", err?.message ?? err);
+    return null;
+  }
 }

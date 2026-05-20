@@ -102,7 +102,7 @@ export default function AppointmentsScreen() {
       : "";
 
     const isOnline = /online|video|audio|chat|phone/i.test(a.mode ?? "");
-    const showJoin = isOnline && a.status === "Confirmed";
+    const showJoin = isOnline && a.status === "Confirmed" && !!a.meetingLink;
 
     return (
       <View style={styles.card}>
@@ -129,8 +129,7 @@ export default function AppointmentsScreen() {
             <TouchableOpacity
               style={styles.joinBtn}
               onPress={() => {
-                const link = a.meetingLink || `https://meet.jit.si/Imperfectly-Appt-${a.id}`;
-                Linking.openURL(link);
+                if (a.meetingLink) Linking.openURL(a.meetingLink);
               }}
               activeOpacity={0.85}
             >

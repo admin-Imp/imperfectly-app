@@ -373,12 +373,11 @@ export default function ExpertAppointments() {
                 ) : null}
 
                 <View style={styles.actionsRow}>
-                  {!!a.mode && /online|video|audio|chat|phone/i.test(a.mode) && a.status === "Confirmed" && (
+                  {!!a.mode && /online|video|audio|chat|phone/i.test(a.mode) && a.status === "Confirmed" && !!a.meetingLink && (
                     <TouchableOpacity
                       style={[styles.actionBtn, styles.actionMeet]}
                       onPress={() => {
-                        const link = a.meetingLink || `https://meet.jit.si/Imperfectly-Appt-${a.id}`;
-                        Linking.openURL(link);
+                        if (a.meetingLink) Linking.openURL(a.meetingLink);
                       }}
                       activeOpacity={0.85}
                     >
