@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList,
   Platform, ActivityIndicator, Image, Modal, Pressable,
@@ -6,6 +6,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
+import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatDistanceToNow } from "date-fns";
 import { io, Socket } from "socket.io-client";
@@ -58,6 +59,11 @@ export default function ExpertMessagesScreen() {
     },
     refetchInterval: 15_000,
   });
+
+  useFocusEffect(useCallback(() => {
+    queryClient.setQueryData(["/api/expert/dm/unread"], { unread: 0 });
+    refetch();
+  }, [refetch]));
 
   const { data: privatePatients = [] } = useQuery<any[]>({
     queryKey: ["/api/expert/private-patients"],

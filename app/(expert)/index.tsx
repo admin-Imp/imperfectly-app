@@ -1,8 +1,9 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useCallback } from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
+import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { parseISO, isToday, isTomorrow, isAfter, isBefore, startOfDay, format } from "date-fns";
@@ -20,15 +21,19 @@ export default function ExpertDashboard() {
   const insets = useSafeAreaInsets();
   const topInset = Platform.OS === "web" ? 67 : insets.top;
 
-  const { data: unreadData } = useQuery<{ unread: number }>({
+  const { data: unreadData, refetch: refetchUnread } = useQuery<{ unread: number }>({
     queryKey: ["/api/expert/dm/unread"],
     queryFn: async ({ signal }) => {
       const res = await apiRequestWithTimeout("GET", "/api/expert/dm/unread", undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
-    refetchInterval: 20_000,
+    refetchInterval: 30_000,
   });
   const unreadCount = unreadData?.unread ?? 0;
+
+  useFocusEffect(useCallback(() => {
+    refetchUnread();
+  }, [refetchUnread]));
 
   const { data: appointments = [], isLoading } = useQuery<any[]>({
     queryKey: ["/api/expert/appointments"],
