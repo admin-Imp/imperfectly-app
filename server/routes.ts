@@ -4072,6 +4072,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (sub.fileUrl) fileUrlsToDelete.push(sub.fileUrl);
       }
 
+      // Homework assignment files — patientFileUrl on the assignment itself,
+      // linked via homeworkAssignments.linkedUserId (set null on delete)
+      const hwAssignments = await db
+        .select({ patientFileUrl: homeworkAssignments.patientFileUrl })
+        .from(homeworkAssignments)
+        .where(eq(homeworkAssignments.linkedUserId, targetId));
+      for (const assignment of hwAssignments) {
+        if (assignment.patientFileUrl) fileUrlsToDelete.push(assignment.patientFileUrl);
+      }
+
       // 2. Best-effort storage cleanup BEFORE the DB transaction so files are
       //    removed before cascade-delete wipes the referencing rows.
       //    deleteObjectChecked handles both cloud (S3/R2) and local disk.
