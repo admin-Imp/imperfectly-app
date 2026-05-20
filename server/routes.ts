@@ -3184,6 +3184,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.put("/api/mood/:id", userAuth, async (req: Request, res: Response) => {
+    try {
+      const tokenUserId = (req as any).userId as string;
+      const moodId = parseInt(req.params.id);
+      const owner = await storage.getMoodEntryOwner(moodId);
+      if (!owner) return res.status(404).json({ error: "Not found" });
+      if (owner !== tokenUserId) return res.status(403).json({ error: "Forbidden" });
+      const { userId: _ignored, ...safeBody } = req.body || {};
+      const entry = await storage.updateMoodEntry(moodId, safeBody);
+      res.json(entry);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.delete("/api/mood/:id", userAuth, async (req: Request, res: Response) => {
     try {
       const tokenUserId = (req as any).userId as string;

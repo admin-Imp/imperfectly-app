@@ -167,6 +167,11 @@ export const storage = {
     return entries as any;
   },
 
+  async updateMoodEntry(id: number, data: { mood: string; note?: string }): Promise<any> {
+    const [entry] = await db.update(moodEntries).set(data).where(eq(moodEntries.id, id)).returning();
+    return entry;
+  },
+
   async deleteMoodEntry(id: number): Promise<void> {
     await db.delete(moodEntries).where(eq(moodEntries.id, id));
   },

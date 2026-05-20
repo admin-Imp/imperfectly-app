@@ -391,6 +391,140 @@ function BucketDetailModal({
   );
 }
 
+function EditMoodModal({
+  entry,
+  onDismiss,
+  onSave,
+  isSaving,
+}: {
+  entry: any;
+  onDismiss: () => void;
+  onSave: (mood: string, note: string) => void;
+  isSaving: boolean;
+}) {
+  const [selectedMood, setSelectedMood] = useState<string>(entry.mood);
+  const [note, setNote] = useState<string>(entry.note ?? "");
+
+  return (
+    <Modal
+      transparent
+      visible
+      animationType="slide"
+      onRequestClose={onDismiss}
+      statusBarTranslucent
+    >
+      <Pressable style={styles.modalOverlay} onPress={onDismiss}>
+        <Pressable style={styles.detailCard} onPress={() => {}}>
+          <View style={styles.detailHeader}>
+            <Text style={styles.detailDate}>Edit Mood Entry</Text>
+            <TouchableOpacity onPress={onDismiss} hitSlop={10}>
+              <Ionicons name="close" size={20} color={Colors.textLight} />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.moodRow}>
+            {MOODS.map((m) => (
+              <TouchableOpacity
+                key={m.key}
+                style={[
+                  styles.moodCard,
+                  selectedMood === m.key && { borderColor: m.color, backgroundColor: m.color + "12" },
+                ]}
+                onPress={() => setSelectedMood(m.key)}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.moodEmoji}>{m.emoji}</Text>
+                <Text style={[styles.moodName, selectedMood === m.key && { color: m.color }]}>
+                  {m.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <TextInput
+            style={[styles.noteInput, { marginTop: 12 }]}
+            placeholder="Add a note (optional)"
+            placeholderTextColor={Colors.textLight}
+            value={note}
+            onChangeText={setNote}
+            multiline
+            numberOfLines={3}
+          />
+
+          <TouchableOpacity
+            style={[styles.submitBtn, isSaving && styles.submitBtnDisabled]}
+            onPress={() => onSave(selectedMood, note.trim())}
+            disabled={isSaving}
+          >
+            <Text style={styles.submitBtnText}>{isSaving ? "Saving…" : "Save Changes"}</Text>
+          </TouchableOpacity>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+function EditJournalModal({
+  entry,
+  onDismiss,
+  onSave,
+  isSaving,
+}: {
+  entry: any;
+  onDismiss: () => void;
+  onSave: (content: string, tags: string) => void;
+  isSaving: boolean;
+}) {
+  const [content, setContent] = useState<string>(entry.content ?? "");
+  const [tags, setTags] = useState<string>(entry.tags ?? "");
+
+  return (
+    <Modal
+      transparent
+      visible
+      animationType="slide"
+      onRequestClose={onDismiss}
+      statusBarTranslucent
+    >
+      <Pressable style={styles.modalOverlay} onPress={onDismiss}>
+        <Pressable style={[styles.detailCard, { paddingBottom: 28 }]} onPress={() => {}}>
+          <View style={styles.detailHeader}>
+            <Text style={styles.detailDate}>Edit Journal Entry</Text>
+            <TouchableOpacity onPress={onDismiss} hitSlop={10}>
+              <Ionicons name="close" size={20} color={Colors.textLight} />
+            </TouchableOpacity>
+          </View>
+
+          <TextInput
+            style={[styles.journalInput, { marginBottom: 12 }]}
+            placeholder="What's on your mind?"
+            placeholderTextColor={Colors.textLight}
+            value={content}
+            onChangeText={setContent}
+            multiline
+            numberOfLines={6}
+          />
+          <TextInput
+            style={[styles.tagsInput, { marginBottom: 14 }]}
+            placeholder="Tags (e.g., gratitude, goals)"
+            placeholderTextColor={Colors.textLight}
+            value={tags}
+            onChangeText={setTags}
+          />
+
+          <TouchableOpacity
+            style={[styles.submitBtn, (!content.trim() || isSaving) && styles.submitBtnDisabled]}
+            onPress={() => onSave(content.trim(), tags.trim())}
+            disabled={!content.trim() || isSaving}
+          >
+            <Text style={styles.submitBtnText}>{isSaving ? "Saving…" : "Save Changes"}</Text>
+          </TouchableOpacity>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
 export default function MoodScreen() {
   const { user } = useAuth();
   const [tab,            setTab]            = useState<TabView>("log");
@@ -401,6 +535,8 @@ export default function MoodScreen() {
   const [chartPeriod,    setChartPeriod]    = useState<ChartPeriod>("week");
   const [chartWidth,     setChartWidth]     = useState(0);
   const [selectedBucket, setSelectedBucket] = useState<SelectedBucket | null>(null);
+  const [editingMood,    setEditingMood]    = useState<any | null>(null);
+  const [editingJournal, setEditingJournal] = useState<any | null>(null);
 
   const onChartLayout = useCallback((e: LayoutChangeEvent) => {
     setChartWidth(e.nativeEvent.layout.width);
@@ -426,6 +562,35 @@ export default function MoodScreen() {
     },
   });
 
+  const editMood = useMutation({
+    mutationFn: async ({ id, mood, note }: { id: number; mood: string; note: string }) => {
+      await apiRequestWithTimeout("PUT", `/api/mood/${id}`, { mood, note: note || undefined });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/mood", user?.id] });
+      setEditingMood(null);
+    },
+    onError: (e: unknown) => {
+      const err = e as { message?: string } | null;
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (err?.message || "Could not update mood entry. Please try again.");
+      Alert.alert("Error", msg);
+    },
+  });
+
+  const deleteMood = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequestWithTimeout("DELETE", `/api/mood/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/mood", user?.id] });
+    },
+    onError: (e: unknown) => {
+      const err = e as { message?: string } | null;
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (err?.message || "Could not delete mood entry. Please try again.");
+      Alert.alert("Error", msg);
+    },
+  });
+
   const saveJournal = useMutation({
     mutationFn: async () => {
       await apiRequestWithTimeout("POST", "/api/journal", {
@@ -445,6 +610,49 @@ export default function MoodScreen() {
       Alert.alert("Error", msg);
     },
   });
+
+  const editJournal = useMutation({
+    mutationFn: async ({ id, content, tags }: { id: number; content: string; tags: string }) => {
+      await apiRequestWithTimeout("PUT", `/api/journal/${id}`, { content, tags: tags || undefined });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/journal", user?.id] });
+      setEditingJournal(null);
+    },
+    onError: (e: unknown) => {
+      const err = e as { message?: string } | null;
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (err?.message || "Could not update journal entry. Please try again.");
+      Alert.alert("Error", msg);
+    },
+  });
+
+  const deleteJournal = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequestWithTimeout("DELETE", `/api/journal/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/journal", user?.id] });
+    },
+    onError: (e: unknown) => {
+      const err = e as { message?: string } | null;
+      const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (err?.message || "Could not delete journal entry. Please try again.");
+      Alert.alert("Error", msg);
+    },
+  });
+
+  const confirmDeleteMood = useCallback((id: number) => {
+    Alert.alert("Delete Entry", "Remove this mood entry?", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => deleteMood.mutate(id) },
+    ]);
+  }, [deleteMood]);
+
+  const confirmDeleteJournal = useCallback((id: number) => {
+    Alert.alert("Delete Entry", "Remove this journal entry?", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => deleteJournal.mutate(id) },
+    ]);
+  }, [deleteJournal]);
 
   const todayCount = moods.filter((m: any) => isToday(new Date(m.createdAt))).length;
 
@@ -640,7 +848,24 @@ export default function MoodScreen() {
                   {item.note ? <Text style={styles.historyNote} numberOfLines={2}>{item.note}</Text> : null}
                   <Text style={styles.historyDate}>{format(new Date(item.createdAt), "MMM d, yyyy · h:mm a")}</Text>
                 </View>
-                <View style={[styles.historyDot, { backgroundColor: moodInfo?.color || Colors.textLight }]} />
+                <View style={styles.historyActions}>
+                  <TouchableOpacity
+                    onPress={() => setEditingMood(item)}
+                    hitSlop={8}
+                    style={styles.historyActionBtn}
+                    testID={`edit-mood-${item.id}`}
+                  >
+                    <Ionicons name="pencil-outline" size={16} color={Colors.textSecondary} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => confirmDeleteMood(item.id)}
+                    hitSlop={8}
+                    style={styles.historyActionBtn}
+                    testID={`delete-mood-${item.id}`}
+                  >
+                    <Ionicons name="trash-outline" size={16} color="#E53935" />
+                  </TouchableOpacity>
+                </View>
               </View>
             );
           }}
@@ -686,7 +911,27 @@ export default function MoodScreen() {
             showsVerticalScrollIndicator={false}
             renderItem={({ item }: { item: any }) => (
               <View style={styles.journalCard}>
-                <Text style={styles.journalDate}>{format(new Date(item.createdAt), "MMM d, yyyy")}</Text>
+                <View style={styles.journalCardHeader}>
+                  <Text style={styles.journalDate}>{format(new Date(item.createdAt), "MMM d, yyyy")}</Text>
+                  <View style={styles.historyActions}>
+                    <TouchableOpacity
+                      onPress={() => setEditingJournal(item)}
+                      hitSlop={8}
+                      style={styles.historyActionBtn}
+                      testID={`edit-journal-${item.id}`}
+                    >
+                      <Ionicons name="pencil-outline" size={16} color={Colors.textSecondary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => confirmDeleteJournal(item.id)}
+                      hitSlop={8}
+                      style={styles.historyActionBtn}
+                      testID={`delete-journal-${item.id}`}
+                    >
+                      <Ionicons name="trash-outline" size={16} color="#E53935" />
+                    </TouchableOpacity>
+                  </View>
+                </View>
                 <Text style={styles.journalText} numberOfLines={4}>{item.content}</Text>
                 {item.tags ? <Text style={styles.journalTags}>{item.tags}</Text> : null}
               </View>
@@ -702,6 +947,24 @@ export default function MoodScreen() {
       )}
 
       <BucketDetailModal selected={selectedBucket} onDismiss={handleDismissBucket} />
+
+      {editingMood && (
+        <EditMoodModal
+          entry={editingMood}
+          onDismiss={() => setEditingMood(null)}
+          onSave={(mood, note) => editMood.mutate({ id: editingMood.id, mood, note })}
+          isSaving={editMood.isPending}
+        />
+      )}
+
+      {editingJournal && (
+        <EditJournalModal
+          entry={editingJournal}
+          onDismiss={() => setEditingJournal(null)}
+          onSave={(content, tags) => editJournal.mutate({ id: editingJournal.id, content, tags })}
+          isSaving={editJournal.isPending}
+        />
+      )}
     </View>
   );
 }
@@ -765,14 +1028,16 @@ const styles = StyleSheet.create({
   historyMood:        { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   historyNote:        { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 2 },
   historyDate:        { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 3 },
-  historyDot:         { width: 8, height: 8, borderRadius: 4 },
+  historyActions:     { flexDirection: "row", alignItems: "center", gap: 4 },
+  historyActionBtn:   { padding: 6 },
 
   journalContent:     { flex: 1, padding: 20 },
   journalInput:       { backgroundColor: "#fff", borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14, padding: 14, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textPrimary, minHeight: 120, textAlignVertical: "top", marginBottom: 12 },
   tagsInput:          { backgroundColor: "#fff", borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14, padding: 13, fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, marginBottom: 14 },
   journalList:        { marginTop: 20, flex: 1 },
   journalCard:        { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  journalDate:        { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary, marginBottom: 6 },
+  journalCardHeader:  { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 },
+  journalDate:        { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
   journalText:        { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 21 },
   journalTags:        { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginTop: 8 },
 
