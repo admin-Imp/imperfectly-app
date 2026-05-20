@@ -609,7 +609,10 @@ function ShareByEmailModal({
             <TouchableOpacity onPress={closePreview} activeOpacity={0.75} style={styles.rxPreviewBackBtn} testID="rx-preview-back">
               <Ionicons name="arrow-back" size={20} color="#fff" />
             </TouchableOpacity>
-            <Text style={styles.rxPreviewTitle} numberOfLines={1}>Prescription Preview</Text>
+            <View style={styles.rxPreviewTitleWrapper}>
+              <Text style={styles.rxPreviewTitle} numberOfLines={1}>Prescription Preview</Text>
+              {email ? <Text style={styles.rxPreviewRecipient} numberOfLines={1}>To: {email}</Text> : null}
+            </View>
             <TouchableOpacity
               style={[styles.rxPreviewSendBtn, sending && { opacity: 0.6 }]}
               onPress={send}
@@ -1112,7 +1115,9 @@ const styles = StyleSheet.create({
   rxPreviewContainer: { flex: 1, backgroundColor: "#fff" },
   rxPreviewHeader: { flexDirection: "row", alignItems: "center", backgroundColor: Colors.primary, paddingHorizontal: 16, paddingBottom: 14, gap: 12 },
   rxPreviewBackBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" },
-  rxPreviewTitle: { flex: 1, fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" },
+  rxPreviewTitleWrapper: { flex: 1, justifyContent: "center" },
+  rxPreviewTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" },
+  rxPreviewRecipient: { fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.8)", marginTop: 1 },
   rxPreviewSendBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.25)", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
   rxPreviewSendText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
 });
