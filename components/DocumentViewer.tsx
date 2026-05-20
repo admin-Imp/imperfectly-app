@@ -44,6 +44,65 @@ const zoomCache = new Map<string, ZoomState>();
 const ZOOM_STORAGE_KEY = "@imperfectly/zoom_cache_v1";
 const ZOOM_CACHE_MAX = 50;
 
+const PAGE_STORAGE_KEY = "@imperfectly/pdf_page_cache_v1";
+const PAGE_CACHE_MAX = 20;
+
+type PersistedPageState = { page: number };
+const persistedPageCache = new Map<string, PersistedPageState>();
+
+function lruPageSet(uri: string, state: PersistedPageState) {
+  if (persistedPageCache.has(uri)) {
+    persistedPageCache.delete(uri);
+  }
+  persistedPageCache.set(uri, state);
+  if (persistedPageCache.size > PAGE_CACHE_MAX) {
+    const firstKey = persistedPageCache.keys().next().value;
+    if (firstKey !== undefined) persistedPageCache.delete(firstKey);
+  }
+}
+
+async function savePageCache() {
+  try {
+    const entries = Array.from(persistedPageCache.entries());
+    await AsyncStorage.setItem(PAGE_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    // ignore storage errors silently
+  }
+}
+
+function isValidPageState(v: unknown): v is PersistedPageState {
+  if (!v || typeof v !== "object") return false;
+  const s = v as Record<string, unknown>;
+  return typeof s.page === "number" && s.page >= 1 && isFinite(s.page as number);
+}
+
+async function loadPageCache() {
+  try {
+    const raw = await AsyncStorage.getItem(PAGE_STORAGE_KEY);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const entries = parsed as [string, unknown][];
+        const capped = entries.slice(-PAGE_CACHE_MAX);
+        for (const entry of capped) {
+          if (
+            Array.isArray(entry) &&
+            entry.length === 2 &&
+            typeof entry[0] === "string" &&
+            isValidPageState(entry[1])
+          ) {
+            lruPageSet(entry[0], entry[1]);
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors silently
+  }
+}
+
+const pageCacheReady: Promise<void> = loadPageCache();
+
 function lruZoomSet(uri: string, state: ZoomState) {
   if (zoomCache.has(uri)) {
     zoomCache.delete(uri);
@@ -170,13 +229,29 @@ function ZoomablePdf({ uri }: { uri: string }) {
   uriRef.current = uri;
 
   useEffect(() => {
-    const cached = pdfCache.get(uri);
+    const inMemory = pdfCache.get(uri);
     setLoading(true);
     setError(null);
-    setCurrentPage(cached?.page ?? 1);
-    setTargetPage(cached?.page ?? 1);
-    setScale(cached?.scale ?? 1);
     setTotalPages(0);
+
+    if (inMemory) {
+      setCurrentPage(inMemory.page);
+      setTargetPage(inMemory.page);
+      setScale(inMemory.scale ?? 1);
+    } else {
+      // Fall back to the persisted page once the AsyncStorage load resolves
+      pageCacheReady.then(() => {
+        const persisted = persistedPageCache.get(uri);
+        if (persisted && persisted.page > 1) {
+          setCurrentPage(persisted.page);
+          setTargetPage(persisted.page);
+        } else {
+          setCurrentPage(1);
+          setTargetPage(1);
+        }
+        setScale(1);
+      });
+    }
   }, [uri]);
 
   function openJump() {
@@ -228,6 +303,8 @@ function ZoomablePdf({ uri }: { uri: string }) {
               page,
               scale: pdfCache.get(uriRef.current)?.scale ?? 1,
             });
+            lruPageSet(uriRef.current, { page });
+            savePageCache();
           }}
           onScaleChanged={(s) => {
             setScale(s);
