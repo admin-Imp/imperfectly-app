@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList,
-  ActivityIndicator,
+  ActivityIndicator, Linking,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
@@ -101,6 +101,9 @@ export default function AppointmentsScreen() {
       : a.packageId ? "Expert to be assigned"
       : "";
 
+    const isOnline = /online|video|audio|chat|phone/i.test(a.mode ?? "");
+    const showJoin = isOnline && a.status === "Confirmed";
+
     return (
       <View style={styles.card}>
         <View style={styles.cardTop}>
@@ -121,6 +124,21 @@ export default function AppointmentsScreen() {
             <Text style={[styles.statusText, { color: statusColor(a.status) }]}>{a.status ?? "Pending"}</Text>
           </View>
         </View>
+        {showJoin && (
+          <View style={styles.cardActions}>
+            <TouchableOpacity
+              style={styles.joinBtn}
+              onPress={() => {
+                const link = a.meetingLink || `https://meet.jit.si/Imperfectly-Appt-${a.id}`;
+                Linking.openURL(link);
+              }}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="videocam" size={15} color="#fff" />
+              <Text style={styles.joinBtnText}>Join Now</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
     );
   };
@@ -233,6 +251,9 @@ const styles = StyleSheet.create({
   modeText: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10 },
   statusText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  cardActions: { paddingHorizontal: 14, paddingBottom: 12, paddingTop: 2 },
+  joinBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#1A73E8", paddingVertical: 10, borderRadius: 12 },
+  joinBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
   emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 14 },
   emptyTitle: { fontSize: 16, fontFamily: "Inter_500Medium", color: Colors.textSecondary, textAlign: "center" },
   bookBtn: { backgroundColor: Colors.primary, paddingVertical: 12, paddingHorizontal: 28, borderRadius: 24, marginTop: 4 },
