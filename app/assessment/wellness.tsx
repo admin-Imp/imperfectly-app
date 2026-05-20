@@ -309,10 +309,13 @@ export default function WellnessAssessmentScreen() {
         emailMutation.mutate(r);
       }
     },
-    onError: (e: unknown) => {
+    onError: (e: unknown, variables) => {
       const err = e as { message?: string } | null;
       const msg = isTimeoutError(e) ? TIMEOUT_MESSAGE : (err?.message || "Could not save your results. Please try again.");
-      Alert.alert("Error", msg);
+      Alert.alert("Error", msg, [
+        { text: "Dismiss", style: "cancel" },
+        { text: "Retry", onPress: () => submitMutation.mutate(variables) },
+      ]);
     },
   });
 
