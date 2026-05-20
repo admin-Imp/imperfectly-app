@@ -3512,6 +3512,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const host        = req.get("host") || "";
     const redirectUri = process.env.GOOGLE_OAUTH_REDIRECT_URI
       || `${proto}://${host}/api/admin/google-meet-setup/callback`;
+    console.log("[google-meet-setup] redirectUri =", redirectUri);
+    console.log("[google-meet-setup] GOOGLE_OAUTH_REDIRECT_URI env =", process.env.GOOGLE_OAUTH_REDIRECT_URI || "(not set)");
     const state = Date.now().toString(36);
     try {
       const authUrl = buildGoogleOAuthUrl(redirectUri, state);
