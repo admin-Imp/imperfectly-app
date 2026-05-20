@@ -3728,12 +3728,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // ?refresh=1 lets an admin bypass the cache after fixing a record.
       const force = String(req.query.refresh || "") === "1";
       const now = Date.now();
+      const smtpConfigured = !!(
+        process.env.SMTP_HOST &&
+        process.env.SMTP_PORT &&
+        process.env.SMTP_USER &&
+        process.env.SMTP_PASS
+      );
+      const isProduction = process.env.NODE_ENV === "production";
       if (!force && dnsHealthCache && now - dnsHealthCache.at < DNS_HEALTH_TTL_MS) {
-        return res.json({ ...dnsHealthCache.data, cached: true });
+        return res.json({ ...dnsHealthCache.data, smtpConfigured, isProduction, cached: true });
       }
       const data = await buildDnsHealth();
       dnsHealthCache = { at: now, data };
-      res.json({ ...data, cached: false });
+      res.json({ ...data, smtpConfigured, isProduction, cached: false });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
