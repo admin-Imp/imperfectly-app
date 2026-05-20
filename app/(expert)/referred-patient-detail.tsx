@@ -77,6 +77,61 @@ function DetailRow({ icon, label, value }: { icon: any; label: string; value: st
   );
 }
 
+function maskPhone(phone: string): string {
+  if (!phone || phone === "—") return phone;
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 5) return "•".repeat(phone.length);
+  return digits.slice(0, 4) + "••••" + digits.slice(-2);
+}
+
+function maskEmail(email: string): string {
+  if (!email || email === "—" || !email.includes("@")) return email;
+  const [local, domain] = email.split("@");
+  const maskedLocal = local.length <= 2 ? local[0] + "••" : local.slice(0, 2) + "•".repeat(Math.min(local.length - 2, 4));
+  const dotIdx = domain.lastIndexOf(".");
+  const domainMain = dotIdx > 0 ? domain.slice(0, dotIdx) : domain;
+  const tld = dotIdx > 0 ? domain.slice(dotIdx) : "";
+  const maskedDomain = domainMain.length <= 2 ? domainMain[0] + "••" : domainMain.slice(0, 2) + "•".repeat(Math.min(domainMain.length - 2, 4));
+  return `${maskedLocal}@${maskedDomain}${tld}`;
+}
+
+function MaskedDetailRow({ icon, label, value }: { icon: any; label: string; value: string }) {
+  const [revealed, setRevealed] = useState(false);
+  const isEmpty = !value || value === "—";
+  const isMasked = !isEmpty;
+  const display = revealed || isEmpty ? value : (label === "Phone" ? maskPhone(value) : maskEmail(value));
+
+  return (
+    <View style={s.detailRow}>
+      <View style={s.detailIcon}>
+        <Ionicons name={icon} size={17} color={Colors.primary} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Text style={s.detailLabel}>{label}</Text>
+          {isMasked && (
+            <View style={s.privacyBadge}>
+              <Ionicons name="shield-checkmark" size={9} color="#4CAF50" />
+              <Text style={s.privacyBadgeText}>Private</Text>
+            </View>
+          )}
+        </View>
+        <Text style={[s.detailValue, revealed && { color: Colors.textPrimary }]}>{display}</Text>
+      </View>
+      {isMasked && (
+        <TouchableOpacity
+          onPress={() => setRevealed(r => !r)}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          style={s.revealBtn}
+          activeOpacity={0.7}
+        >
+          <Ionicons name={revealed ? "eye-off-outline" : "eye-outline"} size={18} color={Colors.textLight} />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}
+
 function EmptyCard({ icon, title, desc }: { icon: any; title: string; desc: string }) {
   return (
     <View style={s.emptyCard}>
@@ -1419,9 +1474,9 @@ export default function ReferredPatientDetail() {
           <>
             <Text style={s.sectionLabel}>Basic Info</Text>
             <View style={s.card}>
-              <DetailRow icon="call-outline"     label="Phone"  value={phone || "—"} />
+              <MaskedDetailRow icon="call-outline" label="Phone" value={phone || "—"} />
               <View style={s.divider} />
-              <DetailRow icon="mail-outline"     label="Email"  value={email || "—"} />
+              <MaskedDetailRow icon="mail-outline" label="Email" value={email || "—"} />
               <View style={s.divider} />
               <DetailRow icon="person-outline"   label="Age"    value={age ? `${age} years` : "—"} />
               <View style={s.divider} />
@@ -1525,6 +1580,9 @@ const s = StyleSheet.create({
   detailIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#FFF0E6", alignItems: "center", justifyContent: "center" },
   detailLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.textLight, marginBottom: 3, textTransform: "uppercase", letterSpacing: 0.5 },
   detailValue: { fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.textPrimary },
+  privacyBadge: { flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "#E8F5E9", borderRadius: 8, paddingHorizontal: 5, paddingVertical: 2, marginBottom: 2 },
+  privacyBadgeText: { fontSize: 9, fontFamily: "Inter_600SemiBold", color: "#2E7D32", letterSpacing: 0.3 },
+  revealBtn: { paddingLeft: 6 },
 
   // Appointment card
   apptCard: { backgroundColor: "#fff", borderRadius: 14, padding: 12, marginBottom: 10, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
