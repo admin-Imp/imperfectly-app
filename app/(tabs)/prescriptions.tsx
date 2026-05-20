@@ -4,6 +4,7 @@ import {
   ActivityIndicator, Modal, Platform, RefreshControl, Alert,
   TextInput, KeyboardAvoidingView,
 } from "react-native";
+import { WebView } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -418,6 +419,7 @@ function ShareByEmailModal({
   const [recentEmails, setRecentEmails] = useState<string[]>([]);
   const [previewVisible, setPreviewVisible] = useState(false);
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
+  const [previewHtml, setPreviewHtml] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
 
   useEffect(() => {
@@ -470,7 +472,8 @@ function ShareByEmailModal({
           setPreviewBlobUrl(url);
           setPreviewVisible(true);
         } else {
-          await Print.printAsync({ html });
+          setPreviewHtml(buildViewerHtml(html));
+          setPreviewVisible(true);
         }
       });
     } catch (e: any) {
@@ -482,6 +485,7 @@ function ShareByEmailModal({
 
   const closePreview = () => {
     if (previewBlobUrl) { URL.revokeObjectURL(previewBlobUrl); setPreviewBlobUrl(null); }
+    setPreviewHtml(null);
     setPreviewVisible(false);
   };
 
@@ -621,10 +625,20 @@ function ShareByEmailModal({
                   </>}
             </TouchableOpacity>
           </View>
-          {previewBlobUrl
+          {Platform.OS === "web" && previewBlobUrl
             // @ts-ignore
             ? <iframe src={previewBlobUrl} style={{ flex: 1, border: "none", width: "100%", height: "100%" }} title="Prescription Preview" />
-            : null}
+            : Platform.OS !== "web" && previewHtml
+              ? <WebView
+                  source={{ html: previewHtml }}
+                  style={{ flex: 1 }}
+                  scalesPageToFit
+                  scrollEnabled
+                  showsVerticalScrollIndicator
+                  showsHorizontalScrollIndicator={false}
+                  originWhitelist={["*"]}
+                />
+              : null}
         </View>
       </Modal>
     </>
