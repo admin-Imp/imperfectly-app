@@ -1276,8 +1276,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const doc = await storage.getDoctorById(doctorId);
       if (!doc || !doc.userId) return res.status(404).json({ error: "Expert not linked to a user account" });
 
-      const isPsychologistOrCounselor = doc.expertType === "Psychologist" || doc.expertType === "Counselor";
-      const PATIENT_COST_PAISE = isPsychologistOrCounselor ? 10000 : 5000; // ₹100 or ₹50
+      const isPsychiatristOrPhysician = doc.expertType === "Psychiatrist" || doc.expertType === "Physician";
+      const PATIENT_COST_PAISE = isPsychiatristOrPhysician ? 5000 : 10000; // ₹50 for Psychiatrist/Physician, ₹100 for all others
       const patientCostRupees = PATIENT_COST_PAISE / 100;
 
       const wallet = await storage.getOrCreateWallet(doc.userId);

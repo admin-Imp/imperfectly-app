@@ -524,9 +524,9 @@ export default function ExpertPatients() {
     queryKey: ["/api/expert/me"],
   });
   const patientCostPaise =
-    expertProfile?.expertType === "Psychologist" || expertProfile?.expertType === "Counselor"
-      ? 10000
-      : 5000;
+    expertProfile?.expertType === "Psychiatrist" || expertProfile?.expertType === "Physician"
+      ? 5000
+      : 10000;
   const patientCostRupees = patientCostPaise / 100;
 
   const [activeSection, setActiveSection] = useState<"mine" | "referred">("mine");
