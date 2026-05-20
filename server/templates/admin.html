@@ -2642,9 +2642,10 @@ async function loadStorageHealth() {
     <div class="header"><h2>Storage</h2></div>
     <div class="card" style="max-width:900px"><div class="empty-state">Loading storage configuration...</div></div>`;
 
-  const [modeRes, statsRes] = await Promise.all([
+  const [modeRes, statsRes, cleanupRes] = await Promise.all([
     apiFetch(API+'/storage/mode'),
     apiFetch(API+'/storage/stats'),
+    apiFetch(API+'/storage/last-cleanup'),
   ]);
   if (!modeRes) return;
 
@@ -2714,9 +2715,15 @@ async function loadStorageHealth() {
       <div id="migrate-result" style="margin-top:16px"></div>
       <hr style="border:none;border-top:1px solid #eee;margin:24px 0">
       <h3 style="font-size:15px;font-weight:600;margin:0 0 8px">Orphaned files</h3>
-      <p style="font-size:13px;color:#6b6b6b;margin:0 0 16px">
+      <p style="font-size:13px;color:#6b6b6b;margin:0 0 10px">
         Scan storage for files that are no longer referenced in the database.
         Use <strong>Find orphans</strong> first to preview what would be removed, then confirm the deletion.
+      </p>
+      <p style="font-size:12px;color:#888;margin:0 0 16px">
+        &#128197; Auto-cleanup runs every <strong>Sunday at 02:00 UTC</strong> and emails a summary to the admin team.
+        ${cleanupRes && cleanupRes.ranAt
+          ? `Last run: <strong>${new Date(cleanupRes.ranAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</strong> (${escapeHtml(cleanupRes.ranAt)})`
+          : '<em>No scheduled run has completed yet.</em>'}
       </p>
       <button class="btn btn-secondary" id="orphan-find-btn" onclick="findOrphans()">Find orphans</button>
       <div id="orphan-result" style="margin-top:16px"></div>

@@ -10,6 +10,7 @@ import { sendMail, ADMIN_BCC, FROM_ADDRESS, getAppBaseUrl } from "./mailer";
 import { buildDnsHealth } from "./dnsHealth";
 import { dnsHealthAlert, syncStuckAlert } from "./templates";
 import { getStuckEventCounts, getSyncAlertState, setSyncAlertState } from "../sync/dispatcher";
+import { runOrphanPurge, recordAutoCleanupTimestamp } from "../jobs/orphanCleanup";
 
 // Parse "9:00 AM" / "14:30" into a Date relative to YYYY-MM-DD.
 function parseAppointmentDateTime(dateStr: string, timeStr: string): Date | null {
@@ -561,6 +562,79 @@ export function _resetSyncAlertDebounceForTests(): void {
   syncAlertStateLoaded = false;
 }
 
+// ---------------------------------------------------------------------------
+// Weekly orphan-file cleanup
+// ---------------------------------------------------------------------------
+// Runs every Sunday at 02:00 UTC. Scans storage for files that are no longer
+// referenced in any DB column (using the same query as the manual admin-panel
+// purge) and deletes them immediately — no dry-run. After completion it logs
+// the results to the console and optionally emails ADMIN_BCC a brief summary.
+//
+// We deliberately skip a boot tick here: the job is destructive and should
+// only fire on the scheduled cadence so an accidental server restart mid-week
+// doesn't trigger an unexpected purge.
+
+function fmtBytes(bytes: number): string {
+  if (bytes >= 1_073_741_824) return (bytes / 1_073_741_824).toFixed(2) + " GB";
+  if (bytes >= 1_048_576)     return (bytes / 1_048_576).toFixed(2) + " MB";
+  if (bytes >= 1_024)         return (bytes / 1_024).toFixed(1) + " KB";
+  return bytes + " B";
+}
+
+async function runOrphanCleanupTick(): Promise<void> {
+  console.log("[orphan-cleanup] weekly scan starting…");
+  try {
+    const result = await runOrphanPurge();
+
+    // Persist the auto-run timestamp — called ONLY from this scheduled tick so
+    // the "Last auto-cleanup" value in the Storage panel always reflects a
+    // scheduled run, never a manual admin-panel purge.
+    await recordAutoCleanupTimestamp(result.ranAt);
+
+    const summary =
+      result.deletedCount === 0
+        ? "No orphaned files found — storage is already clean."
+        : `Deleted ${result.deletedCount} orphaned file${result.deletedCount !== 1 ? "s" : ""} (${fmtBytes(result.deletedBytes)} freed).`;
+
+    console.log(`[orphan-cleanup] ${summary}`);
+    if (result.errors.length > 0) {
+      console.warn(`[orphan-cleanup] ${result.errors.length} deletion error(s):`, result.errors);
+    }
+
+    // Email ADMIN_BCC a brief summary. This is best-effort — a failed send
+    // should never prevent the cleanup result from being logged.
+    if (ADMIN_BCC && ADMIN_BCC.length > 0) {
+      const errorBlock =
+        result.errors.length > 0
+          ? `<p style="color:#E53935;font-size:13px;margin:8px 0 0"><strong>${result.errors.length} deletion error(s):</strong><br>${result.errors.map(e => `• ${e}`).join("<br>")}</p>`
+          : "";
+      const html = `
+        <div style="font-family:sans-serif;max-width:520px;margin:0 auto">
+          <h2 style="font-size:18px;color:#333;margin:0 0 12px">Weekly orphan storage cleanup</h2>
+          <p style="font-size:14px;color:#555;margin:0 0 8px">${summary}</p>
+          ${result.deletedCount > 0 ? `<p style="font-size:13px;color:#777;margin:0">Ran at: ${result.ranAt}</p>` : ""}
+          ${errorBlock}
+        </div>`;
+      const text =
+        `Weekly orphan storage cleanup\n\n${summary}` +
+        (result.deletedCount > 0 ? `\nRan at: ${result.ranAt}` : "") +
+        (result.errors.length > 0 ? `\n\nErrors:\n${result.errors.map(e => `  • ${e}`).join("\n")}` : "");
+      await sendMail({
+        to: FROM_ADDRESS,
+        bcc: ADMIN_BCC,
+        subject: `[Imperfectly] Weekly storage cleanup — ${summary}`,
+        html,
+        text,
+        suppressAdminBcc: true,
+      }).catch((err: unknown) => {
+        console.error("[orphan-cleanup] failed to send summary email:", err instanceof Error ? err.message : String(err));
+      });
+    }
+  } catch (err: any) {
+    console.error("[orphan-cleanup] tick error:", err?.message || err);
+  }
+}
+
 export function startReminderCron(): void {
   // Run every 30 minutes, on the hour and half-hour, to keep the 23-25h window snug.
   cron.schedule("*/30 * * * *", () => {
@@ -639,4 +713,16 @@ export function startReminderCron(): void {
     void runPrescriptionExpiryReminderTick();
   });
   console.log("[push:prescription-expiry] expiry reminder cron scheduled (daily 08:00 UTC)");
+
+  // Weekly orphan-file cleanup — every Sunday at 02:00 UTC.
+  // Deletes files that exist in storage but are no longer referenced by any
+  // DB record. Results are logged and emailed to ADMIN_BCC. No dry-run:
+  // the scheduled run always deletes immediately. Timestamp of the last run
+  // is persisted in system_settings so the Storage panel can surface it.
+  // Boot tick deliberately skipped — the job is destructive and should only
+  // fire on the scheduled cadence, not on every server restart.
+  cron.schedule("0 2 * * 0", () => {
+    void runOrphanCleanupTick();
+  }, { timezone: "UTC" });
+  console.log("[orphan-cleanup] weekly orphan cleanup scheduled (Sundays 02:00 UTC)");
 }

@@ -30,6 +30,7 @@ import {
   deleteObjectChecked,
 } from "./lib/objectStorage";
 import { runBackup, listBackups, getBackupPresignedUrl, BACKUP_RETENTION_DAYS, BACKUP_INTERVAL_HOURS } from "./lib/dbBackup";
+import { runOrphanPurge, getLastOrphanCleanupTimestamp } from "./jobs/orphanCleanup";
 import { previewMigration, runMigration } from "./lib/migrationRunner";
 import { tryCreateMeetLink, buildGoogleOAuthUrl, exchangeGoogleAuthCode, hasGoogleCredentials } from "./lib/googleMeet";
 import {
@@ -3779,54 +3780,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const dryRun = req.body?.dryRun !== false; // default to dry-run for safety
 
-      // 1. Collect all stored file references from the DB (union of every file-URL column).
-      //    MAINTENANCE: when adding a new text column that stores a file URL/path to any
-      //    table in shared/schema.ts, add a corresponding SELECT here so those files are
-      //    never incorrectly classified as orphans.
-      const dbResult = await db.execute<{ url: string | null }>(drizzleSql`
-        SELECT profile_image    AS url FROM users                   WHERE profile_image    IS NOT NULL
-        UNION ALL
-        SELECT photo_url        AS url FROM doctors                  WHERE photo_url        IS NOT NULL
-        UNION ALL
-        SELECT stamp_url        AS url FROM doctors                  WHERE stamp_url        IS NOT NULL
-        UNION ALL
-        SELECT profile_photo    AS url FROM expert_private_patients  WHERE profile_photo    IS NOT NULL
-        UNION ALL
-        SELECT file_url         AS url FROM medical_records          WHERE file_url         IS NOT NULL
-        UNION ALL
-        SELECT file_url         AS url FROM patient_documents        WHERE file_url         IS NOT NULL
-        UNION ALL
-        SELECT file_url         AS url FROM worksheets               WHERE file_url         IS NOT NULL
-        UNION ALL
-        SELECT content_url      AS url FROM portal_tools             WHERE content_url      IS NOT NULL
-        UNION ALL
-        SELECT cover_url        AS url FROM music_tracks             WHERE cover_url        IS NOT NULL
-        UNION ALL
-        SELECT audio_url        AS url FROM music_tracks             WHERE audio_url        IS NOT NULL
-        UNION ALL
-        SELECT patient_file_url AS url FROM homework_assignments     WHERE patient_file_url IS NOT NULL
-        UNION ALL
-        SELECT file_url         AS url FROM homework_submissions     WHERE file_url         IS NOT NULL
-        UNION ALL
-        SELECT file_url         AS url FROM dm_messages              WHERE file_url         IS NOT NULL
-      `);
-
-      // Build a Set of normalised storage keys referenced by the DB
-      const referencedKeys = new Set<string>();
-      for (const row of dbResult.rows) {
-        const key = urlToStorageKey(row.url);
-        if (key) referencedKeys.add(key);
-      }
-
-      // 2. List every object currently in storage
-      const allObjects = await listAllStorageObjects();
-
-      // 3. Find orphans (objects not referenced by the DB)
-      const orphans = allObjects.filter(obj => !referencedKeys.has(obj.key));
-
-      const totalBytes = orphans.reduce((sum, o) => sum + o.size, 0);
-
       if (dryRun) {
+        // Dry-run: collect orphan list without deleting.
+        // MAINTENANCE: keep this query in sync with runOrphanPurge() in
+        // server/jobs/orphanCleanup.ts — both must cover the same set of
+        // file-URL columns so the preview and the actual delete agree.
+        const dbResult = await db.execute<{ url: string | null }>(drizzleSql`
+          SELECT profile_image    AS url FROM users                   WHERE profile_image    IS NOT NULL
+          UNION ALL
+          SELECT photo_url        AS url FROM doctors                  WHERE photo_url        IS NOT NULL
+          UNION ALL
+          SELECT stamp_url        AS url FROM doctors                  WHERE stamp_url        IS NOT NULL
+          UNION ALL
+          SELECT profile_photo    AS url FROM expert_private_patients  WHERE profile_photo    IS NOT NULL
+          UNION ALL
+          SELECT file_url         AS url FROM medical_records          WHERE file_url         IS NOT NULL
+          UNION ALL
+          SELECT file_url         AS url FROM patient_documents        WHERE file_url         IS NOT NULL
+          UNION ALL
+          SELECT file_url         AS url FROM worksheets               WHERE file_url         IS NOT NULL
+          UNION ALL
+          SELECT content_url      AS url FROM portal_tools             WHERE content_url      IS NOT NULL
+          UNION ALL
+          SELECT cover_url        AS url FROM music_tracks             WHERE cover_url        IS NOT NULL
+          UNION ALL
+          SELECT audio_url        AS url FROM music_tracks             WHERE audio_url        IS NOT NULL
+          UNION ALL
+          SELECT patient_file_url AS url FROM homework_assignments     WHERE patient_file_url IS NOT NULL
+          UNION ALL
+          SELECT file_url         AS url FROM homework_submissions     WHERE file_url         IS NOT NULL
+          UNION ALL
+          SELECT file_url         AS url FROM dm_messages              WHERE file_url         IS NOT NULL
+        `);
+
+        const referencedKeys = new Set<string>();
+        for (const row of dbResult.rows) {
+          const key = urlToStorageKey(row.url);
+          if (key) referencedKeys.add(key);
+        }
+        const allObjects = await listAllStorageObjects();
+        const orphans = allObjects.filter(obj => !referencedKeys.has(obj.key));
+        const totalBytes = orphans.reduce((sum, o) => sum + o.size, 0);
         return res.json({
           dryRun: true,
           orphanCount: orphans.length,
@@ -3835,27 +3829,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // 4. Delete orphans — use deleteObjectChecked so we only count genuine successes
-      let deletedCount = 0;
-      let deletedBytes = 0;
-      const errors: string[] = [];
-
-      for (const obj of orphans) {
-        const result = await deleteObjectChecked(obj.key);
-        if (result.ok) {
-          deletedCount++;
-          deletedBytes += obj.size;
-        } else {
-          errors.push(`${obj.key}: ${result.error}`);
-        }
-      }
-
+      // Real delete — delegate to the shared helper (also used by the weekly cron).
+      const result = await runOrphanPurge();
       res.json({
         dryRun: false,
-        deletedCount,
-        deletedBytes,
-        errors,
+        deletedCount: result.deletedCount,
+        deletedBytes: result.deletedBytes,
+        errors: result.errors,
       });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ error: msg });
+    }
+  });
+
+  // GET /api/admin/storage/last-cleanup
+  // Returns the ISO timestamp of the most recent automatic (scheduled) orphan
+  // purge, or null when no scheduled run has completed yet.
+  app.get("/api/admin/storage/last-cleanup", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const ranAt = await getLastOrphanCleanupTimestamp();
+      res.json({ ranAt });
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
       res.status(500).json({ error: msg });
