@@ -4139,6 +4139,7 @@ function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
   const [modalVisible, setModalVisible] = useState(false);
   const [editRx, setEditRx] = useState<RxItem | null>(null);
   const [detailRx, setDetailRx] = useState<RxItem | null>(null);
+  const [detailRxScrollToNotif, setDetailRxScrollToNotif] = useState(false);
   const [viewingPdfId, setViewingPdfId] = useState<number | null>(null);
   const [generatingPdfId, setGeneratingPdfId] = useState<number | null>(null);
   const [approvingId, setApprovingId] = useState<number | null>(null);
@@ -4375,7 +4376,7 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
         <EmptyState icon="receipt-outline" title="No prescriptions yet" desc="Tap 'Add New' to create the first prescription for this patient." />
       ) : (
         rxList.map(item => (
-          <TouchableOpacity key={item.id} style={rx.rxCard} onPress={() => setDetailRx(item)} activeOpacity={0.85}>
+          <TouchableOpacity key={item.id} style={rx.rxCard} onPress={() => { setDetailRx(item); setDetailRxScrollToNotif(false); }} activeOpacity={0.85}>
             {/* Header row */}
             <View style={rx.rxCardTop}>
               <View style={rx.rxCardLeft}>
@@ -4384,10 +4385,15 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
               </View>
               <View style={rx.rxCardRight}>
                 {(item.status === "submitted" || item.status === "approved") && item.notificationHistory && item.notificationHistory.length > 0 ? (
-                  <View style={rx.rxMailBadge}>
+                  <TouchableOpacity
+                    style={rx.rxMailBadge}
+                    onPress={(e) => { e.stopPropagation(); setDetailRx(item); setDetailRxScrollToNotif(true); }}
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
                     <Ionicons name="mail" size={11} color="#1565C0" />
                     <Text style={rx.rxMailBadgeText}>{item.notificationHistory.length}</Text>
-                  </View>
+                  </TouchableOpacity>
                 ) : null}
                 <View style={[rx.rxBadge,
                   item.status === "approved" ? rx.rxBadgeApproved :
@@ -4486,12 +4492,13 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
           visible={!!detailRx}
           prescription={detailRx}
           patient={patient}
-          onClose={() => setDetailRx(null)}
+          onClose={() => { setDetailRx(null); setDetailRxScrollToNotif(false); }}
           onEdit={handleEditFromDetail}
           onApprove={() => handleApprove(detailRx)}
           approving={approvingId === detailRx.id}
           onDelete={() => handleDeleteRx(detailRx)}
           deleting={deletingRxId === detailRx.id}
+          scrollToNotif={detailRxScrollToNotif}
         />
       ) : null}
 
@@ -4874,8 +4881,8 @@ function PrescriptionModal({ visible, patient, editRx, onClose, onSaved }: {
 
 // ── PrescriptionDetailModal ───────────────────────────────────────────────────
 
-function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClose, onEdit, onApprove, approving, onDelete, deleting }: {
-  visible: boolean; prescription: RxItem | null; patient: PrivatePatient | null; onClose: () => void; onEdit: () => void; onApprove?: () => void; approving?: boolean; onDelete?: () => void; deleting?: boolean;
+function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClose, onEdit, onApprove, approving, onDelete, deleting, scrollToNotif }: {
+  visible: boolean; prescription: RxItem | null; patient: PrivatePatient | null; onClose: () => void; onEdit: () => void; onApprove?: () => void; approving?: boolean; onDelete?: () => void; deleting?: boolean; scrollToNotif?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const [generatingPdf, setGeneratingPdf] = useState(false);
@@ -4883,6 +4890,17 @@ function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClo
     queryKey: ["/api/expert/me"],
     enabled: visible,
   });
+  const scrollRef = useRef<ScrollView>(null);
+  const [notifSectionY, setNotifSectionY] = useState(0);
+
+  useEffect(() => {
+    if (visible && scrollToNotif && notifSectionY > 0) {
+      const timer = setTimeout(() => {
+        scrollRef.current?.scrollTo({ y: notifSectionY, animated: true });
+      }, 450);
+      return () => clearTimeout(timer);
+    }
+  }, [visible, scrollToNotif, notifSectionY]);
 
   if (!rxItem) return null;
 
@@ -4948,7 +4966,7 @@ function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClo
             </View>
           )}
         </View>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={rx.modalBody}>
+        <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={rx.modalBody}>
 
           <View style={rx.sectionCard}>
             <Text style={rx.sectionCardTitle}>Patient Details</Text>
@@ -5029,7 +5047,7 @@ function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClo
             </View>
           ) : null}
 
-          <View style={rx.sectionCard}>
+          <View style={rx.sectionCard} onLayout={(e) => setNotifSectionY(e.nativeEvent.layout.y)}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
               <Ionicons name="mail-outline" size={15} color={Colors.primary} />
               <Text style={rx.sectionCardTitle}>Email Notifications</Text>
