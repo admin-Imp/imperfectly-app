@@ -545,13 +545,39 @@ function ZoomableImage({ uri, onLoadEnd }: { uri: string; onLoadEnd: () => void 
 function PdfWebViewer({ uri }: { uri: string }) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const [totalPages, setTotalPages] = React.useState(0);
+  const [jumpVisible, setJumpVisible] = React.useState(false);
+  const [inputValue, setInputValue] = React.useState("");
+  const [inputError, setInputError] = React.useState<string | null>(null);
+  const inputRef = useRef<TextInput>(null);
+  const webViewRef = useRef<InstanceType<typeof WebView>>(null);
   const uriRef = useRef(uri);
   uriRef.current = uri;
 
   useEffect(() => {
     setLoading(true);
     setError(null);
+    setCurrentPage(1);
+    setTotalPages(0);
   }, [uri]);
+
+  function openJump() {
+    setInputValue(String(currentPage));
+    setInputError(null);
+    setJumpVisible(true);
+    setTimeout(() => inputRef.current?.focus(), 100);
+  }
+
+  function confirmJump() {
+    const parsed = parseInt(inputValue, 10);
+    if (isNaN(parsed) || parsed < 1 || parsed > totalPages) {
+      setInputError(`Enter a number between 1 and ${totalPages}`);
+      return;
+    }
+    setJumpVisible(false);
+    webViewRef.current?.injectJavaScript(`(function(){window.__gotoPage&&window.__gotoPage(${parsed});})();true;`);
+  }
 
   const encodedUri = encodeURIComponent(uri);
   const savedScrollY = pdfWebCache.get(uri)?.scrollY ?? 0;
@@ -591,14 +617,39 @@ function PdfWebViewer({ uri }: { uri: string }) {
 (async function(){
   const url = decodeURIComponent("${encodedUri}");
   const savedScrollY = ${savedScrollY};
+  const canvasTops = [];
   let scrollTimer = null;
+  let lastReportedPage = 0;
+  function currentVisiblePage() {
+    const mid = window.scrollY + window.innerHeight / 2;
+    let best = 0;
+    for (let i = 0; i < canvasTops.length; i++) {
+      if (canvasTops[i] <= mid) best = i;
+      else break;
+    }
+    return best + 1;
+  }
+  function reportPage() {
+    const p = currentVisiblePage();
+    if (p !== lastReportedPage) {
+      lastReportedPage = p;
+      window.ReactNativeWebView && window.ReactNativeWebView.postMessage("page:" + p);
+    }
+  }
   function onScroll() {
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(function() {
       window.ReactNativeWebView && window.ReactNativeWebView.postMessage("scroll:" + Math.round(window.scrollY));
-    }, 200);
+      reportPage();
+    }, 150);
   }
   window.addEventListener("scroll", onScroll, { passive: true });
+  window.__gotoPage = function(pageNum) {
+    const idx = pageNum - 1;
+    if (idx >= 0 && idx < canvasTops.length) {
+      window.scrollTo({ top: canvasTops[idx], behavior: "smooth" });
+    }
+  };
   try {
     pdfjsLib.GlobalWorkerOptions.workerSrc =
       "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
@@ -622,9 +673,13 @@ function PdfWebViewer({ uri }: { uri: string }) {
       await page.render({ canvasContext: ctx, viewport }).promise;
     }
     document.getElementById("loading").style.display = "none";
+    const allCanvas = viewer.querySelectorAll("canvas");
+    allCanvas.forEach(function(c) { canvasTops.push(c.getBoundingClientRect().top + window.scrollY); });
+    window.ReactNativeWebView && window.ReactNativeWebView.postMessage("totalPages:" + pdf.numPages);
     if (savedScrollY > 0) {
       requestAnimationFrame(function() { window.scrollTo(0, savedScrollY); });
     }
+    reportPage();
     window.ReactNativeWebView && window.ReactNativeWebView.postMessage("loaded");
   } catch(e) {
     document.getElementById("loading").style.display = "none";
@@ -642,6 +697,12 @@ function PdfWebViewer({ uri }: { uri: string }) {
     if (data === "loaded") {
       setLoading(false);
       setError(null);
+    } else if (data.startsWith("totalPages:")) {
+      const n = parseInt(data.slice(11), 10);
+      if (!isNaN(n)) setTotalPages(n);
+    } else if (data.startsWith("page:")) {
+      const p = parseInt(data.slice(5), 10);
+      if (!isNaN(p)) setCurrentPage(p);
     } else if (data.startsWith("scroll:")) {
       const scrollY = parseInt(data.slice(7), 10);
       if (!isNaN(scrollY)) {
@@ -669,6 +730,7 @@ function PdfWebViewer({ uri }: { uri: string }) {
         </View>
       ) : (
         <WebView
+          ref={webViewRef}
           source={{ html }}
           style={[styles.webView, loading ? { opacity: 0 } : {}]}
           originWhitelist={["*"]}
@@ -678,6 +740,64 @@ function PdfWebViewer({ uri }: { uri: string }) {
           domStorageEnabled
         />
       )}
+
+      {!loading && !error && totalPages > 1 && (
+        <TouchableOpacity
+          style={styles.webPageIndicator}
+          onPress={openJump}
+          activeOpacity={0.8}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="document-text-outline" size={13} color="rgba(255,255,255,0.85)" />
+          <Text style={styles.pageIndicatorText}>
+            Page {currentPage} of {totalPages}
+          </Text>
+          <Ionicons name="create-outline" size={13} color="rgba(255,255,255,0.85)" />
+        </TouchableOpacity>
+      )}
+
+      <Modal
+        visible={jumpVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setJumpVisible(false)}
+      >
+        <KeyboardAvoidingView
+          style={styles.jumpOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setJumpVisible(false)} />
+          <View style={styles.jumpCard}>
+            <Text style={styles.jumpTitle}>Go to page</Text>
+            <Text style={styles.jumpSub}>Enter a page number (1 – {totalPages})</Text>
+            <TextInput
+              ref={inputRef}
+              style={[styles.jumpInput, inputError ? styles.jumpInputError : null]}
+              value={inputValue}
+              onChangeText={(v) => { setInputValue(v); setInputError(null); }}
+              keyboardType="number-pad"
+              returnKeyType="go"
+              onSubmitEditing={confirmJump}
+              selectTextOnFocus
+              maxLength={6}
+            />
+            {inputError ? (
+              <Text style={styles.jumpErrorText}>{inputError}</Text>
+            ) : null}
+            <View style={styles.jumpActions}>
+              <TouchableOpacity
+                style={styles.jumpCancel}
+                onPress={() => setJumpVisible(false)}
+              >
+                <Text style={styles.jumpCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.jumpConfirm} onPress={confirmJump}>
+                <Text style={styles.jumpConfirmText}>Go</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -959,6 +1079,18 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.3)",
   },
   pageIndicator: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  webPageIndicator: {
+    position: "absolute",
+    bottom: 40,
+    alignSelf: "center",
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
