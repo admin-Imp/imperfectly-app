@@ -2978,6 +2978,7 @@ export const storage = {
         patientName: expertPrivatePatients.name,
         patientAge: expertPrivatePatients.age,
         patientGender: expertPrivatePatients.gender,
+        expiryDate: prescriptions.expiryDate,
       })
       .from(prescriptions)
       .leftJoin(doctors, eq(prescriptions.doctorId, doctors.id))

@@ -39,6 +39,7 @@ type RxItem = {
   investigationsAdvised: string | null;
   therapyAdvised: string | null;
   nextFollowUp: string | null;
+  expiryDate: string | null;
   createdAt: string;
   updatedAt: string;
   doctorName: string | null;
@@ -625,6 +626,24 @@ function RxDetailModal({ rx, onClose, onShare, onEmailShare, isSharing }: { rx: 
             <DetailRow label="Type" value={rx.consultationType} />
             {rx.doctorName ? <DetailRow label="Doctor" value={rx.doctorName} /> : null}
             {rx.doctorExpertType ? <DetailRow label="Specialty" value={rx.doctorExpertType} /> : null}
+            {rx.expiryDate ? (() => {
+              const expired = new Date() > new Date(rx.expiryDate!);
+              return (
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Expires</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                    <Text style={[styles.detailValue, expired && { color: "#C62828" }]}>
+                      {format(new Date(rx.expiryDate!), "dd MMM yyyy")}
+                    </Text>
+                    {expired && (
+                      <View style={styles.rxExpiredBadge}>
+                        <Text style={styles.rxExpiredBadgeText}>Expired</Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
+              );
+            })() : null}
             <NotificationHistory history={rx.notificationHistory ?? []} />
           </View>
           {vitals && Object.values(vitals).some(Boolean) ? (
@@ -788,6 +807,7 @@ export default function PrescriptionsScreen() {
         >
           {rxList.map((item) => {
             const statusLabel = item.status === "submitted" ? "Submitted" : item.status.charAt(0).toUpperCase() + item.status.slice(1);
+            const isExpired = item.expiryDate ? new Date() > new Date(item.expiryDate) : false;
             return (
               <View key={item.id} style={styles.rxCard} testID={`rx-card-${item.id}`}>
                 {/* Tappable body — opens detail */}
@@ -803,8 +823,15 @@ export default function PrescriptionsScreen() {
                         <Text style={styles.rxCardDate}>{format(new Date(item.createdAt), "dd MMM yyyy")}</Text>
                       </View>
                     </View>
-                    <View style={styles.rxBadge}>
-                      <Text style={styles.rxBadgeText}>{statusLabel}</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      {isExpired && (
+                        <View style={styles.rxExpiredBadge}>
+                          <Text style={styles.rxExpiredBadgeText}>Expired</Text>
+                        </View>
+                      )}
+                      <View style={styles.rxBadge}>
+                        <Text style={styles.rxBadgeText}>{statusLabel}</Text>
+                      </View>
                     </View>
                   </View>
 
@@ -824,6 +851,14 @@ export default function PrescriptionsScreen() {
                     <View style={[styles.rxFollowUpRow, { marginTop: 4 }]}>
                       <Ionicons name="calendar-outline" size={13} color={Colors.textSecondary} />
                       <Text style={styles.rxFollowUpText} numberOfLines={1}>Follow-up: {item.nextFollowUp}</Text>
+                    </View>
+                  ) : null}
+                  {item.expiryDate ? (
+                    <View style={[styles.rxFollowUpRow, { marginTop: 4 }]}>
+                      <Ionicons name="time-outline" size={13} color={isExpired ? "#C62828" : Colors.textSecondary} />
+                      <Text style={[styles.rxFollowUpText, isExpired && { color: "#C62828" }]} numberOfLines={1}>
+                        {isExpired ? "Expired" : "Expires"}: {format(new Date(item.expiryDate), "dd MMM yyyy")}
+                      </Text>
                     </View>
                   ) : null}
                   {item.notificationHistory.length > 0 ? (
@@ -946,6 +981,8 @@ const styles = StyleSheet.create({
   rxFollowUpText: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, flex: 1 },
   rxNotifiedRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   rxNotifiedText: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#4CAF50", flex: 1 },
+  rxExpiredBadge: { backgroundColor: "#FFEBEE", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, borderWidth: 1, borderColor: "#FFCDD2" },
+  rxExpiredBadgeText: { fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#C62828" },
 
   rxCardFooterActions: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: Colors.borderLight, marginTop: 4 },
   footerBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 9, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primary + "10" },

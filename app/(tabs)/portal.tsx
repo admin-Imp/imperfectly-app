@@ -282,7 +282,7 @@ type RxItem = {
   consultationType: string | null; vitals: string | null; chiefComplaint: string | null;
   comorbidities: string | null; pastTreatmentHistory: string | null; provisionalDiagnosis: string | null;
   medications: string | null; investigationsAdvised: string | null; therapyAdvised: string | null;
-  nextFollowUp: string | null; createdAt: string; updatedAt: string;
+  nextFollowUp: string | null; expiryDate: string | null; createdAt: string; updatedAt: string;
   doctorName: string | null; doctorExpertType: string | null;
   doctorQualifications: string[] | null; doctorRegistrationNumber: string | null; doctorStampUrl: string | null;
   patientName: string | null; patientAge: number | null; patientGender: string | null;
@@ -523,6 +523,7 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
       >
         {rxList.map((item) => {
           const isApproved = item.status === "approved";
+          const isExpired = item.expiryDate ? new Date() > new Date(item.expiryDate) : false;
           const meds: RxMedRow[] = parseRxJson(item.medications) ?? [];
           const medPreview = meds.length > 0
             ? meds.slice(0, 2).map(m => m.name).filter(Boolean).join(", ") + (meds.length > 2 ? ` +${meds.length - 2} more` : "")
@@ -547,10 +548,17 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
                     <Text style={erx.cardDate}>{format(new Date(item.createdAt), "dd MMM yyyy")}</Text>
                   </View>
                 </View>
-                <View style={[erx.badge, isApproved ? erx.badgeApproved : erx.badgeSubmitted]}>
-                  <Text style={[erx.badgeText, isApproved ? erx.badgeTextApproved : erx.badgeTextSubmitted]}>
-                    {isApproved ? "Approved" : "Submitted"}
-                  </Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  {isExpired && (
+                    <View style={erx.expiredBadge}>
+                      <Text style={erx.expiredBadgeText}>Expired</Text>
+                    </View>
+                  )}
+                  <View style={[erx.badge, isApproved ? erx.badgeApproved : erx.badgeSubmitted]}>
+                    <Text style={[erx.badgeText, isApproved ? erx.badgeTextApproved : erx.badgeTextSubmitted]}>
+                      {isApproved ? "Approved" : "Submitted"}
+                    </Text>
+                  </View>
                 </View>
               </View>
 
@@ -570,6 +578,16 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
                 <Ionicons name="medkit-outline" size={12} color={Colors.textSecondary} />
                 <Text style={erx.medsText} numberOfLines={1}>{medPreview}</Text>
               </View>
+
+              {/* Expiry date */}
+              {item.expiryDate ? (
+                <View style={erx.expiryRow}>
+                  <Ionicons name="time-outline" size={12} color={isExpired ? "#C62828" : Colors.textSecondary} />
+                  <Text style={[erx.expiryText, isExpired && { color: "#C62828" }]} numberOfLines={1}>
+                    {isExpired ? "Expired" : "Expires"}: {format(new Date(item.expiryDate), "dd MMM yyyy")}
+                  </Text>
+                </View>
+              ) : null}
 
               {/* Footer */}
               {isApproved ? (
@@ -632,6 +650,24 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
                   <Text style={erx.detailValue}>{r.value}</Text>
                 </View>
               ))}
+              {detailRx.expiryDate ? (() => {
+                const expired = new Date() > new Date(detailRx.expiryDate!);
+                return (
+                  <View style={erx.detailRow}>
+                    <Text style={erx.detailLabel}>Expires</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                      <Text style={[erx.detailValue, expired && { color: "#C62828" }]}>
+                        {format(new Date(detailRx.expiryDate!), "dd MMM yyyy")}
+                      </Text>
+                      {expired && (
+                        <View style={erx.expiredBadge}>
+                          <Text style={erx.expiredBadgeText}>Expired</Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                );
+              })() : null}
               {detailRx.chiefComplaint ? <View style={erx.detailSection}><Text style={erx.detailSectionTitle}>Chief Complaint</Text><Text style={erx.detailSectionBody}>{detailRx.chiefComplaint}</Text></View> : null}
               {detailRx.provisionalDiagnosis ? <View style={erx.detailSection}><Text style={erx.detailSectionTitle}>Provisional Diagnosis</Text><Text style={erx.detailSectionBody}>{detailRx.provisionalDiagnosis}</Text></View> : null}
               {(parseRxJson(detailRx.medications) ?? []).length > 0 ? (
@@ -697,6 +733,10 @@ const erx = StyleSheet.create({
   cc:            { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   medsRow:       { flexDirection: "row", alignItems: "center", gap: 6 },
   medsText:      { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, flex: 1 },
+  expiryRow:     { flexDirection: "row", alignItems: "center", gap: 6 },
+  expiryText:    { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, flex: 1 },
+  expiredBadge:  { backgroundColor: "#FFEBEE", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, borderWidth: 1, borderColor: "#FFCDD2" },
+  expiredBadgeText: { fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#C62828" },
   footerActions: { flexDirection: "row", gap: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: "#F0EBE8", marginTop: 3 },
   btnOutline:    { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 9, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primary + "10" },
   btnOutlineText:{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary },
