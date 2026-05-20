@@ -142,8 +142,8 @@ async function streamPrivateObject(fileUrl) {
     }
     const FETCH_TIMEOUT_MS = 15e3;
     const { default: httpModule } = await (fileUrl.startsWith("https://") ? import("https") : import("http"));
-    const response = await new Promise((resolve5, reject) => {
-      const req = httpModule.get(fileUrl, resolve5);
+    const response = await new Promise((resolve6, reject) => {
+      const req = httpModule.get(fileUrl, resolve6);
       req.on("error", reject);
       req.setTimeout(FETCH_TIMEOUT_MS, () => {
         req.destroy(new Error("Remote file fetch timed out"));
@@ -195,7 +195,7 @@ async function probeStorageHealth() {
   if (!isCloudEnabled) {
     return { enabled: false, mode: "local", ok: true };
   }
-  const probeKey = `_health-probe-${Date.now()}.txt`;
+  const probeKey = `_internal/_health-probe-${Date.now()}.txt`;
   try {
     await s3.send(
       new PutObjectCommand({
@@ -228,6 +228,7 @@ async function listStorageStats() {
   if (isCloudEnabled) {
     let objectCount2 = 0;
     let totalBytes2 = 0;
+    const byPrefix2 = {};
     let continuationToken;
     do {
       const cmd = new ListObjectsV2Command({
@@ -237,32 +238,44 @@ async function listStorageStats() {
       const page = await s3.send(cmd);
       for (const obj of page.Contents ?? []) {
         objectCount2++;
-        totalBytes2 += obj.Size ?? 0;
+        const size = obj.Size ?? 0;
+        totalBytes2 += size;
+        const key = obj.Key ?? "";
+        const slashIdx = key.indexOf("/");
+        const prefix = slashIdx >= 0 ? key.slice(0, slashIdx + 1) : "(root)/";
+        if (!byPrefix2[prefix]) byPrefix2[prefix] = { count: 0, bytes: 0 };
+        byPrefix2[prefix].count++;
+        byPrefix2[prefix].bytes += size;
       }
       continuationToken = page.NextContinuationToken;
     } while (continuationToken);
-    return { mode: "cloud", objectCount: objectCount2, totalBytes: totalBytes2 };
+    return { mode: "cloud", objectCount: objectCount2, totalBytes: totalBytes2, byPrefix: byPrefix2 };
   }
-  const dirs = [
-    path.join(process.cwd(), "uploads"),
-    path.join(process.cwd(), "private-docs")
+  const roots = [
+    { dir: path.join(process.cwd(), "uploads"), prefix: "uploads/" },
+    { dir: path.join(process.cwd(), "private-docs"), prefix: "private-docs/" }
   ];
   let objectCount = 0;
   let totalBytes = 0;
-  function walkDir(dir) {
+  const byPrefix = {};
+  function walkDir(dir, prefix) {
     if (!fs.existsSync(dir)) return;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        walkDir(fullPath);
+        walkDir(fullPath, prefix);
       } else if (entry.isFile()) {
+        const size = fs.statSync(fullPath).size;
         objectCount++;
-        totalBytes += fs.statSync(fullPath).size;
+        totalBytes += size;
+        if (!byPrefix[prefix]) byPrefix[prefix] = { count: 0, bytes: 0 };
+        byPrefix[prefix].count++;
+        byPrefix[prefix].bytes += size;
       }
     }
   }
-  for (const dir of dirs) walkDir(dir);
-  return { mode: "local", objectCount, totalBytes };
+  for (const { dir, prefix } of roots) walkDir(dir, prefix);
+  return { mode: "local", objectCount, totalBytes, byPrefix };
 }
 async function listAllStorageObjects() {
   if (isCloudEnabled) {
@@ -275,7 +288,7 @@ async function listAllStorageObjects() {
       });
       const page = await s3.send(cmd);
       for (const obj of page.Contents ?? []) {
-        if (obj.Key) {
+        if (obj.Key && !obj.Key.startsWith("_internal/")) {
           objects2.push({ key: obj.Key, size: obj.Size ?? 0 });
         }
       }
@@ -360,8 +373,8 @@ __export(prescriptionPdf_exports, {
 });
 import PDFDocument from "pdfkit";
 import { format } from "date-fns";
-import { existsSync as existsSync3 } from "fs";
-import path3 from "path";
+import { existsSync as existsSync4 } from "fs";
+import path4 from "path";
 function safeJson(v) {
   try {
     return v ? JSON.parse(v) : null;
@@ -398,10 +411,10 @@ function buildPrescriptionPdf(input, output) {
   const comorbData = safeJson(input.comorbidities);
   const invData = safeJson(input.investigationsAdvised);
   const therapyData = safeJson(input.therapyAdvised);
-  const logoPath = path3.join(process.cwd(), "assets", "imperfectly-logo.jpg");
+  const logoPath = path4.join(process.cwd(), "assets", "imperfectly-logo.jpg");
   doc.rect(0, 0, pageW, 4).fill(C.text);
   let y = 14;
-  if (existsSync3(logoPath)) {
+  if (existsSync4(logoPath)) {
     try {
       doc.image(logoPath, 48, y, { width: 64 });
     } catch {
@@ -581,8 +594,8 @@ __export(invoicePdf_exports, {
   resolveBrandLogoPath: () => resolveBrandLogoPath
 });
 import PDFDocument2 from "pdfkit";
-import { existsSync as existsSync4, readFileSync } from "fs";
-import path4 from "path";
+import { existsSync as existsSync5, readFileSync as readFileSync2 } from "fs";
+import path5 from "path";
 function fmtPaise(paise) {
   const rupees = (paise || 0) / 100;
   return "INR " + rupees.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -613,7 +626,7 @@ function buildInvoicePdf(input, output) {
   doc.pipe(output);
   const headerTop = doc.y;
   let logoPlaced = false;
-  if (input.brand.logoPath && existsSync4(input.brand.logoPath)) {
+  if (input.brand.logoPath && existsSync5(input.brand.logoPath)) {
     try {
       doc.image(input.brand.logoPath, 48, headerTop, { fit: [80, 60] });
       logoPlaced = true;
@@ -766,13 +779,13 @@ function buildInvoicePdf(input, output) {
 }
 function resolveBrandLogoPath() {
   const candidates = [
-    path4.join(process.cwd(), "assets", "logo.png"),
-    path4.join(process.cwd(), "assets", "logo.jpg")
+    path5.join(process.cwd(), "assets", "logo.png"),
+    path5.join(process.cwd(), "assets", "logo.jpg")
   ];
   for (const p of candidates) {
-    if (existsSync4(p)) {
+    if (existsSync5(p)) {
       try {
-        readFileSync(p);
+        readFileSync2(p);
         return p;
       } catch {
         continue;
@@ -800,6 +813,7 @@ var init_invoicePdf = __esm({
 var dm_emitter_exports = {};
 __export(dm_emitter_exports, {
   dmEmitToRoom: () => dmEmitToRoom,
+  isDmRecipientActiveInRoom: () => isDmRecipientActiveInRoom,
   setDmIo: () => setDmIo
 });
 function setDmIo(io) {
@@ -807,6 +821,19 @@ function setDmIo(io) {
 }
 function dmEmitToRoom(room, event, data) {
   _io?.to(room).emit(event, data);
+}
+function isDmRecipientActiveInRoom(conversationId, recipientRole, recipientActorId) {
+  if (!_io) return false;
+  const roomName = `conv:${conversationId}`;
+  const socketsInRoom = _io.sockets.adapter.rooms.get(roomName);
+  if (!socketsInRoom) return false;
+  for (const sid of socketsInRoom) {
+    const s = _io.sockets.sockets.get(sid);
+    if (s && s.role === recipientRole && s.actorId === recipientActorId) {
+      return true;
+    }
+  }
+  return false;
 }
 var _io;
 var init_dm_emitter = __esm({
@@ -3839,7 +3866,8 @@ var storage = {
       doctorStampUrl: doctors.stampUrl,
       patientName: expertPrivatePatients.name,
       patientAge: expertPrivatePatients.age,
-      patientGender: expertPrivatePatients.gender
+      patientGender: expertPrivatePatients.gender,
+      expiryDate: prescriptions.expiryDate
     }).from(prescriptions).leftJoin(doctors, eq(prescriptions.doctorId, doctors.id)).leftJoin(expertPrivatePatients, eq(prescriptions.privatePatientId, expertPrivatePatients.id)).where(
       and(
         inArray(prescriptions.privatePatientId, patientIds),
@@ -4474,8 +4502,8 @@ function startSyncDispatcher() {
 
 // server/routes.ts
 init_objectStorage();
-import * as fs3 from "fs";
-import * as path5 from "path";
+import * as fs4 from "fs";
+import * as path6 from "path";
 import multer from "multer";
 
 // server/lib/dbBackup.ts
@@ -4521,7 +4549,7 @@ function buildBackupKey() {
   return `backups/${datePart}/${timePart}.sql.gz`;
 }
 function dumpAndCompress() {
-  return new Promise((resolve5, reject) => {
+  return new Promise((resolve6, reject) => {
     const dbUrl = process.env.DATABASE_URL;
     if (!dbUrl) {
       return reject(new Error("DATABASE_URL is not set \u2014 cannot run pg_dump"));
@@ -4548,7 +4576,7 @@ function dumpAndCompress() {
       if (exitCode !== 0) {
         reject(new Error(`pg_dump exited with code ${exitCode}: ${stderrOutput.slice(0, 500)}`));
       } else {
-        resolve5(Buffer.concat(chunks));
+        resolve6(Buffer.concat(chunks));
       }
     }
     child.stderr.on("data", (d) => {
@@ -4680,6 +4708,506 @@ async function getBackupPresignedUrl(key) {
     new GetObjectCommand2({ Bucket: BUCKET2, Key: key }),
     { expiresIn: 15 * 60 }
   );
+}
+
+// server/jobs/orphanCleanup.ts
+init_objectStorage();
+import { sql as sql4 } from "drizzle-orm";
+var AUTO_CLEANUP_KEY = "orphan_cleanup_last_auto_run";
+async function getLastOrphanCleanupTimestamp() {
+  try {
+    const result = await db.execute(
+      sql4`SELECT value FROM system_settings WHERE key = ${AUTO_CLEANUP_KEY} LIMIT 1`
+    );
+    if (result.rows.length === 0) return null;
+    const val = result.rows[0].value;
+    return val?.ranAt ?? null;
+  } catch (e) {
+    console.error("[orphan-cleanup] failed to read last-run timestamp:", e?.message ?? e);
+    return null;
+  }
+}
+async function recordAutoCleanupTimestamp(ranAt) {
+  try {
+    await db.execute(sql4`
+      INSERT INTO system_settings (key, value, updated_at)
+      VALUES (${AUTO_CLEANUP_KEY}, ${JSON.stringify({ ranAt })}::jsonb, CURRENT_TIMESTAMP)
+      ON CONFLICT (key) DO UPDATE
+        SET value      = EXCLUDED.value,
+            updated_at = CURRENT_TIMESTAMP
+    `);
+  } catch (e) {
+    console.error("[orphan-cleanup] failed to persist last-run timestamp:", e?.message ?? e);
+  }
+}
+async function runOrphanPurge() {
+  const dbResult = await db.execute(sql4`
+    SELECT profile_image    AS url FROM users                   WHERE profile_image    IS NOT NULL
+    UNION ALL
+    SELECT photo_url        AS url FROM doctors                  WHERE photo_url        IS NOT NULL
+    UNION ALL
+    SELECT stamp_url        AS url FROM doctors                  WHERE stamp_url        IS NOT NULL
+    UNION ALL
+    SELECT profile_photo    AS url FROM expert_private_patients  WHERE profile_photo    IS NOT NULL
+    UNION ALL
+    SELECT file_url         AS url FROM medical_records          WHERE file_url         IS NOT NULL
+    UNION ALL
+    SELECT file_url         AS url FROM patient_documents        WHERE file_url         IS NOT NULL
+    UNION ALL
+    SELECT file_url         AS url FROM worksheets               WHERE file_url         IS NOT NULL
+    UNION ALL
+    SELECT content_url      AS url FROM portal_tools             WHERE content_url      IS NOT NULL
+    UNION ALL
+    SELECT cover_url        AS url FROM music_tracks             WHERE cover_url        IS NOT NULL
+    UNION ALL
+    SELECT audio_url        AS url FROM music_tracks             WHERE audio_url        IS NOT NULL
+    UNION ALL
+    SELECT patient_file_url AS url FROM homework_assignments     WHERE patient_file_url IS NOT NULL
+    UNION ALL
+    SELECT file_url         AS url FROM homework_submissions     WHERE file_url         IS NOT NULL
+    UNION ALL
+    SELECT file_url         AS url FROM dm_messages              WHERE file_url         IS NOT NULL
+  `);
+  const referencedKeys = /* @__PURE__ */ new Set();
+  for (const row of dbResult.rows) {
+    const key = urlToStorageKey(row.url);
+    if (key) referencedKeys.add(key);
+  }
+  const allObjects = await listAllStorageObjects();
+  const orphans = allObjects.filter((obj) => !referencedKeys.has(obj.key));
+  let deletedCount = 0;
+  let deletedBytes = 0;
+  const errors = [];
+  for (const obj of orphans) {
+    const result = await deleteObjectChecked(obj.key);
+    if (result.ok) {
+      deletedCount++;
+      deletedBytes += obj.size;
+    } else {
+      errors.push(`${obj.key}: ${result.error}`);
+    }
+  }
+  const ranAt = (/* @__PURE__ */ new Date()).toISOString();
+  return { deletedCount, deletedBytes, errors, ranAt };
+}
+
+// server/jobs/resecureMedicalRecords.ts
+init_objectStorage();
+import { sql as sql5 } from "drizzle-orm";
+var RESECURE_STATS_KEY = "resecure_medical_records_last_run";
+async function getResecureStats() {
+  try {
+    const result = await db.execute(
+      sql5`SELECT value FROM system_settings WHERE key = ${RESECURE_STATS_KEY} LIMIT 1`
+    );
+    if (result.rows.length === 0) return null;
+    return result.rows[0].value;
+  } catch (e) {
+    console.error("[resecure-medical-records] failed to read stats:", e?.message ?? e);
+    return null;
+  }
+}
+async function persistResecureStats(stats) {
+  try {
+    await db.execute(sql5`
+      INSERT INTO system_settings (key, value, updated_at)
+      VALUES (${RESECURE_STATS_KEY}, ${JSON.stringify(stats)}::jsonb, CURRENT_TIMESTAMP)
+      ON CONFLICT (key) DO UPDATE
+        SET value      = EXCLUDED.value,
+            updated_at = CURRENT_TIMESTAMP
+    `);
+  } catch (e) {
+    console.error("[resecure-medical-records] failed to persist stats:", e?.message ?? e);
+  }
+}
+var log = (...args) => console.log("[resecure-medical-records]", ...args);
+var isRunning = false;
+async function collectStream(stream) {
+  const chunks = [];
+  await new Promise((resolve6, reject) => {
+    stream.on(
+      "data",
+      (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+    );
+    stream.on("end", resolve6);
+    stream.on("error", reject);
+  });
+  return Buffer.concat(chunks);
+}
+function mimeToExt(mime) {
+  const map = {
+    "application/pdf": "pdf",
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/jpg": "jpg",
+    "image/gif": "gif",
+    "image/webp": "webp"
+  };
+  return map[mime] ?? mime.split("/")[1]?.replace("jpeg", "jpg") ?? "bin";
+}
+async function resecurePublicMedicalRecords() {
+  if (isRunning) {
+    log("previous sweep still in progress \u2014 skipping this tick");
+    return { checked: 0, secured: 0, failed: 0, skipped: 0 };
+  }
+  isRunning = true;
+  let checked = 0;
+  let secured = 0;
+  let failed = 0;
+  let skipped = 0;
+  try {
+    const result = await db.execute(sql5`
+      SELECT id, file_url, file_type FROM medical_records
+      WHERE file_url LIKE 'http://%' OR file_url LIKE 'https://%'
+    `);
+    const rows = result.rows;
+    checked = rows.length;
+    if (rows.length === 0) {
+      log("no public-URL medical records found \u2014 nothing to do");
+    } else if (!isCloudEnabled) {
+      log(
+        `WARNING: ${rows.length} medical record(s) have public URLs but cloud storage is not configured \u2014 cannot re-secure without STORAGE_* env vars. Configure cloud storage and restart to process these rows.`
+      );
+      skipped = rows.length;
+    } else {
+      log(
+        `found ${rows.length} medical record(s) with public URL(s) \u2014 re-securing`
+      );
+      for (const row of rows) {
+        try {
+          const { stream, contentType } = await streamPrivateObject(row.file_url);
+          const fileBuffer = await collectStream(stream);
+          const ct = contentType ?? row.file_type ?? "application/octet-stream";
+          const ext = mimeToExt(ct);
+          const diskName = `mr_resecured_${row.id}_${Date.now()}.${ext}`;
+          const newUrl = await uploadPrivateFile(diskName, fileBuffer, ct);
+          await db.execute(
+            sql5`UPDATE medical_records SET file_url = ${newUrl} WHERE id = ${row.id}`
+          );
+          log(
+            `secured medical_record id=${row.id}: ${row.file_url} \u2192 ${newUrl}`
+          );
+          secured++;
+          const storageKey = urlToStorageKey(row.file_url);
+          if (storageKey) {
+            await deleteObject(storageKey);
+            log(`deleted old public object key=${storageKey}`);
+          } else {
+            log(
+              `could not derive storage key for ${row.file_url} \u2014 skipping bucket deletion`
+            );
+          }
+        } catch (rowErr) {
+          failed++;
+          log(
+            `failed to re-secure medical_record id=${row.id}:`,
+            rowErr instanceof Error ? rowErr.message : rowErr
+          );
+        }
+      }
+      log(`sweep complete \u2014 secured=${secured} failed=${failed} skipped=${skipped}`);
+    }
+    await persistResecureStats({
+      ranAt: (/* @__PURE__ */ new Date()).toISOString(),
+      checked,
+      secured,
+      failed,
+      skipped
+    });
+  } catch (e) {
+    log("sweep error:", e instanceof Error ? e.message : e);
+  } finally {
+    isRunning = false;
+  }
+  return { checked, secured, failed, skipped };
+}
+var INTERVAL_MS = 60 * 60 * 1e3;
+function startMedicalRecordResecureJob() {
+  log("starting (immediate sweep + hourly schedule)");
+  void resecurePublicMedicalRecords();
+  const timer = setInterval(
+    () => void resecurePublicMedicalRecords(),
+    INTERVAL_MS
+  );
+  timer.unref();
+}
+
+// server/lib/migrationRunner.ts
+import * as fs3 from "fs";
+import * as path3 from "path";
+import { S3Client as S3Client3, PutObjectCommand as PutObjectCommand3 } from "@aws-sdk/client-s3";
+import { sql as sql6 } from "drizzle-orm";
+function isCloudConfigured() {
+  return !!(process.env.STORAGE_ENDPOINT && process.env.STORAGE_BUCKET && process.env.STORAGE_KEY && process.env.STORAGE_SECRET);
+}
+function publicUrlForKey(key) {
+  const PUBLIC_URL3 = process.env.STORAGE_PUBLIC_URL?.replace(/\/$/, "");
+  const ENDPOINT4 = process.env.STORAGE_ENDPOINT;
+  const BUCKET4 = process.env.STORAGE_BUCKET;
+  if (PUBLIC_URL3) return `${PUBLIC_URL3}/${key}`;
+  if (ENDPOINT4 && BUCKET4) return `${ENDPOINT4}/${BUCKET4}/${key}`;
+  return `<STORAGE_PUBLIC_URL>/${key}`;
+}
+function guessMime(filename) {
+  const ext = path3.extname(filename).toLowerCase();
+  const map = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".pdf": "application/pdf"
+  };
+  return map[ext] ?? "application/octet-stream";
+}
+function fileExistsOnDisk(localUrl) {
+  const rel = localUrl.replace(/^\//, "");
+  const diskPath = path3.resolve(process.cwd(), rel);
+  return fs3.existsSync(diskPath);
+}
+async function previewMigration() {
+  const tables = [];
+  {
+    const result = await db.execute(sql6`
+      SELECT id, file_url FROM patient_documents
+      WHERE file_url IS NOT NULL
+        AND file_url NOT LIKE 's3:%'
+        AND file_url NOT LIKE 'http%'
+    `);
+    const rows = result.rows;
+    const missing = rows.filter((r) => !fileExistsOnDisk(r.file_url)).length;
+    tables.push({ label: "patient_documents.file_url", toMigrate: rows.length, missingOnDisk: missing });
+  }
+  {
+    const result = await db.execute(sql6`
+      SELECT id, profile_photo AS file_url FROM expert_private_patients
+      WHERE profile_photo IS NOT NULL
+        AND profile_photo NOT LIKE 'http%'
+    `);
+    const rows = result.rows;
+    const missing = rows.filter((r) => !fileExistsOnDisk(r.file_url)).length;
+    tables.push({ label: "expert_private_patients.profile_photo", toMigrate: rows.length, missingOnDisk: missing });
+  }
+  {
+    const result = await db.execute(sql6`
+      SELECT id, stamp_url AS file_url FROM doctors
+      WHERE stamp_url IS NOT NULL
+        AND stamp_url NOT LIKE 'http%'
+    `);
+    const rows = result.rows;
+    const missing = rows.filter((r) => !fileExistsOnDisk(r.file_url)).length;
+    tables.push({ label: "doctors.stamp_url", toMigrate: rows.length, missingOnDisk: missing });
+  }
+  {
+    const result = await db.execute(sql6`
+      SELECT id, patient_file_url AS file_url FROM homework_assignments
+      WHERE patient_file_url IS NOT NULL
+        AND patient_file_url NOT LIKE 'http%'
+    `);
+    const rows = result.rows;
+    const missing = rows.filter((r) => !fileExistsOnDisk(r.file_url)).length;
+    tables.push({ label: "homework_assignments.patient_file_url", toMigrate: rows.length, missingOnDisk: missing });
+  }
+  {
+    const result = await db.execute(sql6`
+      SELECT id, file_url FROM homework_submissions
+      WHERE file_url IS NOT NULL
+        AND file_url NOT LIKE 'http%'
+    `);
+    const rows = result.rows;
+    const missing = rows.filter((r) => !fileExistsOnDisk(r.file_url)).length;
+    tables.push({ label: "homework_submissions.file_url", toMigrate: rows.length, missingOnDisk: missing });
+  }
+  const totalToMigrate = tables.reduce((s, t) => s + t.toMigrate, 0);
+  const totalMissingOnDisk = tables.reduce((s, t) => s + t.missingOnDisk, 0);
+  return {
+    tables,
+    totalToMigrate,
+    totalMissingOnDisk,
+    cloudConfigured: isCloudConfigured()
+  };
+}
+async function runMigration(onProgress) {
+  if (!isCloudConfigured()) {
+    throw new Error(
+      "Cloud storage is not configured. Set STORAGE_ENDPOINT, STORAGE_BUCKET, STORAGE_KEY, and STORAGE_SECRET."
+    );
+  }
+  const ENDPOINT4 = process.env.STORAGE_ENDPOINT;
+  const BUCKET4 = process.env.STORAGE_BUCKET;
+  const ACCESS_KEY4 = process.env.STORAGE_KEY;
+  const SECRET_KEY4 = process.env.STORAGE_SECRET;
+  const REGION4 = process.env.STORAGE_REGION ?? "auto";
+  const s32 = new S3Client3({
+    endpoint: ENDPOINT4,
+    region: REGION4,
+    credentials: { accessKeyId: ACCESS_KEY4, secretAccessKey: SECRET_KEY4 },
+    forcePathStyle: true
+  });
+  let totalMigrated = 0;
+  let totalSkipped = 0;
+  let totalFailed = 0;
+  async function migrateFile(localUrl, isPrivate) {
+    const rel = localUrl.replace(/^\//, "");
+    const diskPath = path3.resolve(process.cwd(), rel);
+    if (!fs3.existsSync(diskPath)) {
+      return null;
+    }
+    const filename = path3.basename(diskPath);
+    const relFromUploads = rel.startsWith("uploads/") ? rel.slice("uploads/".length) : filename;
+    const key = isPrivate ? `private-docs/${filename}` : `uploads/${relFromUploads}`;
+    const buffer = fs3.readFileSync(diskPath);
+    const mime = guessMime(filename);
+    await s32.send(
+      new PutObjectCommand3({ Bucket: BUCKET4, Key: key, Body: buffer, ContentType: mime })
+    );
+    return isPrivate ? `s3:${key}` : publicUrlForKey(key);
+  }
+  onProgress({ type: "progress", message: "Scanning patient_documents\u2026" });
+  {
+    const result = await db.execute(sql6`
+      SELECT id, file_url FROM patient_documents
+      WHERE file_url IS NOT NULL AND file_url NOT LIKE 's3:%' AND file_url NOT LIKE 'http%'
+    `);
+    const rows = result.rows;
+    onProgress({ type: "progress", message: `patient_documents: ${rows.length} row(s) to migrate` });
+    for (const row of rows) {
+      try {
+        const newUrl = await migrateFile(row.file_url, true);
+        if (!newUrl) {
+          onProgress({ type: "progress", message: `  \u26A0 doc ${row.id}: file not found on disk \u2014 skipped` });
+          totalSkipped++;
+          continue;
+        }
+        await db.execute(sql6`UPDATE patient_documents SET file_url = ${newUrl} WHERE id = ${row.id}`);
+        onProgress({ type: "progress", message: `  \u2713 doc ${row.id}: migrated` });
+        totalMigrated++;
+      } catch (err) {
+        onProgress({ type: "progress", message: `  \u2717 doc ${row.id}: ${err.message ?? String(err)}` });
+        totalFailed++;
+      }
+    }
+  }
+  onProgress({ type: "progress", message: "Scanning expert_private_patients\u2026" });
+  {
+    const result = await db.execute(sql6`
+      SELECT id, profile_photo AS file_url FROM expert_private_patients
+      WHERE profile_photo IS NOT NULL AND profile_photo NOT LIKE 'http%'
+    `);
+    const rows = result.rows;
+    onProgress({ type: "progress", message: `expert_private_patients: ${rows.length} row(s) to migrate` });
+    for (const row of rows) {
+      try {
+        const newUrl = await migrateFile(row.file_url, false);
+        if (!newUrl) {
+          onProgress({ type: "progress", message: `  \u26A0 patient ${row.id}: file not found on disk \u2014 skipped` });
+          totalSkipped++;
+          continue;
+        }
+        await db.execute(sql6`UPDATE expert_private_patients SET profile_photo = ${newUrl} WHERE id = ${row.id}`);
+        onProgress({ type: "progress", message: `  \u2713 patient ${row.id}: migrated` });
+        totalMigrated++;
+      } catch (err) {
+        onProgress({ type: "progress", message: `  \u2717 patient ${row.id}: ${err.message ?? String(err)}` });
+        totalFailed++;
+      }
+    }
+  }
+  onProgress({ type: "progress", message: "Scanning doctors (stamp_url)\u2026" });
+  {
+    const result = await db.execute(sql6`
+      SELECT id, stamp_url AS file_url FROM doctors
+      WHERE stamp_url IS NOT NULL AND stamp_url NOT LIKE 'http%'
+    `);
+    const rows = result.rows;
+    onProgress({ type: "progress", message: `doctors.stamp_url: ${rows.length} row(s) to migrate` });
+    for (const row of rows) {
+      try {
+        const newUrl = await migrateFile(row.file_url, false);
+        if (!newUrl) {
+          onProgress({ type: "progress", message: `  \u26A0 doctor ${row.id}: file not found on disk \u2014 skipped` });
+          totalSkipped++;
+          continue;
+        }
+        await db.execute(sql6`UPDATE doctors SET stamp_url = ${newUrl} WHERE id = ${row.id}`);
+        onProgress({ type: "progress", message: `  \u2713 doctor ${row.id}: migrated` });
+        totalMigrated++;
+      } catch (err) {
+        onProgress({ type: "progress", message: `  \u2717 doctor ${row.id}: ${err.message ?? String(err)}` });
+        totalFailed++;
+      }
+    }
+  }
+  onProgress({ type: "progress", message: "Scanning homework_assignments\u2026" });
+  {
+    const result = await db.execute(sql6`
+      SELECT id, patient_file_url AS file_url FROM homework_assignments
+      WHERE patient_file_url IS NOT NULL AND patient_file_url NOT LIKE 'http%'
+    `);
+    const rows = result.rows;
+    onProgress({ type: "progress", message: `homework_assignments: ${rows.length} row(s) to migrate` });
+    for (const row of rows) {
+      try {
+        const newUrl = await migrateFile(row.file_url, false);
+        if (!newUrl) {
+          onProgress({ type: "progress", message: `  \u26A0 assignment ${row.id}: file not found on disk \u2014 skipped` });
+          totalSkipped++;
+          continue;
+        }
+        await db.execute(sql6`UPDATE homework_assignments SET patient_file_url = ${newUrl} WHERE id = ${row.id}`);
+        onProgress({ type: "progress", message: `  \u2713 assignment ${row.id}: migrated` });
+        totalMigrated++;
+      } catch (err) {
+        onProgress({ type: "progress", message: `  \u2717 assignment ${row.id}: ${err.message ?? String(err)}` });
+        totalFailed++;
+      }
+    }
+  }
+  onProgress({ type: "progress", message: "Scanning homework_submissions\u2026" });
+  {
+    const result = await db.execute(sql6`
+      SELECT id, file_url FROM homework_submissions
+      WHERE file_url IS NOT NULL AND file_url NOT LIKE 'http%'
+    `);
+    const rows = result.rows;
+    onProgress({ type: "progress", message: `homework_submissions: ${rows.length} row(s) to migrate` });
+    for (const row of rows) {
+      try {
+        const newUrl = await migrateFile(row.file_url, false);
+        if (!newUrl) {
+          onProgress({ type: "progress", message: `  \u26A0 submission ${row.id}: file not found on disk \u2014 skipped` });
+          totalSkipped++;
+          continue;
+        }
+        await db.execute(sql6`UPDATE homework_submissions SET file_url = ${newUrl} WHERE id = ${row.id}`);
+        onProgress({ type: "progress", message: `  \u2713 submission ${row.id}: migrated` });
+        totalMigrated++;
+      } catch (err) {
+        onProgress({ type: "progress", message: `  \u2717 submission ${row.id}: ${err.message ?? String(err)}` });
+        totalFailed++;
+      }
+    }
+  }
+  let remaining = 0;
+  const remainChecks = [
+    db.execute(sql6`SELECT COUNT(*) AS cnt FROM patient_documents WHERE file_url NOT LIKE 'http%' AND file_url NOT LIKE 's3:%'`),
+    db.execute(sql6`SELECT COUNT(*) AS cnt FROM expert_private_patients WHERE profile_photo IS NOT NULL AND profile_photo NOT LIKE 'http%'`),
+    db.execute(sql6`SELECT COUNT(*) AS cnt FROM doctors WHERE stamp_url IS NOT NULL AND stamp_url NOT LIKE 'http%'`),
+    db.execute(sql6`SELECT COUNT(*) AS cnt FROM homework_assignments WHERE patient_file_url IS NOT NULL AND patient_file_url NOT LIKE 'http%'`),
+    db.execute(sql6`SELECT COUNT(*) AS cnt FROM homework_submissions WHERE file_url IS NOT NULL AND file_url NOT LIKE 'http%'`)
+  ];
+  for (const q of remainChecks) {
+    const r = await q;
+    remaining += Number(r.rows[0].cnt ?? 0);
+  }
+  onProgress({
+    type: "summary",
+    migrated: totalMigrated,
+    skipped: totalSkipped,
+    failed: totalFailed,
+    remaining
+  });
+  return { migrated: totalMigrated, skipped: totalSkipped, failed: totalFailed, remaining };
 }
 
 // server/lib/googleMeet.ts
@@ -4831,37 +5359,33 @@ async function createMeetLink(summary, startIso, endIso) {
   console.log("[googleMeet] Meet link created successfully");
   return link;
 }
-function jitsiFallbackLink() {
-  const suffix = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  const room = `Imperfectly${suffix}`;
-  console.log("[meet] Using Jitsi fallback room:", room);
-  return `https://meet.jit.si/${room}`;
-}
 async function tryCreateMeetLink(appointmentDate, appointmentTime) {
-  if (hasGoogleCredentials()) {
-    try {
-      const [year, month, day] = appointmentDate.split("-").map(Number);
-      const match = appointmentTime.match(/^(\d+):(\d+)\s*(AM|PM)$/i);
-      let hours = 0, minutes = 0;
-      if (match) {
-        hours = parseInt(match[1], 10);
-        minutes = parseInt(match[2], 10);
-        const ampm = match[3].toUpperCase();
-        if (ampm === "PM" && hours !== 12) hours += 12;
-        if (ampm === "AM" && hours === 12) hours = 0;
-      }
-      const start = new Date(year, month - 1, day, hours, minutes, 0);
-      const end = new Date(start.getTime() + 60 * 60 * 1e3);
-      return await createMeetLink(
-        "Imperfectly Consultation",
-        start.toISOString(),
-        end.toISOString()
-      );
-    } catch (err) {
-      console.error("[googleMeet] Failed to create Google Meet link:", err?.message ?? err);
-    }
+  if (!hasGoogleCredentials()) {
+    console.log("[googleMeet] No credentials configured \u2014 meeting link skipped");
+    return null;
   }
-  return jitsiFallbackLink();
+  try {
+    const [year, month, day] = appointmentDate.split("-").map(Number);
+    const match = appointmentTime.match(/^(\d+):(\d+)\s*(AM|PM)$/i);
+    let hours = 0, minutes = 0;
+    if (match) {
+      hours = parseInt(match[1], 10);
+      minutes = parseInt(match[2], 10);
+      const ampm = match[3].toUpperCase();
+      if (ampm === "PM" && hours !== 12) hours += 12;
+      if (ampm === "AM" && hours === 12) hours = 0;
+    }
+    const start = new Date(year, month - 1, day, hours, minutes, 0);
+    const end = new Date(start.getTime() + 60 * 60 * 1e3);
+    return await createMeetLink(
+      "Imperfectly Consultation",
+      start.toISOString(),
+      end.toISOString()
+    );
+  } catch (err) {
+    console.error("[googleMeet] Failed to create Google Meet link:", err?.message ?? err);
+    return null;
+  }
 }
 
 // server/email/mailer.ts
@@ -6935,14 +7459,16 @@ async function sendStartingSoonReminderForAppointment(appointmentId, expected) {
 // server/dm/service.ts
 async function createDmMessageAndNotify(data) {
   const msg = await storage.createDmMessage(data);
-  sendDmPushNotification({
-    conversationId: data.conversationId,
-    senderRole: data.senderRole,
-    senderId: data.senderId,
-    content: data.content,
-    fileUrl: data.fileUrl
-  }).catch(() => {
-  });
+  if (!data.skipPush) {
+    sendDmPushNotification({
+      conversationId: data.conversationId,
+      senderRole: data.senderRole,
+      senderId: data.senderId,
+      content: data.content,
+      fileUrl: data.fileUrl
+    }).catch(() => {
+    });
+  }
   return msg;
 }
 
@@ -7116,12 +7642,17 @@ function validateExpiryDate(raw) {
   if (!raw) return { value: null };
   const s = String(raw).trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) {
-    return { error: "expiryDate must be in YYYY-MM-DD format" };
+    return { error: "expiryDate must be in YYYY-MM-DD format (e.g. 2026-12-31)" };
   }
   const [y, m, d] = s.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   if (isNaN(dt.getTime()) || dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== m || dt.getUTCDate() !== d) {
     return { error: "expiryDate is not a valid calendar date" };
+  }
+  const todayUtc = /* @__PURE__ */ new Date();
+  todayUtc.setUTCHours(0, 0, 0, 0);
+  if (dt < todayUtc) {
+    return { error: "expiryDate must be today or a future date" };
   }
   return { value: s };
 }
@@ -8035,6 +8566,13 @@ async function registerRoutes(app2) {
           }
           throw insertErr;
         }
+        if (/online|video|audio|chat|phone/i.test(String(mode))) {
+          tryCreateMeetLink(String(date), String(time)).then((link) => {
+            if (link) storage.updateAppointment(appt.id, { meetingLink: link }).catch(() => {
+            });
+          }).catch(() => {
+          });
+        }
         return res.json({ ok: true, appAppointmentId: appt.id });
       } else if (event === "updated" || event === "cancelled") {
         const existing = await storage.getAppointmentByPortalId(String(portalAppointmentId));
@@ -8099,14 +8637,17 @@ async function registerRoutes(app2) {
       if (!email || typeof email !== "string" || !email.trim()) return res.status(400).json({ error: "Email ID is required" });
       if (!age) return res.status(400).json({ error: "Age is required" });
       if (!gender || typeof gender !== "string" || !gender.trim()) return res.status(400).json({ error: "Gender is required" });
-      const PATIENT_COST_PAISE = 1e4;
       const doc = await storage.getDoctorById(doctorId);
       if (!doc || !doc.userId) return res.status(404).json({ error: "Expert not linked to a user account" });
+      const isPsychiatristOrPhysician = doc.expertType === "Psychiatrist" || doc.expertType === "Physician";
+      const PATIENT_COST_PAISE = isPsychiatristOrPhysician ? 5e3 : 1e4;
+      const patientCostRupees = PATIENT_COST_PAISE / 100;
       const wallet = await storage.getOrCreateWallet(doc.userId);
       if (wallet.balance < PATIENT_COST_PAISE) {
         return res.status(402).json({
-          error: `Insufficient wallet balance. Adding a patient costs \u20B9100. Your current balance is \u20B9${Math.floor(wallet.balance / 100)}.`,
-          balance: wallet.balance
+          error: `Insufficient wallet balance. Adding a patient costs \u20B9${patientCostRupees}. Your current balance is \u20B9${Math.floor(wallet.balance / 100)}.`,
+          balance: wallet.balance,
+          cost: PATIENT_COST_PAISE
         });
       }
       const patient = await storage.createExpertPrivatePatient(doctorId, {
@@ -8484,11 +9025,11 @@ async function registerRoutes(app2) {
       if (!rx) return res.status(404).json({ error: "Prescription not found" });
       const { buildPrescriptionPdf: buildPrescriptionPdf2 } = await Promise.resolve().then(() => (init_prescriptionPdf(), prescriptionPdf_exports));
       const chunks = [];
-      await new Promise((resolve5, reject) => {
+      await new Promise((resolve6, reject) => {
         const { PassThrough } = __require("stream");
         const stream = new PassThrough();
         stream.on("data", (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
-        stream.on("end", resolve5);
+        stream.on("end", resolve6);
         stream.on("error", reject);
         buildPrescriptionPdf2(rx, stream);
       });
@@ -8627,9 +9168,9 @@ async function registerRoutes(app2) {
             const { deleteObject: deleteObject2 } = await Promise.resolve().then(() => (init_objectStorage(), objectStorage_exports));
             await deleteObject2(doc.fileUrl.slice(3));
           } else {
-            const privateRoot = path5.join(process.cwd(), "private-docs") + path5.sep;
-            const diskPath = path5.resolve(process.cwd(), doc.fileUrl.replace(/^\//, ""));
-            if (diskPath.startsWith(privateRoot) && fs3.existsSync(diskPath)) fs3.unlinkSync(diskPath);
+            const privateRoot = path6.join(process.cwd(), "private-docs") + path6.sep;
+            const diskPath = path6.resolve(process.cwd(), doc.fileUrl.replace(/^\//, ""));
+            if (diskPath.startsWith(privateRoot) && fs4.existsSync(diskPath)) fs4.unlinkSync(diskPath);
           }
         } catch {
         }
@@ -10136,6 +10677,19 @@ async function registerRoutes(app2) {
       `);
     }
   });
+  app2.post("/api/admin/appointments/:id/regenerate-meet-link", adminAuth, async (req, res) => {
+    const apptId = parseInt(req.params.id, 10);
+    if (isNaN(apptId)) return res.status(400).json({ error: "Invalid id" });
+    const appt = await storage.getAppointmentById(apptId);
+    if (!appt) return res.status(404).json({ error: "Appointment not found" });
+    try {
+      const link = await tryCreateMeetLink(appt.appointmentDate, appt.appointmentTime);
+      await storage.updateAppointment(apptId, { meetingLink: link ?? void 0 });
+      return res.json({ meetingLink: link });
+    } catch (err) {
+      return res.status(500).json({ error: err?.message ?? "Failed to generate meet link" });
+    }
+  });
   app2.get("/api/settings", (_req, res) => {
     res.json(appSettings);
   });
@@ -10273,12 +10827,14 @@ async function registerRoutes(app2) {
     try {
       const force = String(req.query.refresh || "") === "1";
       const now = Date.now();
+      const smtpConfigured = !!(process.env.SMTP_HOST && process.env.SMTP_PORT && process.env.SMTP_USER && process.env.SMTP_PASS);
+      const isProduction = process.env.NODE_ENV === "production";
       if (!force && dnsHealthCache && now - dnsHealthCache.at < DNS_HEALTH_TTL_MS) {
-        return res.json({ ...dnsHealthCache.data, cached: true });
+        return res.json({ ...dnsHealthCache.data, smtpConfigured, isProduction, cached: true });
       }
       const data = await buildDnsHealth();
       dnsHealthCache = { at: now, data };
-      res.json({ ...data, cached: false });
+      res.json({ ...data, smtpConfigured, isProduction, cached: false });
     } catch (error) {
       res.status(500).json({ error: error.message });
     }
@@ -10316,42 +10872,42 @@ async function registerRoutes(app2) {
   app2.post("/api/admin/storage/purge-orphans", adminAuth, async (req, res) => {
     try {
       const dryRun = req.body?.dryRun !== false;
-      const dbResult = await db.execute(drizzleSql`
-        SELECT profile_image    AS url FROM users                   WHERE profile_image    IS NOT NULL
-        UNION ALL
-        SELECT photo_url        AS url FROM doctors                  WHERE photo_url        IS NOT NULL
-        UNION ALL
-        SELECT stamp_url        AS url FROM doctors                  WHERE stamp_url        IS NOT NULL
-        UNION ALL
-        SELECT profile_photo    AS url FROM expert_private_patients  WHERE profile_photo    IS NOT NULL
-        UNION ALL
-        SELECT file_url         AS url FROM medical_records          WHERE file_url         IS NOT NULL
-        UNION ALL
-        SELECT file_url         AS url FROM patient_documents        WHERE file_url         IS NOT NULL
-        UNION ALL
-        SELECT file_url         AS url FROM worksheets               WHERE file_url         IS NOT NULL
-        UNION ALL
-        SELECT content_url      AS url FROM portal_tools             WHERE content_url      IS NOT NULL
-        UNION ALL
-        SELECT cover_url        AS url FROM music_tracks             WHERE cover_url        IS NOT NULL
-        UNION ALL
-        SELECT audio_url        AS url FROM music_tracks             WHERE audio_url        IS NOT NULL
-        UNION ALL
-        SELECT patient_file_url AS url FROM homework_assignments     WHERE patient_file_url IS NOT NULL
-        UNION ALL
-        SELECT file_url         AS url FROM homework_submissions     WHERE file_url         IS NOT NULL
-        UNION ALL
-        SELECT file_url         AS url FROM dm_messages              WHERE file_url         IS NOT NULL
-      `);
-      const referencedKeys = /* @__PURE__ */ new Set();
-      for (const row of dbResult.rows) {
-        const key = urlToStorageKey(row.url);
-        if (key) referencedKeys.add(key);
-      }
-      const allObjects = await listAllStorageObjects();
-      const orphans = allObjects.filter((obj) => !referencedKeys.has(obj.key));
-      const totalBytes = orphans.reduce((sum, o) => sum + o.size, 0);
       if (dryRun) {
+        const dbResult = await db.execute(drizzleSql`
+          SELECT profile_image    AS url FROM users                   WHERE profile_image    IS NOT NULL
+          UNION ALL
+          SELECT photo_url        AS url FROM doctors                  WHERE photo_url        IS NOT NULL
+          UNION ALL
+          SELECT stamp_url        AS url FROM doctors                  WHERE stamp_url        IS NOT NULL
+          UNION ALL
+          SELECT profile_photo    AS url FROM expert_private_patients  WHERE profile_photo    IS NOT NULL
+          UNION ALL
+          SELECT file_url         AS url FROM medical_records          WHERE file_url         IS NOT NULL
+          UNION ALL
+          SELECT file_url         AS url FROM patient_documents        WHERE file_url         IS NOT NULL
+          UNION ALL
+          SELECT file_url         AS url FROM worksheets               WHERE file_url         IS NOT NULL
+          UNION ALL
+          SELECT content_url      AS url FROM portal_tools             WHERE content_url      IS NOT NULL
+          UNION ALL
+          SELECT cover_url        AS url FROM music_tracks             WHERE cover_url        IS NOT NULL
+          UNION ALL
+          SELECT audio_url        AS url FROM music_tracks             WHERE audio_url        IS NOT NULL
+          UNION ALL
+          SELECT patient_file_url AS url FROM homework_assignments     WHERE patient_file_url IS NOT NULL
+          UNION ALL
+          SELECT file_url         AS url FROM homework_submissions     WHERE file_url         IS NOT NULL
+          UNION ALL
+          SELECT file_url         AS url FROM dm_messages              WHERE file_url         IS NOT NULL
+        `);
+        const referencedKeys = /* @__PURE__ */ new Set();
+        for (const row of dbResult.rows) {
+          const key = urlToStorageKey(row.url);
+          if (key) referencedKeys.add(key);
+        }
+        const allObjects = await listAllStorageObjects();
+        const orphans = allObjects.filter((obj) => !referencedKeys.has(obj.key));
+        const totalBytes = orphans.reduce((sum, o) => sum + o.size, 0);
         return res.json({
           dryRun: true,
           orphanCount: orphans.length,
@@ -10359,27 +10915,63 @@ async function registerRoutes(app2) {
           orphans: orphans.map((o) => ({ key: o.key, size: o.size }))
         });
       }
-      let deletedCount = 0;
-      let deletedBytes = 0;
-      const errors = [];
-      for (const obj of orphans) {
-        const result = await deleteObjectChecked(obj.key);
-        if (result.ok) {
-          deletedCount++;
-          deletedBytes += obj.size;
-        } else {
-          errors.push(`${obj.key}: ${result.error}`);
-        }
-      }
+      const result = await runOrphanPurge();
       res.json({
         dryRun: false,
-        deletedCount,
-        deletedBytes,
-        errors
+        deletedCount: result.deletedCount,
+        deletedBytes: result.deletedBytes,
+        errors: result.errors
       });
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       res.status(500).json({ error: msg });
+    }
+  });
+  app2.get("/api/admin/storage/last-cleanup", adminAuth, async (_req, res) => {
+    try {
+      const ranAt = await getLastOrphanCleanupTimestamp();
+      res.json({ ranAt });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ error: msg });
+    }
+  });
+  app2.get("/api/admin/storage/resecure-stats", adminAuth, async (_req, res) => {
+    try {
+      const stats = await getResecureStats();
+      res.json(stats ?? null);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ error: msg });
+    }
+  });
+  app2.post("/api/admin/storage/migrate-preview", adminAuth, async (_req, res) => {
+    try {
+      const result = await previewMigration();
+      res.json(result);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ error: msg });
+    }
+  });
+  app2.post("/api/admin/storage/migrate-run", adminAuth, async (_req, res) => {
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders();
+    const send = (data) => {
+      res.write(`data: ${JSON.stringify(data)}
+
+`);
+    };
+    try {
+      await runMigration((progress) => send(progress));
+      send({ type: "done" });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      send({ type: "error", message: msg });
+    } finally {
+      res.end();
     }
   });
   app2.get("/api/admin/backups", adminAuth, async (_req, res) => {
@@ -10514,6 +11106,10 @@ async function registerRoutes(app2) {
       const hwSubs = await db.select({ fileUrl: homeworkSubmissions.fileUrl }).from(homeworkSubmissions).where(eq3(homeworkSubmissions.userId, targetId));
       for (const sub of hwSubs) {
         if (sub.fileUrl) fileUrlsToDelete.push(sub.fileUrl);
+      }
+      const hwAssignments = await db.select({ patientFileUrl: homeworkAssignments.patientFileUrl }).from(homeworkAssignments).where(eq3(homeworkAssignments.linkedUserId, targetId));
+      for (const assignment of hwAssignments) {
+        if (assignment.patientFileUrl) fileUrlsToDelete.push(assignment.patientFileUrl);
       }
       for (const fileUrl of fileUrlsToDelete) {
         const key = urlToStorageKey(fileUrl);
@@ -10896,6 +11492,16 @@ async function registerRoutes(app2) {
       if (isNaN(id)) return res.status(400).json({ error: "Invalid doctor ID" });
       const existing = await storage.getDoctorById(id);
       if (!existing) return res.status(404).json({ error: "Doctor not found" });
+      const fileUrlsToClean = [existing.photoUrl, existing.stampUrl].filter(Boolean);
+      for (const fileUrl of fileUrlsToClean) {
+        const key = urlToStorageKey(fileUrl);
+        if (key) {
+          const result = await deleteObjectChecked(key);
+          if (!result.ok) {
+            console.error("[deleteDoctor] Could not delete file:", fileUrl, result.error);
+          }
+        }
+      }
       await db.transaction(async (tx2) => {
         await storage.deleteDoctor(id, tx2);
         await enqueueEvent("doctor.deleted", "doctor", String(id), {
@@ -11887,6 +12493,13 @@ async function registerRoutes(app2) {
         }, tx2);
         return a;
       });
+      if (/online|video|audio|chat|phone/i.test(String(mode))) {
+        tryCreateMeetLink(String(appointmentDate), String(appointmentTime)).then((link) => {
+          if (link) storage.updateAppointment(appt.id, { meetingLink: link }).catch(() => {
+          });
+        }).catch(() => {
+        });
+      }
       res.status(201).json(appt);
     } catch (error) {
       res.status(500).json({ error: error.message });
@@ -13007,6 +13620,27 @@ Overall: ${pct}% \u2014 ${overallLabel}`;
       res.status(500).json({ error: error.message });
     }
   });
+  app2.get("/api/worksheets/:id/view", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+      const ws = await storage.getWorksheetById(id);
+      if (!ws) return res.status(404).json({ error: "Worksheet not found" });
+      const fileUrl = ws.fileUrl;
+      if (fileUrl.startsWith("http://") || fileUrl.startsWith("https://")) {
+        return res.redirect(302, fileUrl);
+      }
+      const localPath = fileUrl.startsWith("/") ? fileUrl : `/${fileUrl}`;
+      const abs = __require("path").resolve(process.cwd(), localPath.replace(/^\//, ""));
+      const { createReadStream: createReadStream2, existsSync: existsSync9 } = __require("fs");
+      if (!existsSync9(abs)) return res.status(404).json({ error: "File not found" });
+      res.set("Content-Type", ws.fileType || "application/octet-stream");
+      res.set("Content-Disposition", `inline; filename="${ws.fileName}"`);
+      createReadStream2(abs).pipe(res);
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  });
   app2.get("/api/worksheets/:id/download", async (req, res) => {
     try {
       const id = parseInt(req.params.id, 10);
@@ -13070,8 +13704,8 @@ Overall: ${pct}% \u2014 ${overallLabel}`;
             if (match) await deleteObject(match[0]);
           } else {
             const resolved = await resolveDownloadUrl(ws.fileUrl);
-            if (resolved.kind === "local" && fs3.existsSync(resolved.diskPath)) {
-              fs3.unlinkSync(resolved.diskPath);
+            if (resolved.kind === "local" && fs4.existsSync(resolved.diskPath)) {
+              fs4.unlinkSync(resolved.diskPath);
             }
           }
         } catch {
@@ -13473,8 +14107,8 @@ Overall: ${pct}% \u2014 ${overallLabel}`;
           await deleteObject(rec.fileUrl.slice(3));
         } else {
           const resolved = await resolveDownloadUrl(rec.fileUrl);
-          if (resolved.kind === "local" && fs3.existsSync(resolved.diskPath)) {
-            fs3.unlinkSync(resolved.diskPath);
+          if (resolved.kind === "local" && fs4.existsSync(resolved.diskPath)) {
+            fs4.unlinkSync(resolved.diskPath);
           }
         }
       } catch {
@@ -13747,8 +14381,8 @@ Overall: ${pct}% \u2014 ${overallLabel}`;
             if (match) await deleteObject(match[0]);
           } else {
             const resolved = await resolveDownloadUrl(fileUrl);
-            if (resolved.kind === "local" && fs3.existsSync(resolved.diskPath)) {
-              fs3.unlinkSync(resolved.diskPath);
+            if (resolved.kind === "local" && fs4.existsSync(resolved.diskPath)) {
+              fs4.unlinkSync(resolved.diskPath);
             }
           }
         } catch {
@@ -14108,17 +14742,17 @@ Overall: ${pct}% \u2014 ${overallLabel}`;
       res.status(500).json({ error: e.message });
     }
   });
-  const adminTemplatePath = path5.resolve(process.cwd(), "server", "templates", "admin.html");
-  if (fs3.existsSync(adminTemplatePath)) {
+  const adminTemplatePath = path6.resolve(process.cwd(), "server", "templates", "admin.html");
+  if (fs4.existsSync(adminTemplatePath)) {
     app2.get("/admin", (_req, res) => {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
       res.setHeader("Pragma", "no-cache");
       res.setHeader("Expires", "0");
-      res.send(fs3.readFileSync(adminTemplatePath, "utf-8"));
+      res.send(fs4.readFileSync(adminTemplatePath, "utf-8"));
     });
   }
-  const { dmEmitToRoom: dmEmitToRoom2 } = await Promise.resolve().then(() => (init_dm_emitter(), dm_emitter_exports));
+  const { dmEmitToRoom: dmEmitToRoom2, isDmRecipientActiveInRoom: isDmRecipientActiveInRoom2 } = await Promise.resolve().then(() => (init_dm_emitter(), dm_emitter_exports));
   function eitherAuth(req, res, next) {
     const authHeader = req.headers["authorization"] || "";
     const token = authHeader.replace(/^Bearer\s+/i, "");
@@ -14279,6 +14913,9 @@ Overall: ${pct}% \u2014 ${overallLabel}`;
       const { content, fileUrl, fileName, fileMimeType } = req.body || {};
       if (!content?.trim() && !fileUrl) return res.status(400).json({ error: "content or fileUrl required" });
       const senderId = role === "patient" ? req.userId : String(req.doctorId);
+      const recipientRole = role === "patient" ? "expert" : "patient";
+      const recipientActorId = role === "patient" ? String(conv.doctorId) : conv.patientUserId;
+      const skipPush = isDmRecipientActiveInRoom2(convId, recipientRole, recipientActorId);
       const msg = await createDmMessageAndNotify({
         conversationId: convId,
         senderRole: role,
@@ -14286,12 +14923,17 @@ Overall: ${pct}% \u2014 ${overallLabel}`;
         content: content?.trim() || null,
         fileUrl: fileUrl || null,
         fileName: fileName || null,
-        fileMimeType: fileMimeType || null
+        fileMimeType: fileMimeType || null,
+        skipPush
       });
       dmEmitToRoom2(`conv:${convId}`, "new_message", msg);
       const expertDoctorId = role === "patient" ? conv.doctorId : Number(senderId);
       const unread = await storage.getTotalExpertUnreadCount(expertDoctorId);
       dmEmitToRoom2(`expert:${expertDoctorId}`, "unread_count", { unread });
+      if (role === "expert") {
+        const patientUnread = await storage.getPatientTotalUnreadCount(conv.patientUserId);
+        dmEmitToRoom2(`patient:${conv.patientUserId}`, "unread_count", { unread: patientUnread });
+      }
       res.status(201).json(msg);
     } catch (e) {
       res.status(500).json({ error: e.message });
@@ -14356,7 +14998,7 @@ Overall: ${pct}% \u2014 ${overallLabel}`;
   app2.post("/api/dm/attachment", eitherAuth, dmUpload.single("file"), async (req, res) => {
     try {
       if (!req.file) return res.status(400).json({ error: "No file" });
-      const ext = path5.extname(req.file.originalname).toLowerCase();
+      const ext = path6.extname(req.file.originalname).toLowerCase();
       if (!DM_ALLOWED_MIMES.has(req.file.mimetype) || !DM_ALLOWED_EXTENSIONS.has(ext)) {
         return res.status(415).json({
           error: "File type not allowed. Accepted: images, PDF, Word, Excel, PowerPoint, plain text."
@@ -14870,6 +15512,53 @@ async function runSyncStuckAlertTick() {
     console.error("[sync-alert] tick error:", err?.message || err);
   }
 }
+function fmtBytes(bytes) {
+  if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(2) + " GB";
+  if (bytes >= 1048576) return (bytes / 1048576).toFixed(2) + " MB";
+  if (bytes >= 1024) return (bytes / 1024).toFixed(1) + " KB";
+  return bytes + " B";
+}
+async function runOrphanCleanupTick() {
+  console.log("[orphan-cleanup] weekly scan starting\u2026");
+  try {
+    const result = await runOrphanPurge();
+    await recordAutoCleanupTimestamp(result.ranAt);
+    const summary = result.deletedCount === 0 ? "No orphaned files found \u2014 storage is already clean." : `Deleted ${result.deletedCount} orphaned file${result.deletedCount !== 1 ? "s" : ""} (${fmtBytes(result.deletedBytes)} freed).`;
+    console.log(`[orphan-cleanup] ${summary}`);
+    if (result.errors.length > 0) {
+      console.warn(`[orphan-cleanup] ${result.errors.length} deletion error(s):`, result.errors);
+    }
+    if (ADMIN_BCC && ADMIN_BCC.length > 0) {
+      const errorBlock = result.errors.length > 0 ? `<p style="color:#E53935;font-size:13px;margin:8px 0 0"><strong>${result.errors.length} deletion error(s):</strong><br>${result.errors.map((e) => `\u2022 ${e}`).join("<br>")}</p>` : "";
+      const html = `
+        <div style="font-family:sans-serif;max-width:520px;margin:0 auto">
+          <h2 style="font-size:18px;color:#333;margin:0 0 12px">Weekly orphan storage cleanup</h2>
+          <p style="font-size:14px;color:#555;margin:0 0 8px">${summary}</p>
+          ${result.deletedCount > 0 ? `<p style="font-size:13px;color:#777;margin:0">Ran at: ${result.ranAt}</p>` : ""}
+          ${errorBlock}
+        </div>`;
+      const text2 = `Weekly orphan storage cleanup
+
+${summary}` + (result.deletedCount > 0 ? `
+Ran at: ${result.ranAt}` : "") + (result.errors.length > 0 ? `
+
+Errors:
+${result.errors.map((e) => `  \u2022 ${e}`).join("\n")}` : "");
+      await sendMail({
+        to: FROM_ADDRESS,
+        bcc: ADMIN_BCC,
+        subject: `[Imperfectly] Weekly storage cleanup \u2014 ${summary}`,
+        html,
+        text: text2,
+        suppressAdminBcc: true
+      }).catch((err) => {
+        console.error("[orphan-cleanup] failed to send summary email:", err instanceof Error ? err.message : String(err));
+      });
+    }
+  } catch (err) {
+    console.error("[orphan-cleanup] tick error:", err?.message || err);
+  }
+}
 function startReminderCron() {
   cron.schedule("*/30 * * * *", () => {
     void runReminderTick();
@@ -14907,130 +15596,24 @@ function startReminderCron() {
     void runPrescriptionExpiryReminderTick();
   });
   console.log("[push:prescription-expiry] expiry reminder cron scheduled (daily 08:00 UTC)");
-}
-
-// server/jobs/resecureMedicalRecords.ts
-init_objectStorage();
-import { sql as sql4 } from "drizzle-orm";
-var log = (...args) => console.log("[resecure-medical-records]", ...args);
-var isRunning = false;
-async function collectStream(stream) {
-  const chunks = [];
-  await new Promise((resolve5, reject) => {
-    stream.on(
-      "data",
-      (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
-    );
-    stream.on("end", resolve5);
-    stream.on("error", reject);
-  });
-  return Buffer.concat(chunks);
-}
-function mimeToExt(mime) {
-  const map = {
-    "application/pdf": "pdf",
-    "image/png": "png",
-    "image/jpeg": "jpg",
-    "image/jpg": "jpg",
-    "image/gif": "gif",
-    "image/webp": "webp"
-  };
-  return map[mime] ?? mime.split("/")[1]?.replace("jpeg", "jpg") ?? "bin";
-}
-async function resecurePublicMedicalRecords() {
-  if (isRunning) {
-    log("previous sweep still in progress \u2014 skipping this tick");
-    return { checked: 0, secured: 0, failed: 0, skipped: 0 };
-  }
-  isRunning = true;
-  let checked = 0;
-  let secured = 0;
-  let failed = 0;
-  let skipped = 0;
-  try {
-    const result = await db.execute(sql4`
-      SELECT id, file_url, file_type FROM medical_records
-      WHERE file_url LIKE 'http://%' OR file_url LIKE 'https://%'
-    `);
-    const rows = result.rows;
-    checked = rows.length;
-    if (rows.length === 0) {
-      log("no public-URL medical records found \u2014 nothing to do");
-      return { checked, secured, failed, skipped };
-    }
-    if (!isCloudEnabled) {
-      log(
-        `WARNING: ${rows.length} medical record(s) have public URLs but cloud storage is not configured \u2014 cannot re-secure without STORAGE_* env vars. Configure cloud storage and restart to process these rows.`
-      );
-      skipped = rows.length;
-      return { checked, secured, failed, skipped };
-    }
-    log(
-      `found ${rows.length} medical record(s) with public URL(s) \u2014 re-securing`
-    );
-    for (const row of rows) {
-      try {
-        const { stream, contentType } = await streamPrivateObject(row.file_url);
-        const fileBuffer = await collectStream(stream);
-        const ct = contentType ?? row.file_type ?? "application/octet-stream";
-        const ext = mimeToExt(ct);
-        const diskName = `mr_resecured_${row.id}_${Date.now()}.${ext}`;
-        const newUrl = await uploadPrivateFile(diskName, fileBuffer, ct);
-        await db.execute(
-          sql4`UPDATE medical_records SET file_url = ${newUrl} WHERE id = ${row.id}`
-        );
-        log(
-          `secured medical_record id=${row.id}: ${row.file_url} \u2192 ${newUrl}`
-        );
-        secured++;
-        const storageKey = urlToStorageKey(row.file_url);
-        if (storageKey) {
-          await deleteObject(storageKey);
-          log(`deleted old public object key=${storageKey}`);
-        } else {
-          log(
-            `could not derive storage key for ${row.file_url} \u2014 skipping bucket deletion`
-          );
-        }
-      } catch (rowErr) {
-        failed++;
-        log(
-          `failed to re-secure medical_record id=${row.id}:`,
-          rowErr instanceof Error ? rowErr.message : rowErr
-        );
-      }
-    }
-    log(`sweep complete \u2014 secured=${secured} failed=${failed} skipped=${skipped}`);
-  } catch (e) {
-    log("sweep error:", e instanceof Error ? e.message : e);
-  } finally {
-    isRunning = false;
-  }
-  return { checked, secured, failed, skipped };
-}
-var INTERVAL_MS = 60 * 60 * 1e3;
-function startMedicalRecordResecureJob() {
-  log("starting (immediate sweep + hourly schedule)");
-  void resecurePublicMedicalRecords();
-  const timer = setInterval(
-    () => void resecurePublicMedicalRecords(),
-    INTERVAL_MS
-  );
-  timer.unref();
+  cron.schedule("0 2 * * 0", () => {
+    void runOrphanCleanupTick();
+  }, { timezone: "UTC" });
+  console.log("[orphan-cleanup] weekly orphan cleanup scheduled (Sundays 02:00 UTC)");
 }
 
 // server/index.ts
 init_objectStorage();
-import { sql as sql6 } from "drizzle-orm";
-import * as fs5 from "fs";
-import * as path7 from "path";
+import { sql as sql8 } from "drizzle-orm";
+import * as fs6 from "fs";
+import * as path8 from "path";
 
 // server/lib/autoMigrateToCloud.ts
-import * as fs4 from "fs";
-import * as path6 from "path";
-import { S3Client as S3Client3, PutObjectCommand as PutObjectCommand3 } from "@aws-sdk/client-s3";
+import * as fs5 from "fs";
+import * as path7 from "path";
+import { S3Client as S3Client4, PutObjectCommand as PutObjectCommand4 } from "@aws-sdk/client-s3";
 init_objectStorage();
-import { sql as sql5 } from "drizzle-orm";
+import { sql as sql7 } from "drizzle-orm";
 var ENDPOINT3 = process.env.STORAGE_ENDPOINT;
 var BUCKET3 = process.env.STORAGE_BUCKET;
 var ACCESS_KEY3 = process.env.STORAGE_KEY;
@@ -15042,8 +15625,8 @@ function buildPublicUrl2(key) {
   if (PUBLIC_URL2) return `${PUBLIC_URL2}/${key}`;
   return `${ENDPOINT3}/${BUCKET3}/${key}`;
 }
-function guessMime(filename) {
-  const ext = path6.extname(filename).toLowerCase();
+function guessMime2(filename) {
+  const ext = path7.extname(filename).toLowerCase();
   const map = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
@@ -15060,7 +15643,7 @@ function guessMime(filename) {
 }
 async function uploadToS3(s32, key, buffer, contentType) {
   await s32.send(
-    new PutObjectCommand3({
+    new PutObjectCommand4({
       Bucket: BUCKET3,
       Key: key,
       Body: buffer,
@@ -15070,22 +15653,22 @@ async function uploadToS3(s32, key, buffer, contentType) {
 }
 async function migrateLocalFile(s32, localUrl, isPrivate) {
   const rel = localUrl.replace(/^\//, "");
-  const diskPath = path6.resolve(process.cwd(), rel);
-  if (!fs4.existsSync(diskPath)) {
+  const diskPath = path7.resolve(process.cwd(), rel);
+  if (!fs5.existsSync(diskPath)) {
     console.warn(`[cloud-migrate]   \u26A0  file not found on disk: ${diskPath}`);
     return null;
   }
-  const filename = path6.basename(diskPath);
+  const filename = path7.basename(diskPath);
   const relFromUploads = rel.startsWith("uploads/") ? rel.slice("uploads/".length) : filename;
   const key = isPrivate ? `private-docs/${filename}` : `uploads/${relFromUploads}`;
-  const buffer = fs4.readFileSync(diskPath);
-  const mime = guessMime(filename);
+  const buffer = fs5.readFileSync(diskPath);
+  const mime = guessMime2(filename);
   await uploadToS3(s32, key, buffer, mime);
   return isPrivate ? `s3:${key}` : buildPublicUrl2(key);
 }
 async function isMigrationComplete() {
   try {
-    const result = await db.execute(sql5`
+    const result = await db.execute(sql7`
       SELECT value FROM system_settings WHERE key = ${SETTINGS_KEY}
     `);
     return result.rows.length > 0;
@@ -15094,7 +15677,7 @@ async function isMigrationComplete() {
   }
 }
 async function markMigrationComplete(migratedCount) {
-  await db.execute(sql5`
+  await db.execute(sql7`
     INSERT INTO system_settings (key, value, updated_at)
     VALUES (
       ${SETTINGS_KEY},
@@ -15122,7 +15705,7 @@ async function hasLocalRefs() {
   for (const { tbl, col, extraExclude } of tables) {
     try {
       const result = await db.execute(
-        sql5.raw(
+        sql7.raw(
           `SELECT 1 FROM ${tbl} WHERE ${col} IS NOT NULL AND ${col} NOT LIKE 'http%' ${extraExclude} LIMIT 1`
         )
       );
@@ -15135,7 +15718,7 @@ async function hasLocalRefs() {
 async function migrateTable(s32, label, querySql, updateFn, isPrivate, counters) {
   let result;
   try {
-    result = await db.execute(sql5.raw(querySql));
+    result = await db.execute(sql7.raw(querySql));
   } catch {
     return;
   }
@@ -15158,13 +15741,13 @@ async function migrateTable(s32, label, querySql, updateFn, isPrivate, counters)
     }
   }
 }
-async function runMigration(s32) {
+async function runMigration2(s32) {
   const counters = { migrated: 0, skipped: 0, failed: 0 };
   await migrateTable(
     s32,
     "worksheets.file_url",
     `SELECT id, file_url FROM worksheets WHERE file_url IS NOT NULL AND file_url NOT LIKE 'http%' AND file_url NOT LIKE 's3:%'`,
-    (id, url) => db.execute(sql5`UPDATE worksheets SET file_url = ${url} WHERE id = ${id}`).then(() => void 0),
+    (id, url) => db.execute(sql7`UPDATE worksheets SET file_url = ${url} WHERE id = ${id}`).then(() => void 0),
     false,
     counters
   );
@@ -15172,7 +15755,7 @@ async function runMigration(s32) {
     s32,
     "medical_records.file_url",
     `SELECT id, file_url FROM medical_records WHERE file_url IS NOT NULL AND file_url NOT LIKE 'http%' AND file_url NOT LIKE 's3:%'`,
-    (id, url) => db.execute(sql5`UPDATE medical_records SET file_url = ${url} WHERE id = ${id}`).then(() => void 0),
+    (id, url) => db.execute(sql7`UPDATE medical_records SET file_url = ${url} WHERE id = ${id}`).then(() => void 0),
     true,
     counters
   );
@@ -15180,13 +15763,13 @@ async function runMigration(s32) {
     s32,
     "patient_documents.file_url",
     `SELECT id, file_url FROM patient_documents WHERE file_url IS NOT NULL AND file_url NOT LIKE 'http%' AND file_url NOT LIKE 's3:%'`,
-    (id, url) => db.execute(sql5`UPDATE patient_documents SET file_url = ${url} WHERE id = ${id}`).then(() => void 0),
+    (id, url) => db.execute(sql7`UPDATE patient_documents SET file_url = ${url} WHERE id = ${id}`).then(() => void 0),
     true,
     counters
   );
   {
     try {
-      const result = await db.execute(sql5`
+      const result = await db.execute(sql7`
         SELECT id, profile_photo AS file_url FROM expert_private_patients
         WHERE profile_photo IS NOT NULL AND profile_photo NOT LIKE 'http%'
       `);
@@ -15200,7 +15783,7 @@ async function runMigration(s32) {
               counters.skipped++;
               continue;
             }
-            await db.execute(sql5`UPDATE expert_private_patients SET profile_photo = ${newUrl} WHERE id = ${row.id}`);
+            await db.execute(sql7`UPDATE expert_private_patients SET profile_photo = ${newUrl} WHERE id = ${row.id}`);
             counters.migrated++;
           } catch (err) {
             console.error(`[cloud-migrate]   \u2717  expert_private_patients #${row.id}:`, err?.message ?? err);
@@ -15215,7 +15798,7 @@ async function runMigration(s32) {
     s32,
     "doctors.stamp_url",
     `SELECT id, stamp_url AS file_url FROM doctors WHERE stamp_url IS NOT NULL AND stamp_url NOT LIKE 'http%'`,
-    (id, url) => db.execute(sql5`UPDATE doctors SET stamp_url = ${url} WHERE id = ${id}`).then(() => void 0),
+    (id, url) => db.execute(sql7`UPDATE doctors SET stamp_url = ${url} WHERE id = ${id}`).then(() => void 0),
     false,
     counters
   );
@@ -15223,7 +15806,7 @@ async function runMigration(s32) {
     s32,
     "homework_assignments.patient_file_url",
     `SELECT id, patient_file_url AS file_url FROM homework_assignments WHERE patient_file_url IS NOT NULL AND patient_file_url NOT LIKE 'http%'`,
-    (id, url) => db.execute(sql5`UPDATE homework_assignments SET patient_file_url = ${url} WHERE id = ${id}`).then(() => void 0),
+    (id, url) => db.execute(sql7`UPDATE homework_assignments SET patient_file_url = ${url} WHERE id = ${id}`).then(() => void 0),
     false,
     counters
   );
@@ -15231,7 +15814,7 @@ async function runMigration(s32) {
     s32,
     "homework_submissions.file_url",
     `SELECT id, file_url FROM homework_submissions WHERE file_url IS NOT NULL AND file_url NOT LIKE 'http%'`,
-    (id, url) => db.execute(sql5`UPDATE homework_submissions SET file_url = ${url} WHERE id = ${id}`).then(() => void 0),
+    (id, url) => db.execute(sql7`UPDATE homework_submissions SET file_url = ${url} WHERE id = ${id}`).then(() => void 0),
     false,
     counters
   );
@@ -15239,7 +15822,7 @@ async function runMigration(s32) {
     s32,
     "music_tracks.thumbnail_url",
     `SELECT id, thumbnail_url AS file_url FROM music_tracks WHERE thumbnail_url IS NOT NULL AND thumbnail_url NOT LIKE 'http%'`,
-    (id, url) => db.execute(sql5`UPDATE music_tracks SET thumbnail_url = ${url} WHERE id = ${id}`).then(() => void 0),
+    (id, url) => db.execute(sql7`UPDATE music_tracks SET thumbnail_url = ${url} WHERE id = ${id}`).then(() => void 0),
     false,
     counters
   );
@@ -15247,7 +15830,7 @@ async function runMigration(s32) {
     s32,
     "music_tracks.file_url",
     `SELECT id, file_url FROM music_tracks WHERE file_url IS NOT NULL AND file_url NOT LIKE 'http%' AND file_url NOT LIKE 's3:%'`,
-    (id, url) => db.execute(sql5`UPDATE music_tracks SET file_url = ${url} WHERE id = ${id}`).then(() => void 0),
+    (id, url) => db.execute(sql7`UPDATE music_tracks SET file_url = ${url} WHERE id = ${id}`).then(() => void 0),
     false,
     counters
   );
@@ -15255,7 +15838,7 @@ async function runMigration(s32) {
     s32,
     "portal_tools.file_url",
     `SELECT id, file_url FROM portal_tools WHERE file_url IS NOT NULL AND file_url NOT LIKE 'http%' AND file_url NOT LIKE 's3:%'`,
-    (id, url) => db.execute(sql5`UPDATE portal_tools SET file_url = ${url} WHERE id = ${id}`).then(() => void 0),
+    (id, url) => db.execute(sql7`UPDATE portal_tools SET file_url = ${url} WHERE id = ${id}`).then(() => void 0),
     true,
     counters
   );
@@ -15279,13 +15862,13 @@ function scheduleAutoMigrationIfNeeded() {
         return;
       }
       console.log("[cloud-migrate] Local file refs detected \u2014 starting background migration to cloud storage");
-      const s32 = new S3Client3({
+      const s32 = new S3Client4({
         endpoint: ENDPOINT3,
         region: REGION3,
         credentials: { accessKeyId: ACCESS_KEY3, secretAccessKey: SECRET_KEY3 },
         forcePathStyle: true
       });
-      const { migrated, skipped, failed } = await runMigration(s32);
+      const { migrated, skipped, failed } = await runMigration2(s32);
       if (failed > 0) {
         console.warn(
           `[cloud-migrate] ${failed} row(s) failed to migrate. The flag will NOT be set \u2014 migration will be retried on next boot.`
@@ -15466,18 +16049,18 @@ function setupBodyParsing(app2) {
 function setupRequestLogging(app2) {
   app2.use((req, res, next) => {
     const start = Date.now();
-    const path8 = req.path;
+    const path9 = req.path;
     let capturedJsonResponse = void 0;
-    const isSensitivePath = /\/download$|\/medical-records\/|\/patient-notes\/|\/emergency-contact\//.test(path8);
+    const isSensitivePath = /\/download$|\/medical-records\/|\/patient-notes\/|\/emergency-contact\//.test(path9);
     const originalResJson = res.json;
     res.json = function(bodyJson, ...args) {
       if (!isSensitivePath) capturedJsonResponse = bodyJson;
       return originalResJson.apply(res, [bodyJson, ...args]);
     };
     res.on("finish", () => {
-      if (!path8.startsWith("/api")) return;
+      if (!path9.startsWith("/api")) return;
       const duration = Date.now() - start;
-      let logLine = `${req.method} ${path8} ${res.statusCode} in ${duration}ms`;
+      let logLine = `${req.method} ${path9} ${res.statusCode} in ${duration}ms`;
       if (capturedJsonResponse) {
         logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
       }
@@ -15491,8 +16074,8 @@ function setupRequestLogging(app2) {
 }
 function getAppName() {
   try {
-    const appJsonPath = path7.resolve(process.cwd(), "app.json");
-    const appJsonContent = fs5.readFileSync(appJsonPath, "utf-8");
+    const appJsonPath = path8.resolve(process.cwd(), "app.json");
+    const appJsonContent = fs6.readFileSync(appJsonPath, "utf-8");
     const appJson = JSON.parse(appJsonContent);
     return appJson.expo?.name || "App Landing Page";
   } catch {
@@ -15500,19 +16083,19 @@ function getAppName() {
   }
 }
 function serveExpoManifest(platform, res) {
-  const manifestPath = path7.resolve(
+  const manifestPath = path8.resolve(
     process.cwd(),
     "static-build",
     platform,
     "manifest.json"
   );
-  if (!fs5.existsSync(manifestPath)) {
+  if (!fs6.existsSync(manifestPath)) {
     return res.status(404).json({ error: `Manifest not found for platform: ${platform}` });
   }
   res.setHeader("expo-protocol-version", "1");
   res.setHeader("expo-sfv-version", "0");
   res.setHeader("content-type", "application/json");
-  const manifest = fs5.readFileSync(manifestPath, "utf-8");
+  const manifest = fs6.readFileSync(manifestPath, "utf-8");
   res.send(manifest);
 }
 function serveLandingPage({
@@ -15534,17 +16117,17 @@ function serveLandingPage({
   res.status(200).send(html);
 }
 function configureExpoAndLanding(app2) {
-  const templatePath = path7.resolve(
+  const templatePath = path8.resolve(
     process.cwd(),
     "server",
     "templates",
     "landing-page.html"
   );
-  const landingPageTemplate = fs5.readFileSync(templatePath, "utf-8");
+  const landingPageTemplate = fs6.readFileSync(templatePath, "utf-8");
   const appName = getAppName();
   log2("Serving static Expo files with dynamic manifest routing");
-  const webBuildPath = path7.resolve(process.cwd(), "dist");
-  const hasWebBuild = fs5.existsSync(webBuildPath) && fs5.existsSync(path7.join(webBuildPath, "index.html"));
+  const webBuildPath = path8.resolve(process.cwd(), "dist");
+  const hasWebBuild = fs6.existsSync(webBuildPath) && fs6.existsSync(path8.join(webBuildPath, "index.html"));
   if (hasWebBuild) {
     log2("Serving Expo web build from dist/");
   }
@@ -15571,25 +16154,25 @@ function configureExpoAndLanding(app2) {
     }
     next();
   });
-  app2.use("/assets", express.static(path7.resolve(process.cwd(), "assets")));
+  app2.use("/assets", express.static(path8.resolve(process.cwd(), "assets")));
   const DM_IMAGE_MIMES = /* @__PURE__ */ new Set(["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif"]);
   app2.use("/uploads/dm-attachments", (req, res, next) => {
-    const ext = path7.extname(req.path).toLowerCase();
+    const ext = path8.extname(req.path).toLowerCase();
     const imageExts = /* @__PURE__ */ new Set([".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif"]);
     if (!imageExts.has(ext)) {
       res.setHeader("Content-Disposition", `attachment`);
     }
     next();
   });
-  app2.use("/uploads", express.static(path7.resolve(process.cwd(), "uploads")));
-  app2.use(express.static(path7.resolve(process.cwd(), "static-build")));
+  app2.use("/uploads", express.static(path8.resolve(process.cwd(), "uploads")));
+  app2.use(express.static(path8.resolve(process.cwd(), "static-build")));
   if (hasWebBuild) {
     app2.use(express.static(webBuildPath));
     app2.use((req, res, next) => {
       if (req.method !== "GET" || req.path.startsWith("/api") || req.path.startsWith("/admin")) {
         return next();
       }
-      res.sendFile(path7.join(webBuildPath, "index.html"));
+      res.sendFile(path8.join(webBuildPath, "index.html"));
     });
   }
   log2("Expo routing: Checking expo-platform header on / and /manifest");
@@ -15609,20 +16192,20 @@ function setupErrorHandler(app2) {
 (async () => {
   setupCors(app);
   setupBodyParsing(app);
-  app.use("/uploads", express.static(path7.resolve(process.cwd(), "uploads")));
+  app.use("/uploads", express.static(path8.resolve(process.cwd(), "uploads")));
   setupRequestLogging(app);
   setupWellKnown(app);
   configureExpoAndLanding(app);
   try {
-    await db.execute(sql6`
+    await db.execute(sql8`
       ALTER TABLE worksheets ADD COLUMN IF NOT EXISTS file_url TEXT
     `);
-    const wsColCheck = await db.execute(sql6`
+    const wsColCheck = await db.execute(sql8`
       SELECT 1 FROM information_schema.columns
       WHERE table_name = 'worksheets' AND column_name = 'file_data' LIMIT 1
     `);
     if (wsColCheck.rows.length > 0) {
-      const pending = await db.execute(sql6`
+      const pending = await db.execute(sql8`
         SELECT id, file_name, file_type, file_data FROM worksheets
         WHERE file_url IS NULL AND file_data IS NOT NULL
       `);
@@ -15630,8 +16213,8 @@ function setupErrorHandler(app2) {
       let failCount = 0;
       if (rows.length > 0) {
         log2(`[migrate] backfilling ${rows.length} worksheets rows to disk`);
-        const wsDir = path7.join(process.cwd(), "uploads", "worksheets");
-        fs5.mkdirSync(wsDir, { recursive: true });
+        const wsDir = path8.join(process.cwd(), "uploads", "worksheets");
+        fs6.mkdirSync(wsDir, { recursive: true });
         for (const row of rows) {
           try {
             const ext = String(row.file_name ?? "bin").split(".").pop() ?? "bin";
@@ -15641,7 +16224,7 @@ function setupErrorHandler(app2) {
             const rawBase64 = raw.includes(",") ? raw.split(",")[1] : raw;
             const fileBuffer = Buffer.from(rawBase64, "base64");
             const fileUrl = await uploadPublicSubdirFile("worksheets", diskName, fileBuffer, row.file_type ?? "application/octet-stream");
-            await db.execute(sql6`UPDATE worksheets SET file_url = ${fileUrl} WHERE id = ${row.id}`);
+            await db.execute(sql8`UPDATE worksheets SET file_url = ${fileUrl} WHERE id = ${row.id}`);
           } catch (rowErr) {
             failCount++;
             log2(`[migrate] failed to migrate worksheet row ${row.id}:`, rowErr instanceof Error ? rowErr.message : rowErr);
@@ -15650,11 +16233,11 @@ function setupErrorHandler(app2) {
         log2("[migrate] worksheets backfill complete");
       }
       if (failCount === 0) {
-        const remaining = await db.execute(sql6`SELECT COUNT(*) AS cnt FROM worksheets WHERE file_url IS NULL`);
+        const remaining = await db.execute(sql8`SELECT COUNT(*) AS cnt FROM worksheets WHERE file_url IS NULL`);
         const cnt = Number(remaining.rows[0].cnt ?? 0);
         if (cnt === 0) {
-          await db.execute(sql6`ALTER TABLE worksheets DROP COLUMN IF EXISTS file_data`);
-          await db.execute(sql6`ALTER TABLE worksheets ALTER COLUMN file_url SET NOT NULL`);
+          await db.execute(sql8`ALTER TABLE worksheets DROP COLUMN IF EXISTS file_data`);
+          await db.execute(sql8`ALTER TABLE worksheets ALTER COLUMN file_url SET NOT NULL`);
           log2("[migrate] worksheets.file_data dropped; file_url set NOT NULL");
         } else {
           log2(`[migrate] WARNING: ${cnt} worksheet rows still have no file_url \u2014 skipping file_data drop`);
@@ -15668,15 +16251,15 @@ function setupErrorHandler(app2) {
     log2("[migrate] worksheets migration error:", e instanceof Error ? e.message : e);
   }
   try {
-    await db.execute(sql6`
+    await db.execute(sql8`
       ALTER TABLE medical_records ADD COLUMN IF NOT EXISTS file_url TEXT
     `);
-    const mrColCheck = await db.execute(sql6`
+    const mrColCheck = await db.execute(sql8`
       SELECT 1 FROM information_schema.columns
       WHERE table_name = 'medical_records' AND column_name = 'file_data' LIMIT 1
     `);
     if (mrColCheck.rows.length > 0) {
-      const pending = await db.execute(sql6`
+      const pending = await db.execute(sql8`
         SELECT id, user_id, file_type, file_data FROM medical_records
         WHERE file_url IS NULL AND file_data IS NOT NULL
       `);
@@ -15684,8 +16267,8 @@ function setupErrorHandler(app2) {
       let failCount = 0;
       if (rows.length > 0) {
         log2(`[migrate] backfilling ${rows.length} medical_records rows to private storage`);
-        const privateDir = path7.join(process.cwd(), "private-docs");
-        if (!isCloudEnabled) fs5.mkdirSync(privateDir, { recursive: true });
+        const privateDir = path8.join(process.cwd(), "private-docs");
+        if (!isCloudEnabled) fs6.mkdirSync(privateDir, { recursive: true });
         for (const row of rows) {
           try {
             const extMap = { "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg" };
@@ -15695,7 +16278,7 @@ function setupErrorHandler(app2) {
             const rawBase64 = raw.includes(",") ? raw.split(",")[1] : raw;
             const fileBuffer = Buffer.from(rawBase64, "base64");
             const fileUrl = await uploadPrivateFile(diskName, fileBuffer, row.file_type ?? "application/octet-stream");
-            await db.execute(sql6`UPDATE medical_records SET file_url = ${fileUrl} WHERE id = ${row.id}`);
+            await db.execute(sql8`UPDATE medical_records SET file_url = ${fileUrl} WHERE id = ${row.id}`);
           } catch (rowErr) {
             failCount++;
             log2(`[migrate] failed to migrate medical_record row ${row.id}:`, rowErr instanceof Error ? rowErr.message : rowErr);
@@ -15704,11 +16287,11 @@ function setupErrorHandler(app2) {
         log2("[migrate] medical_records backfill complete");
       }
       if (failCount === 0) {
-        const remaining = await db.execute(sql6`SELECT COUNT(*) AS cnt FROM medical_records WHERE file_url IS NULL`);
+        const remaining = await db.execute(sql8`SELECT COUNT(*) AS cnt FROM medical_records WHERE file_url IS NULL`);
         const cnt = Number(remaining.rows[0].cnt ?? 0);
         if (cnt === 0) {
-          await db.execute(sql6`ALTER TABLE medical_records DROP COLUMN IF EXISTS file_data`);
-          await db.execute(sql6`ALTER TABLE medical_records ALTER COLUMN file_url SET NOT NULL`);
+          await db.execute(sql8`ALTER TABLE medical_records DROP COLUMN IF EXISTS file_data`);
+          await db.execute(sql8`ALTER TABLE medical_records ALTER COLUMN file_url SET NOT NULL`);
           log2("[migrate] medical_records.file_data dropped; file_url set NOT NULL");
         } else {
           log2(`[migrate] WARNING: ${cnt} medical_record rows still have no file_url \u2014 skipping file_data drop`);
@@ -15717,7 +16300,7 @@ function setupErrorHandler(app2) {
         log2(`[migrate] WARNING: ${failCount} medical_record rows failed backfill \u2014 retaining file_data column for retry`);
       }
     }
-    const publicMrResult = await db.execute(sql6`
+    const publicMrResult = await db.execute(sql8`
       SELECT id, file_url, file_type FROM medical_records
       WHERE file_url LIKE '/uploads/medical-records/%' OR file_url LIKE 'uploads/medical-records/%'
     `);
@@ -15725,24 +16308,24 @@ function setupErrorHandler(app2) {
     if (publicMrRows.length > 0) {
       log2(`[migrate] relocating ${publicMrRows.length} medical_records from public to private storage`);
       if (!isCloudEnabled) {
-        const privateDir = path7.join(process.cwd(), "private-docs");
-        fs5.mkdirSync(privateDir, { recursive: true });
+        const privateDir = path8.join(process.cwd(), "private-docs");
+        fs6.mkdirSync(privateDir, { recursive: true });
       }
       for (const row of publicMrRows) {
         try {
           const oldRelative = row.file_url.replace(/^\//, "");
-          const oldPath = path7.join(process.cwd(), oldRelative);
-          const diskName = path7.basename(oldPath);
+          const oldPath = path8.join(process.cwd(), oldRelative);
+          const diskName = path8.basename(oldPath);
           let newUrl;
-          if (fs5.existsSync(oldPath)) {
-            const fileBuffer = fs5.readFileSync(oldPath);
+          if (fs6.existsSync(oldPath)) {
+            const fileBuffer = fs6.readFileSync(oldPath);
             newUrl = await uploadPrivateFile(diskName, fileBuffer, row.file_type ?? "application/octet-stream");
-            fs5.unlinkSync(oldPath);
+            fs6.unlinkSync(oldPath);
           } else {
             log2(`[migrate] skipping missing public medical_record file for row ${row.id}: ${oldPath}`);
             continue;
           }
-          await db.execute(sql6`UPDATE medical_records SET file_url = ${newUrl} WHERE id = ${row.id}`);
+          await db.execute(sql8`UPDATE medical_records SET file_url = ${newUrl} WHERE id = ${row.id}`);
         } catch (rowErr) {
           log2(`[migrate] failed to relocate medical_record row ${row.id}:`, rowErr instanceof Error ? rowErr.message : rowErr);
         }
@@ -15755,18 +16338,18 @@ function setupErrorHandler(app2) {
   }
   startMedicalRecordResecureJob();
   try {
-    await db.execute(sql6`
+    await db.execute(sql8`
       ALTER TABLE patient_documents
         ADD COLUMN IF NOT EXISTS file_url TEXT
     `);
-    const colCheckResult = await db.execute(sql6`
+    const colCheckResult = await db.execute(sql8`
       SELECT 1 FROM information_schema.columns
       WHERE table_name = 'patient_documents' AND column_name = 'file_data'
       LIMIT 1
     `);
     const fileDataExists = colCheckResult.rows.length > 0;
     if (fileDataExists) {
-      const pendingResult = await db.execute(sql6`
+      const pendingResult = await db.execute(sql8`
         SELECT id, doctor_id, private_patient_id, file_name, file_data
         FROM patient_documents
         WHERE file_url IS NULL AND file_data IS NOT NULL
@@ -15776,8 +16359,8 @@ function setupErrorHandler(app2) {
       if (pendingRows.length > 0) {
         log2(`[migrate] backfilling ${pendingRows.length} patient_documents rows to ${isCloudEnabled ? "cloud storage" : "disk"}`);
         if (!isCloudEnabled) {
-          const privateDir = path7.join(process.cwd(), "private-docs");
-          fs5.mkdirSync(privateDir, { recursive: true });
+          const privateDir = path8.join(process.cwd(), "private-docs");
+          fs6.mkdirSync(privateDir, { recursive: true });
         }
         for (const row of pendingRows) {
           try {
@@ -15788,7 +16371,7 @@ function setupErrorHandler(app2) {
             const rawBase64 = raw.includes(",") ? raw.split(",")[1] : raw;
             const fileBuffer = Buffer.from(rawBase64, "base64");
             const fileUrl = await uploadPrivateFile(diskName, fileBuffer, "application/octet-stream");
-            await db.execute(sql6`
+            await db.execute(sql8`
               UPDATE patient_documents SET file_url = ${fileUrl} WHERE id = ${row.id}
             `);
           } catch (rowErr) {
@@ -15799,13 +16382,13 @@ function setupErrorHandler(app2) {
         log2("[migrate] patient_documents backfill complete");
       }
       if (failCount === 0) {
-        const remainingResult = await db.execute(sql6`
+        const remainingResult = await db.execute(sql8`
           SELECT COUNT(*) AS cnt FROM patient_documents WHERE file_url IS NULL
         `);
         const remainingCount = Number(remainingResult.rows[0].cnt ?? 0);
         if (remainingCount === 0) {
-          await db.execute(sql6`ALTER TABLE patient_documents DROP COLUMN IF EXISTS file_data`);
-          await db.execute(sql6`ALTER TABLE patient_documents ALTER COLUMN file_url SET NOT NULL`);
+          await db.execute(sql8`ALTER TABLE patient_documents DROP COLUMN IF EXISTS file_data`);
+          await db.execute(sql8`ALTER TABLE patient_documents ALTER COLUMN file_url SET NOT NULL`);
           log2("[migrate] patient_documents.file_data dropped; file_url set NOT NULL");
         } else {
           log2(`[migrate] WARNING: ${remainingCount} rows still have no file_url \u2014 skipping file_data drop`);
@@ -15814,7 +16397,7 @@ function setupErrorHandler(app2) {
         log2(`[migrate] WARNING: ${failCount} rows failed backfill \u2014 retaining file_data column for retry`);
       }
     }
-    const publicResult = await db.execute(sql6`
+    const publicResult = await db.execute(sql8`
       SELECT id, file_url FROM patient_documents
       WHERE file_url LIKE '/uploads/documents/%' OR file_url LIKE 'uploads/documents/%'
     `);
@@ -15822,30 +16405,30 @@ function setupErrorHandler(app2) {
     if (publicRows.length > 0) {
       log2(`[migrate] relocating ${publicRows.length} patient_documents files to ${isCloudEnabled ? "cloud storage" : "private-docs/"}`);
       if (!isCloudEnabled) {
-        const privateDir = path7.join(process.cwd(), "private-docs");
-        fs5.mkdirSync(privateDir, { recursive: true });
+        const privateDir = path8.join(process.cwd(), "private-docs");
+        fs6.mkdirSync(privateDir, { recursive: true });
       }
       for (const row of publicRows) {
         try {
           const oldRelative = row.file_url.replace(/^\//, "");
-          const oldPath = path7.join(process.cwd(), oldRelative);
-          const diskName = path7.basename(oldPath);
+          const oldPath = path8.join(process.cwd(), oldRelative);
+          const diskName = path8.basename(oldPath);
           let newUrl;
           if (isCloudEnabled) {
-            if (fs5.existsSync(oldPath)) {
-              const fileBuffer = fs5.readFileSync(oldPath);
+            if (fs6.existsSync(oldPath)) {
+              const fileBuffer = fs6.readFileSync(oldPath);
               newUrl = await uploadPrivateFile(diskName, fileBuffer, "application/octet-stream");
             } else {
               log2(`[migrate] skipping missing file for doc row ${row.id}: ${oldPath}`);
               continue;
             }
           } else {
-            const privateDir = path7.join(process.cwd(), "private-docs");
-            const newPath = path7.join(privateDir, diskName);
-            if (fs5.existsSync(oldPath)) fs5.renameSync(oldPath, newPath);
+            const privateDir = path8.join(process.cwd(), "private-docs");
+            const newPath = path8.join(privateDir, diskName);
+            if (fs6.existsSync(oldPath)) fs6.renameSync(oldPath, newPath);
             newUrl = `private-docs/${diskName}`;
           }
-          await db.execute(sql6`UPDATE patient_documents SET file_url = ${newUrl} WHERE id = ${row.id}`);
+          await db.execute(sql8`UPDATE patient_documents SET file_url = ${newUrl} WHERE id = ${row.id}`);
         } catch (rowErr) {
           log2(`[migrate] failed to relocate doc row ${row.id}:`, rowErr instanceof Error ? rowErr.message : rowErr);
         }
@@ -15913,6 +16496,7 @@ function setupErrorHandler(app2) {
     const actorId = socket.actorId;
     log2(`[socket] ${role} ${actorId} connected`);
     if (role === "expert") socket.join(`expert:${actorId}`);
+    if (role === "patient") socket.join(`patient:${actorId}`);
     socket.on("join_conversation", async (conversationId) => {
       try {
         const allowed = await assertConvMembership(role, actorId, conversationId);
@@ -15932,6 +16516,13 @@ function setupErrorHandler(app2) {
         if (!allowed) return;
         const conv = await storage.getDmConversationById(conversationId);
         if (!conv) return;
+        const recipientRole = role === "patient" ? "expert" : "patient";
+        const recipientActorId = role === "patient" ? String(conv.doctorId) : conv.patientUserId;
+        const recipientIsActive = isDmRecipientActiveInRoom(
+          conversationId,
+          recipientRole,
+          recipientActorId
+        );
         const msg = await createDmMessageAndNotify({
           conversationId,
           senderRole: role,
@@ -15939,12 +16530,17 @@ function setupErrorHandler(app2) {
           content: content?.trim() || null,
           fileUrl: fileUrl || null,
           fileName: fileName || null,
-          fileMimeType: fileMimeType || null
+          fileMimeType: fileMimeType || null,
+          skipPush: recipientIsActive
         });
         io.to(`conv:${conversationId}`).emit("new_message", msg);
         const expertDoctorId = role === "patient" ? conv.doctorId : Number(actorId);
         const unread = await storage.getTotalExpertUnreadCount(expertDoctorId);
         io.to(`expert:${expertDoctorId}`).emit("unread_count", { unread });
+        if (role === "expert") {
+          const patientUnread = await storage.getPatientTotalUnreadCount(conv.patientUserId);
+          io.to(`patient:${conv.patientUserId}`).emit("unread_count", { unread: patientUnread });
+        }
       } catch (e) {
         log2("[socket] send_message error:", e.message);
       }
@@ -15978,7 +16574,7 @@ function setupErrorHandler(app2) {
     async () => {
       log2(`express server serving on port ${port}`);
       try {
-        await db.execute(sql6`
+        await db.execute(sql8`
           CREATE TABLE IF NOT EXISTS system_settings (
             key TEXT PRIMARY KEY,
             value JSONB NOT NULL,
@@ -15991,7 +16587,7 @@ function setupErrorHandler(app2) {
       }
       startReminderCron();
       try {
-        await db.execute(sql6`
+        await db.execute(sql8`
           CREATE TABLE IF NOT EXISTS outbound_events (
             id SERIAL PRIMARY KEY,
             event_id TEXT NOT NULL UNIQUE,
@@ -16013,7 +16609,7 @@ function setupErrorHandler(app2) {
         log2("[sync] outbound_events table bootstrap error:", e?.message ?? e);
       }
       try {
-        await db.execute(sql6`
+        await db.execute(sql8`
           ALTER TABLE expert_private_patients
             ADD COLUMN IF NOT EXISTS linked_user_id VARCHAR
               REFERENCES users(id) ON DELETE SET NULL
@@ -16023,7 +16619,7 @@ function setupErrorHandler(app2) {
         log2("[system] expert_private_patients.linked_user_id bootstrap error:", e?.message ?? e);
       }
       try {
-        await db.execute(sql6`
+        await db.execute(sql8`
           ALTER TABLE expert_private_patients
             ADD COLUMN IF NOT EXISTS previous_hospitalizations TEXT,
             ADD COLUMN IF NOT EXISTS trauma_history TEXT,
@@ -16040,7 +16636,7 @@ function setupErrorHandler(app2) {
         log2("[system] expert_private_patients MH History extended fields bootstrap error:", e?.message ?? e);
       }
       try {
-        await db.execute(sql6`
+        await db.execute(sql8`
           ALTER TABLE expert_private_patients
             ADD COLUMN IF NOT EXISTS suicidal_ideation TEXT,
             ADD COLUMN IF NOT EXISTS self_harm_history TEXT
@@ -16050,7 +16646,7 @@ function setupErrorHandler(app2) {
         log2("[system] expert_private_patients suicidal/self-harm bootstrap error:", e?.message ?? e);
       }
       try {
-        await db.execute(sql6`
+        await db.execute(sql8`
           CREATE INDEX IF NOT EXISTS idx_doctors_status       ON doctors (status);
           CREATE INDEX IF NOT EXISTS idx_doctors_created_at   ON doctors (created_at DESC);
           CREATE INDEX IF NOT EXISTS idx_mood_user            ON mood_entries (user_id);
@@ -16063,7 +16659,7 @@ function setupErrorHandler(app2) {
         log2("[system] performance index bootstrap error:", e?.message ?? e);
       }
       try {
-        await db.execute(sql6`
+        await db.execute(sql8`
           CREATE TABLE IF NOT EXISTS appointment_notes (
             id SERIAL PRIMARY KEY,
             appointment_id INTEGER NOT NULL UNIQUE REFERENCES appointments(id) ON DELETE CASCADE,
@@ -16086,7 +16682,7 @@ function setupErrorHandler(app2) {
         log2("[system] appointment_notes bootstrap error:", e?.message ?? e);
       }
       try {
-        await db.execute(sql6`
+        await db.execute(sql8`
           CREATE TABLE IF NOT EXISTS manual_session_notes (
             id SERIAL PRIMARY KEY,
             doctor_id INTEGER NOT NULL REFERENCES doctors(id) ON DELETE CASCADE,
@@ -16109,7 +16705,7 @@ function setupErrorHandler(app2) {
         log2("[system] manual_session_notes bootstrap error:", e?.message ?? e);
       }
       try {
-        await db.execute(sql6`
+        await db.execute(sql8`
           CREATE TABLE IF NOT EXISTS admin_packages (
             id SERIAL PRIMARY KEY,
             name TEXT NOT NULL,
@@ -16119,7 +16715,7 @@ function setupErrorHandler(app2) {
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
           )
         `);
-        await db.execute(sql6`
+        await db.execute(sql8`
           CREATE TABLE IF NOT EXISTS admin_package_phases (
             id SERIAL PRIMARY KEY,
             package_id INTEGER NOT NULL REFERENCES admin_packages(id) ON DELETE CASCADE,
@@ -16131,7 +16727,7 @@ function setupErrorHandler(app2) {
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
           )
         `);
-        await db.execute(sql6`
+        await db.execute(sql8`
           CREATE TABLE IF NOT EXISTS admin_phase_session_types (
             id SERIAL PRIMARY KEY,
             phase_id INTEGER NOT NULL REFERENCES admin_package_phases(id) ON DELETE CASCADE,
@@ -16144,7 +16740,7 @@ function setupErrorHandler(app2) {
         log2("[system] admin_packages bootstrap error:", e?.message ?? e);
       }
       try {
-        await db.execute(sql6`
+        await db.execute(sql8`
           CREATE TABLE IF NOT EXISTS patient_package_assignments (
             id SERIAL PRIMARY KEY,
             patient_id INTEGER NOT NULL REFERENCES expert_private_patients(id) ON DELETE CASCADE,
@@ -16154,7 +16750,7 @@ function setupErrorHandler(app2) {
             UNIQUE(patient_id, package_id)
           )
         `);
-        await db.execute(sql6`
+        await db.execute(sql8`
           CREATE TABLE IF NOT EXISTS patient_package_phase_settings (
             id SERIAL PRIMARY KEY,
             assignment_id INTEGER NOT NULL REFERENCES patient_package_assignments(id) ON DELETE CASCADE,
@@ -16164,10 +16760,10 @@ function setupErrorHandler(app2) {
             UNIQUE(assignment_id, phase_id)
           )
         `);
-        await db.execute(sql6`
+        await db.execute(sql8`
           ALTER TABLE admin_packages ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'all'
         `);
-        await db.execute(sql6`
+        await db.execute(sql8`
           CREATE TABLE IF NOT EXISTS admin_package_expert_assignments (
             id SERIAL PRIMARY KEY,
             package_id INTEGER NOT NULL REFERENCES admin_packages(id) ON DELETE CASCADE,
@@ -16180,22 +16776,22 @@ function setupErrorHandler(app2) {
         log2("[system] patient_package_assignment bootstrap error:", e?.message ?? e);
       }
       try {
-        await db.execute(sql6`
+        await db.execute(sql8`
           ALTER TABLE expert_private_patients
             ADD COLUMN IF NOT EXISTS registered_by TEXT
         `);
-        await db.execute(sql6`
+        await db.execute(sql8`
           UPDATE expert_private_patients
           SET registered_by = 'Imperfectly'
           WHERE registered_by IS NULL
             AND linked_user_id IS NOT NULL
         `);
-        await db.execute(sql6`
+        await db.execute(sql8`
           UPDATE expert_private_patients
           SET registered_by = 'Imperfectly'
           WHERE registered_by = 'admin'
         `);
-        await db.execute(sql6`
+        await db.execute(sql8`
           UPDATE expert_private_patients epp
           SET registered_by = d.name
           FROM doctors d
@@ -16208,7 +16804,7 @@ function setupErrorHandler(app2) {
         log2("[system] expert_private_patients.registered_by migration error:", e?.message ?? e);
       }
       try {
-        await db.execute(sql6`
+        await db.execute(sql8`
           CREATE TABLE IF NOT EXISTS patient_referrals (
             id SERIAL PRIMARY KEY,
             patient_user_id VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -16224,7 +16820,7 @@ function setupErrorHandler(app2) {
         log2("[system] patient_referrals bootstrap error:", e?.message ?? e);
       }
       try {
-        await db.execute(sql6`
+        await db.execute(sql8`
           CREATE TABLE IF NOT EXISTS dm_conversations (
             id SERIAL PRIMARY KEY,
             patient_user_id VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -16234,7 +16830,7 @@ function setupErrorHandler(app2) {
             UNIQUE(patient_user_id, doctor_id)
           )
         `);
-        await db.execute(sql6`
+        await db.execute(sql8`
           CREATE TABLE IF NOT EXISTS dm_messages (
             id SERIAL PRIMARY KEY,
             conversation_id INTEGER NOT NULL REFERENCES dm_conversations(id) ON DELETE CASCADE,
@@ -16248,7 +16844,7 @@ function setupErrorHandler(app2) {
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
           )
         `);
-        await db.execute(sql6`
+        await db.execute(sql8`
           CREATE INDEX IF NOT EXISTS idx_dm_messages_conv ON dm_messages(conversation_id, created_at DESC)
         `);
         log2("[system] dm_conversations + dm_messages tables ready");
@@ -16256,10 +16852,10 @@ function setupErrorHandler(app2) {
         log2("[system] dm tables bootstrap error:", e?.message ?? e);
       }
       try {
-        await db.execute(sql6`
+        await db.execute(sql8`
           ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS expiry_date TEXT
         `);
-        await db.execute(sql6`
+        await db.execute(sql8`
           ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS expiry_reminder_sent_at TIMESTAMP
         `);
         log2("[system] prescriptions.expiry_date + expiry_reminder_sent_at ready");
