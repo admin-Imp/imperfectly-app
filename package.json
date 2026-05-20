@@ -110,6 +110,7 @@
     },
     "@expo/metro-config": {
       "minimatch": "9.0.7"
-    }
+    },
+    "flatted": ">=3.4.2"
   }
 }
