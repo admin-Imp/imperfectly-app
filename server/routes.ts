@@ -4426,6 +4426,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (typeof data.specialties === "string") try { data.specialties = JSON.parse(data.specialties); } catch { data.specialties = []; }
       if (typeof data.languages === "string") try { data.languages = JSON.parse(data.languages); } catch { data.languages = []; }
       if (typeof data.qualifications === "string") try { data.qualifications = JSON.parse(data.qualifications); } catch { data.qualifications = []; }
+      // Normalize plan to a known value and persist it on the doctor row.
+      // Unknown/missing values default to Starter so older API callers keep
+      // consistent behaviour and the plan column is never left as null.
+      const VALID_PLANS = ["Demo", "Starter", "Pro"] as const;
+      type Plan = typeof VALID_PLANS[number];
+      const rawPlan = typeof data.plan === "string" ? data.plan : "";
+      const plan: Plan = (VALID_PLANS as readonly string[]).includes(rawPlan) ? (rawPlan as Plan) : "Starter";
+      data.plan = plan;
+      const planCredits: Record<Plan, number> = { Demo: 10000, Starter: 100000, Pro: 150000 };
+      const planAmounts: Record<Plan, string> = { Demo: "₹100", Starter: "₹1,000", Pro: "₹1,500" };
       const doc = await db.transaction(async (tx) => {
         const d = await storage.createDoctor(data, tx);
         await enqueueEvent("doctor.created", "doctor", String(d.id), {
@@ -4443,12 +4453,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }, tx);
         // Credit welcome bonus based on plan (Demo=₹100, Starter=₹1,000, Pro=₹1,500)
         if (d.userId) {
-          const plan = (typeof req.body?.plan === "string" ? req.body.plan : "") || "Starter";
-          const planCredits: Record<string, number> = { Demo: 10000, Starter: 100000, Pro: 150000 };
-          const planAmounts: Record<string, string> = { Demo: "₹100", Starter: "₹1,000", Pro: "₹1,500" };
-          const creditPaise = planCredits[plan] ?? 100000;
-          const creditLabel = planAmounts[plan] ?? "₹1,000";
-          await storage.addToWallet(String(d.userId), creditPaise, `Welcome bonus — ${creditLabel} added on registration (${plan} plan)`, {}, tx);
+          await storage.addToWallet(String(d.userId), planCredits[plan], `Welcome bonus — ${planAmounts[plan]} added on registration (${plan} plan)`, {}, tx);
         }
         return d;
       });
