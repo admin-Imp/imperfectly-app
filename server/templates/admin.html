@@ -2729,11 +2729,16 @@ async function loadBackups() {
       <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;font-size:13px;color:#374151;">${new Date(b.lastModified).toLocaleString()}</td>
       <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;font-family:monospace;font-size:12px;color:#6b7280;">${b.filename}</td>
       <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;font-size:13px;color:#374151;">${fmtBytes(b.size)}</td>
-      <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;text-align:right;">
+      <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;text-align:right;white-space:nowrap;">
         <a href="#"
            onclick="return downloadBackup(event, '${b.key}', '${b.filename}')"
-           style="font-size:12px;color:#FF6B22;font-weight:600;text-decoration:none;border:1px solid #FF6B22;border-radius:6px;padding:4px 10px;display:inline-block;">
+           style="font-size:12px;color:#FF6B22;font-weight:600;text-decoration:none;border:1px solid #FF6B22;border-radius:6px;padding:4px 10px;display:inline-block;margin-right:6px;">
           Download
+        </a>
+        <a href="#"
+           onclick="return openRestoreModal(event, '${b.key}', '${b.filename}', '${new Date(b.lastModified).toLocaleString()}')"
+           style="font-size:12px;color:#D32F2F;font-weight:600;text-decoration:none;border:1px solid #D32F2F;border-radius:6px;padding:4px 10px;display:inline-block;">
+          Restore
         </a>
       </td>
     </tr>`).join('');
@@ -2798,10 +2803,127 @@ async function loadBackups() {
         ${tableHtml}
       </div>
       <p style="font-size:12px;color:#9ca3af;margin:10px 0 0;line-height:1.5;">
-        Backups are compressed .sql.gz files. To restore, download the file and run:<br>
+        Backups are compressed .sql.gz files. Click <strong>Restore</strong> to restore directly from the admin panel, or download and run manually:<br>
         <code style="background:#f5f5f5;padding:2px 6px;border-radius:4px;">gunzip -c backup.sql.gz | psql $DATABASE_URL</code>
       </p>
     </div>`;
+
+  // Inject restore modal if not already present
+  if (!document.getElementById('restore-modal')) {
+    const modal = document.createElement('div');
+    modal.id = 'restore-modal';
+    modal.style.cssText = 'display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.55);align-items:center;justify-content:center;';
+    modal.innerHTML = `
+      <div style="background:#fff;border-radius:14px;padding:32px;max-width:480px;width:90%;box-shadow:0 8px 40px rgba(0,0,0,0.18);position:relative;">
+        <h2 style="margin:0 0 8px;font-size:18px;color:#1a1a1a;">Restore Database</h2>
+        <p style="font-size:13px;color:#6b7280;margin:0 0 16px;" id="restore-modal-subtitle"></p>
+        <div style="background:#FFF3E0;border:1px solid #FF9800;border-radius:8px;padding:14px 16px;margin-bottom:20px;">
+          <strong style="color:#E65100;font-size:13px;">⚠️ Warning — this action cannot be undone</strong>
+          <ul style="margin:8px 0 0;padding-left:18px;font-size:13px;color:#6b6b6b;line-height:1.7;">
+            <li>All current data will be <strong>overwritten</strong> by the selected backup.</li>
+            <li>Any changes made after this backup was taken will be <strong>permanently lost</strong>.</li>
+            <li>The restore may take a minute or two for large databases.</li>
+          </ul>
+        </div>
+        <div id="restore-modal-status" style="display:none;margin-bottom:16px;padding:12px 14px;border-radius:8px;font-size:13px;font-weight:600;"></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;" id="restore-modal-actions">
+          <button onclick="closeRestoreModal()" style="padding:8px 18px;border:1px solid #e0e0e0;background:#fff;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;color:#374151;">Cancel</button>
+          <button id="restore-confirm-btn" onclick="confirmRestore()" style="padding:8px 18px;background:#D32F2F;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">Yes, Restore Now</button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+    modal.addEventListener('click', function(e) {
+      if (e.target === modal) closeRestoreModal();
+    });
+  }
+}
+
+let _restoreKey = null;
+
+function openRestoreModal(event, key, filename, dateStr) {
+  event.preventDefault();
+  _restoreKey = key;
+  const modal = document.getElementById('restore-modal');
+  const subtitle = document.getElementById('restore-modal-subtitle');
+  const status = document.getElementById('restore-modal-status');
+  const actions = document.getElementById('restore-modal-actions');
+  const confirmBtn = document.getElementById('restore-confirm-btn');
+  if (subtitle) subtitle.textContent = 'Backup: ' + filename + ' — ' + dateStr;
+  if (status) { status.style.display = 'none'; status.textContent = ''; }
+  if (actions) actions.style.display = 'flex';
+  if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'Yes, Restore Now'; }
+  if (modal) { modal.style.display = 'flex'; }
+  return false;
+}
+
+function closeRestoreModal() {
+  const modal = document.getElementById('restore-modal');
+  if (modal) modal.style.display = 'none';
+  _restoreKey = null;
+}
+
+async function confirmRestore() {
+  if (!_restoreKey) return;
+  const status = document.getElementById('restore-modal-status');
+  const actions = document.getElementById('restore-modal-actions');
+  const confirmBtn = document.getElementById('restore-confirm-btn');
+
+  // Show running state
+  if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.textContent = 'Restoring…'; }
+  if (status) {
+    status.style.display = 'block';
+    status.style.background = '#E3F2FD';
+    status.style.color = '#1565C0';
+    status.style.border = '1px solid #90CAF9';
+    status.textContent = '⏳ Restore in progress — downloading and applying backup…';
+  }
+
+  try {
+    const filename = _restoreKey.split('/').pop();
+    const res = await fetch(API + '/backups/restore/' + encodeURIComponent(filename), {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + localStorage.getItem('admin_token'),
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ key: _restoreKey })
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      if (status) {
+        status.style.background = '#FFEBEE';
+        status.style.color = '#C62828';
+        status.style.border = '1px solid #EF9A9A';
+        status.textContent = '✗ Restore failed: ' + (data.error || 'Unknown error');
+      }
+      if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'Retry'; }
+    } else {
+      if (status) {
+        const secs = data.durationMs ? (data.durationMs / 1000).toFixed(1) : '?';
+        status.style.background = '#E8F5E9';
+        status.style.color = '#2E7D32';
+        status.style.border = '1px solid #A5D6A7';
+        status.textContent = '✓ Restore complete in ' + secs + 's — the database has been restored to this backup.';
+      }
+      if (actions) actions.style.display = 'none';
+      // Show a close button
+      const closeBtn = document.createElement('button');
+      closeBtn.textContent = 'Close';
+      closeBtn.style.cssText = 'margin-top:16px;width:100%;padding:10px;background:#FF6B22;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:14px;font-weight:600;';
+      closeBtn.onclick = () => { closeRestoreModal(); loadBackups(); };
+      const statusEl = document.getElementById('restore-modal-status');
+      if (statusEl && statusEl.parentNode) statusEl.parentNode.appendChild(closeBtn);
+    }
+  } catch (e) {
+    if (status) {
+      status.style.background = '#FFEBEE';
+      status.style.color = '#C62828';
+      status.style.border = '1px solid #EF9A9A';
+      status.textContent = '✗ Request failed: ' + e.message;
+    }
+    if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'Retry'; }
+  }
 }
 
 async function downloadBackup(event, key, filename) {

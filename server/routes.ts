@@ -29,7 +29,7 @@ import {
   urlToStorageKey,
   deleteObjectChecked,
 } from "./lib/objectStorage";
-import { runBackup, listBackups, getBackupPresignedUrl, BACKUP_RETENTION_DAYS, BACKUP_INTERVAL_HOURS } from "./lib/dbBackup";
+import { runBackup, listBackups, getBackupPresignedUrl, runRestore, BACKUP_RETENTION_DAYS, BACKUP_INTERVAL_HOURS } from "./lib/dbBackup";
 import { runOrphanPurge, getLastOrphanCleanupTimestamp } from "./jobs/orphanCleanup";
 import { getResecureStats } from "./jobs/resecureMedicalRecords";
 import { previewMigration, runMigration } from "./lib/migrationRunner";
@@ -4086,6 +4086,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const url = await getBackupPresignedUrl(key);
       return res.json({ url });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  });
+
+  // POST /api/admin/backups/restore/:filename
+  // Downloads the backup identified by :filename from S3, decompresses it, and
+  // restores via psql. The request body must include { key } — the full S3 object
+  // key (e.g. "backups/2025-01-01/00-00-00.sql.gz") so day-collisions are impossible.
+  // :filename in the URL is validated to match the basename of the supplied key.
+  app.post("/api/admin/backups/restore/:filename", adminAuth, async (req: Request, res: Response) => {
+    try {
+      if (!isCloudEnabled) {
+        return res.status(400).json({ error: "Cloud storage is not configured — restore requires S3 credentials" });
+      }
+      const filename = req.params.filename ?? "";
+      const key = typeof req.body?.key === "string" ? req.body.key : "";
+      // Validate: key must look like backups/<date>/<time>.sql.gz with no path traversal
+      if (!key || !/^backups\/[\d-]+\/[\w.\-]+\.sql\.gz$/.test(key)) {
+        return res.status(400).json({ error: "Invalid backup key" });
+      }
+      // Filename in the URL must match the basename of the key
+      if (filename !== path.basename(key)) {
+        return res.status(400).json({ error: "Filename mismatch" });
+      }
+      const result = await runRestore(key);
+      return res.json(result);
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }

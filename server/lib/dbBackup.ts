@@ -21,6 +21,7 @@ import { spawn } from "child_process";
 import * as fs from "fs";
 import * as zlib from "zlib";
 import * as path from "path";
+import * as os from "os";
 import {
   S3Client,
   PutObjectCommand,
@@ -43,11 +44,11 @@ const REGION     = process.env.STORAGE_REGION ?? "auto";
 export const BACKUP_RETENTION_DAYS = parseInt(process.env.BACKUP_RETENTION_DAYS ?? "30", 10);
 export const BACKUP_INTERVAL_HOURS = parseInt(process.env.BACKUP_INTERVAL_HOURS ?? "1", 10);
 
-// pg_dump binary resolution — checked once at module load so startup is fast.
+// pg_dump / psql binary resolution — checked once at module load so startup is fast.
 // Priority:
-//   1. PG_DUMP_BIN env var (explicit override)
+//   1. PG_DUMP_BIN / PSQL_BIN env var (explicit override)
 //   2. Known Nix store path for PostgreSQL 16.10 (Replit default)
-//   3. "pg_dump" resolved via PATH (works in Docker, RDS bastion, CI, etc.)
+//   3. Resolved via PATH (works in Docker, RDS bastion, CI, etc.)
 function resolvePgDumpBin(): string {
   if (process.env.PG_DUMP_BIN) return process.env.PG_DUMP_BIN;
   const nixPath = "/nix/store/bgwr5i8jf8jpg75rr53rz3fqv5k8yrwp-postgresql-16.10/bin/pg_dump";
@@ -55,7 +56,15 @@ function resolvePgDumpBin(): string {
   return "pg_dump"; // resolved via PATH at spawn time
 }
 
+function resolvePsqlBin(): string {
+  if (process.env.PSQL_BIN) return process.env.PSQL_BIN;
+  const nixPath = "/nix/store/bgwr5i8jf8jpg75rr53rz3fqv5k8yrwp-postgresql-16.10/bin/psql";
+  if (fs.existsSync(nixPath)) return nixPath;
+  return "psql"; // resolved via PATH at spawn time
+}
+
 const PG_DUMP_BIN = resolvePgDumpBin();
+const PSQL_BIN = resolvePsqlBin();
 
 // ── S3 client (lazy — only built when cloud is enabled) ───────────────────────
 
@@ -114,10 +123,15 @@ function dumpAndCompress(): Promise<Buffer> {
     }
 
     // pg_dump writes the dump to stdout; we gzip it in-process.
+    // --clean --if-exists: emit DROP statements before CREATE so the dump can
+    // be restored into an existing (non-empty) database without "already exists"
+    // errors. --if-exists avoids failures when objects were dropped already.
     const child = spawn(PG_DUMP_BIN, [
       "--no-password",
       "--format=plain",
       "--encoding=UTF8",
+      "--clean",
+      "--if-exists",
       dbUrl,
     ], {
       env: { ...process.env },
@@ -323,4 +337,109 @@ export async function getBackupPresignedUrl(key: string): Promise<string> {
     new GetObjectCommand({ Bucket: BUCKET, Key: key }),
     { expiresIn: 15 * 60 },
   );
+}
+
+export interface RestoreResult {
+  ok: true;
+  key: string;
+  durationMs: number;
+}
+
+/**
+ * Restore the database from a compressed backup stored in S3.
+ *
+ * Steps:
+ *   1. Download the .sql.gz object from S3 into memory.
+ *   2. Decompress the gzip archive.
+ *   3. Write the decompressed SQL to a temp file.
+ *   4. Shell out to psql with the DATABASE_URL, piping the SQL file on stdin.
+ *   5. Delete the temp file regardless of outcome.
+ *
+ * `key` must be a validated S3 object key (e.g. `backups/YYYY-MM-DD/HH-MM-SS.sql.gz`).
+ * Throws on any failure so the caller can surface a meaningful error.
+ */
+export async function runRestore(key: string): Promise<RestoreResult> {
+  if (!isCloudEnabled) {
+    throw new Error("Cloud storage is not configured — restore requires S3 credentials");
+  }
+
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl) {
+    throw new Error("DATABASE_URL is not set — cannot run psql restore");
+  }
+
+  const startMs = Date.now();
+  const s3 = getS3();
+
+  console.log(`[restore] Downloading backup from S3: ${key}`);
+
+  // ── 1. Download the compressed backup from S3 ─────────────────────────────
+  const getResp = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+
+  if (!getResp.Body) {
+    throw new Error(`S3 returned an empty body for key: ${key}`);
+  }
+
+  // Collect S3 stream → Buffer
+  const compressedChunks: Buffer[] = [];
+  const s3Stream = getResp.Body as NodeJS.ReadableStream;
+  await new Promise<void>((resolve, reject) => {
+    s3Stream.on("data", (chunk: Buffer) => compressedChunks.push(chunk));
+    s3Stream.on("end", resolve);
+    s3Stream.on("error", reject);
+  });
+  const compressed = Buffer.concat(compressedChunks);
+  console.log(`[restore] Downloaded ${(compressed.length / 1024 / 1024).toFixed(2)} MB`);
+
+  // ── 2. Decompress the gzip archive in-process ─────────────────────────────
+  const sql: Buffer = await new Promise((resolve, reject) => {
+    zlib.gunzip(compressed, (err, result) => {
+      if (err) reject(new Error(`Failed to decompress backup: ${err.message}`));
+      else resolve(result);
+    });
+  });
+  console.log(`[restore] Decompressed to ${(sql.length / 1024 / 1024).toFixed(2)} MB SQL`);
+
+  // ── 3. Write SQL to a temp file ───────────────────────────────────────────
+  const tmpFile = path.join(os.tmpdir(), `imperfectly-restore-${Date.now()}.sql`);
+  try {
+    fs.writeFileSync(tmpFile, sql);
+
+    // ── 4. Run psql to restore ─────────────────────────────────────────────
+    // -v ON_ERROR_STOP=1: abort immediately on any SQL error so psql exits
+    // with a non-zero code and we correctly report failure rather than a
+    // partial restore that looks like success.
+    console.log(`[restore] Running psql restore from ${tmpFile}`);
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(
+        PSQL_BIN,
+        ["--no-password", "--quiet", "-v", "ON_ERROR_STOP=1", "--file", tmpFile, dbUrl],
+        { env: { ...process.env }, stdio: ["ignore", "pipe", "pipe"] },
+      );
+
+      let stderrOutput = "";
+      child.stderr.on("data", (d: Buffer) => { stderrOutput += d.toString(); });
+      child.stdout.on("data", () => { /* discard */ });
+
+      child.on("close", (code) => {
+        if (code !== 0) {
+          reject(new Error(`psql exited with code ${code}: ${stderrOutput.slice(0, 1000)}`));
+        } else {
+          resolve();
+        }
+      });
+
+      child.on("error", (err) => {
+        reject(new Error(`Failed to start psql: ${err.message}`));
+      });
+    });
+  } finally {
+    // ── 5. Always remove the temp file ────────────────────────────────────
+    try { fs.unlinkSync(tmpFile); } catch { /* ignore */ }
+  }
+
+  const durationMs = Date.now() - startMs;
+  console.log(`[restore] Restore complete in ${(durationMs / 1000).toFixed(1)}s`);
+
+  return { ok: true, key, durationMs };
 }
