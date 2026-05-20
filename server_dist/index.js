@@ -10608,6 +10608,20 @@ async function registerRoutes(app2) {
     }
     next();
   };
+  app2.get("/api/admin/google-meet-setup/redirect-uri", (_req, res) => {
+    const proto = _req.headers["x-forwarded-proto"] || _req.protocol;
+    const host = _req.get("host") || "";
+    const redirectUri = process.env.GOOGLE_OAUTH_REDIRECT_URI || `${proto}://${host}/api/admin/google-meet-setup/callback`;
+    return res.send(`<!DOCTYPE html><html><head><title>Redirect URI</title>
+      <style>body{font-family:sans-serif;max-width:640px;margin:60px auto;padding:0 20px}
+      code{background:#f5f5f5;padding:8px 14px;border-radius:6px;font-size:15px;display:block;word-break:break-all;margin:16px 0;border:1px solid #ddd}
+      button{padding:8px 18px;background:#1a73e8;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px}</style></head>
+      <body><h2>Google OAuth \u2014 Redirect URI</h2>
+      <p>Add <strong>exactly</strong> this URI to your Google Cloud Console OAuth client under <em>Authorised redirect URIs</em>:</p>
+      <code id="u">${redirectUri}</code>
+      <button onclick="navigator.clipboard.writeText(document.getElementById('u').innerText).then(()=>this.innerText='Copied!')">Copy</button>
+      </body></html>`);
+  });
   app2.get("/api/admin/google-meet-setup", (req, res) => {
     const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID;
     if (!clientId) {
