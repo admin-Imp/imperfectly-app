@@ -144,10 +144,30 @@ export async function registerDeviceForPushAsExpert(): Promise<void> {
   const token = await getExpoPushTokenSafe();
   if (!token) return;
   try {
-    await apiRequest("POST", "/api/expert/me/push-token", {
-      token,
-      platform: Platform.OS,
+    const authHeader = getAuthToken();
+    const baseUrl = getApiUrl();
+    const url = new URL("/api/expert/me/push-token", baseUrl);
+    const res = await fetch(url.toString(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(authHeader ? { Authorization: `Bearer ${authHeader}` } : {}),
+      },
+      credentials: "include",
+      body: JSON.stringify({ token, platform: Platform.OS }),
     });
+    if (res.status === 422) {
+      // The expert account exists but hasn't been linked to a user profile
+      // yet (doctors.userId is null). Push tokens are stored under userId so
+      // without the link we cannot deliver notifications. The admin panel
+      // flags these experts with a "⚠ no push" badge.
+      console.warn("[push] expert account not linked to a user profile — push notifications unavailable until paired");
+      return;
+    }
+    if (!res.ok) {
+      console.warn(`[push] expert push token registration returned ${res.status}`);
+      return;
+    }
     await AsyncStorage.setItem(EXPERT_PUSH_TOKEN_STORAGE_KEY, token);
   } catch (err) {
     console.warn("[push] failed to register expert token with server:", err);
