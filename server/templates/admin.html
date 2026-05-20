@@ -1369,7 +1369,37 @@ function clearDoctorFilters() {
    'df-fee-min','df-fee-max','df-exp-min','df-exp-max','df-date-from','df-date-to'].forEach(function(id) {
     const el = document.getElementById(id); if (el) el.value = '';
   });
+  _dfUpdateBadge();
   applyDoctorFilters();
+}
+
+function _dfActiveCount() {
+  const ids = ['df-type','df-status','df-plan','df-avail','df-city','df-phone','df-spec','df-lang','df-fee-min','df-fee-max','df-exp-min','df-exp-max','df-date-from','df-date-to'];
+  return ids.reduce(function(n, id) { const el = document.getElementById(id); return n + (el && el.value ? 1 : 0); }, 0);
+}
+function _dfUpdateBadge() {
+  const n = _dfActiveCount();
+  const badge = document.getElementById('df-badge');
+  const btn   = document.getElementById('df-filter-btn');
+  if (badge) { badge.textContent = n; badge.style.display = n ? 'inline' : 'none'; }
+  if (btn)   { btn.style.borderColor = n ? '#FF6B22' : '#eee'; btn.style.color = n ? '#FF6B22' : ''; }
+}
+function _dfOpenModal() {
+  const o = document.getElementById('df-modal-overlay');
+  const m = document.getElementById('df-modal');
+  if (o) o.style.display = 'block';
+  if (m) m.style.display = 'block';
+}
+function _dfCloseModal() {
+  const o = document.getElementById('df-modal-overlay');
+  const m = document.getElementById('df-modal');
+  if (o) o.style.display = 'none';
+  if (m) m.style.display = 'none';
+}
+function _dfApplyAndClose() {
+  applyDoctorFilters();
+  _dfUpdateBadge();
+  _dfCloseModal();
 }
 
 async function loadDoctors() {
@@ -1386,50 +1416,76 @@ async function loadDoctors() {
     '<div class="header"><h2>Experts (<span id="df-count">' + data.length + '</span>)</h2>'
     + '<button class="btn btn-primary btn-sm" onclick="showAddDoctor()">Add Doctor</button></div>'
 
-    + '<div class="card" style="margin-bottom:16px;padding:16px">'
-      // Row 1 — full-width keyword search
-      + '<div style="margin-bottom:10px">'
-        + '<input id="df-search" placeholder="🔍  Search by name, email, internal ID or display code…" oninput="applyDoctorFilters()" '
-        + 'style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px;box-sizing:border-box">'
-      + '</div>'
-      // Row 2 — dropdown filters
-      + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">'
-        + '<select id="df-type" onchange="applyDoctorFilters()" style="' + is + '">'
-          + '<option value="">All Expert Types</option>'
-          + allTypes.map(function(t){ return '<option value="' + t + '">' + t + '</option>'; }).join('')
-        + '</select>'
-        + '<select id="df-status" onchange="applyDoctorFilters()" style="' + is + '">'
-          + '<option value="">All Statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>'
-        + '</select>'
-        + '<select id="df-plan" onchange="applyDoctorFilters()" style="' + is + '">'
-          + '<option value="">All Plans</option><option value="Demo">Demo</option><option value="Starter">Starter</option><option value="Pro">Pro</option>'
-        + '</select>'
-        + '<select id="df-avail" onchange="applyDoctorFilters()" style="' + is + '">'
-          + '<option value="">Any Availability</option>'
-          + WEEKDAYS.map(function(d){ return '<option value="' + d + '">' + d + '</option>'; }).join('')
-        + '</select>'
-      + '</div>'
-      // Row 3 — text field filters
-      + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">'
-        + '<input id="df-city"  placeholder="City"           oninput="applyDoctorFilters()" style="' + is + ';width:130px">'
-        + '<input id="df-phone" placeholder="Phone"          oninput="applyDoctorFilters()" style="' + is + ';width:130px">'
-        + '<input id="df-spec"  placeholder="Specialization" oninput="applyDoctorFilters()" style="' + is + ';width:160px">'
-        + '<input id="df-lang"  placeholder="Language"       oninput="applyDoctorFilters()" style="' + is + ';width:130px">'
-      + '</div>'
-      // Row 4 — numeric + date ranges + clear button
-      + '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">'
-        + '<input id="df-fee-min" type="number" min="0" placeholder="Min fee ₹"   oninput="applyDoctorFilters()" style="' + is + ';width:115px">'
-        + '<input id="df-fee-max" type="number" min="0" placeholder="Max fee ₹"   oninput="applyDoctorFilters()" style="' + is + ';width:115px">'
-        + '<input id="df-exp-min" type="number" min="0" placeholder="Min exp yrs" oninput="applyDoctorFilters()" style="' + is + ';width:120px">'
-        + '<input id="df-exp-max" type="number" min="0" placeholder="Max exp yrs" oninput="applyDoctorFilters()" style="' + is + ';width:120px">'
-        + '<span style="font-size:12px;color:#888;white-space:nowrap">Reg date:</span>'
-        + '<input id="df-date-from" type="date" oninput="applyDoctorFilters()" style="' + is + ';font-size:12px">'
-        + '<span style="color:#aaa">–</span>'
-        + '<input id="df-date-to"   type="date" oninput="applyDoctorFilters()" style="' + is + ';font-size:12px">'
-        + '<button onclick="clearDoctorFilters()" class="btn btn-outline btn-sm" style="margin-left:auto">✕ Clear Filters</button>'
+    // Search bar + Filter button row
+    + '<div class="card" style="margin-bottom:16px;padding:14px">'
+      + '<div style="display:flex;gap:8px;align-items:center">'
+        + '<input id="df-search" placeholder="\uD83D\uDD0D  Search by name, email, internal ID or display code\u2026" oninput="applyDoctorFilters()" '
+        + 'style="flex:1;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px;box-sizing:border-box;outline:none" onfocus="this.style.borderColor=\'#FF6B22\'" onblur="this.style.borderColor=\'#eee\'">'
+        + '<button id="df-filter-btn" onclick="_dfOpenModal()" '
+        + 'style="display:flex;align-items:center;gap:6px;padding:10px 18px;background:#fff;border:2px solid #eee;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;font-family:inherit;color:#444;transition:border-color .15s,color .15s">'
+        + '\u2699\uFE0F\u00A0Filters\u00A0'
+        + '<span id="df-badge" style="display:none;background:#FF6B22;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;line-height:1.4"></span>'
+        + '</button>'
       + '</div>'
     + '</div>'
 
+    // Modal overlay
+    + '<div id="df-modal-overlay" onclick="_dfCloseModal()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:1000"></div>'
+
+    // Filter modal
+    + '<div id="df-modal" style="display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;border-radius:16px;padding:28px;width:580px;max-width:calc(100vw - 32px);max-height:85vh;overflow-y:auto;z-index:1001;box-shadow:0 20px 60px rgba(0,0,0,0.22)">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:22px">'
+        + '<h3 style="margin:0;font-size:18px;font-weight:700;color:#111">Filter Experts</h3>'
+        + '<button onclick="_dfCloseModal()" style="background:none;border:none;font-size:26px;cursor:pointer;color:#bbb;line-height:1;padding:0 4px">&times;</button>'
+      + '</div>'
+
+      // — Type & Status
+      + '<div style="font-size:11px;font-weight:700;color:#aaa;text-transform:uppercase;letter-spacing:0.7px;margin-bottom:8px">Type &amp; Status</div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:18px">'
+        + '<select id="df-type" onchange="_dfUpdateBadge()" style="' + is + ';width:100%"><option value="">All Expert Types</option>'
+          + allTypes.map(function(t){ return '<option value="' + t + '">' + t + '</option>'; }).join('')
+        + '</select>'
+        + '<select id="df-status" onchange="_dfUpdateBadge()" style="' + is + ';width:100%"><option value="">All Statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>'
+        + '<select id="df-plan" onchange="_dfUpdateBadge()" style="' + is + ';width:100%"><option value="">All Plans</option><option value="Demo">Demo</option><option value="Starter">Starter</option><option value="Pro">Pro</option></select>'
+        + '<select id="df-avail" onchange="_dfUpdateBadge()" style="' + is + ';width:100%"><option value="">Any Availability</option>'
+          + WEEKDAYS.map(function(d){ return '<option value="' + d + '">' + d + '</option>'; }).join('')
+        + '</select>'
+      + '</div>'
+
+      // — Location & Specialization
+      + '<div style="font-size:11px;font-weight:700;color:#aaa;text-transform:uppercase;letter-spacing:0.7px;margin-bottom:8px">Location &amp; Specialization</div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:18px">'
+        + '<input id="df-city"  placeholder="City"           oninput="_dfUpdateBadge()" style="' + is + ';width:100%;box-sizing:border-box">'
+        + '<input id="df-phone" placeholder="Phone"          oninput="_dfUpdateBadge()" style="' + is + ';width:100%;box-sizing:border-box">'
+        + '<input id="df-spec"  placeholder="Specialization" oninput="_dfUpdateBadge()" style="' + is + ';width:100%;box-sizing:border-box">'
+        + '<input id="df-lang"  placeholder="Language"       oninput="_dfUpdateBadge()" style="' + is + ';width:100%;box-sizing:border-box">'
+      + '</div>'
+
+      // — Fee & Experience
+      + '<div style="font-size:11px;font-weight:700;color:#aaa;text-transform:uppercase;letter-spacing:0.7px;margin-bottom:8px">Fee &amp; Experience</div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;margin-bottom:18px">'
+        + '<input id="df-fee-min" type="number" min="0" placeholder="Min fee \u20B9"   oninput="_dfUpdateBadge()" style="' + is + ';width:100%;box-sizing:border-box">'
+        + '<input id="df-fee-max" type="number" min="0" placeholder="Max fee \u20B9"   oninput="_dfUpdateBadge()" style="' + is + ';width:100%;box-sizing:border-box">'
+        + '<input id="df-exp-min" type="number" min="0" placeholder="Min exp yrs" oninput="_dfUpdateBadge()" style="' + is + ';width:100%;box-sizing:border-box">'
+        + '<input id="df-exp-max" type="number" min="0" placeholder="Max exp yrs" oninput="_dfUpdateBadge()" style="' + is + ';width:100%;box-sizing:border-box">'
+      + '</div>'
+
+      // — Registration Date
+      + '<div style="font-size:11px;font-weight:700;color:#aaa;text-transform:uppercase;letter-spacing:0.7px;margin-bottom:8px">Registration Date Range</div>'
+      + '<div style="display:flex;gap:8px;align-items:center;margin-bottom:26px">'
+        + '<input id="df-date-from" type="date" oninput="_dfUpdateBadge()" style="' + is + ';flex:1">'
+        + '<span style="color:#ccc;font-size:16px">&ndash;</span>'
+        + '<input id="df-date-to"   type="date" oninput="_dfUpdateBadge()" style="' + is + ';flex:1">'
+      + '</div>'
+
+      // Footer buttons
+      + '<div style="display:flex;gap:8px;justify-content:flex-end;border-top:1px solid #f0f0f0;padding-top:18px">'
+        + '<button onclick="clearDoctorFilters()" class="btn btn-outline btn-sm">\u2715\u00A0Clear All</button>'
+        + '<button onclick="_dfApplyAndClose()" class="btn btn-primary btn-sm">Apply Filters</button>'
+      + '</div>'
+    + '</div>'
+
+    // Table card
     + '<div class="card">'
       + '<div style="font-size:12px;color:#666;margin-bottom:8px">Users see experts only by their public Display Code (e.g. <code>IMPPY260099</code>). Names are admin-only.</div>'
       + '<table><thead><tr><th>Photo</th><th>Display Code</th><th>Name</th><th>Internal ID</th><th>Expert Type</th><th>City</th><th>Experience</th><th>Fee</th><th>Status</th><th>Actions</th></tr></thead>'
