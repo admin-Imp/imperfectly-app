@@ -175,6 +175,14 @@ export default function ExpertWalletScreen() {
       key: keyId, order_id: orderId, amount: amountPaise, currency: "INR",
       name: "Imperfectly", description: "Expert wallet top-up",
       prefill: { name: expert?.name || "", email: expert?.email || "" },
+      config: {
+        display: {
+          preferences: {
+            show_default_blocks: true,
+          },
+        },
+      },
+      retry: { enabled: true, max_count: 3 },
       theme: { color: Colors.primary },
       handler: (resp: any) => {
         verifyMutation.mutate({

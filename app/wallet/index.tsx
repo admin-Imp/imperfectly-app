@@ -245,6 +245,14 @@ export default function WalletScreen() {
         email:   user?.email    || "",
         contact: user?.phone    || "",
       },
+      config: {
+        display: {
+          preferences: {
+            show_default_blocks: true,
+          },
+        },
+      },
+      retry: { enabled: true, max_count: 3 },
       theme: { color: Colors.primary },
       handler: (resp: any) => {
         verifyMutation.mutate({

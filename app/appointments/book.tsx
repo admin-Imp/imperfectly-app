@@ -598,6 +598,14 @@ export default function BookAppointmentScreen() {
           name:     "Imperfectly",
           description: subjectTitle,
           prefill: { name: user?.fullName || "", email: user?.email || "", contact: user?.phone || "" },
+          config: {
+            display: {
+              preferences: {
+                show_default_blocks: true,
+              },
+            },
+          },
+          retry: { enabled: true, max_count: 3 },
           theme: { color: Colors.primary },
           handler: (resp: any) => {
             bookAndPayMutation.mutate({
