@@ -4135,6 +4135,7 @@ function RxChips({ options, selected, onToggle }: { options: readonly string[]; 
 
 function PrescriptionsTab({ patient }: { patient: PrivatePatient | null }) {
   const qc = useQueryClient();
+  const router = useRouter();
   const [modalVisible, setModalVisible] = useState(false);
   const [editRx, setEditRx] = useState<RxItem | null>(null);
   const [detailRx, setDetailRx] = useState<RxItem | null>(null);
