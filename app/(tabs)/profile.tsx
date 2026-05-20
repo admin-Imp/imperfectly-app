@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { format } from "date-fns";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, useFocusEffect } from "expo-router";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/contexts/AuthContext";
 import { queryClient } from "@/lib/query-client";
@@ -14,6 +14,7 @@ import TopBar from "@/components/TopBar";
 import { QueryError } from "@/components/QueryError";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { SwitchHintBanner } from "@/components/SwitchHintBanner";
+import { BookingDraft, loadDraft, clearDraft } from "@/lib/booking-draft";
 
 const BUILTIN_ASSESSMENT_NAMES: Record<string, string> = {
   "adult-depression": "Adult Depression Screening",
@@ -96,6 +97,33 @@ export default function ProfileScreen() {
     },
     enabled: !!user?.id,
   });
+
+  // Pending booking draft
+  const [pendingDraft, setPendingDraft] = useState<BookingDraft | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!user?.id) return;
+      loadDraft(user.id).then(setPendingDraft);
+    }, [user?.id])
+  );
+
+  const handleDiscardDraft = () => {
+    if (!user?.id) return;
+    if (Platform.OS === "web") {
+      if (!window.confirm("Discard this saved booking draft?")) return;
+      clearDraft(user.id).then(() => setPendingDraft(null));
+    } else {
+      Alert.alert("Discard Draft", "Remove this saved booking draft?", [
+        { text: "Keep", style: "cancel" },
+        {
+          text: "Discard",
+          style: "destructive",
+          onPress: () => clearDraft(user.id).then(() => setPendingDraft(null)),
+        },
+      ]);
+    }
+  };
 
   // Personal Information collapse
   const [piExpanded, setPiExpanded] = useState(true);
@@ -267,6 +295,52 @@ export default function ProfileScreen() {
             <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
           </View>
         </TouchableOpacity>
+
+        {pendingDraft && (
+          <TouchableOpacity
+            style={styles.draftCard}
+            onPress={() => {
+              const { targetType, targetId } = pendingDraft;
+              const paramKey =
+                targetType === "service"     ? "serviceId"
+                : targetType === "package"   ? "packageId"
+                : targetType === "subcategory" ? "subcategoryId"
+                : "doctorId";
+              router.push({ pathname: "/appointments/book", params: { [paramKey]: targetId ?? "" } });
+            }}
+            activeOpacity={0.85}
+          >
+            <View style={styles.draftCardLeft}>
+              <View style={styles.draftIconWrap}>
+                <Ionicons name="calendar" size={20} color="#fff" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.draftLabel}>Pending Booking</Text>
+                <Text style={styles.draftDetail} numberOfLines={1}>
+                  {pendingDraft.dateLabel
+                    ? `${pendingDraft.weekday}, ${pendingDraft.dateLabel}`
+                    : "Date not set"}
+                  {pendingDraft.time ? `  ·  ${pendingDraft.time}` : ""}
+                </Text>
+                <Text style={styles.draftMeta}>
+                  {pendingDraft.targetName
+                    ? pendingDraft.targetName
+                    : pendingDraft.targetType === "doctor"
+                      ? "Doctor appointment"
+                      : pendingDraft.targetType === "service"
+                        ? "Service booking"
+                        : pendingDraft.targetType === "package"
+                          ? "Package booking"
+                          : "Session booking"}
+                  {pendingDraft.mode ? `  ·  ${pendingDraft.mode}` : ""}
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity style={styles.draftDiscardBtn} onPress={handleDiscardDraft} hitSlop={8}>
+              <Ionicons name="trash-outline" size={16} color={Colors.error} />
+            </TouchableOpacity>
+          </TouchableOpacity>
+        )}
 
         {detailView && (
           <View style={styles.detailSection}>
@@ -631,4 +705,12 @@ const styles = StyleSheet.create({
 
   policyText:     { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 20, marginTop: 4 },
   policyHeading:  { fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
+
+  draftCard:        { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#fff", borderRadius: 18, padding: 16, marginBottom: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2, borderWidth: 1.5, borderColor: "#FF6B2220" },
+  draftCardLeft:    { flexDirection: "row", alignItems: "center", gap: 12, flex: 1 },
+  draftIconWrap:    { width: 40, height: 40, borderRadius: 12, backgroundColor: "#FF9F43", alignItems: "center", justifyContent: "center" },
+  draftLabel:       { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  draftDetail:      { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, marginTop: 2 },
+  draftMeta:        { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 1 },
+  draftDiscardBtn:  { padding: 8 },
 });

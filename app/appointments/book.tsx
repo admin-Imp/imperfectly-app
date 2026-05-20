@@ -3,7 +3,6 @@ import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
   TextInput, Alert, Platform, Linking, ActivityIndicator, Switch, Modal, BackHandler,
 } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, router, useFocusEffect, useNavigation } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,59 +15,7 @@ import { mergeSignals, apiRequestWithTimeout, DEFAULT_TIMEOUT_MS, BOOKING_TIMEOU
 import { expertDisplayLabel } from "@/lib/expert";
 import { openInvoiceDownload } from "@/lib/invoice-download";
 import { QueryError } from "@/components/QueryError";
-
-const PENDING_BOOKING_KEY_PREFIX = "pending_booking_draft";
-
-function draftKey(userId: number | string): string {
-  return `${PENDING_BOOKING_KEY_PREFIX}:${userId}`;
-}
-
-interface BookingDraft {
-  userId: number | string;
-  targetType: "doctor" | "service" | "package" | "subcategory";
-  targetId: string | undefined;
-  dateIso: string;
-  dateLabel: string;
-  weekday: string;
-  time: string;
-  mode: string | null;
-  notes: string;
-  couponCode: string;
-  savedAt: number;
-  step?: number;
-}
-
-async function saveDraft(draft: BookingDraft): Promise<void> {
-  try {
-    await AsyncStorage.setItem(draftKey(draft.userId), JSON.stringify(draft));
-  } catch (e) {
-    if (__DEV__) console.warn("[booking-draft] save failed", e);
-  }
-}
-
-async function clearDraft(userId: number | string): Promise<void> {
-  try {
-    await AsyncStorage.removeItem(draftKey(userId));
-  } catch (e) {
-    if (__DEV__) console.warn("[booking-draft] clear failed", e);
-  }
-}
-
-async function loadDraft(userId: number | string): Promise<BookingDraft | null> {
-  try {
-    const raw = await AsyncStorage.getItem(draftKey(userId));
-    if (!raw) return null;
-    const draft = JSON.parse(raw) as BookingDraft;
-    if (String(draft.userId) !== String(userId)) {
-      await clearDraft(userId);
-      return null;
-    }
-    return draft;
-  } catch (e) {
-    if (__DEV__) console.warn("[booking-draft] load failed", e);
-    return null;
-  }
-}
+import { BookingDraft, saveDraft, clearDraft, loadDraft } from "@/lib/booking-draft";
 
 const RZP_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
 let rzpScriptPromise: Promise<void> | null = null;
