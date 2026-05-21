@@ -353,6 +353,12 @@ export default function ExpertAppointments() {
                         <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#7B1FA2" }}>Expert Booked</Text>
                       </View>
                     )}
+                    {a.isPackagePhase && (
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "#EDE9FE", borderRadius: 8, paddingHorizontal: 7, paddingVertical: 3 }}>
+                        <Text style={{ fontSize: 11 }}>📦</Text>
+                        <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#7C3AED" }}>Package</Text>
+                      </View>
+                    )}
                     <View style={[styles.statusPill, statusStyle(a.status)]}>
                       <Text style={[styles.statusText, statusTextStyle(a.status)]}>{a.status}</Text>
                     </View>
