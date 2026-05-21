@@ -2646,26 +2646,26 @@ function PatientPackagePortalTab({ user }: { user: any }) {
 
                     {/* Session pills — only for active phases */}
                     {isActive && sessions.length > 0 && (
-                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 12, paddingBottom: isPhaseComplete ? 0 : 10, paddingLeft: 48 }}>
+                      <View style={{ marginHorizontal: 12, marginBottom: isPhaseComplete ? 0 : 10, marginLeft: 48, backgroundColor: "#fff", borderRadius: 8, borderWidth: 1, borderColor: "#E5E7EB", overflow: "hidden" }}>
                         {sessions.map((s: any, si: number) => {
                           const cnt = s.session_count || s.sessionCount || 0;
                           const done = s.completed_count || s.completedCount || 0;
                           const type = s.session_type || s.sessionType || "Session";
                           const sessionDone = cnt > 0 && done >= cnt;
+                          const countColor = sessionDone ? "#16A34A" : done > 0 ? "#F59E0B" : Colors.primary;
                           return (
-                            <View key={si} style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#fff", borderWidth: 1, borderColor: sessionDone ? "#BBF7D0" : "#E5E7EB", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3 }}>
-                              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: sessionDone ? "#16A34A" : Colors.primary }} />
-                              <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#374151" }}>{type}</Text>
-                              <Text style={{ fontSize: 11, color: "#D1D5DB" }}>·</Text>
-                              <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: sessionDone ? "#16A34A" : done > 0 ? "#16A34A" : Colors.primary }}>{done}/{cnt}</Text>
-                              <Text style={{ fontSize: 11, color: "#9CA3AF" }}>session{cnt !== 1 ? "s" : ""}</Text>
+                            <View key={si} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 7, borderBottomWidth: si < sessions.length - 1 ? 1 : 0, borderBottomColor: "#F3F4F6" }}>
+                              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: sessionDone ? "#16A34A" : Colors.primary, marginRight: 8 }} />
+                              <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#374151" }} numberOfLines={1}>{type}</Text>
+                              <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: countColor }}>{done}/{cnt}</Text>
+                              {sessionDone && <Ionicons name="checkmark-circle" size={14} color="#16A34A" style={{ marginLeft: 4 }} />}
                             </View>
                           );
                         })}
                         {totalSessions > 0 && (
-                          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#F3F4F6", borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3 }}>
-                            <Text style={{ fontSize: 11, color: "#6B7280", fontFamily: "Inter_500Medium" }}>Total</Text>
-                            <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: totalCompleted > 0 ? "#16A34A" : "#374151" }}>{totalCompleted}/{totalSessions} sessions</Text>
+                          <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 7, backgroundColor: isPhaseComplete ? "#DCFCE7" : "#F9FAFB", borderTopWidth: 1.5, borderTopColor: isPhaseComplete ? "#BBF7D0" : "#E5E7EB" }}>
+                            <Text style={{ flex: 1, fontSize: 11, fontFamily: "Inter_700Bold", color: "#6B7280", textTransform: "uppercase", letterSpacing: 0.5 }}>Total Sessions</Text>
+                            <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: isPhaseComplete ? "#16A34A" : totalCompleted > 0 ? "#F59E0B" : "#374151" }}>{totalCompleted}/{totalSessions}</Text>
                           </View>
                         )}
                       </View>
