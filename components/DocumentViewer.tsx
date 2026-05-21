@@ -168,7 +168,7 @@ const zoomCacheReady: Promise<void> = loadZoomCache();
 
 type PdfState = { page: number; scale: number };
 const pdfCache = new Map<string, PdfState>();
-const PDF_CACHE_MAX = 20;
+const PDF_CACHE_MAX = 50;
 
 function lruPdfSet(uri: string, state: PdfState) {
   if (pdfCache.has(uri)) {
@@ -181,9 +181,59 @@ function lruPdfSet(uri: string, state: PdfState) {
   }
 }
 
+const PDF_STATE_STORAGE_KEY = "@imperfectly/pdf_state_cache_v1";
+
+async function savePdfStateCache() {
+  try {
+    const entries = Array.from(pdfCache.entries());
+    await AsyncStorage.setItem(PDF_STATE_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    // ignore storage errors silently
+  }
+}
+
+function isValidPdfState(v: unknown): v is PdfState {
+  if (!v || typeof v !== "object") return false;
+  const s = v as Record<string, unknown>;
+  return (
+    typeof s.page === "number" &&
+    typeof s.scale === "number" &&
+    s.page >= 1 &&
+    isFinite(s.page as number) &&
+    isFinite(s.scale as number) &&
+    (s.scale as number) > 0
+  );
+}
+
+async function loadPdfStateCache() {
+  try {
+    const raw = await AsyncStorage.getItem(PDF_STATE_STORAGE_KEY);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const capped = (parsed as [string, unknown][]).slice(-PDF_CACHE_MAX);
+        for (const entry of capped) {
+          if (
+            Array.isArray(entry) &&
+            entry.length === 2 &&
+            typeof entry[0] === "string" &&
+            isValidPdfState(entry[1])
+          ) {
+            lruPdfSet(entry[0], entry[1]);
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors silently
+  }
+}
+
+const pdfCacheReady: Promise<void> = loadPdfStateCache();
+
 type PdfWebState = { scrollY: number };
 const pdfWebCache = new Map<string, PdfWebState>();
-const PDF_WEB_CACHE_MAX = 20;
+const PDF_WEB_CACHE_MAX = 50;
 
 function lruPdfWebSet(uri: string, state: PdfWebState) {
   if (pdfWebCache.has(uri)) {
@@ -196,13 +246,56 @@ function lruPdfWebSet(uri: string, state: PdfWebState) {
   }
 }
 
+const PDF_WEB_STORAGE_KEY = "@imperfectly/pdf_web_cache_v1";
+
+async function savePdfWebStateCache() {
+  try {
+    const entries = Array.from(pdfWebCache.entries());
+    await AsyncStorage.setItem(PDF_WEB_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    // ignore storage errors silently
+  }
+}
+
+function isValidPdfWebState(v: unknown): v is PdfWebState {
+  if (!v || typeof v !== "object") return false;
+  const s = v as Record<string, unknown>;
+  return typeof s.scrollY === "number" && isFinite(s.scrollY as number);
+}
+
+async function loadPdfWebStateCache() {
+  try {
+    const raw = await AsyncStorage.getItem(PDF_WEB_STORAGE_KEY);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const capped = (parsed as [string, unknown][]).slice(-PDF_WEB_CACHE_MAX);
+        for (const entry of capped) {
+          if (
+            Array.isArray(entry) &&
+            entry.length === 2 &&
+            typeof entry[0] === "string" &&
+            isValidPdfWebState(entry[1])
+          ) {
+            lruPdfWebSet(entry[0], entry[1]);
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors silently
+  }
+}
+
+const pdfWebCacheReady: Promise<void> = loadPdfWebStateCache();
+
 let _listenersRegistered = false;
 if (!_listenersRegistered) {
   _listenersRegistered = true;
   AppState.addEventListener("change", (state: AppStateStatus) => {
     if (state === "background" || state === "inactive") {
-      pdfCache.clear();
-      pdfWebCache.clear();
+      savePdfStateCache();
+      savePdfWebStateCache();
     }
   });
   if (Platform.OS === "ios") {
@@ -254,29 +347,33 @@ function ZoomablePdf({ uri }: { uri: string }) {
   uriRef.current = uri;
 
   useEffect(() => {
-    const inMemory = pdfCache.get(uri);
     setLoading(true);
     setError(null);
     setTotalPages(0);
 
-    if (inMemory) {
-      setCurrentPage(inMemory.page);
-      setTargetPage(inMemory.page);
-      setScale(inMemory.scale ?? 1);
-    } else {
-      // Fall back to the persisted page once the AsyncStorage load resolves
-      pageCacheReady.then(() => {
-        const persisted = persistedPageCache.get(uri);
-        if (persisted && persisted.page > 1) {
-          setCurrentPage(persisted.page);
-          setTargetPage(persisted.page);
-        } else {
-          setCurrentPage(1);
-          setTargetPage(1);
-        }
-        setScale(1);
-      });
-    }
+    // Wait for AsyncStorage to be loaded before reading cached state so the
+    // first document opened after a cold launch still gets its persisted state.
+    pdfCacheReady.then(() => {
+      const fromStorage = pdfCache.get(uri);
+      if (fromStorage) {
+        setCurrentPage(fromStorage.page);
+        setTargetPage(fromStorage.page);
+        setScale(fromStorage.scale ?? 1);
+      } else {
+        // Fall back to page-only persisted cache for backward compat
+        pageCacheReady.then(() => {
+          const persisted = persistedPageCache.get(uri);
+          if (persisted && persisted.page > 1) {
+            setCurrentPage(persisted.page);
+            setTargetPage(persisted.page);
+          } else {
+            setCurrentPage(1);
+            setTargetPage(1);
+          }
+          setScale(1);
+        });
+      }
+    });
   }, [uri]);
 
   function openJump() {
@@ -330,6 +427,7 @@ function ZoomablePdf({ uri }: { uri: string }) {
             });
             lruPageSet(uriRef.current, { page });
             savePageCache();
+            savePdfStateCache();
           }}
           onScaleChanged={(s) => {
             setScale(s);
@@ -337,6 +435,7 @@ function ZoomablePdf({ uri }: { uri: string }) {
               page: pdfCache.get(uriRef.current)?.page ?? 1,
               scale: s,
             });
+            savePdfStateCache();
           }}
           onError={(err) => {
             setLoading(false);
@@ -575,6 +674,8 @@ function PdfWebViewer({ uri }: { uri: string }) {
   const [jumpVisible, setJumpVisible] = React.useState(false);
   const [inputValue, setInputValue] = React.useState("");
   const [inputError, setInputError] = React.useState<string | null>(null);
+  const [webCacheReady, setWebCacheReady] = React.useState(false);
+  const [savedScrollY, setSavedScrollY] = React.useState(0);
   const inputRef = useRef<TextInput>(null);
   const webViewRef = useRef<InstanceType<typeof WebView>>(null);
   const uriRef = useRef(uri);
@@ -585,6 +686,15 @@ function PdfWebViewer({ uri }: { uri: string }) {
     setError(null);
     setCurrentPage(1);
     setTotalPages(0);
+    setWebCacheReady(false);
+    setSavedScrollY(0);
+    // Wait for AsyncStorage cache to load before building the HTML so the
+    // saved scroll position is injected correctly on first render.
+    pdfWebCacheReady.then(() => {
+      const cached = pdfWebCache.get(uri);
+      setSavedScrollY(cached?.scrollY ?? 0);
+      setWebCacheReady(true);
+    });
   }, [uri]);
 
   function openJump() {
@@ -605,7 +715,6 @@ function PdfWebViewer({ uri }: { uri: string }) {
   }
 
   const encodedUri = encodeURIComponent(uri);
-  const savedScrollY = pdfWebCache.get(uri)?.scrollY ?? 0;
 
   let pdfjsBase = "";
   try { pdfjsBase = getApiUrl().replace(/\/$/, ""); } catch { pdfjsBase = ""; }
@@ -736,6 +845,7 @@ function PdfWebViewer({ uri }: { uri: string }) {
       const scrollY = parseInt(data.slice(7), 10);
       if (!isNaN(scrollY)) {
         lruPdfWebSet(uriRef.current, { scrollY });
+        savePdfWebStateCache();
       }
     } else if (data.startsWith("error:")) {
       setLoading(false);
@@ -757,7 +867,7 @@ function PdfWebViewer({ uri }: { uri: string }) {
           <Text style={styles.unsupportedTitle}>Could not load PDF</Text>
           <Text style={styles.unsupportedSub}>{error}</Text>
         </View>
-      ) : (
+      ) : webCacheReady ? (
         <WebView
           ref={webViewRef}
           source={{ html }}
@@ -768,7 +878,7 @@ function PdfWebViewer({ uri }: { uri: string }) {
           javaScriptEnabled
           domStorageEnabled
         />
-      )}
+      ) : null}
 
       {!loading && !error && totalPages > 1 && (
         <TouchableOpacity
