@@ -4708,6 +4708,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }, tx);
         return d;
       });
+      // Best-effort cleanup of old photo/stamp files that were replaced.
+      const oldPhotoUrl = existing.photoUrl;
+      const oldStampUrl = existing.stampUrl;
+      if (oldPhotoUrl && doc.photoUrl && oldPhotoUrl !== doc.photoUrl) {
+        try {
+          const key = urlToStorageKey(oldPhotoUrl);
+          if (key) await deleteObjectChecked(key);
+        } catch (e) { console.warn("[cleanup] Failed to delete old doctor photo:", e); }
+      }
+      if (oldStampUrl && doc.stampUrl && oldStampUrl !== doc.stampUrl) {
+        try {
+          const key = urlToStorageKey(oldStampUrl);
+          if (key) await deleteObjectChecked(key);
+        } catch (e) { console.warn("[cleanup] Failed to delete old doctor stamp:", e); }
+      }
       res.json(doc);
     } catch (error: any) {
       const msg = String(error?.message || "");
