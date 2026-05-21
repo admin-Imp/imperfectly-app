@@ -253,7 +253,15 @@ export default function ExpertEditProfile() {
         {/* Photo preview */}
         <View style={styles.photoSection}>
           {photoPreview ? (
-            <MediaImage source={{ uri: photoPreview }} style={styles.photo} />
+            <MediaImage
+              source={{ uri: photoPreview }}
+              style={styles.photo}
+              fallbackElement={
+                <View style={[styles.photo, styles.photoFallback]}>
+                  <Ionicons name="person" size={42} color="#fff" />
+                </View>
+              }
+            />
           ) : (
             <View style={[styles.photo, styles.photoFallback]}>
               <Ionicons name="person" size={42} color="#fff" />

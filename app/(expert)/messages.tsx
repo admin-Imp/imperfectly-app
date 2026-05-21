@@ -142,11 +142,22 @@ export default function ExpertMessagesScreen() {
       ? formatDistanceToNow(new Date(item.lastMessageAt), { addSuffix: true })
       : "";
 
+    const patientInitials = (item.patient.fullName || "P")
+      .split(" ").filter(Boolean).slice(0, 2).map((p: string) => p[0]).join("").toUpperCase();
+
     return (
       <TouchableOpacity style={styles.convItem} onPress={() => openChat(item)} activeOpacity={0.75}>
         <View style={styles.avatar}>
           {item.patient.profileImage ? (
-            <MediaImage source={{ uri: resolveMediaUrl(item.patient.profileImage) ?? "" }} style={styles.avatarImg} />
+            <MediaImage
+              source={{ uri: resolveMediaUrl(item.patient.profileImage) ?? "" }}
+              style={styles.avatarImg}
+              fallbackElement={
+                <View style={styles.avatar}>
+                  <Text style={styles.avatarInitials}>{patientInitials}</Text>
+                </View>
+              }
+            />
           ) : (
             <Ionicons name="person" size={22} color={Colors.primary} />
           )}
@@ -242,7 +253,17 @@ export default function ExpertMessagesScreen() {
                   >
                     <View style={styles.pickerAvatar}>
                       {item.profileImage ? (
-                        <MediaImage source={{ uri: resolveMediaUrl(item.profileImage) ?? "" }} style={styles.pickerAvatarImg} />
+                        <MediaImage
+                          source={{ uri: resolveMediaUrl(item.profileImage) ?? "" }}
+                          style={styles.pickerAvatarImg}
+                          fallbackElement={
+                            <View style={styles.pickerAvatar}>
+                              <Text style={styles.pickerAvatarInitials}>
+                                {(item.name || "P").split(" ").filter(Boolean).slice(0, 2).map((p: string) => p[0]).join("").toUpperCase()}
+                              </Text>
+                            </View>
+                          }
+                        />
                       ) : (
                         <Ionicons name="person" size={20} color={Colors.primary} />
                       )}
@@ -291,6 +312,7 @@ const styles = StyleSheet.create({
   },
   avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: Colors.primary + "18", alignItems: "center", justifyContent: "center" },
   avatarImg: { width: 48, height: 48, borderRadius: 24 },
+  avatarInitials: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.primary },
   convContent: { flex: 1 },
   convHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 },
   convName: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary, flex: 1 },
@@ -315,6 +337,7 @@ const styles = StyleSheet.create({
   pickerRow: { flexDirection: "row", alignItems: "center", paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: "#F5F0ED", gap: 12 },
   pickerAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.primary + "18", alignItems: "center", justifyContent: "center" },
   pickerAvatarImg: { width: 44, height: 44, borderRadius: 22 },
+  pickerAvatarInitials: { fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.primary },
   pickerName: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.textPrimary },
   pickerType: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.primary, marginTop: 2 },
 });

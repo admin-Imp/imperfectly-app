@@ -180,7 +180,15 @@ export default function SearchScreen() {
       <TouchableOpacity style={styles.expertCard} onPress={() => router.push(`/doctors/${item.id}`)} activeOpacity={0.75}>
         <View style={styles.cardTop}>
           {item.photoUrl ? (
-            <MediaImage source={{ uri: resolveMediaUrl(item.photoUrl) ?? "" }} style={styles.photo} />
+            <MediaImage
+              source={{ uri: resolveMediaUrl(item.photoUrl) ?? "" }}
+              style={styles.photo}
+              fallbackElement={
+                <View style={[styles.photo, styles.photoPlaceholder]}>
+                  <Ionicons name="person" size={22} color={Colors.textLight} />
+                </View>
+              }
+            />
           ) : (
             <View style={[styles.photo, styles.photoPlaceholder]}>
               <Ionicons name="person" size={22} color={Colors.textLight} />
