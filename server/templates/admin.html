@@ -5161,7 +5161,7 @@ function renderPtPackages() {
                       </button>
                     </div>
                   </div>
-                  ${renderSessionPills(ph.sessions)}
+                  ${ph.is_active ? renderSessionPills(ph.sessions) : ''}
                 </div>`).join('')}
             </div>` : `<div style="padding:10px 16px;color:#bbb;font-size:12px;border-top:1px solid #f5f5f5">No phases defined for this package</div>`}
           </div>`}).join('')}
