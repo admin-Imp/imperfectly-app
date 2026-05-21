@@ -2561,12 +2561,19 @@ function PatientPackagePortalTab({ user }: { user: any }) {
   const [chatLoading, setChatLoading] = useState(false);
 
   const { data: pkgData, isLoading } = useQuery<{ assignments: any[]; assignedTeam: any[] }>({
-    queryKey: ["/api/patient/packages"],
+    queryKey: ["/api/patient/packages", "v2"],
     queryFn: async ({ signal }) => {
       const res = await apiRequestWithTimeout("GET", "/api/patient/packages", undefined, DEFAULT_TIMEOUT_MS, signal);
-      return res.json();
+      const json = await res.json();
+      // Normalize: old cache was a raw array, new shape is { assignments, assignedTeam }
+      if (Array.isArray(json)) return { assignments: json, assignedTeam: [] };
+      return {
+        assignments: Array.isArray(json?.assignments) ? json.assignments : [],
+        assignedTeam: Array.isArray(json?.assignedTeam) ? json.assignedTeam : [],
+      };
     },
     refetchInterval: 15000,
+    staleTime: 10000,
   });
 
   const assignments: any[] = pkgData?.assignments ?? [];
