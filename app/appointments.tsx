@@ -120,27 +120,27 @@ export default function AppointmentsScreen() {
               <Text style={styles.modeText}>{a.mode ?? "Online"}</Text>
             </View>
           </View>
-          <View style={[styles.statusBadge, { backgroundColor: statusColor(a.status) + "18" }]}>
-            <Text style={[styles.statusText, { color: statusColor(a.status) }]}>{a.status ?? "Pending"}</Text>
-          </View>
-        </View>
-        {(showJoin || a.isPackagePhase) && (
-          <View style={styles.cardFooter}>
+          <View style={{ alignItems: "flex-end", gap: 5 }}>
+            <View style={[styles.statusBadge, { backgroundColor: statusColor(a.status) + "18" }]}>
+              <Text style={[styles.statusText, { color: statusColor(a.status) }]}>{a.status ?? "Pending"}</Text>
+            </View>
             {a.isPackagePhase && (
               <View style={styles.pkgBadge}>
-                <Text style={styles.pkgBadgeText}>📦 Package Phase</Text>
+                <Text style={styles.pkgBadgeText}>📦 Pkg</Text>
               </View>
             )}
-            {showJoin && (
-              <TouchableOpacity
-                style={[styles.joinBtn, a.isPackagePhase && { flex: 1 }]}
-                onPress={() => { if (a.meetingLink) Linking.openURL(a.meetingLink); }}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="videocam" size={15} color="#fff" />
-                <Text style={styles.joinBtnText}>Join Now</Text>
-              </TouchableOpacity>
-            )}
+          </View>
+        </View>
+        {showJoin && (
+          <View style={styles.cardFooter}>
+            <TouchableOpacity
+              style={styles.joinBtn}
+              onPress={() => { if (a.meetingLink) Linking.openURL(a.meetingLink); }}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="videocam" size={15} color="#fff" />
+              <Text style={styles.joinBtnText}>Join Now</Text>
+            </TouchableOpacity>
           </View>
         )}
       </View>
@@ -261,9 +261,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 1, borderTopColor: "#F5F0EC",
   },
   pkgBadge: {
-    flexDirection: "row", alignItems: "center",
-    backgroundColor: "#EDE9FE", paddingHorizontal: 10, paddingVertical: 5,
-    borderRadius: 20,
+    backgroundColor: "#EDE9FE", paddingHorizontal: 8, paddingVertical: 4,
+    borderRadius: 10,
   },
   pkgBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#7C3AED" },
   joinBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#1A73E8", paddingVertical: 10, borderRadius: 12 },
