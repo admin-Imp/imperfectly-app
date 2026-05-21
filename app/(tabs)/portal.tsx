@@ -2611,45 +2611,53 @@ function PatientPackagePortalTab({ user }: { user: any }) {
                 const sessions: any[] = Array.isArray(ph.sessions) ? ph.sessions : [];
                 const totalSessions = sessions.reduce((s: number, x: any) => s + (x.session_count || x.sessionCount || 0), 0);
                 const totalCompleted = sessions.reduce((s: number, x: any) => s + (x.completed_count || x.completedCount || 0), 0);
+                const isPhaseComplete = sessions.length > 0 && sessions.every((s: any) => {
+                  const cnt = s.session_count || s.sessionCount || 0;
+                  const done = s.completed_count || s.completedCount || 0;
+                  return cnt > 0 && done >= cnt;
+                });
                 return (
                   <View key={ph.id ?? pi} style={{
                     borderRadius: 10,
-                    backgroundColor: isActive ? "#F0FDF4" : "#FAFAFA",
-                    borderWidth: 1,
-                    borderColor: isActive ? "#BBF7D0" : "#EFEFEF",
+                    backgroundColor: isPhaseComplete ? "#F0FDF4" : isActive ? "#F0FDF4" : "#FAFAFA",
+                    borderWidth: isPhaseComplete ? 1.5 : 1,
+                    borderColor: isPhaseComplete ? "#16A34A" : isActive ? "#BBF7D0" : "#EFEFEF",
                     marginBottom: 8,
                     overflow: "hidden",
                   }}>
                     {/* Phase header row */}
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 10, paddingHorizontal: 12 }}>
-                      {/* Number badge */}
-                      <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: isActive ? "#22C55E" : "#E5E7EB", alignItems: "center", justifyContent: "center" }}>
-                        <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: isActive ? "#fff" : "#9CA3AF" }}>{pi + 1}</Text>
+                      {/* Number badge — checkmark when complete */}
+                      <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: isPhaseComplete ? "#16A34A" : isActive ? "#22C55E" : "#E5E7EB", alignItems: "center", justifyContent: "center" }}>
+                        {isPhaseComplete
+                          ? <Ionicons name="checkmark" size={15} color="#fff" />
+                          : <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: isActive ? "#fff" : "#9CA3AF" }}>{pi + 1}</Text>
+                        }
                       </View>
                       {/* Name */}
                       <Text style={{ flex: 1, fontSize: 13, fontFamily: "Inter_700Bold", color: "#1A1A1A" }} numberOfLines={1}>{ph.name || `Phase ${pi + 1}`}</Text>
-                      {/* Active / Inactive badge */}
-                      <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20, backgroundColor: isActive ? "#E8F5E9" : "#FEE2E2" }}>
-                        <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: isActive ? "#16A34A" : "#DC2626" }}>
-                          {isActive ? "Active" : "Inactive"}
+                      {/* Status badge */}
+                      <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20, backgroundColor: isPhaseComplete ? "#DCFCE7" : isActive ? "#E8F5E9" : "#FEE2E2" }}>
+                        <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: isPhaseComplete ? "#15803D" : isActive ? "#16A34A" : "#DC2626" }}>
+                          {isPhaseComplete ? "Complete ✓" : isActive ? "Active" : "Inactive"}
                         </Text>
                       </View>
                     </View>
 
                     {/* Session pills — only for active phases */}
                     {isActive && sessions.length > 0 && (
-                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 12, paddingBottom: 10, paddingLeft: 48 }}>
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 12, paddingBottom: isPhaseComplete ? 0 : 10, paddingLeft: 48 }}>
                         {sessions.map((s: any, si: number) => {
                           const cnt = s.session_count || s.sessionCount || 0;
                           const done = s.completed_count || s.completedCount || 0;
                           const type = s.session_type || s.sessionType || "Session";
-                          const hasProgress = done > 0;
+                          const sessionDone = cnt > 0 && done >= cnt;
                           return (
-                            <View key={si} style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#fff", borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3 }}>
-                              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.primary }} />
+                            <View key={si} style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#fff", borderWidth: 1, borderColor: sessionDone ? "#BBF7D0" : "#E5E7EB", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3 }}>
+                              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: sessionDone ? "#16A34A" : Colors.primary }} />
                               <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#374151" }}>{type}</Text>
                               <Text style={{ fontSize: 11, color: "#D1D5DB" }}>·</Text>
-                              <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: hasProgress ? "#16A34A" : Colors.primary }}>{done}/{cnt}</Text>
+                              <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: sessionDone ? "#16A34A" : done > 0 ? "#16A34A" : Colors.primary }}>{done}/{cnt}</Text>
                               <Text style={{ fontSize: 11, color: "#9CA3AF" }}>session{cnt !== 1 ? "s" : ""}</Text>
                             </View>
                           );
@@ -2660,6 +2668,15 @@ function PatientPackagePortalTab({ user }: { user: any }) {
                             <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: totalCompleted > 0 ? "#16A34A" : "#374151" }}>{totalCompleted}/{totalSessions} sessions</Text>
                           </View>
                         )}
+                      </View>
+                    )}
+
+                    {/* Phase Complete stamp banner */}
+                    {isPhaseComplete && (
+                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#16A34A", paddingVertical: 7, marginTop: 8 }}>
+                        <Ionicons name="ribbon" size={14} color="#fff" />
+                        <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: "#fff", letterSpacing: 0.5 }}>PHASE COMPLETE</Text>
+                        <Ionicons name="ribbon" size={14} color="#fff" />
                       </View>
                     )}
                   </View>
