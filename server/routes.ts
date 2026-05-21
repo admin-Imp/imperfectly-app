@@ -1346,6 +1346,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
               SET linked_user_id = ${newUser.id}
               WHERE id = ${patient.id} AND linked_user_id IS NULL
             `);
+            // Real-time: tell the newly linked patient their team is ready
+            import("./dm-emitter").then(({ dmEmitToRoom }) =>
+              dmEmitToRoom(`patient:${newUser.id}`, "team_updated", {})
+            ).catch(() => {});
 
             // Resolve expert name for the email
             const docForEmail = await storage.getDoctorById(doctorId);
@@ -5878,6 +5882,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           SET linked_user_id = ${newUser.id}
           WHERE id = ${privatePatient.id} AND linked_user_id IS NULL
         `);
+        // Real-time: tell the newly linked patient their team is ready
+        import("./dm-emitter").then(({ dmEmitToRoom }) =>
+          dmEmitToRoom(`patient:${newUser.id}`, "team_updated", {})
+        ).catch(() => {});
       }
 
       // Send welcome email with credentials
@@ -6222,6 +6230,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const adminId = (req as any).adminId as number | undefined;
       const referral = await storage.createPatientReferral(patientUserId, doctorId, adminId);
       res.json(referral);
+      // Real-time: push team change to the patient instantly
+      import("./dm-emitter").then(({ dmEmitToRoom }) =>
+        dmEmitToRoom(`patient:${patientUserId}`, "team_updated", {})
+      ).catch(() => {});
     } catch (error: any) {
       res.status(error.message?.includes("already referred") ? 409 : 500).json({ error: error.message });
     }
@@ -6231,8 +6243,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const id = parseInt(req.params.id, 10);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid referral id" });
-      await storage.revokePatientReferral(id);
+      const revoked = await storage.revokePatientReferral(id);
       res.status(204).send();
+      // Real-time: push team change to the patient instantly
+      if (revoked?.patientUserId) {
+        import("./dm-emitter").then(({ dmEmitToRoom }) =>
+          dmEmitToRoom(`patient:${revoked.patientUserId}`, "team_updated", {})
+        ).catch(() => {});
+      }
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

@@ -37,6 +37,9 @@ export default function TabLayout() {
       queryClient.invalidateQueries({ queryKey: ["/api/dm/unread"] });
       queryClient.invalidateQueries({ queryKey: ["/api/dm/conversations"] });
     });
+    socket.on("team_updated", () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/patient/packages", "v2"] });
+    });
     return () => {
       socket.disconnect();
       socketRef.current = null;
