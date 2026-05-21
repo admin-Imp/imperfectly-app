@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import { getApiUrl } from "@/lib/query-client";
 import {
   View,
   Text,
@@ -64,6 +65,11 @@ function PdfWebViewer({ uri }: { uri: string }) {
 
   const encodedUri = encodeURIComponent(uri);
 
+  let pdfjsBase = "";
+  try { pdfjsBase = getApiUrl().replace(/\/$/, ""); } catch { pdfjsBase = ""; }
+  const pdfjsSrc = pdfjsBase ? `${pdfjsBase}/pdfjs/pdf.min.js` : "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+  const pdfjsWorkerSrc = pdfjsBase ? `${pdfjsBase}/pdfjs/pdf.worker.min.js` : "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
   const html = `<!DOCTYPE html>
 <html>
 <head>
@@ -94,13 +100,12 @@ function PdfWebViewer({ uri }: { uri: string }) {
   <p id="errMsg">An error occurred while loading the document.</p>
 </div>
 <div id="viewer"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="${pdfjsSrc}"></script>
 <script>
 (async function(){
   const url = decodeURIComponent("${encodedUri}");
   try {
-    pdfjsLib.GlobalWorkerOptions.workerSrc =
-      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "${pdfjsWorkerSrc}";
     const loadingTask = pdfjsLib.getDocument({ url, withCredentials: false });
     const pdf = await loadingTask.promise;
     const viewer = document.getElementById("viewer");

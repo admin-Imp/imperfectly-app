@@ -258,6 +258,10 @@ function configureExpoAndLanding(app: express.Application) {
   });
 
   app.use("/assets", express.static(path.resolve(process.cwd(), "assets")));
+  app.use("/pdfjs", express.static(path.resolve(process.cwd(), "public/pdfjs"), {
+    maxAge: "365d",
+    immutable: true,
+  }));
 
   // Force download (Content-Disposition: attachment) for DM document attachments
   // so non-image files like PDFs/Office docs are downloaded rather than rendered
