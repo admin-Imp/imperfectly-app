@@ -11,6 +11,7 @@ import { buildDnsHealth } from "./dnsHealth";
 import { dnsHealthAlert, syncStuckAlert } from "./templates";
 import { getStuckEventCounts, getSyncAlertState, setSyncAlertState } from "../sync/dispatcher";
 import { runOrphanPurge, recordAutoCleanupTimestamp } from "../jobs/orphanCleanup";
+import { captureStorageSnapshot } from "../lib/objectStorage";
 
 // Parse "9:00 AM" / "14:30" into a Date relative to YYYY-MM-DD.
 function parseAppointmentDateTime(dateStr: string, timeStr: string): Date | null {
@@ -725,4 +726,26 @@ export function startReminderCron(): void {
     void runOrphanCleanupTick();
   }, { timezone: "UTC" });
   console.log("[orphan-cleanup] weekly orphan cleanup scheduled (Sundays 02:00 UTC)");
+
+  // Daily storage snapshot at 03:00 UTC. Captures a point-in-time row of
+  // (totalBytes, objectCount, byPrefix) into `storage_snapshots` so the
+  // admin Storage panel can render 30/90-day growth trends. The insert is
+  // idempotent (ON CONFLICT DO NOTHING on the unique snapshot_date), so a
+  // restart or duplicate tick never creates double entries. Rows older than
+  // 90 days are pruned after each successful capture.
+  // Boot tick is deliberately skipped — we don't want every restart to
+  // trigger a potentially expensive full-bucket scan.
+  cron.schedule("0 3 * * *", () => {
+    void runStorageSnapshotTick();
+  }, { timezone: "UTC" });
+  console.log("[storage-snapshot] daily snapshot scheduled (03:00 UTC)");
+}
+
+async function runStorageSnapshotTick(): Promise<void> {
+  try {
+    await captureStorageSnapshot();
+    console.log("[storage-snapshot] daily snapshot captured");
+  } catch (err: any) {
+    console.error("[storage-snapshot] tick error:", err?.message || err);
+  }
 }

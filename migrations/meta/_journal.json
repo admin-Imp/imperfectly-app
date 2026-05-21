@@ -8,6 +8,13 @@
       "when": 1778891245091,
       "tag": "0000_drop_prescription_last_notified_at",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1748822400000,
+      "tag": "0001_add_storage_snapshots",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, serial, integer, timestamp, boolean, numeric, jsonb, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, serial, integer, bigint, timestamp, boolean, numeric, jsonb, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -761,6 +761,19 @@ export const dmMessages = pgTable("dm_messages", {
 
 export type DmConversation = typeof dmConversations.$inferSelect;
 export type DmMessage = typeof dmMessages.$inferSelect;
+
+// ── Storage Snapshots ─────────────────────────────────────────────────────────
+// One row per day — captures a point-in-time snapshot of storage usage so the
+// admin panel can show growth trends over the last 90 days.
+export const storageSnapshots = pgTable("storage_snapshots", {
+  id: serial("id").primaryKey(),
+  snapshotDate: text("snapshot_date").notNull().unique(), // YYYY-MM-DD
+  totalBytes: bigint("total_bytes", { mode: "number" }).notNull(), // BIGINT: handles up to ~9.2EB safely
+  objectCount: integer("object_count").notNull(),
+  byPrefix: jsonb("by_prefix").notNull(), // { [prefix: string]: { count: number; bytes: number } }
+  capturedAt: timestamp("captured_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+export type StorageSnapshot = typeof storageSnapshots.$inferSelect;
 
 export const manualSessionNotes = pgTable("manual_session_notes", {
   id: serial("id").primaryKey(),

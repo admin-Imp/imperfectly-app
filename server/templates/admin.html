@@ -3035,12 +3035,13 @@ async function loadStorageHealth() {
     <div class="header"><h2>Storage</h2></div>
     <div class="card" style="max-width:900px"><div class="empty-state">Loading storage configuration...</div></div>`;
 
-  const [modeRes, statsRes, cleanupRes, resecureRes, migrateHistory] = await Promise.all([
+  const [modeRes, statsRes, cleanupRes, resecureRes, migrateHistory, historyRes] = await Promise.all([
     apiFetch(API+'/storage/mode'),
     apiFetch(API+'/storage/stats'),
     apiFetch(API+'/storage/last-cleanup'),
     apiFetch(API+'/storage/resecure-stats'),
     apiFetch(API+'/storage/migrate-history'),
+    apiFetch(API+'/storage/history'),
   ]);
   if (!modeRes) return;
 
@@ -3085,6 +3086,7 @@ async function loadStorageHealth() {
     </div>` : '';
 
   const statsHtml = renderStorageStatsHtml(statsRes);
+  const trendHtml = renderStorageTrendHtml(historyRes, statsRes);
 
   container.innerHTML = `
     <div class="header"><h2>Storage</h2></div>
@@ -3098,8 +3100,10 @@ async function loadStorageHealth() {
       <div style="display:flex;align-items:center;gap:10px;margin-top:16px">
         <span style="font-size:13px;font-weight:600;color:#555">Storage stats</span>
         <button class="btn btn-secondary" id="refresh-stats-btn" onclick="refreshStorageStats()" style="padding:4px 12px;font-size:12px">&#8635; Refresh stats</button>
+        <button class="btn btn-secondary" id="capture-snapshot-btn" onclick="captureStorageSnapshot()" style="padding:4px 12px;font-size:12px" title="Save today&apos;s stats to the history log">&#128247; Capture snapshot</button>
       </div>
       <div id="storage-stats-area">${statsHtml}</div>
+      <div id="storage-trend-area">${trendHtml}</div>
       ${modeRes.enabled ? `
       <div style="margin-top:20px">
         <button class="btn btn-primary" id="storage-probe-btn" onclick="runStorageProbe()">Test connectivity</button>
@@ -3298,6 +3302,103 @@ function renderStorageStatsHtml(statsRes) {
       </div>
     </div>
     ${breakdownHtml}`;
+}
+
+// ---------------------------------------------------------------------------
+// Storage trend chart (sparkline)
+// ---------------------------------------------------------------------------
+// Renders an SVG sparkline for the last N daily storage snapshots plus a
+// "30-day change" badge. Returns plain HTML so it can be set via innerHTML.
+
+function renderStorageTrendHtml(historyRes, statsRes) {
+  const rows = (historyRes && Array.isArray(historyRes.history)) ? historyRes.history : [];
+
+  // ── 30-day change badge ──────────────────────────────────────────────────
+  let changeBadge = '';
+  if (rows.length >= 2) {
+    const oldest = rows[0];
+    const newest = rows[rows.length - 1];
+    const deltaBytes = newest.totalBytes - oldest.totalBytes;
+    const pct = oldest.totalBytes > 0 ? Math.round(deltaBytes / oldest.totalBytes * 100) : 0;
+    const sign = deltaBytes >= 0 ? '+' : '';
+    const color = deltaBytes > 0 ? '#E65100' : '#2E7D32';
+    const icon  = deltaBytes > 0 ? '▲' : '▼';
+    changeBadge = `
+      <span style="display:inline-flex;align-items:center;gap:4px;background:${deltaBytes > 0 ? '#FFF3E0' : '#E8F5E9'};border:1px solid ${color};border-radius:6px;padding:3px 9px;font-size:12px;color:${color};font-weight:600">
+        ${icon} ${sign}${fmtBytes(Math.abs(deltaBytes))} (${sign}${pct}%) over ${rows.length} day${rows.length !== 1 ? 's' : ''}
+      </span>`;
+  } else if (rows.length === 1) {
+    changeBadge = `<span style="font-size:12px;color:#888;font-style:italic">1 snapshot recorded — trends will appear once more days are logged</span>`;
+  } else {
+    changeBadge = `<span style="font-size:12px;color:#888;font-style:italic">No history yet — click <strong>Capture snapshot</strong> to log today's usage, or wait for the daily cron (03:00 UTC)</span>`;
+  }
+
+  // ── SVG sparkline ────────────────────────────────────────────────────────
+  let sparkline = '';
+  if (rows.length >= 2) {
+    const W = 480, H = 80, PAD = 4;
+    const values = rows.map(r => r.totalBytes);
+    const minV = Math.min(...values);
+    const maxV = Math.max(...values);
+    const range = maxV - minV || 1;
+
+    const xStep = (W - PAD * 2) / (values.length - 1);
+    const points = values.map((v, i) => {
+      const x = PAD + i * xStep;
+      const y = PAD + (1 - (v - minV) / range) * (H - PAD * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+
+    // Area fill (closed polygon)
+    const firstPt = `${PAD},${(H - PAD).toFixed(1)}`;
+    const lastPt  = `${(PAD + (values.length - 1) * xStep).toFixed(1)},${(H - PAD).toFixed(1)}`;
+    const areaPoints = `${firstPt} ${points} ${lastPt}`;
+
+    // Axis labels (min/max dates)
+    const labelLeft  = rows[0].snapshotDate;
+    const labelRight = rows[rows.length - 1].snapshotDate;
+
+    sparkline = `
+      <div style="margin-top:10px">
+        <svg viewBox="0 0 ${W} ${H + 18}" width="100%" style="max-width:${W}px;display:block;overflow:visible" aria-label="Storage usage over time sparkline">
+          <polygon points="${areaPoints}" fill="#FF6B22" fill-opacity="0.12"/>
+          <polyline points="${points}" fill="none" stroke="#FF6B22" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+          <circle cx="${PAD}" cy="${(PAD + (1 - (values[0] - minV) / range) * (H - PAD * 2)).toFixed(1)}" r="3" fill="#FF6B22"/>
+          <circle cx="${(PAD + (values.length - 1) * xStep).toFixed(1)}" cy="${(PAD + (1 - (values[values.length - 1] - minV) / range) * (H - PAD * 2)).toFixed(1)}" r="3" fill="#FF6B22"/>
+          <text x="${PAD}" y="${H + 14}" font-size="10" fill="#aaa">${escapeHtml(labelLeft)}</text>
+          <text x="${(PAD + (values.length - 1) * xStep).toFixed(1)}" y="${H + 14}" font-size="10" fill="#aaa" text-anchor="end">${escapeHtml(labelRight)}</text>
+        </svg>
+      </div>`;
+  }
+
+  return `
+    <div style="margin-top:18px">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap">
+        <span style="font-size:12px;font-weight:600;color:#888;text-transform:uppercase;letter-spacing:.5px">Growth trend (last ${rows.length || 0} day${rows.length !== 1 ? 's' : ''})</span>
+        ${changeBadge}
+      </div>
+      ${sparkline || ''}
+    </div>`;
+}
+
+async function captureStorageSnapshot() {
+  const btn = document.getElementById('capture-snapshot-btn');
+  const trendArea = document.getElementById('storage-trend-area');
+  if (!btn || !trendArea) return;
+  btn.disabled = true;
+  btn.textContent = 'Saving…';
+
+  try {
+    const res = await apiFetch(API+'/storage/history?capture=1');
+    const statsRes = await apiFetch(API+'/storage/stats');
+    trendArea.innerHTML = renderStorageTrendHtml(res, statsRes);
+    btn.textContent = '✓ Saved';
+    setTimeout(() => { btn.disabled = false; btn.innerHTML = '&#128247; Capture snapshot'; }, 2000);
+  } catch (err) {
+    btn.disabled = false;
+    btn.innerHTML = '&#128247; Capture snapshot';
+    alert('Failed to capture snapshot: ' + String(err));
+  }
 }
 
 async function refreshStorageStats() {

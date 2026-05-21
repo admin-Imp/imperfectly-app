@@ -28,6 +28,8 @@ import {
   listAllStorageObjects,
   urlToStorageKey,
   deleteObjectChecked,
+  captureStorageSnapshot,
+  getStorageHistory,
 } from "./lib/objectStorage";
 import { runBackup, listBackups, getBackupPresignedUrl, runRestore, BACKUP_RETENTION_DAYS, BACKUP_INTERVAL_HOURS } from "./lib/dbBackup";
 import { runOrphanPurge, getLastOrphanCleanupTimestamp } from "./jobs/orphanCleanup";
@@ -3859,6 +3861,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const stats = await listStorageStats();
       res.json(stats);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // GET /api/admin/storage/history
+  // Returns up to 90 daily storage snapshots (oldest first) for trend charts.
+  // Also accepts ?capture=1 to force-capture today's snapshot immediately.
+  app.get("/api/admin/storage/history", adminAuth, async (req: Request, res: Response) => {
+    try {
+      if (req.query.capture === "1") {
+        await captureStorageSnapshot();
+      }
+      const history = await getStorageHistory(90);
+      res.json({ history });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

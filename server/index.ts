@@ -1149,6 +1149,29 @@ function setupErrorHandler(app: express.Application) {
         log("[system] storage_migration_log table bootstrap error:", e?.message ?? e);
       }
 
+      // Bootstrap storage_snapshots table for daily growth-trend tracking
+      try {
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS storage_snapshots (
+            id SERIAL PRIMARY KEY,
+            snapshot_date TEXT NOT NULL UNIQUE,
+            total_bytes BIGINT NOT NULL,
+            object_count INTEGER NOT NULL,
+            by_prefix JSONB NOT NULL,
+            captured_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `);
+        // Upgrade existing INTEGER column to BIGINT on deployments that were
+        // bootstrapped before this fix was applied (2 GB overflow protection).
+        await db.execute(sql`
+          ALTER TABLE storage_snapshots
+            ALTER COLUMN total_bytes TYPE BIGINT USING total_bytes::BIGINT
+        `).catch(() => { /* already BIGINT or column missing — safe to ignore */ });
+        log("[system] storage_snapshots table ready");
+      } catch (e: any) {
+        log("[system] storage_snapshots table bootstrap error:", e?.message ?? e);
+      }
+
       // Add duration_mins + is_package_phase columns to appointments
       try {
         await db.execute(sql`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS duration_mins INTEGER`);

@@ -34,6 +34,9 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import * as fs from "fs";
 import * as path from "path";
 import type { Readable } from "stream";
+import { db } from "../db";
+import { storageSnapshots } from "@shared/schema";
+import { desc, lte } from "drizzle-orm";
 
 // ── Configuration ────────────────────────────────────────────────────────────
 
@@ -527,6 +530,53 @@ export function urlToStorageKey(url: string | null | undefined): string | null {
   }
 
   return null;
+}
+
+// ── Storage Snapshots ─────────────────────────────────────────────────────────
+
+/**
+ * Capture today's storage stats and upsert them into `storage_snapshots`.
+ * Silently skips when a row for today's date already exists (idempotent).
+ * Prunes snapshots older than 90 days after inserting.
+ */
+export async function captureStorageSnapshot(): Promise<void> {
+  const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  const stats = await listStorageStats();
+
+  await db
+    .insert(storageSnapshots)
+    .values({
+      snapshotDate: today,
+      totalBytes: stats.totalBytes,
+      objectCount: stats.objectCount,
+      byPrefix: stats.byPrefix as Record<string, unknown>,
+    })
+    .onConflictDoNothing();
+
+  // Prune to keep at most 90 daily rows. Cutoff = today − 90 days;
+  // delete rows with date <= cutoff (i.e. 91+ days old), leaving today
+  // through (today − 89 days) = exactly 90 rows at most.
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - 90);
+  const cutoffStr = cutoff.toISOString().slice(0, 10);
+  await db.delete(storageSnapshots).where(lte(storageSnapshots.snapshotDate, cutoffStr));
+}
+
+/**
+ * Return the last N days of storage snapshots, oldest-first, for chart rendering.
+ */
+export async function getStorageHistory(days = 90): Promise<Array<{
+  snapshotDate: string;
+  totalBytes: number;
+  objectCount: number;
+  byPrefix: unknown;
+}>> {
+  const rows = await db
+    .select()
+    .from(storageSnapshots)
+    .orderBy(desc(storageSnapshots.snapshotDate))
+    .limit(days);
+  return rows.reverse();
 }
 
 // ── Private helpers ───────────────────────────────────────────────────────────
