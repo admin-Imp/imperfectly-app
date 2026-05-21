@@ -8194,22 +8194,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = (req as any).userId as string;
       const patientResult = await db.execute(drizzleSql`
-        SELECT epp.id, d.id as doctor_id, d.name as doctor_name,
-               d.expert_type as doctor_specialization, d.photo_url as doctor_photo
-        FROM expert_private_patients epp
-        JOIN doctors d ON d.id = epp.doctor_id
-        WHERE epp.linked_user_id = ${userId}
-        LIMIT 1
+        SELECT epp.id FROM expert_private_patients epp WHERE epp.linked_user_id = ${userId} LIMIT 1
       `);
-      if (!patientResult.rows.length) return res.json([]);
+      if (!patientResult.rows.length) return res.json({ assignments: [], assignedTeam: [] });
       const patientRow = patientResult.rows[0] as any;
       const patientId = patientRow.id;
-      const assignedExpert = {
-        doctorId: patientRow.doctor_id,
-        name: patientRow.doctor_name,
-        specialization: patientRow.doctor_specialization,
-        photoUrl: patientRow.doctor_photo,
-      };
+
+      // Full care team: primary doctor + active referrals
+      const teamRes = await db.execute(drizzleSql`
+        SELECT d.id as doctor_id, d.name, d.expert_type as specialization, d.photo_url, 'primary' as role
+        FROM expert_private_patients epp JOIN doctors d ON d.id = epp.doctor_id
+        WHERE epp.linked_user_id = ${userId} AND epp.doctor_id IS NOT NULL
+        UNION ALL
+        SELECT d.id as doctor_id, d.name, d.expert_type as specialization, d.photo_url, 'referred' as role
+        FROM patient_referrals pr JOIN doctors d ON d.id = pr.doctor_id
+        WHERE pr.patient_user_id = ${userId} AND pr.status = 'active'
+      `);
+      const assignedTeam: any[] = (teamRes as any).rows ?? [];
 
       const assignments = await db.execute(drizzleSql`
         SELECT ppa.id, ppa.package_id, ppa.created_at,
@@ -8244,7 +8245,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return { id: a.id, packageId: a.package_id, packageName: a.name, packageDescription: a.description, packageIsActive: a.is_active, createdAt: a.created_at, phases: phasesWithSessions };
       }));
 
-      res.json({ assignments: result, assignedExpert });
+      res.json({ assignments: result, assignedTeam });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 

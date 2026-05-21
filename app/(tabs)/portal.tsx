@@ -2560,7 +2560,7 @@ export default function PortalScreen() {
 function PatientPackagePortalTab({ user }: { user: any }) {
   const [chatLoading, setChatLoading] = useState(false);
 
-  const { data: pkgData, isLoading } = useQuery<{ assignments: any[]; assignedExpert: any }>({
+  const { data: pkgData, isLoading } = useQuery<{ assignments: any[]; assignedTeam: any[] }>({
     queryKey: ["/api/patient/packages"],
     queryFn: async ({ signal }) => {
       const res = await apiRequestWithTimeout("GET", "/api/patient/packages", undefined, DEFAULT_TIMEOUT_MS, signal);
@@ -2570,13 +2570,12 @@ function PatientPackagePortalTab({ user }: { user: any }) {
   });
 
   const assignments: any[] = pkgData?.assignments ?? [];
-  const assignedExpert: any = pkgData?.assignedExpert ?? null;
+  const assignedTeam: any[] = pkgData?.assignedTeam ?? [];
 
-  async function requestChat() {
-    if (!assignedExpert?.doctorId || chatLoading) return;
+  async function openChat(doctorId: number) {
     setChatLoading(true);
     try {
-      const res = await apiRequest("POST", "/api/dm/conversations/start", { doctorId: assignedExpert.doctorId });
+      const res = await apiRequest("POST", "/api/dm/conversations/start", { doctorId });
       const conv = await res.json();
       router.push({ pathname: "/dm/[id]", params: { id: String(conv.id) } });
     } catch { /* silent */ } finally { setChatLoading(false); }
@@ -2702,85 +2701,66 @@ function PatientPackagePortalTab({ user }: { user: any }) {
         </View>
       ))}
 
-      {/* ── Assigned Expert Card ── */}
-      {assignedExpert && (
-        <View style={{
-          backgroundColor: "#fff",
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: "#F0F0F0",
-          marginBottom: 14,
-          overflow: "hidden",
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.06,
-          shadowRadius: 10,
-          elevation: 3,
-        }}>
-          {/* Card header band */}
-          <View style={{ height: 52, backgroundColor: Colors.primary + "15" }} />
-
-          {/* Avatar — overlapping the band */}
-          <View style={{ alignItems: "center", marginTop: -36 }}>
-            {assignedExpert.photoUrl ? (
-              <Image
-                source={{ uri: assignedExpert.photoUrl }}
-                style={{ width: 72, height: 72, borderRadius: 36, borderWidth: 3, borderColor: "#fff" }}
-              />
-            ) : (
-              <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "#fff" }}>
-                <Text style={{ fontSize: 24, fontFamily: "Inter_700Bold", color: "#fff" }}>
-                  {(assignedExpert.name || "E").charAt(0).toUpperCase()}
-                </Text>
-              </View>
-            )}
-          </View>
-
-          {/* Expert info */}
-          <View style={{ alignItems: "center", paddingHorizontal: 20, paddingTop: 10, paddingBottom: 6 }}>
-            <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: "#1A1A1A", textAlign: "center" }}>
-              {assignedExpert.name || "Your Therapist"}
-            </Text>
-            {!!assignedExpert.specialization && (
-              <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 3 }}>
-                {assignedExpert.specialization}
+      {/* ── Assigned Care Team ── */}
+      {assignedTeam.length > 0 && (
+        <View style={{ backgroundColor: "#fff", borderRadius: 16, borderWidth: 1, borderColor: "#F0F0F0", marginBottom: 14, overflow: "hidden", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 10, elevation: 3 }}>
+          {/* Section header */}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: "#F3F4F6" }}>
+            <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: Colors.primary + "18", alignItems: "center", justifyContent: "center" }}>
+              <Ionicons name="people" size={16} color={Colors.primary} />
+            </View>
+            <View>
+              <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: "#1A1A1A" }}>Your Care Team</Text>
+              <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: "#9CA3AF", marginTop: 1 }}>
+                {assignedTeam.length} expert{assignedTeam.length !== 1 ? "s" : ""} assigned to you
               </Text>
-            )}
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 6 }}>
-              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#22C55E" }} />
-              <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: "#6B7280" }}>Your assigned expert</Text>
             </View>
           </View>
 
-          {/* Divider */}
-          <View style={{ height: 1, backgroundColor: "#F3F4F6", marginHorizontal: 20, marginTop: 10 }} />
+          {/* Team members */}
+          {assignedTeam.map((member: any, idx: number) => (
+            <View key={`${member.doctor_id}-${idx}`} style={{ flexDirection: "row", alignItems: "center", padding: 14, paddingHorizontal: 16, borderBottomWidth: idx < assignedTeam.length - 1 ? 1 : 0, borderBottomColor: "#F9FAFB" }}>
+              {/* Avatar */}
+              {member.photo_url ? (
+                <Image source={{ uri: member.photo_url }} style={{ width: 52, height: 52, borderRadius: 26 }} />
+              ) : (
+                <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: Colors.primary + "20", alignItems: "center", justifyContent: "center" }}>
+                  <Text style={{ fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.primary }}>
+                    {(member.name || "E").charAt(0).toUpperCase()}
+                  </Text>
+                </View>
+              )}
 
-          {/* Request a Chat button */}
-          <View style={{ padding: 16 }}>
-            <TouchableOpacity
-              onPress={requestChat}
-              disabled={chatLoading}
-              activeOpacity={0.82}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-                backgroundColor: Colors.primary,
-                borderRadius: 12,
-                paddingVertical: 13,
-                opacity: chatLoading ? 0.7 : 1,
-              }}
-            >
-              {chatLoading
-                ? <ActivityIndicator size="small" color="#fff" />
-                : <Ionicons name="chatbubble-ellipses-outline" size={18} color="#fff" />
-              }
-              <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: "#fff", letterSpacing: 0.2 }}>
-                {chatLoading ? "Opening…" : "Request a Chat"}
-              </Text>
-            </TouchableOpacity>
-          </View>
+              {/* Info */}
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: "#1A1A1A" }} numberOfLines={1}>
+                  {member.name}
+                </Text>
+                {!!member.specialization && (
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 2 }} numberOfLines={1}>
+                    {member.specialization}
+                  </Text>
+                )}
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3 }}>
+                  <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: member.role === "primary" ? "#22C55E" : "#F59E0B" }} />
+                  <Text style={{ fontSize: 10, fontFamily: "Inter_500Medium", color: "#9CA3AF" }}>
+                    {member.role === "primary" ? "Primary Expert" : "Referred Expert"}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Chat button */}
+              <TouchableOpacity
+                onPress={() => openChat(member.doctor_id)}
+                disabled={chatLoading}
+                activeOpacity={0.8}
+                style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: Colors.primary + "12", borderWidth: 1, borderColor: Colors.primary + "30", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}
+              >
+                <Ionicons name="chatbubble-ellipses-outline" size={14} color={Colors.primary} />
+                <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary }}>Chat</Text>
+              </TouchableOpacity>
+            </View>
+          ))}
         </View>
       )}
     </ScrollView>
