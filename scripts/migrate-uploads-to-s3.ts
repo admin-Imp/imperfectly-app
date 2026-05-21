@@ -12,19 +12,29 @@
  *   # Preview what would be migrated without touching anything:
  *   npx tsx scripts/migrate-uploads-to-s3.ts --dry-run
  *
- *   # Check for missing files before committing to the migration:
+ *   # Inspect for missing files without running the migration (standalone mode):
  *   npx tsx scripts/migrate-uploads-to-s3.ts --preflight
  *
- *   # Preflight but continue even if files are missing:
+ *   # Preflight-only but continue even if files are missing:
  *   npx tsx scripts/migrate-uploads-to-s3.ts --preflight --allow-missing
+ *
+ *   # Migrate even when some source files are missing on disk:
+ *   npx tsx scripts/migrate-uploads-to-s3.ts --allow-missing
  *
  *   # Dry run combined with --allow-remaining (both flags work together):
  *   npx tsx scripts/migrate-uploads-to-s3.ts --dry-run --allow-remaining
  *
+ * Automatic preflight (live migration only):
+ *   Every non-dry-run execution automatically runs the preflight scan before
+ *   any S3 uploads or DB writes. If missing files are found the migration is
+ *   aborted immediately with a clear message. Pass --allow-missing to skip the
+ *   abort and continue despite missing files.
+ *
  * Preflight mode (--preflight):
- *   Scans every candidate DB row and checks whether its local file exists on
- *   disk. Prints a consolidated list of missing files grouped by table, then
- *   exits with a non-zero code if any are missing. No S3 credentials required.
+ *   Standalone inspection run: scans every candidate DB row and checks whether
+ *   its local file exists on disk. Prints a consolidated list of missing files
+ *   grouped by table, then exits with a non-zero code if any are missing.
+ *   No S3 credentials required.
  *   Pass --allow-missing to suppress the non-zero exit when files are absent.
  *
  * What it does:
@@ -148,7 +158,12 @@ function checkFileMissing(localUrl: string): string | null {
   return fs.existsSync(diskPath) ? null : diskPath;
 }
 
-async function runPreflight(): Promise<void> {
+/**
+ * Scans all candidate DB rows and checks whether their local files exist on
+ * disk. Returns the total number of missing files (0 = all clear).
+ * Prints a grouped report to stderr when files are missing.
+ */
+async function runPreflight(): Promise<number> {
   const missing: MissingByTable = {};
 
   function record(table: string, id: number, column: string, localPath: string, diskPath: string) {
@@ -229,7 +244,7 @@ async function runPreflight(): Promise<void> {
 
   if (totalMissing === 0) {
     console.log("[preflight] All candidate files found on disk. Safe to run migration.");
-    process.exit(0);
+    return 0;
   }
 
   console.error(`[preflight] ${totalMissing} file(s) missing on disk, grouped by table:\n`);
@@ -243,16 +258,7 @@ async function runPreflight(): Promise<void> {
     console.error();
   }
 
-  if (ALLOW_MISSING) {
-    console.warn("[preflight] --allow-missing set — continuing despite missing files.");
-    process.exit(0);
-  }
-
-  console.error(
-    "[preflight] Aborting. Investigate the missing files above before running the migration.",
-  );
-  console.error("            Re-run with --allow-missing to skip this check.");
-  process.exit(1);
+  return totalMissing;
 }
 
 // ── Helper: migrate a single file ref ────────────────────────────────────────
@@ -470,14 +476,42 @@ async function validateNoRemainingLocalRefs(): Promise<number> {
 (async () => {
   // --preflight: scan all rows for missing files then stop — no uploads or writes.
   if (PREFLIGHT) {
-    await runPreflight();
-    return; // runPreflight always exits, but return for clarity
+    const missing = await runPreflight();
+    if (missing === 0) {
+      process.exit(0);
+    }
+    if (ALLOW_MISSING) {
+      console.warn("[preflight] --allow-missing set — continuing despite missing files.");
+      process.exit(0);
+    }
+    console.error(
+      "[preflight] Aborting. Investigate the missing files above before running the migration.",
+    );
+    console.error("            Re-run with --allow-missing to skip this check.");
+    process.exit(1);
   }
 
   if (DRY_RUN) {
     console.log(`[migrate] DRY RUN — scanning DB for rows that would be migrated (no writes will happen)`);
   } else {
     console.log(`[migrate] Starting upload migration to bucket: ${BUCKET} (${ENDPOINT})`);
+
+    // Automatic preflight: run before any S3 uploads or DB writes so admins
+    // can't accidentally skip the check and start a migration that fails halfway.
+    console.log(`\n[migrate] Running preflight check…`);
+    const missing = await runPreflight();
+    if (missing > 0) {
+      if (ALLOW_MISSING) {
+        console.warn("[preflight] --allow-missing set — continuing despite missing files.");
+      } else {
+        console.error(
+          "\n[migrate] Aborting before any uploads or DB writes.",
+          "Fix the missing files above or re-run with --allow-missing to skip this check.",
+        );
+        process.exit(1);
+      }
+    }
+    console.log();
   }
 
   await migratePrivateDocs();
