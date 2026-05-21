@@ -124,18 +124,23 @@ export default function AppointmentsScreen() {
             <Text style={[styles.statusText, { color: statusColor(a.status) }]}>{a.status ?? "Pending"}</Text>
           </View>
         </View>
-        {showJoin && (
-          <View style={styles.cardActions}>
-            <TouchableOpacity
-              style={styles.joinBtn}
-              onPress={() => {
-                if (a.meetingLink) Linking.openURL(a.meetingLink);
-              }}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="videocam" size={15} color="#fff" />
-              <Text style={styles.joinBtnText}>Join Now</Text>
-            </TouchableOpacity>
+        {(showJoin || a.isPackagePhase) && (
+          <View style={styles.cardFooter}>
+            {a.isPackagePhase && (
+              <View style={styles.pkgBadge}>
+                <Text style={styles.pkgBadgeText}>📦 Package Phase</Text>
+              </View>
+            )}
+            {showJoin && (
+              <TouchableOpacity
+                style={[styles.joinBtn, a.isPackagePhase && { flex: 1 }]}
+                onPress={() => { if (a.meetingLink) Linking.openURL(a.meetingLink); }}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="videocam" size={15} color="#fff" />
+                <Text style={styles.joinBtnText}>Join Now</Text>
+              </TouchableOpacity>
+            )}
           </View>
         )}
       </View>
@@ -250,7 +255,17 @@ const styles = StyleSheet.create({
   modeText: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10 },
   statusText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  cardActions: { paddingHorizontal: 14, paddingBottom: 12, paddingTop: 2 },
+  cardFooter: {
+    flexDirection: "row", alignItems: "center", gap: 8,
+    paddingHorizontal: 14, paddingBottom: 12, paddingTop: 10,
+    borderTopWidth: 1, borderTopColor: "#F5F0EC",
+  },
+  pkgBadge: {
+    flexDirection: "row", alignItems: "center",
+    backgroundColor: "#EDE9FE", paddingHorizontal: 10, paddingVertical: 5,
+    borderRadius: 20,
+  },
+  pkgBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#7C3AED" },
   joinBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#1A73E8", paddingVertical: 10, borderRadius: 12 },
   joinBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
   emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 14 },
