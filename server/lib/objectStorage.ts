@@ -406,19 +406,28 @@ export async function listStorageStats(): Promise<{
   let totalBytes = 0;
   const byPrefix: PrefixStats = {};
 
-  function walkDir(dir: string, prefix: string): void {
+  // For uploads/, track one level of subdirectory (e.g. uploads/homework/,
+  // uploads/dm-attachments/) so the admin panel can surface which upload types
+  // are at risk when cloud storage is not configured.
+  function walkDir(dir: string, prefix: string, subDir?: string): void {
     if (!fs.existsSync(dir)) return;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        walkDir(fullPath, prefix);
+        // Only descend one level of subdirectory tracking for uploads/
+        if (!subDir && prefix === "uploads/") {
+          walkDir(fullPath, prefix, entry.name);
+        } else {
+          walkDir(fullPath, prefix, subDir);
+        }
       } else if (entry.isFile()) {
         const size = fs.statSync(fullPath).size;
         objectCount++;
         totalBytes += size;
-        if (!byPrefix[prefix]) byPrefix[prefix] = { count: 0, bytes: 0 };
-        byPrefix[prefix].count++;
-        byPrefix[prefix].bytes += size;
+        const effectivePrefix = subDir ? `${prefix}${subDir}/` : prefix;
+        if (!byPrefix[effectivePrefix]) byPrefix[effectivePrefix] = { count: 0, bytes: 0 };
+        byPrefix[effectivePrefix].count++;
+        byPrefix[effectivePrefix].bytes += size;
       }
     }
   }

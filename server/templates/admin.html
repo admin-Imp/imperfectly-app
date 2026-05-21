@@ -3056,9 +3056,18 @@ async function loadStorageHealth() {
       <div>
         <strong style="color:#E65100">Production risk: uploaded files will be lost on restart</strong>
         <p style="margin:6px 0 0;font-size:13px;color:#6b6b6b">
-          Cloud object storage is not configured. Worksheets, medical records, thumbnails and other
-          uploads are saved to the container's local disk which is wiped whenever the server
-          restarts or redeploys. To fix this, set the following environment variables and restart:
+          Cloud object storage is not configured. All of the following upload directories are stored on the
+          container's local disk and will be wiped whenever the server restarts or redeploys:
+        </p>
+        <ul style="margin:8px 0 0;padding-left:18px;font-size:13px;font-family:monospace;color:#E65100;line-height:2">
+          <li><code>uploads/dm-attachments/</code> — DM chat file attachments</li>
+          <li><code>uploads/homework/</code> — homework assignment &amp; submission files</li>
+          <li><code>uploads/worksheets/</code> — worksheet PDFs shared with patients</li>
+          <li><code>uploads/</code> (root) — thumbnails, stamps, profile photos, audio tracks</li>
+          <li><code>private-docs/</code> — medical records &amp; patient documents</li>
+        </ul>
+        <p style="margin:8px 0 0;font-size:13px;color:#6b6b6b">
+          To fix this, set the following environment variables and restart the server:
         </p>
         <ul style="margin:8px 0 0;padding-left:18px;font-size:13px;font-family:monospace;color:#333;line-height:1.8">
           <li><code>STORAGE_ENDPOINT</code> — e.g. <code>https://&lt;accountid&gt;.r2.cloudflarestorage.com</code></li>

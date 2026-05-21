@@ -147,6 +147,18 @@ export async function previewMigration(): Promise<MigrationPreviewResult> {
     tables.push({ label: "homework_submissions.file_url", toMigrate: rows.length, missingOnDisk: missing });
   }
 
+  // 5. dm_messages.file_url
+  {
+    const result = await db.execute(sql`
+      SELECT id, file_url FROM dm_messages
+      WHERE file_url IS NOT NULL
+        AND file_url NOT LIKE 'http%'
+    `).catch(() => ({ rows: [] }));
+    const rows = result.rows as CountRow[];
+    const missing = rows.filter(r => !fileExistsOnDisk(r.file_url)).length;
+    tables.push({ label: "dm_messages.file_url", toMigrate: rows.length, missingOnDisk: missing });
+  }
+
   const totalToMigrate = tables.reduce((s, t) => s + t.toMigrate, 0);
   const totalMissingOnDisk = tables.reduce((s, t) => s + t.missingOnDisk, 0);
 
@@ -359,6 +371,39 @@ export async function runMigration(
     }
   }
 
+  // 5. dm_messages.file_url
+  if (shouldRun("dm_messages.file_url")) {
+    onProgress({ type: "progress", message: "Scanning dm_messages…" });
+    interface Row { id: number; file_url: string; }
+    let result: { rows: unknown[] };
+    try {
+      result = await db.execute(sql`
+        SELECT id, file_url FROM dm_messages
+        WHERE file_url IS NOT NULL AND file_url NOT LIKE 'http%'
+      `);
+    } catch {
+      result = { rows: [] };
+    }
+    const rows = result.rows as Row[];
+    onProgress({ type: "progress", message: `dm_messages: ${rows.length} row(s) to migrate` });
+    for (const row of rows) {
+      try {
+        const newUrl = await migrateFile(row.file_url, false);
+        if (!newUrl) {
+          onProgress({ type: "progress", message: `  ⚠ dm_message ${row.id}: file not found on disk — skipped` });
+          totalSkipped++;
+          continue;
+        }
+        await db.execute(sql`UPDATE dm_messages SET file_url = ${newUrl} WHERE id = ${row.id}`);
+        onProgress({ type: "progress", message: `  ✓ dm_message ${row.id}: migrated` });
+        totalMigrated++;
+      } catch (err: any) {
+        onProgress({ type: "progress", message: `  ✗ dm_message ${row.id}: ${err.message ?? String(err)}` });
+        totalFailed++;
+      }
+    }
+  }
+
   // Count remaining local refs
   interface CntRow { cnt: string | number; }
   let remaining = 0;
@@ -368,6 +413,7 @@ export async function runMigration(
     db.execute(sql`SELECT COUNT(*) AS cnt FROM doctors WHERE stamp_url IS NOT NULL AND stamp_url NOT LIKE 'http%'`),
     db.execute(sql`SELECT COUNT(*) AS cnt FROM homework_assignments WHERE patient_file_url IS NOT NULL AND patient_file_url NOT LIKE 'http%'`),
     db.execute(sql`SELECT COUNT(*) AS cnt FROM homework_submissions WHERE file_url IS NOT NULL AND file_url NOT LIKE 'http%'`),
+    db.execute(sql`SELECT COUNT(*) AS cnt FROM dm_messages WHERE file_url IS NOT NULL AND file_url NOT LIKE 'http%'`).catch(() => ({ rows: [{ cnt: 0 }] })),
   ];
   for (const q of remainChecks) {
     const r = await q;
@@ -507,6 +553,22 @@ export async function runPreflightCheck(): Promise<PreflightResult> {
       if (diskPath) missing.push({ id: row.id, column: "file_url", dbValue: row.file_url, diskPath });
     }
     tables.push({ table: "homework_submissions", totalRows: rows.length, missingFiles: missing });
+  }
+
+  // 5. dm_messages.file_url
+  {
+    const result = await db.execute(sql`
+      SELECT id, file_url FROM dm_messages
+      WHERE file_url IS NOT NULL
+        AND file_url NOT LIKE 'http%'
+    `).catch(() => ({ rows: [] }));
+    const rows = result.rows as { id: number; file_url: string }[];
+    const missing: PreflightMissingEntry[] = [];
+    for (const row of rows) {
+      const diskPath = checkDiskPath(row.file_url);
+      if (diskPath) missing.push({ id: row.id, column: "file_url", dbValue: row.file_url, diskPath });
+    }
+    tables.push({ table: "dm_messages", totalRows: rows.length, missingFiles: missing });
   }
 
   const totalRows = tables.reduce((s, t) => s + t.totalRows, 0);

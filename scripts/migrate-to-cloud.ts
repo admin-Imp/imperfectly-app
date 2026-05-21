@@ -16,8 +16,9 @@
  *   patient_documents.file_url                (private → s3:private-docs/)
  *   expert_private_patients.profile_photo     (public  → uploads/...)
  *   doctors.stamp_url                         (public  → uploads/...)
- *   homework_assignments.patient_file_url     (public  → uploads/...)
- *   homework_submissions.file_url             (public  → uploads/...)
+ *   homework_assignments.patient_file_url     (public  → uploads/homework/)
+ *   homework_submissions.file_url             (public  → uploads/homework/)
+ *   dm_messages.file_url                      (public  → uploads/dm-attachments/)
  *   music_tracks.file_url                     (public  → uploads/...)
  *   music_tracks.thumbnail_url               (public  → uploads/...)
  *
@@ -353,6 +354,30 @@ async function migrateMusicFiles(): Promise<void> {
   }
 }
 
+async function migrateDmAttachments(): Promise<void> {
+  interface Row { id: number; file_url: string; }
+  const result = await db.execute(sql`
+    SELECT id, file_url FROM dm_messages
+    WHERE file_url IS NOT NULL
+      AND file_url NOT LIKE 'http%'
+  `).catch(() => ({ rows: [] }));
+  const rows = result.rows as Row[];
+  console.log(`\n[8/9] dm_messages.file_url: ${rows.length} row(s) to migrate`);
+
+  for (const row of rows) {
+    try {
+      const newUrl = await migrateLocalFile(row.file_url, false);
+      if (!newUrl) { totalSkipped++; continue; }
+      await db.execute(sql`UPDATE dm_messages SET file_url = ${newUrl} WHERE id = ${row.id}`);
+      console.log(`  ✓  dm_message ${row.id}: ${row.file_url} → ${newUrl}`);
+      totalMigrated++;
+    } catch (err) {
+      console.error(`  ✗  dm_message ${row.id}:`, err);
+      totalFailed++;
+    }
+  }
+}
+
 async function migratePortalToolFiles(): Promise<void> {
   interface Row { id: number; file_url: string; }
   const result = await db.execute(sql`
@@ -362,7 +387,7 @@ async function migratePortalToolFiles(): Promise<void> {
       AND file_url NOT LIKE 's3:%'
   `).catch(() => ({ rows: [] }));
   const rows = result.rows as Row[];
-  console.log(`\n[8/8] portal_tools.file_url: ${rows.length} row(s) to migrate`);
+  console.log(`\n[9/9] portal_tools.file_url: ${rows.length} row(s) to migrate`);
 
   for (const row of rows) {
     try {
@@ -412,6 +437,10 @@ async function validateNoRemainingLocalRefs(): Promise<number> {
       query: db.execute(sql`SELECT COUNT(*) AS cnt FROM homework_submissions WHERE file_url IS NOT NULL AND file_url NOT LIKE 'http%'`),
     },
     {
+      label: "dm_messages.file_url",
+      query: db.execute(sql`SELECT COUNT(*) AS cnt FROM dm_messages WHERE file_url IS NOT NULL AND file_url NOT LIKE 'http%'`),
+    },
+    {
       label: "music_tracks.thumbnail_url",
       query: db.execute(sql`SELECT COUNT(*) AS cnt FROM music_tracks WHERE thumbnail_url IS NOT NULL AND thumbnail_url NOT LIKE 'http%'`),
     },
@@ -455,6 +484,7 @@ async function validateNoRemainingLocalRefs(): Promise<number> {
   await migratePatientPhotos();
   await migrateStamps();
   await migrateHomeworkFiles();
+  await migrateDmAttachments();
   await migrateMusicFiles();
   await migratePortalToolFiles();
 

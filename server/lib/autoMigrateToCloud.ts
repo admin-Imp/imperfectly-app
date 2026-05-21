@@ -132,6 +132,7 @@ async function hasLocalRefs(): Promise<boolean> {
     { tbl: "doctors",                     col: "stamp_url",         extraExclude: "" },
     { tbl: "homework_assignments",        col: "patient_file_url",  extraExclude: "" },
     { tbl: "homework_submissions",        col: "file_url",          extraExclude: "" },
+    { tbl: "dm_messages",                col: "file_url",          extraExclude: "" },
     { tbl: "music_tracks",               col: "thumbnail_url",     extraExclude: "" },
     { tbl: "music_tracks",               col: "file_url",          extraExclude: "AND file_url NOT LIKE 's3:%'" },
     { tbl: "portal_tools",               col: "file_url",          extraExclude: "AND file_url NOT LIKE 's3:%'" },
@@ -267,6 +268,15 @@ async function runMigration(s3: S3Client): Promise<{ migrated: number; skipped: 
     "homework_submissions.file_url",
     `SELECT id, file_url FROM homework_submissions WHERE file_url IS NOT NULL AND file_url NOT LIKE 'http%'`,
     (id, url) => db.execute(sql`UPDATE homework_submissions SET file_url = ${url} WHERE id = ${id}`).then(() => undefined),
+    false,
+    counters,
+  );
+
+  await migrateTable(
+    s3,
+    "dm_messages.file_url",
+    `SELECT id, file_url FROM dm_messages WHERE file_url IS NOT NULL AND file_url NOT LIKE 'http%'`,
+    (id, url) => db.execute(sql`UPDATE dm_messages SET file_url = ${url} WHERE id = ${id}`).then(() => undefined),
     false,
     counters,
   );
