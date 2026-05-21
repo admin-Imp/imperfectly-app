@@ -3434,7 +3434,7 @@ async function deleteOrphans() {
     </div>`;
 
     // Refresh the storage stats so totals update
-    loadStorageHealth();
+    refreshStorageStats();
   } catch (e) {
     resultEl.innerHTML = `<div style="color:#E53935"><strong>Request failed:</strong> ${escapeHtml(String(e))}</div>`;
   }
@@ -3458,6 +3458,7 @@ async function runStorageProbe() {
         <span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:#43A047;color:#fff;text-align:center;line-height:14px;font-size:10px">&#10003;</span>
         <strong>Bucket is reachable.</strong> Probe write/delete succeeded.
       </div>`;
+      refreshStorageStats();
     } else {
       resultEl.innerHTML = `<div style="display:flex;align-items:flex-start;gap:10px;color:#E53935">
         <span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:#E53935;color:#fff;text-align:center;line-height:14px;font-size:10px;flex-shrink:0">&#10007;</span>
