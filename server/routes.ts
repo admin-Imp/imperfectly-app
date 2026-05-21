@@ -32,7 +32,7 @@ import {
 import { runBackup, listBackups, getBackupPresignedUrl, runRestore, BACKUP_RETENTION_DAYS, BACKUP_INTERVAL_HOURS } from "./lib/dbBackup";
 import { runOrphanPurge, getLastOrphanCleanupTimestamp } from "./jobs/orphanCleanup";
 import { getResecureStats } from "./jobs/resecureMedicalRecords";
-import { previewMigration, runMigration } from "./lib/migrationRunner";
+import { previewMigration, runMigration, getMigrationHistory } from "./lib/migrationRunner";
 import { tryCreateMeetLink, buildGoogleOAuthUrl, exchangeGoogleAuthCode, hasGoogleCredentials } from "./lib/googleMeet";
 import {
   notifyWelcome,
@@ -3980,6 +3980,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       send({ type: "error", message: msg });
     } finally {
       res.end();
+    }
+  });
+
+  // GET /api/admin/storage/migrate-history
+  // Returns the last 10 migration run log entries, newest first.
+  app.get("/api/admin/storage/migrate-history", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const history = await getMigrationHistory(10);
+      res.json({ history });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ error: msg });
     }
   });
 

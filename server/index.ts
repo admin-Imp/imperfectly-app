@@ -1132,6 +1132,23 @@ function setupErrorHandler(app: express.Application) {
         log("[system] prescriptions expiry columns migration error:", e?.message ?? e);
       }
 
+      // Bootstrap storage_migration_log table for tracking admin-triggered migrations
+      try {
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS storage_migration_log (
+            id SERIAL PRIMARY KEY,
+            ran_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            migrated INTEGER NOT NULL DEFAULT 0,
+            skipped INTEGER NOT NULL DEFAULT 0,
+            failed INTEGER NOT NULL DEFAULT 0,
+            remaining INTEGER NOT NULL DEFAULT 0
+          )
+        `);
+        log("[system] storage_migration_log table ready");
+      } catch (e: any) {
+        log("[system] storage_migration_log table bootstrap error:", e?.message ?? e);
+      }
+
       // Warn when cloud object storage is not configured in production.
       // Uploaded files (worksheets, medical records, thumbnails) are stored on the
       // container's local disk which is wiped on every restart/redeploy, causing

@@ -378,5 +378,58 @@ export async function runMigration(
     remaining,
   });
 
+  // Persist a log entry so admins can see when the last run happened
+  try {
+    await logMigrationRun({ migrated: totalMigrated, skipped: totalSkipped, failed: totalFailed, remaining });
+  } catch (_err) {
+    // Non-fatal — don't break the migration result if logging fails
+  }
+
   return { migrated: totalMigrated, skipped: totalSkipped, failed: totalFailed, remaining };
+}
+
+// ── Migration history ─────────────────────────────────────────────────────────
+
+export interface MigrationLogEntry {
+  id: number;
+  ranAt: string;
+  migrated: number;
+  skipped: number;
+  failed: number;
+  remaining: number;
+}
+
+/**
+ * Inserts one row into storage_migration_log after a live run completes.
+ */
+export async function logMigrationRun(counts: {
+  migrated: number;
+  skipped: number;
+  failed: number;
+  remaining: number;
+}): Promise<void> {
+  await db.execute(sql`
+    INSERT INTO storage_migration_log (migrated, skipped, failed, remaining)
+    VALUES (${counts.migrated}, ${counts.skipped}, ${counts.failed}, ${counts.remaining})
+  `);
+}
+
+/**
+ * Returns the last `limit` migration log entries, newest first.
+ */
+export async function getMigrationHistory(limit = 10): Promise<MigrationLogEntry[]> {
+  const result = await db.execute(sql`
+    SELECT id, ran_at, migrated, skipped, failed, remaining
+    FROM storage_migration_log
+    ORDER BY ran_at DESC
+    LIMIT ${limit}
+  `);
+  return (result.rows as any[]).map((r) => ({
+    id: Number(r.id),
+    ranAt: r.ran_at instanceof Date ? r.ran_at.toISOString() : String(r.ran_at),
+    migrated: Number(r.migrated),
+    skipped: Number(r.skipped),
+    failed: Number(r.failed),
+    remaining: Number(r.remaining),
+  }));
 }

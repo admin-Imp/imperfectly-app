@@ -3028,11 +3028,12 @@ async function loadStorageHealth() {
     <div class="header"><h2>Storage</h2></div>
     <div class="card" style="max-width:900px"><div class="empty-state">Loading storage configuration...</div></div>`;
 
-  const [modeRes, statsRes, cleanupRes, resecureRes] = await Promise.all([
+  const [modeRes, statsRes, cleanupRes, resecureRes, migrateHistory] = await Promise.all([
     apiFetch(API+'/storage/mode'),
     apiFetch(API+'/storage/stats'),
     apiFetch(API+'/storage/last-cleanup'),
     apiFetch(API+'/storage/resecure-stats'),
+    apiFetch(API+'/storage/migrate-history'),
   ]);
   if (!modeRes) return;
 
@@ -3095,11 +3096,13 @@ async function loadStorageHealth() {
         see how many files would be moved per table, then confirm with <strong>Run migration</strong>.
         The run is safe to repeat — files already pointing to a cloud URL are skipped automatically.
       </p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <button class="btn btn-secondary" id="migrate-preview-btn" onclick="runMigratePreview()">Preview migration</button>
         <button class="btn" id="migrate-run-btn" style="background:#E53935;color:#fff;border:none" onclick="runMigrateRun()">Run migration</button>
+        ${(!migrateHistory || !migrateHistory.history || migrateHistory.history.length === 0) ? `<span style="display:inline-flex;align-items:center;gap:5px;background:#FFF3E0;border:1px solid #FF9800;border-radius:6px;padding:4px 10px;font-size:12px;color:#E65100;font-weight:600">⚠ Never run</span>` : ''}
       </div>
       <div id="migrate-result" style="margin-top:16px"></div>
+      ${renderMigrateHistoryHtml(migrateHistory)}
       <hr style="border:none;border-top:1px solid #eee;margin:24px 0">
       <h3 style="font-size:15px;font-weight:600;margin:0 0 8px">Orphaned files</h3>
       <p style="font-size:13px;color:#6b6b6b;margin:0 0 10px">
@@ -3173,6 +3176,47 @@ function renderResecureStatsHtml(stats) {
     <div style="display:flex;flex-wrap:wrap;gap:16px 28px;background:#F9F9F9;border:1px solid #eee;border-radius:8px;padding:14px 16px">
       ${cellsHtml}
     </div>`;
+}
+
+function renderMigrateHistoryHtml(histRes) {
+  const rows = histRes && Array.isArray(histRes.history) ? histRes.history : [];
+  if (rows.length === 0) {
+    return `<div id="migrate-history" style="margin-top:16px">
+      <p style="font-size:12px;color:#888;margin:0"><em>No migration runs recorded yet.</em></p>
+    </div>`;
+  }
+  const tableRows = rows.map(r => {
+    const date = new Date(r.ranAt);
+    const dateStr = date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    const statusColor = r.failed > 0 ? '#E53935' : r.remaining > 0 ? '#E65100' : '#43A047';
+    const statusIcon = r.failed > 0 ? '✗' : r.remaining > 0 ? '⚠' : '✓';
+    return `<tr style="border-top:1px solid #f0f0f0">
+      <td style="padding:7px 10px;font-size:12px;color:#444;white-space:nowrap">${escapeHtml(dateStr)}</td>
+      <td style="padding:7px 10px;font-size:12px;text-align:right;color:#333;font-weight:600">${r.migrated.toLocaleString()}</td>
+      <td style="padding:7px 10px;font-size:12px;text-align:right;color:#888">${r.skipped.toLocaleString()}</td>
+      <td style="padding:7px 10px;font-size:12px;text-align:right;color:${r.failed > 0 ? '#E53935' : '#888'}">${r.failed.toLocaleString()}</td>
+      <td style="padding:7px 10px;font-size:12px;text-align:right;color:${r.remaining > 0 ? '#E65100' : '#43A047'}">${r.remaining.toLocaleString()}</td>
+      <td style="padding:7px 10px;font-size:12px;text-align:center;color:${statusColor}">${statusIcon}</td>
+    </tr>`;
+  }).join('');
+  return `<div id="migrate-history" style="margin-top:16px">
+    <div style="font-size:12px;font-weight:600;color:#555;margin-bottom:6px">Migration history (last ${rows.length} run${rows.length !== 1 ? 's' : ''})</div>
+    <div style="overflow:auto;border:1px solid #e0e0e0;border-radius:6px;background:#fff">
+      <table style="width:100%;border-collapse:collapse">
+        <thead>
+          <tr style="background:#FAFAFA">
+            <th style="padding:7px 10px;font-size:11px;text-align:left;font-weight:600;color:#555">Date &amp; time</th>
+            <th style="padding:7px 10px;font-size:11px;text-align:right;font-weight:600;color:#555">Migrated</th>
+            <th style="padding:7px 10px;font-size:11px;text-align:right;font-weight:600;color:#555">Skipped</th>
+            <th style="padding:7px 10px;font-size:11px;text-align:right;font-weight:600;color:#555">Failed</th>
+            <th style="padding:7px 10px;font-size:11px;text-align:right;font-weight:600;color:#555">Remaining</th>
+            <th style="padding:7px 10px;font-size:11px;text-align:center;font-weight:600;color:#555">Status</th>
+          </tr>
+        </thead>
+        <tbody>${tableRows}</tbody>
+      </table>
+    </div>
+  </div>`;
 }
 
 function renderStorageStatsHtml(statsRes) {
@@ -3596,6 +3640,12 @@ async function runMigrateRun() {
     runBtn.disabled = false;
     runBtn.textContent = 'Run migration';
     previewBtn.disabled = false;
+    // Refresh migration history so the table reflects the just-completed run
+    try {
+      const histRes = await apiFetch(API+'/storage/migrate-history');
+      const histEl = document.getElementById('migrate-history');
+      if (histEl) histEl.outerHTML = renderMigrateHistoryHtml(histRes);
+    } catch (_) {}
   }
 }
 
