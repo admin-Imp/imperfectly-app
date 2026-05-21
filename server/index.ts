@@ -1006,6 +1006,17 @@ function setupErrorHandler(app: express.Application) {
             UNIQUE(assignment_id, phase_id)
           )
         `);
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS patient_session_progress (
+            id SERIAL PRIMARY KEY,
+            assignment_id INTEGER NOT NULL REFERENCES patient_package_assignments(id) ON DELETE CASCADE,
+            phase_id INTEGER NOT NULL REFERENCES admin_package_phases(id) ON DELETE CASCADE,
+            session_type TEXT NOT NULL,
+            completed_count INTEGER NOT NULL DEFAULT 0,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(assignment_id, phase_id, session_type)
+          )
+        `);
         // Package visibility & expert assignment tables
         await db.execute(sql`
           ALTER TABLE admin_packages ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'all'

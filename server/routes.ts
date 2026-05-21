@@ -5989,11 +5989,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   SELECT COALESCE(
                     json_agg(json_build_object(
                       'sessionType', st.session_type,
-                      'sessionCount', st.session_count
+                      'sessionCount', st.session_count,
+                      'completedCount', COALESCE(sp.completed_count, 0)
                     ) ORDER BY st.id),
                     '[]'::json
                   )
                   FROM admin_phase_session_types st
+                  LEFT JOIN patient_session_progress sp
+                    ON sp.assignment_id = ppa.id AND sp.phase_id = aph.id AND sp.session_type = st.session_type
                   WHERE st.phase_id = aph.id
                 )
               ) ORDER BY aph.sort_order) FILTER (WHERE aph.id IS NOT NULL),
@@ -6138,6 +6141,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
         VALUES (${assignmentId}, ${phaseId}, ${!!is_active}, false)
         ON CONFLICT (assignment_id, phase_id)
         DO UPDATE SET is_active = ${!!is_active}
+      `);
+      res.json({ ok: true });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Update completed session count for a patient's phase session type
+  app.patch("/api/admin/patients/:patientId/packages/:assignmentId/phases/:phaseId/sessions", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const assignmentId = parseInt(req.params.assignmentId, 10);
+      const phaseId = parseInt(req.params.phaseId, 10);
+      const { sessionType, completedCount } = req.body || {};
+      if (isNaN(assignmentId) || isNaN(phaseId) || !sessionType || completedCount === undefined) {
+        return res.status(400).json({ error: "assignmentId, phaseId, sessionType and completedCount are required" });
+      }
+      const cnt = Math.max(0, parseInt(completedCount, 10) || 0);
+      await db.execute(drizzleSql`
+        INSERT INTO patient_session_progress (assignment_id, phase_id, session_type, completed_count)
+        VALUES (${assignmentId}, ${phaseId}, ${sessionType}, ${cnt})
+        ON CONFLICT (assignment_id, phase_id, session_type)
+        DO UPDATE SET completed_count = ${cnt}, updated_at = CURRENT_TIMESTAMP
       `);
       res.json({ ok: true });
     } catch (error: any) {

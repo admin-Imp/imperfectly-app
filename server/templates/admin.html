@@ -5059,29 +5059,68 @@ function renderPtPrescriptions() {
     </div>`;
   }).join('');
 }
-function renderSessionPills(sessions) {
+function renderSessionPills(sessions, assignmentId, phaseId) {
   var list = sessions;
   if (!Array.isArray(list)) {
     try { list = list ? JSON.parse(list) : []; } catch(e) { list = []; }
   }
   if (!list.length) return '';
   var total = list.reduce(function(s, x) { return s + (x.sessionCount || 0); }, 0);
+  var totalCompleted = list.reduce(function(s, x) { return s + (x.completedCount || 0); }, 0);
   var pills = list.map(function(s) {
     var cnt = s.sessionCount || 0;
+    var done = s.completedCount || 0;
+    var hasProgress = assignmentId && phaseId;
+    var countLabel = hasProgress
+      ? '<span style="font-size:11px;font-weight:700;color:' + (done > 0 ? '#16a34a' : '#FF6B22') + '">' + done + '/' + cnt + '</span>'
+        + '<span style="font-size:11px;color:#9ca3af"> session' + (cnt !== 1 ? 's' : '') + '</span>'
+      : '<span style="font-size:11px;font-weight:700;color:#FF6B22">' + cnt + ' session' + (cnt !== 1 ? 's' : '') + '</span>';
+    var editBtn = hasProgress
+      ? '<button onclick="updateSessionProgress(' + assignmentId + ',' + phaseId + ',\'' + s.sessionType.replace(/'/g,"\\'") + '\',' + done + ',' + cnt + ')" '
+        + 'title="Update completed count" '
+        + 'style="background:none;border:none;cursor:pointer;padding:0 0 0 3px;color:#9ca3af;font-size:13px;line-height:1;display:flex;align-items:center" '
+        + '>✎</button>'
+      : '';
     return '<div style="display:inline-flex;align-items:center;gap:5px;background:#fff;border:1px solid #e5e7eb;border-radius:20px;padding:3px 10px 3px 7px;box-shadow:0 1px 2px rgba(0,0,0,0.04)">'
       + '<div style="width:6px;height:6px;border-radius:50%;background:#FF6B22;flex-shrink:0"></div>'
       + '<span style="font-size:11px;font-weight:600;color:#374151">' + s.sessionType + '</span>'
       + '<span style="font-size:11px;color:#d1d5db">\u00b7</span>'
-      + '<span style="font-size:11px;font-weight:700;color:#FF6B22">' + cnt + ' session' + (cnt !== 1 ? 's' : '') + '</span>'
+      + countLabel
+      + editBtn
       + '</div>';
   }).join('');
   var totalPill = total > 0
     ? '<div style="display:inline-flex;align-items:center;gap:4px;background:#f3f4f6;border:1px solid #e5e7eb;border-radius:20px;padding:3px 10px">'
       + '<span style="font-size:11px;color:#6b7280;font-weight:500">Total</span>'
-      + '<span style="font-size:11px;font-weight:700;color:#374151">' + total + ' sessions</span>'
+      + (assignmentId && phaseId
+        ? '<span style="font-size:11px;font-weight:700;color:' + (totalCompleted > 0 ? '#16a34a' : '#374151') + '">' + totalCompleted + '/' + total + ' sessions</span>'
+        : '<span style="font-size:11px;font-weight:700;color:#374151">' + total + ' sessions</span>')
       + '</div>'
     : '';
   return '<div style="padding:0 12px 10px 48px;display:flex;flex-wrap:wrap;gap:5px">' + pills + totalPill + '</div>';
+}
+
+async function updateSessionProgress(assignmentId, phaseId, sessionType, current, max) {
+  const val = prompt('Sessions completed for "' + sessionType + '" (0\u2013' + max + '):', current);
+  if (val === null) return;
+  const num = parseInt(val, 10);
+  if (isNaN(num) || num < 0 || num > max) {
+    alert('Please enter a number between 0 and ' + max);
+    return;
+  }
+  const profile = _ptData?.profile || {};
+  const privatePatientId = (_ptPackagesData?.privatePatientId) || profile.privatePatientId || (profile.source === 'expert' ? profile.id : null);
+  const urlId = privatePatientId || _ptId;
+  try {
+    const res = await fetch(API + '/admin/patients/' + urlId + '/packages/' + assignmentId + '/phases/' + phaseId + '/sessions', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify({ sessionType, completedCount: num })
+    });
+    if (!res.ok) { const err = await res.text(); alert('Error ' + res.status + ': ' + err); return; }
+    _ptPackagesData = null;
+    await silentRefreshPatientPanel();
+  } catch(e) { alert('Failed to update: ' + e.message); }
 }
 
 function renderPtPackages() {
@@ -5161,7 +5200,7 @@ function renderPtPackages() {
                       </button>
                     </div>
                   </div>
-                  ${ph.is_active ? renderSessionPills(ph.sessions) : ''}
+                  ${ph.is_active ? renderSessionPills(ph.sessions, a.id, ph.id) : ''}
                 </div>`).join('')}
             </div>` : `<div style="padding:10px 16px;color:#bbb;font-size:12px;border-top:1px solid #f5f5f5">No phases defined for this package</div>`}
           </div>`}).join('')}
