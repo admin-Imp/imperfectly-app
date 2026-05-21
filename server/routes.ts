@@ -2522,7 +2522,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
           WHERE ph.package_id = ${a.package_id}
           ORDER BY ph.sort_order
         `);
-        return { id: a.id, packageId: a.package_id, packageName: a.name, packageDescription: a.description, packageIsActive: a.is_active, createdAt: a.created_at, phases: phases.rows };
+        const phasesWithSessions = await Promise.all(phases.rows.map(async (ph: any) => {
+          const sessions = await db.execute(drizzleSql`
+            SELECT st.session_type, st.session_count,
+                   COALESCE(sp.completed_count, 0) AS completed_count
+            FROM admin_phase_session_types st
+            LEFT JOIN patient_session_progress sp
+              ON sp.assignment_id = ${a.id} AND sp.phase_id = ${ph.id} AND sp.session_type = st.session_type
+            WHERE st.phase_id = ${ph.id}
+          `);
+          return { ...ph, sessions: sessions.rows };
+        }));
+        return { id: a.id, packageId: a.package_id, packageName: a.name, packageDescription: a.description, packageIsActive: a.is_active, createdAt: a.created_at, phases: phasesWithSessions };
       }));
       res.json(result);
     } catch (error: any) { res.status(500).json({ error: error.message }); }

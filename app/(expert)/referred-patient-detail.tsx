@@ -1337,6 +1337,7 @@ function ReferredPackagesTab({ userId }: { userId: string }) {
   const { data: pkgs = [], isLoading } = useQuery<any[]>({
     queryKey: [`/api/expert/referred-patients/${userId}/packages`],
     enabled: !!userId,
+    refetchInterval: 15000,
   });
 
   if (isLoading) return <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />;
@@ -1348,37 +1349,107 @@ function ReferredPackagesTab({ userId }: { userId: string }) {
   return (
     <View style={{ gap: 12 }}>
       {pkgs.map((pkg: any) => (
-        <View key={pkg.id} style={s.card}>
-          <View style={{ padding: 14 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-              <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: Colors.textPrimary, flex: 1 }} numberOfLines={2}>{pkg.packageName}</Text>
-              <View style={{ backgroundColor: pkg.packageIsActive ? "#E8F5E9" : "#EEEEEE", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3, marginLeft: 8 }}>
-                <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: pkg.packageIsActive ? "#2E7D32" : "#757575" }}>
+        <View key={pkg.id} style={{ backgroundColor: "#fff", borderRadius: 16, borderWidth: 1, borderColor: "#F0F0F0", overflow: "hidden", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 }}>
+          {/* Package header */}
+          <View style={{ padding: 16, backgroundColor: Colors.primary + "0D" }}>
+            <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: "#1A1A1A" }}>{pkg.packageName}</Text>
+            {!!pkg.packageDescription && (
+              <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: "#666", marginTop: 4, lineHeight: 20 }}>{pkg.packageDescription}</Text>
+            )}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
+              <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20, backgroundColor: pkg.packageIsActive ? "#E8F5E9" : "#FFEBEE" }}>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: pkg.packageIsActive ? "#2E7D32" : "#C62828" }}>
                   {pkg.packageIsActive ? "Active" : "Inactive"}
                 </Text>
               </View>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "#888" }}>
+                {(pkg.phases || []).length} Phase{(pkg.phases || []).length !== 1 ? "s" : ""}
+              </Text>
             </View>
-            {pkg.packageDescription ? (
-              <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 19, marginBottom: 8 }}>{pkg.packageDescription}</Text>
-            ) : null}
-            {pkg.phases?.length > 0 && (
-              <View style={{ marginTop: 6, gap: 6 }}>
-                <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: Colors.textLight, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 4 }}>Phases</Text>
-                {pkg.phases.map((ph: any) => (
-                  <View key={ph.id} style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#F8F9FA", borderRadius: 10, padding: 10 }}>
-                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: ph.patient_is_locked ? "#BDBDBD" : Colors.primary }} />
-                    <Text style={{ flex: 1, fontSize: 13, fontFamily: "Inter_500Medium", color: ph.patient_is_locked ? Colors.textLight : Colors.textPrimary }}>{ph.name}</Text>
-                    {ph.patient_is_locked && (
-                      <Ionicons name="lock-closed-outline" size={13} color={Colors.textLight} />
+          </View>
+
+          {/* Phases */}
+          {(pkg.phases || []).length > 0 && (
+            <View style={{ padding: 12, paddingTop: 10 }}>
+              {(pkg.phases || []).map((ph: any, pi: number) => {
+                const isActive = ph.is_active !== false && ph.patient_is_active !== false;
+                const sessions: any[] = Array.isArray(ph.sessions) ? ph.sessions : [];
+                const totalSessions = sessions.reduce((s: number, x: any) => s + (x.session_count || x.sessionCount || 0), 0);
+                const totalCompleted = sessions.reduce((s: number, x: any) => s + (x.completed_count || x.completedCount || 0), 0);
+                const isPhaseComplete = sessions.length > 0 && sessions.every((s: any) => {
+                  const cnt = s.session_count || s.sessionCount || 0;
+                  const done = s.completed_count || s.completedCount || 0;
+                  return cnt > 0 && done >= cnt;
+                });
+                return (
+                  <View key={ph.id ?? pi} style={{
+                    borderRadius: 10,
+                    backgroundColor: isPhaseComplete ? "#F0FDF4" : isActive ? "#F0FDF4" : "#FAFAFA",
+                    borderWidth: isPhaseComplete ? 1.5 : 1,
+                    borderColor: isPhaseComplete ? "#16A34A" : isActive ? "#BBF7D0" : "#EFEFEF",
+                    marginBottom: 8,
+                    overflow: "hidden",
+                  }}>
+                    {/* Phase header row */}
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 10, paddingHorizontal: 12 }}>
+                      <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: isPhaseComplete ? "#16A34A" : isActive ? "#22C55E" : "#E5E7EB", alignItems: "center", justifyContent: "center" }}>
+                        {isPhaseComplete
+                          ? <Ionicons name="checkmark" size={15} color="#fff" />
+                          : <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: isActive ? "#fff" : "#9CA3AF" }}>{pi + 1}</Text>
+                        }
+                      </View>
+                      <Text style={{ flex: 1, fontSize: 13, fontFamily: "Inter_700Bold", color: "#1A1A1A" }} numberOfLines={1}>{ph.name || `Phase ${pi + 1}`}</Text>
+                      <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20, backgroundColor: isPhaseComplete ? "#DCFCE7" : isActive ? "#E8F5E9" : "#FEE2E2" }}>
+                        <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: isPhaseComplete ? "#15803D" : isActive ? "#16A34A" : "#DC2626" }}>
+                          {isPhaseComplete ? "Complete ✓" : isActive ? "Active" : "Inactive"}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Session rows — only for active phases */}
+                    {isActive && sessions.length > 0 && (
+                      <View style={{ marginHorizontal: 12, marginLeft: 48, marginBottom: isPhaseComplete ? 0 : 10, backgroundColor: "#fff", borderRadius: 8, borderWidth: 1, borderColor: "#E5E7EB", overflow: "hidden" }}>
+                        {sessions.map((s: any, si: number) => {
+                          const cnt = s.session_count || s.sessionCount || 0;
+                          const done = s.completed_count || s.completedCount || 0;
+                          const type = s.session_type || s.sessionType || "Session";
+                          const sessionDone = cnt > 0 && done >= cnt;
+                          const countColor = sessionDone ? "#16A34A" : done > 0 ? "#F59E0B" : Colors.primary;
+                          return (
+                            <View key={si} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 7, borderBottomWidth: si < sessions.length - 1 ? 1 : 0, borderBottomColor: "#F3F4F6" }}>
+                              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: sessionDone ? "#16A34A" : Colors.primary, marginRight: 8 }} />
+                              <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#374151" }} numberOfLines={1}>{type}</Text>
+                              <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: countColor }}>{done}/{cnt}</Text>
+                              {sessionDone && <Ionicons name="checkmark-circle" size={14} color="#16A34A" style={{ marginLeft: 4 }} />}
+                            </View>
+                          );
+                        })}
+                        {totalSessions > 0 && (
+                          <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 7, backgroundColor: isPhaseComplete ? "#DCFCE7" : "#F9FAFB", borderTopWidth: 1.5, borderTopColor: isPhaseComplete ? "#BBF7D0" : "#E5E7EB" }}>
+                            <Text style={{ flex: 1, fontSize: 11, fontFamily: "Inter_700Bold", color: "#6B7280", textTransform: "uppercase", letterSpacing: 0.5 }}>Total Sessions</Text>
+                            <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: isPhaseComplete ? "#16A34A" : totalCompleted > 0 ? "#F59E0B" : "#374151" }}>{totalCompleted}/{totalSessions}</Text>
+                          </View>
+                        )}
+                      </View>
+                    )}
+
+                    {/* Phase Complete banner */}
+                    {isPhaseComplete && (
+                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#16A34A", paddingVertical: 7, marginTop: 8 }}>
+                        <Ionicons name="ribbon" size={14} color="#fff" />
+                        <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: "#fff", letterSpacing: 0.5 }}>PHASE COMPLETE</Text>
+                        <Ionicons name="ribbon" size={14} color="#fff" />
+                      </View>
                     )}
                   </View>
-                ))}
-              </View>
-            )}
-            <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textLight, marginTop: 8 }}>
-              Assigned {(() => { try { return format(parseISO(pkg.createdAt), "d MMM yyyy"); } catch { return ""; } })()}
-            </Text>
-          </View>
+                );
+              })}
+            </View>
+          )}
+
+          <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: "#AAA", paddingHorizontal: 16, paddingBottom: 12 }}>
+            Assigned {(() => { try { return format(parseISO(pkg.createdAt), "d MMM yyyy"); } catch { return ""; } })()}
+          </Text>
         </View>
       ))}
     </View>
