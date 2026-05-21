@@ -5696,7 +5696,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/admin/appointments", adminAuth, async (req: Request, res: Response) => {
     try {
-      const { userId, doctorId, appointmentDate, appointmentTime, mode, notes, status } = req.body;
+      const { userId, doctorId, appointmentDate, appointmentTime, mode, notes, status, durationMins, isPackagePhase } = req.body;
       if (!userId || !appointmentDate || !appointmentTime || !mode) {
         return res.status(400).json({ error: "userId, appointmentDate, appointmentTime, and mode are required" });
       }
@@ -5710,6 +5710,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           notes: notes ? String(notes) : null,
           status: status || "Confirmed",
           paymentStatus: "Paid",
+          durationMins: durationMins ? parseInt(durationMins) : null,
+          isPackagePhase: isPackagePhase === true || isPackagePhase === "true",
         }, tx);
         await enqueueEvent("appointment.created", "appointment", String(a.id), {
           id: a.id, userId: a.userId, doctorId: a.doctorId ?? null,

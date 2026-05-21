@@ -1149,6 +1149,15 @@ function setupErrorHandler(app: express.Application) {
         log("[system] storage_migration_log table bootstrap error:", e?.message ?? e);
       }
 
+      // Add duration_mins + is_package_phase columns to appointments
+      try {
+        await db.execute(sql`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS duration_mins INTEGER`);
+        await db.execute(sql`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS is_package_phase BOOLEAN NOT NULL DEFAULT FALSE`);
+        log("[system] appointments.duration_mins + is_package_phase ready");
+      } catch (e: any) {
+        log("[system] appointments duration/packagePhase migration error:", e?.message ?? e);
+      }
+
       // Warn when cloud object storage is not configured in production.
       // Uploaded files (worksheets, medical records, thumbnails) are stored on the
       // container's local disk which is wiped on every restart/redeploy, causing

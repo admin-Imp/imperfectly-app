@@ -212,6 +212,8 @@ export const appointments = pgTable("appointments", {
   // dedup key so webhook retries never create a duplicate row. Nullable because
   // appointments created natively in the app (not via portal) have no portal ID.
   portalAppointmentId: text("portal_appointment_id").unique(),
+  durationMins: integer("duration_mins"),
+  isPackagePhase: boolean("is_package_phase").default(false).notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

@@ -1190,19 +1190,26 @@ async function loadAppointments() {
     </div>
     <div class="card" id="appt-table-wrap" style="overflow-x:auto">
       <table id="appt-table">
-        <thead><tr><th>#</th><th>User</th><th>Subject</th><th>Doctor</th><th>Date</th><th>Time</th><th>Mode</th><th>Status</th><th>Meeting Link</th><th>Notes</th><th>Actions</th></tr></thead>
+        <thead><tr><th>#</th><th>User</th><th>Subject</th><th>Doctor</th><th>Date</th><th>Time</th><th>Duration</th><th>Mode</th><th>Status</th><th>Meeting Link</th><th>Notes</th><th>Actions</th></tr></thead>
         <tbody>${data.length ? data.map((a,i) => {
           const subj = a.subcategoryName
             ? `${a.subcategoryCategoryName||''}${a.subcategoryCategoryName?' · ':''}${a.subcategoryName}`
             : (a.serviceName || a.packageName || '-');
+          const durLabel = a.durationMins
+            ? (a.durationMins < 60 ? a.durationMins+'m' : (a.durationMins===60?'1h':(a.durationMins%60===0?(a.durationMins/60)+'h':(Math.floor(a.durationMins/60))+'h '+(a.durationMins%60)+'m')))
+            : '-';
+          const pkgBadge = a.isPackagePhase
+            ? `<span style="display:inline-flex;align-items:center;gap:3px;background:#EDE9FE;color:#7C3AED;font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;white-space:nowrap;margin-left:4px">📦 Pkg</span>`
+            : '';
           return `
-          <tr data-search="${[a.userName,a.doctorName,subj,a.status,a.mode,a.appointmentDate].join(' ').toLowerCase()}">
+          <tr data-search="${[a.userName,a.doctorName,subj,a.status,a.mode,a.appointmentDate,a.isPackagePhase?'package':''].join(' ').toLowerCase()}">
             <td>${i+1}</td>
-            <td><strong>${a.userName||'-'}</strong></td>
+            <td><strong>${a.userName||'-'}</strong>${pkgBadge}</td>
             <td style="font-size:13px">${subj}</td>
             <td>${a.doctorName||'<span style="color:#aaa;font-size:12px">Auto-assign</span>'}</td>
             <td>${a.appointmentDate||'-'}</td>
             <td>${a.appointmentTime||'-'}</td>
+            <td style="font-size:13px;color:#374151">${durLabel}</td>
             <td>${a.mode||'-'}</td>
             <td><span class="badge" style="background:${statusBg[a.status]||'#eee'};color:${statusColor[a.status]||'#333'}">${a.status}</span></td>
             <td style="max-width:180px">${a.meetingLink ? `<a href="${a.meetingLink}" target="_blank" style="color:#1565C0;font-size:12px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;display:block;max-width:160px">${a.meetingLink}</a>` : '<span style="color:#aaa;font-size:12px">Not set</span>'} <button class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:11px;margin-top:4px" onclick="editMeetingLink(${a.id},'${(a.meetingLink||'').replace(/'/g,"\\'")}')">Edit</button></td>
@@ -1214,7 +1221,7 @@ async function loadAppointments() {
               <button class="btn btn-danger btn-sm" onclick="deleteAppt(${a.id})">Delete</button>
             </td>
           </tr>`;
-        }).join('') : '<tr><td colspan="10" class="empty-state">No appointments yet</td></tr>'}</tbody>
+        }).join('') : '<tr><td colspan="12" class="empty-state">No appointments yet</td></tr>'}</tbody>
       </table>
     </div>`;
 }
@@ -5693,6 +5700,7 @@ const _BA = {
   doctorId: null, doctorLabel: '', doctor: null,
   dateIso: null, dateWeekday: null, dateLabel: '',
   time: null, mode: null,
+  duration: 60, isPackagePhase: false,
 };
 
 const _BA_WEEKDAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -5961,6 +5969,36 @@ function _baRender() {
         </div>
       </div>
 
+      <!-- Session Duration -->
+      <div style="margin-bottom:16px">
+        <div style="font-size:12px;font-weight:700;color:#6B7280;margin-bottom:8px;text-transform:uppercase;letter-spacing:.6px">Session Duration</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">
+          ${[15,30,45,60,75,90,105,120].map(d => {
+            const sel = _BA.duration === d;
+            return `<button onclick="_baPickDuration(${d},this)"
+              style="padding:6px 12px;border:1.5px solid ${sel?'#FF6B22':'#E5E7EB'};border-radius:8px;font-size:12px;font-weight:${sel?'700':'500'};cursor:pointer;background:${sel?'#FF6B22':'#fff'};color:${sel?'#fff':'#374151'};transition:all .15s;white-space:nowrap"
+              onmouseover="if(!${sel})this.style.borderColor='#FF6B22',this.style.color='#FF6B22'"
+              onmouseout="if(!${sel})this.style.borderColor='#E5E7EB',this.style.color='#374151'">${d < 60 ? d+'m' : (d===60?'1h':(d%60===0?(d/60)+'h':(Math.floor(d/60))+'h '+(d%60)+'m'))}</button>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <!-- Package Phase -->
+      <div style="margin-bottom:16px">
+        <div style="font-size:12px;font-weight:700;color:#6B7280;margin-bottom:8px;text-transform:uppercase;letter-spacing:.6px">Package Phase Appointment?</div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="ba-pkg-yes" onclick="_baPickPkg(true)"
+            style="padding:7px 18px;border:1.5px solid ${_BA.isPackagePhase?'#7C3AED':'#E5E7EB'};border-radius:8px;font-size:13px;font-weight:${_BA.isPackagePhase?'700':'500'};cursor:pointer;background:${_BA.isPackagePhase?'#EDE9FE':'#fff'};color:${_BA.isPackagePhase?'#7C3AED':'#374151'};transition:all .15s">
+            📦 Yes
+          </button>
+          <button id="ba-pkg-no" onclick="_baPickPkg(false)"
+            style="padding:7px 18px;border:1.5px solid ${!_BA.isPackagePhase?'#6B7280':'#E5E7EB'};border-radius:8px;font-size:13px;font-weight:${!_BA.isPackagePhase?'700':'500'};cursor:pointer;background:${!_BA.isPackagePhase?'#F3F4F6':'#fff'};color:${!_BA.isPackagePhase?'#374151':'#9CA3AF'};transition:all .15s">
+            No
+          </button>
+          ${_BA.isPackagePhase ? `<span style="font-size:11px;color:#7C3AED;background:#EDE9FE;padding:3px 9px;border-radius:20px;font-weight:600">📦 Package badge will appear on this appointment</span>` : ''}
+        </div>
+      </div>
+
       <!-- Status + Notes side by side -->
       <div style="display:grid;grid-template-columns:1fr 2fr;gap:12px;margin-bottom:16px">
         <div>
@@ -6064,7 +6102,7 @@ function _baNext2() {
 
 function _baBack() {
   _BA.step = Math.max(1, _BA.step - 1);
-  if (_BA.step < 3) { _BA.time = null; _BA.mode = null; }
+  if (_BA.step < 3) { _BA.time = null; _BA.mode = null; _BA.duration = 60; _BA.isPackagePhase = false; }
   _baRender();
 }
 
@@ -6084,6 +6122,19 @@ function _baPickMode(m, btn) {
   btn.style.background='#1565C0'; btn.style.borderColor='#1565C0'; btn.style.color='#fff';
 }
 
+function _baPickDuration(d, btn) {
+  _BA.duration = d;
+  document.querySelectorAll('#book-appt-body button[onclick^="_baPickDuration"]').forEach(b => {
+    b.style.background='#fff'; b.style.borderColor='#E5E7EB'; b.style.color='#374151'; b.style.fontWeight='500';
+  });
+  btn.style.background='#FF6B22'; btn.style.borderColor='#FF6B22'; btn.style.color='#fff'; btn.style.fontWeight='700';
+}
+
+function _baPickPkg(val) {
+  _BA.isPackagePhase = val;
+  _baRender();
+}
+
 async function _baSubmit(btn) {
   const time = _BA.time || (document.getElementById('ba-time-manual')?.value||'').trim();
   const mode = _BA.mode;
@@ -6100,6 +6151,8 @@ async function _baSubmit(btn) {
     mode,
     notes: (document.getElementById('ba-notes')?.value||'').trim() || null,
     status: document.getElementById('ba-status')?.value || 'Confirmed',
+    durationMins: _BA.duration || null,
+    isPackagePhase: _BA.isPackagePhase,
   })});
   btn.disabled=false; btn.textContent='Book Appointment';
   if (res) { closeBookApptModal(); await loadAppointments(); }
