@@ -3962,7 +3962,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Uploads local files to S3 and rewrites DB URLs. Streams progress via
   // Server-Sent Events so the admin panel can display live updates.
   // S3 credentials MUST be configured before calling this endpoint.
-  app.post("/api/admin/storage/migrate-run", adminAuth, async (_req: Request, res: Response) => {
+  // Optional body param `table` (string): when set, only that table/column label
+  // is migrated (e.g. "patient_documents.file_url"). Omit to migrate all tables.
+  app.post("/api/admin/storage/migrate-run", adminAuth, async (req: Request, res: Response) => {
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
@@ -3972,8 +3974,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.write(`data: ${JSON.stringify(data)}\n\n`);
     };
 
+    const tableFilter: string | undefined =
+      typeof req.body?.table === "string" && req.body.table.trim()
+        ? req.body.table.trim()
+        : undefined;
+
     try {
-      await runMigration((progress) => send(progress));
+      await runMigration((progress) => send(progress), tableFilter);
       send({ type: "done" });
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);

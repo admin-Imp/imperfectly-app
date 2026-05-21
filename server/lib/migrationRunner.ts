@@ -163,10 +163,12 @@ export async function previewMigration(): Promise<MigrationPreviewResult> {
 /**
  * Runs the real migration: uploads local files to S3 and rewrites DB URLs.
  * Calls `onProgress` with each update so callers can stream to the client.
+ * When `tableFilter` is supplied only the matching table/column is processed.
  * Returns summary counts.
  */
 export async function runMigration(
   onProgress: (p: MigrationProgress) => void,
+  tableFilter?: string,
 ): Promise<{ migrated: number; skipped: number; failed: number; remaining: number }> {
   if (!isCloudConfigured()) {
     throw new Error(
@@ -215,9 +217,11 @@ export async function runMigration(
     return isPrivate ? `s3:${key}` : publicUrlForKey(key);
   }
 
+  const shouldRun = (label: string) => !tableFilter || tableFilter === label;
+
   // 1. patient_documents
-  onProgress({ type: "progress", message: "Scanning patient_documents…" });
-  {
+  if (shouldRun("patient_documents.file_url")) {
+    onProgress({ type: "progress", message: "Scanning patient_documents…" });
     interface Row { id: number; file_url: string; }
     const result = await db.execute(sql`
       SELECT id, file_url FROM patient_documents
@@ -244,8 +248,8 @@ export async function runMigration(
   }
 
   // 2. expert_private_patients.profile_photo
-  onProgress({ type: "progress", message: "Scanning expert_private_patients…" });
-  {
+  if (shouldRun("expert_private_patients.profile_photo")) {
+    onProgress({ type: "progress", message: "Scanning expert_private_patients…" });
     interface Row { id: number; file_url: string; }
     const result = await db.execute(sql`
       SELECT id, profile_photo AS file_url FROM expert_private_patients
@@ -272,8 +276,8 @@ export async function runMigration(
   }
 
   // 3. doctors.stamp_url
-  onProgress({ type: "progress", message: "Scanning doctors (stamp_url)…" });
-  {
+  if (shouldRun("doctors.stamp_url")) {
+    onProgress({ type: "progress", message: "Scanning doctors (stamp_url)…" });
     interface Row { id: number; file_url: string; }
     const result = await db.execute(sql`
       SELECT id, stamp_url AS file_url FROM doctors
@@ -300,8 +304,8 @@ export async function runMigration(
   }
 
   // 4a. homework_assignments.patient_file_url
-  onProgress({ type: "progress", message: "Scanning homework_assignments…" });
-  {
+  if (shouldRun("homework_assignments.patient_file_url")) {
+    onProgress({ type: "progress", message: "Scanning homework_assignments…" });
     interface Row { id: number; file_url: string; }
     const result = await db.execute(sql`
       SELECT id, patient_file_url AS file_url FROM homework_assignments
@@ -328,8 +332,8 @@ export async function runMigration(
   }
 
   // 4b. homework_submissions.file_url
-  onProgress({ type: "progress", message: "Scanning homework_submissions…" });
-  {
+  if (shouldRun("homework_submissions.file_url")) {
+    onProgress({ type: "progress", message: "Scanning homework_submissions…" });
     interface Row { id: number; file_url: string; }
     const result = await db.execute(sql`
       SELECT id, file_url FROM homework_submissions
