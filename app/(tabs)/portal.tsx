@@ -2592,69 +2592,10 @@ function PatientPackagePortalTab({ user }: { user: any }) {
             {!!a.packageDescription && (
               <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: "#666", marginTop: 4, lineHeight: 20 }}>{a.packageDescription}</Text>
             )}
-            <View style={{ flexDirection: "row", gap: 8, marginTop: 10, alignItems: "center" }}>
-              <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20, backgroundColor: "#E8F5E9" }}>
-                <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#2E7D32" }}>
-                  {(a.phases || []).length} Phase{(a.phases || []).length !== 1 ? "s" : ""}
-                </Text>
-              </View>
+            <View style={{ marginTop: 8 }}>
               <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "#888" }}>Assigned to you</Text>
             </View>
           </View>
-
-          {/* Phases */}
-          {(a.phases || []).map((ph: any, pi: number) => {
-            const patientActive = ph.patient_is_active !== false;
-            // Build flat list of individual session cards
-            const sessionCards: { type: string; index: number }[] = [];
-            (ph.sessions || []).forEach((s: any) => {
-              const count = s.session_count || s.sessionCount || 0;
-              const type = s.session_type || s.sessionType || "Session";
-              for (let i = 0; i < count; i++) sessionCards.push({ type, index: i + 1 });
-            });
-            return (
-              <View key={ph.id} style={{ padding: 14, borderTopWidth: 1, borderTopColor: "#F5F5F5" }}>
-                {/* Phase header row */}
-                <View style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 10 }}>
-                  <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: patientActive ? Colors.primary + "18" : "#F0F0F0", alignItems: "center", justifyContent: "center", marginRight: 10, marginTop: 1 }}>
-                    <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: patientActive ? Colors.primary : "#BBB" }}>{pi + 1}</Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: patientActive ? 4 : 0 }}>
-                      <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: patientActive ? "#1A1A1A" : "#999", flexShrink: 1 }}>{ph.name}</Text>
-                      <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 20, backgroundColor: patientActive ? "#E8F5E9" : "#F5F5F5" }}>
-                        <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: patientActive ? "#2E7D32" : "#999" }}>
-                          {patientActive ? "Active" : "Inactive"}
-                        </Text>
-                      </View>
-                      {!patientActive && !!ph.price && (
-                        <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#BBB" }}>{`₹${Number(ph.price).toLocaleString()}`}</Text>
-                      )}
-                    </View>
-                    {patientActive && !!ph.description && (
-                      <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "#666", lineHeight: 18, marginBottom: 4 }}>{ph.description}</Text>
-                    )}
-                    {patientActive && !!ph.price && (
-                      <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.primary }}>{`₹${Number(ph.price).toLocaleString()}`}</Text>
-                    )}
-                  </View>
-                </View>
-
-                {/* Session cards grid — only when active */}
-                {patientActive && sessionCards.length > 0 && (
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginLeft: 38 }}>
-                    {sessionCards.map((card, ci) => (
-                      <View key={ci} style={{ width: 72, height: 72, borderRadius: 12, backgroundColor: patientActive ? "#FFF8F5" : "#F9F9F9", borderWidth: 1.5, borderColor: patientActive ? Colors.primary + "50" : "#E8E8E8", alignItems: "center", justifyContent: "center", padding: 6 }}>
-                        <Ionicons name="calendar-outline" size={20} color={patientActive ? Colors.primary : "#BBB"} />
-                        <Text style={{ fontSize: 9, fontFamily: "Inter_600SemiBold", color: patientActive ? Colors.primary : "#BBB", marginTop: 4, textAlign: "center" }} numberOfLines={2}>{card.type}</Text>
-                        <Text style={{ fontSize: 9, fontFamily: "Inter_400Regular", color: patientActive ? "#888" : "#CCC" }}>#{card.index}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-              </View>
-            );
-          })}
         </View>
       ))}
     </ScrollView>
