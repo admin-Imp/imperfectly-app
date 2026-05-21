@@ -168,9 +168,33 @@ const zoomCacheReady: Promise<void> = loadZoomCache();
 
 type PdfState = { page: number; scale: number };
 const pdfCache = new Map<string, PdfState>();
+const PDF_CACHE_MAX = 20;
+
+function lruPdfSet(uri: string, state: PdfState) {
+  if (pdfCache.has(uri)) {
+    pdfCache.delete(uri);
+  }
+  pdfCache.set(uri, state);
+  if (pdfCache.size > PDF_CACHE_MAX) {
+    const firstKey = pdfCache.keys().next().value;
+    if (firstKey !== undefined) pdfCache.delete(firstKey);
+  }
+}
 
 type PdfWebState = { scrollY: number };
 const pdfWebCache = new Map<string, PdfWebState>();
+const PDF_WEB_CACHE_MAX = 20;
+
+function lruPdfWebSet(uri: string, state: PdfWebState) {
+  if (pdfWebCache.has(uri)) {
+    pdfWebCache.delete(uri);
+  }
+  pdfWebCache.set(uri, state);
+  if (pdfWebCache.size > PDF_WEB_CACHE_MAX) {
+    const firstKey = pdfWebCache.keys().next().value;
+    if (firstKey !== undefined) pdfWebCache.delete(firstKey);
+  }
+}
 
 let _listenersRegistered = false;
 if (!_listenersRegistered) {
@@ -300,7 +324,7 @@ function ZoomablePdf({ uri }: { uri: string }) {
           }}
           onPageChanged={(page) => {
             setCurrentPage(page);
-            pdfCache.set(uriRef.current, {
+            lruPdfSet(uriRef.current, {
               page,
               scale: pdfCache.get(uriRef.current)?.scale ?? 1,
             });
@@ -309,7 +333,7 @@ function ZoomablePdf({ uri }: { uri: string }) {
           }}
           onScaleChanged={(s) => {
             setScale(s);
-            pdfCache.set(uriRef.current, {
+            lruPdfSet(uriRef.current, {
               page: pdfCache.get(uriRef.current)?.page ?? 1,
               scale: s,
             });
@@ -711,7 +735,7 @@ function PdfWebViewer({ uri }: { uri: string }) {
     } else if (data.startsWith("scroll:")) {
       const scrollY = parseInt(data.slice(7), 10);
       if (!isNaN(scrollY)) {
-        pdfWebCache.set(uriRef.current, { scrollY });
+        lruPdfWebSet(uriRef.current, { scrollY });
       }
     } else if (data.startsWith("error:")) {
       setLoading(false);
