@@ -2665,6 +2665,12 @@ function PatientPackagePortalTab({ user }: { user: any }) {
                         </Text>
                       </View>
                     </View>
+                    {/* Phase description */}
+                    {!!ph.description && (
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "#6B7280", paddingHorizontal: 12, paddingBottom: 8, marginTop: -4 }}>
+                        {ph.description}
+                      </Text>
+                    )}
 
                     {/* Session pills — only for active phases */}
                     {isActive && sessions.length > 0 && (
