@@ -6144,8 +6144,8 @@ function ExpertPackageTab({ patient }: { patient: PrivatePatient }) {
                           </Text>
                         </View>
                       </View>
-                      {/* Phase description */}
-                      {!!ph.description && (
+                      {/* Phase description — active phases only */}
+                      {isActive && !!ph.description && (
                         <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "#6B7280", paddingHorizontal: 12, paddingBottom: 8, marginTop: -4 }}>
                           {ph.description}
                         </Text>
