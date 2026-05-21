@@ -5112,7 +5112,7 @@ async function updateSessionProgress(assignmentId, phaseId, sessionType, current
   const privatePatientId = (_ptPackagesData?.privatePatientId) || profile.privatePatientId || (profile.source === 'expert' ? profile.id : null);
   const urlId = privatePatientId || _ptId;
   try {
-    const res = await fetch(API + '/admin/patients/' + urlId + '/packages/' + assignmentId + '/phases/' + phaseId + '/sessions', {
+    const res = await fetch(API + '/patients/' + urlId + '/packages/' + assignmentId + '/phases/' + phaseId + '/sessions', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
       body: JSON.stringify({ sessionType, completedCount: num })
