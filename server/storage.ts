@@ -1169,6 +1169,8 @@ export const storage = {
         subcategoryFee: serviceSubcategories.fee,
         subcategoryCategoryName: serviceCategories.name,
         subcategoryCategoryIcon: serviceCategories.icon,
+        isPackagePhase: appointments.isPackagePhase,
+        durationMins: appointments.durationMins,
       })
       .from(appointments)
       .leftJoin(users, eq(appointments.userId, users.id))
@@ -1227,6 +1229,8 @@ export const storage = {
         subcategoryFee: serviceSubcategories.fee,
         subcategoryCategoryName: serviceCategories.name,
         subcategoryCategoryIcon: serviceCategories.icon,
+        isPackagePhase: appointments.isPackagePhase,
+        durationMins: appointments.durationMins,
       })
       .from(appointments)
       .leftJoin(doctors, eq(appointments.doctorId, doctors.id))
