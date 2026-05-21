@@ -32,7 +32,7 @@ import {
   getStorageHistory,
 } from "./lib/objectStorage";
 import { runBackup, listBackups, getBackupPresignedUrl, runRestore, BACKUP_RETENTION_DAYS, BACKUP_INTERVAL_HOURS } from "./lib/dbBackup";
-import { runOrphanPurge, getLastOrphanCleanupTimestamp } from "./jobs/orphanCleanup";
+import { runOrphanPurge, getLastOrphanCleanupTimestamp, getCleanupHistory, appendCleanupHistoryEntry } from "./jobs/orphanCleanup";
 import { getResecureStats } from "./jobs/resecureMedicalRecords";
 import { previewMigration, runMigration, getMigrationHistory, runPreflightCheck } from "./lib/migrationRunner";
 import { tryCreateMeetLink, buildGoogleOAuthUrl, exchangeGoogleAuthCode, hasGoogleCredentials } from "./lib/googleMeet";
@@ -3939,6 +3939,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Real delete — delegate to the shared helper (also used by the weekly cron).
       const result = await runOrphanPurge();
+
+      // Record in rolling history so admins can audit past manual runs too.
+      await appendCleanupHistoryEntry({
+        ranAt: result.ranAt,
+        deletedCount: result.deletedCount,
+        deletedBytes: result.deletedBytes,
+        errorCount: result.errors.length,
+        source: "manual",
+      });
+
       res.json({
         dryRun: false,
         deletedCount: result.deletedCount,
@@ -3953,11 +3963,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // GET /api/admin/storage/last-cleanup
   // Returns the ISO timestamp of the most recent automatic (scheduled) orphan
-  // purge, or null when no scheduled run has completed yet.
+  // purge, plus a rolling history of the last 10 runs (scheduled + manual).
   app.get("/api/admin/storage/last-cleanup", adminAuth, async (_req: Request, res: Response) => {
     try {
-      const ranAt = await getLastOrphanCleanupTimestamp();
-      res.json({ ranAt });
+      const [ranAt, history] = await Promise.all([
+        getLastOrphanCleanupTimestamp(),
+        getCleanupHistory(),
+      ]);
+      res.json({ ranAt, history });
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
       res.status(500).json({ error: msg });

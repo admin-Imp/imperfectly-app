@@ -6,17 +6,29 @@ import {
   deleteObjectChecked,
 } from "../lib/objectStorage";
 
-// ── System-settings key ────────────────────────────────────────────────────────
+// ── System-settings keys ───────────────────────────────────────────────────────
 // Distinct key for the *scheduled* auto-cleanup so manual admin-panel purges
 // don't overwrite it — the Storage panel shows "Last auto-cleanup", not
 // "last time anyone pressed Delete orphans".
 const AUTO_CLEANUP_KEY = "orphan_cleanup_last_auto_run";
+
+// Rolling history of the last 10 runs (scheduled + manual).
+const CLEANUP_HISTORY_KEY = "orphan_cleanup_history";
+const HISTORY_MAX = 10;
 
 export interface OrphanCleanupResult {
   deletedCount: number;
   deletedBytes: number;
   errors: string[];
   ranAt: string;
+}
+
+export interface OrphanCleanupHistoryEntry {
+  ranAt: string;
+  deletedCount: number;
+  deletedBytes: number;
+  errorCount: number;
+  source: "scheduled" | "manual";
 }
 
 // ── Persist / retrieve the scheduled-run timestamp ────────────────────────────
@@ -47,6 +59,41 @@ export async function recordAutoCleanupTimestamp(ranAt: string): Promise<void> {
     `);
   } catch (e: any) {
     console.error("[orphan-cleanup] failed to persist last-run timestamp:", e?.message ?? e);
+  }
+}
+
+// ── Cleanup history (last 10 runs, scheduled + manual) ───────────────────────
+
+export async function getCleanupHistory(): Promise<OrphanCleanupHistoryEntry[]> {
+  try {
+    const result = await db.execute(
+      sql`SELECT value FROM system_settings WHERE key = ${CLEANUP_HISTORY_KEY} LIMIT 1`,
+    );
+    if (result.rows.length === 0) return [];
+    const val = result.rows[0].value;
+    if (!Array.isArray(val)) return [];
+    return val as OrphanCleanupHistoryEntry[];
+  } catch (e: any) {
+    console.error("[orphan-cleanup] failed to read cleanup history:", e?.message ?? e);
+    return [];
+  }
+}
+
+export async function appendCleanupHistoryEntry(
+  entry: OrphanCleanupHistoryEntry,
+): Promise<void> {
+  try {
+    const current = await getCleanupHistory();
+    const updated = [entry, ...current].slice(0, HISTORY_MAX);
+    await db.execute(sql`
+      INSERT INTO system_settings (key, value, updated_at)
+      VALUES (${CLEANUP_HISTORY_KEY}, ${JSON.stringify(updated)}::jsonb, CURRENT_TIMESTAMP)
+      ON CONFLICT (key) DO UPDATE
+        SET value      = EXCLUDED.value,
+            updated_at = CURRENT_TIMESTAMP
+    `);
+  } catch (e: any) {
+    console.error("[orphan-cleanup] failed to append cleanup history entry:", e?.message ?? e);
   }
 }
 

@@ -3135,9 +3135,10 @@ async function loadStorageHealth() {
       <p style="font-size:12px;color:#888;margin:0 0 16px">
         &#128197; Auto-cleanup runs every <strong>Sunday at 02:00 UTC</strong> and emails a summary to the admin team.
         ${cleanupRes && cleanupRes.ranAt
-          ? `Last run: <strong>${new Date(cleanupRes.ranAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</strong> (${escapeHtml(cleanupRes.ranAt)})`
+          ? `Last auto-cleanup: <strong>${new Date(cleanupRes.ranAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</strong> (${escapeHtml(cleanupRes.ranAt)})`
           : '<em>No scheduled run has completed yet.</em>'}
       </p>
+      ${renderCleanupHistoryHtml(cleanupRes && cleanupRes.history ? cleanupRes.history : [])}
       <button class="btn btn-secondary" id="orphan-find-btn" onclick="findOrphans()">Find orphans</button>
       <div id="orphan-result" style="margin-top:16px"></div>
       <hr style="border:none;border-top:1px solid #eee;margin:24px 0">
@@ -3155,6 +3156,47 @@ function fmtBytes(bytes) {
   if (bytes >= 1048576)    return (bytes / 1048576).toFixed(2) + ' MB';
   if (bytes >= 1024)       return (bytes / 1024).toFixed(1) + ' KB';
   return bytes + ' B';
+}
+
+function renderCleanupHistoryHtml(history) {
+  if (!history || history.length === 0) {
+    return '';
+  }
+  const rows = history.map(entry => {
+    const dateLabel = new Date(entry.ranAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    const sourceLabel = entry.source === 'scheduled'
+      ? '<span style="display:inline-block;padding:1px 7px;border-radius:10px;background:#E3F2FD;color:#1565C0;font-size:11px;font-weight:600">scheduled</span>'
+      : '<span style="display:inline-block;padding:1px 7px;border-radius:10px;background:#FFF3E0;color:#E65100;font-size:11px;font-weight:600">manual</span>';
+    const errorCell = entry.errorCount > 0
+      ? `<span style="color:#E53935;font-weight:600">${entry.errorCount}</span>`
+      : '<span style="color:#43A047">0</span>';
+    return `<tr style="border-bottom:1px solid #f0f0f0">
+      <td style="padding:6px 10px;font-size:12px;white-space:nowrap">${escapeHtml(dateLabel)}</td>
+      <td style="padding:6px 10px;font-size:12px">${sourceLabel}</td>
+      <td style="padding:6px 10px;font-size:12px;text-align:right">${entry.deletedCount.toLocaleString()}</td>
+      <td style="padding:6px 10px;font-size:12px;text-align:right">${fmtBytes(entry.deletedBytes)}</td>
+      <td style="padding:6px 10px;font-size:12px;text-align:right">${errorCell}</td>
+    </tr>`;
+  }).join('');
+  return `<details style="margin-bottom:16px">
+    <summary style="font-size:12px;color:#555;cursor:pointer;user-select:none">
+      &#9656; Cleanup history (last ${history.length} run${history.length !== 1 ? 's' : ''})
+    </summary>
+    <div style="margin-top:10px;border:1px solid #eee;border-radius:8px;overflow:hidden">
+      <table style="width:100%;border-collapse:collapse">
+        <thead>
+          <tr style="background:#f9f9f9">
+            <th style="padding:6px 10px;font-size:11px;font-weight:600;color:#888;text-align:left">Date / Time</th>
+            <th style="padding:6px 10px;font-size:11px;font-weight:600;color:#888;text-align:left">Source</th>
+            <th style="padding:6px 10px;font-size:11px;font-weight:600;color:#888;text-align:right">Deleted Files</th>
+            <th style="padding:6px 10px;font-size:11px;font-weight:600;color:#888;text-align:right">Freed Space</th>
+            <th style="padding:6px 10px;font-size:11px;font-weight:600;color:#888;text-align:right">Errors</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+  </details>`;
 }
 
 function renderResecureStatsHtml(stats) {

@@ -10,7 +10,7 @@ import { sendMail, ADMIN_BCC, FROM_ADDRESS, getAppBaseUrl } from "./mailer";
 import { buildDnsHealth } from "./dnsHealth";
 import { dnsHealthAlert, syncStuckAlert } from "./templates";
 import { getStuckEventCounts, getSyncAlertState, setSyncAlertState } from "../sync/dispatcher";
-import { runOrphanPurge, recordAutoCleanupTimestamp } from "../jobs/orphanCleanup";
+import { runOrphanPurge, recordAutoCleanupTimestamp, appendCleanupHistoryEntry } from "../jobs/orphanCleanup";
 import { captureStorageSnapshot } from "../lib/objectStorage";
 
 // Parse "9:00 AM" / "14:30" into a Date relative to YYYY-MM-DD.
@@ -591,6 +591,15 @@ async function runOrphanCleanupTick(): Promise<void> {
     // the "Last auto-cleanup" value in the Storage panel always reflects a
     // scheduled run, never a manual admin-panel purge.
     await recordAutoCleanupTimestamp(result.ranAt);
+
+    // Append to rolling history (last 10 runs, shared with manual purges).
+    await appendCleanupHistoryEntry({
+      ranAt: result.ranAt,
+      deletedCount: result.deletedCount,
+      deletedBytes: result.deletedBytes,
+      errorCount: result.errors.length,
+      source: "scheduled",
+    });
 
     const summary =
       result.deletedCount === 0
