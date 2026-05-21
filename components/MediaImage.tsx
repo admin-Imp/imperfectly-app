@@ -19,6 +19,7 @@
  *
  * Props are identical to React Native Image props — just swap <Image> for <MediaImage>.
  * The optional `fallbackElement` prop renders when both URLs fail.
+ * The optional `loadingElement` prop replaces the default shimmer while the image loads.
  *
  * State synchronisation:
  *   The component tracks the incoming primary URI and resets fallback state whenever
@@ -28,12 +29,13 @@
  *     - Any other case where the parent re-renders with a different URI
  */
 
-import React, { useEffect, useState } from "react";
-import { Image, ImageProps } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Animated, Image, ImageProps, StyleSheet, View } from "react-native";
 import { localFallbackUrl } from "@/lib/media";
 
 type MediaImageProps = ImageProps & {
   fallbackElement?: React.ReactElement;
+  loadingElement?: React.ReactElement;
 };
 
 function extractUri(source: ImageProps["source"]): string | null {
@@ -41,17 +43,50 @@ function extractUri(source: ImageProps["source"]): string | null {
   return (source as { uri?: string }).uri ?? null;
 }
 
-export function MediaImage({ source, onError, fallbackElement, ...props }: MediaImageProps) {
+function Shimmer() {
+  const anim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(anim, { toValue: 1, duration: 800, useNativeDriver: true }),
+        Animated.timing(anim, { toValue: 0, duration: 800, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [anim]);
+
+  const opacity = anim.interpolate({ inputRange: [0, 1], outputRange: [0.3, 0.65] });
+
+  return (
+    <Animated.View
+      style={[StyleSheet.absoluteFill, styles.shimmer, { opacity }]}
+    />
+  );
+}
+
+export function MediaImage({
+  source,
+  onError,
+  onLoad,
+  fallbackElement,
+  loadingElement,
+  style,
+  ...props
+}: MediaImageProps) {
   const primaryUri = extractUri(source);
 
   const [currentUri, setCurrentUri] = useState<string | null>(primaryUri);
   const [triedFallback, setTriedFallback] = useState(false);
   const [allFailed, setAllFailed] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     setCurrentUri(primaryUri);
     setTriedFallback(false);
     setAllFailed(false);
+    setIsLoading(true);
   }, [primaryUri]);
 
   const handleError = (e: Parameters<NonNullable<ImageProps["onError"]>>[0]) => {
@@ -60,34 +95,52 @@ export function MediaImage({ source, onError, fallbackElement, ...props }: Media
       if (fallback && fallback !== currentUri) {
         setTriedFallback(true);
         setCurrentUri(fallback);
+        setIsLoading(true);
         return;
       }
     }
     setAllFailed(true);
+    setIsLoading(false);
     onError?.(e);
+  };
+
+  const handleLoad = (e: Parameters<NonNullable<ImageProps["onLoad"]>>[0]) => {
+    setIsLoading(false);
+    onLoad?.(e);
   };
 
   if (allFailed) {
     return fallbackElement ?? null;
   }
 
-  if (!currentUri) {
-    return (
-      <Image
-        {...props}
-        source={source}
-        onError={onError}
-      />
-    );
-  }
+  const imageSource = currentUri ? { uri: currentUri } : source;
 
   return (
-    <Image
-      {...props}
-      source={{ uri: currentUri }}
-      onError={handleError}
-    />
+    <View style={[styles.container, style as object]}>
+      <Image
+        {...props}
+        style={StyleSheet.absoluteFill}
+        source={imageSource}
+        onError={handleError}
+        onLoad={handleLoad}
+      />
+      {isLoading && (
+        loadingElement
+          ? <View style={StyleSheet.absoluteFill}>{loadingElement}</View>
+          : <Shimmer />
+      )}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    overflow: "hidden",
+    backgroundColor: "transparent",
+  },
+  shimmer: {
+    backgroundColor: "#C8C8C8",
+  },
+});
 
 export default MediaImage;
