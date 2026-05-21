@@ -8,7 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, keepPreviousData } from "@tanstack/react-query";
 import { format, isPast, parseISO } from "date-fns";
 import { router } from "expo-router";
 import * as Print from "expo-print";
@@ -2574,6 +2574,7 @@ function PatientPackagePortalTab({ user }: { user: any }) {
     },
     refetchInterval: 15000,
     staleTime: 10000,
+    placeholderData: keepPreviousData,
   });
 
   const assignments: any[] = pkgData?.assignments ?? [];
