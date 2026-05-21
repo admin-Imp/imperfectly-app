@@ -8194,10 +8194,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = (req as any).userId as string;
       const patientResult = await db.execute(drizzleSql`
-        SELECT id FROM expert_private_patients WHERE linked_user_id = ${userId} LIMIT 1
+        SELECT epp.id, d.id as doctor_id, d.name as doctor_name,
+               d.expert_type as doctor_specialization, d.photo_url as doctor_photo
+        FROM expert_private_patients epp
+        JOIN doctors d ON d.id = epp.doctor_id
+        WHERE epp.linked_user_id = ${userId}
+        LIMIT 1
       `);
       if (!patientResult.rows.length) return res.json([]);
-      const patientId = patientResult.rows[0].id;
+      const patientRow = patientResult.rows[0] as any;
+      const patientId = patientRow.id;
+      const assignedExpert = {
+        doctorId: patientRow.doctor_id,
+        name: patientRow.doctor_name,
+        specialization: patientRow.doctor_specialization,
+        photoUrl: patientRow.doctor_photo,
+      };
 
       const assignments = await db.execute(drizzleSql`
         SELECT ppa.id, ppa.package_id, ppa.created_at,
@@ -8232,7 +8244,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return { id: a.id, packageId: a.package_id, packageName: a.name, packageDescription: a.description, packageIsActive: a.is_active, createdAt: a.created_at, phases: phasesWithSessions };
       }));
 
-      res.json(result);
+      res.json({ assignments: result, assignedExpert });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 

@@ -2558,7 +2558,9 @@ export default function PortalScreen() {
 // ── Patient Package Portal Tab ────────────────────────────────────────────────
 
 function PatientPackagePortalTab({ user }: { user: any }) {
-  const { data: assignments = [], isLoading } = useQuery<any[]>({
+  const [chatLoading, setChatLoading] = useState(false);
+
+  const { data: pkgData, isLoading } = useQuery<{ assignments: any[]; assignedExpert: any }>({
     queryKey: ["/api/patient/packages"],
     queryFn: async ({ signal }) => {
       const res = await apiRequestWithTimeout("GET", "/api/patient/packages", undefined, DEFAULT_TIMEOUT_MS, signal);
@@ -2567,13 +2569,26 @@ function PatientPackagePortalTab({ user }: { user: any }) {
     refetchInterval: 15000,
   });
 
+  const assignments: any[] = pkgData?.assignments ?? [];
+  const assignedExpert: any = pkgData?.assignedExpert ?? null;
+
+  async function requestChat() {
+    if (!assignedExpert?.doctorId || chatLoading) return;
+    setChatLoading(true);
+    try {
+      const res = await apiRequest("POST", "/api/dm/conversations/start", { doctorId: assignedExpert.doctorId });
+      const conv = await res.json();
+      router.push({ pathname: "/dm/[id]", params: { id: String(conv.id) } });
+    } catch { /* silent */ } finally { setChatLoading(false); }
+  }
+
   if (isLoading) return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
       <ActivityIndicator color={Colors.primary} />
     </View>
   );
 
-  if ((assignments as any[]).length === 0) return (
+  if (assignments.length === 0) return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 32 }}>
       <Ionicons name="cube-outline" size={52} color="#C8C8C8" />
       <Text style={{ fontSize: 16, fontFamily: "Inter_600SemiBold", color: "#999", marginTop: 14 }}>No packages yet</Text>
@@ -2585,7 +2600,7 @@ function PatientPackagePortalTab({ user }: { user: any }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }}>
-      {(assignments as any[]).map((a: any) => (
+      {assignments.map((a: any) => (
         <View key={a.id} style={{ backgroundColor: "#fff", borderRadius: 16, borderWidth: 1, borderColor: "#F0F0F0", marginBottom: 14, overflow: "hidden", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 }}>
           {/* Package header */}
           <View style={{ padding: 16, backgroundColor: Colors.primary + "0D" }}>
@@ -2686,6 +2701,88 @@ function PatientPackagePortalTab({ user }: { user: any }) {
           )}
         </View>
       ))}
+
+      {/* ── Assigned Expert Card ── */}
+      {assignedExpert && (
+        <View style={{
+          backgroundColor: "#fff",
+          borderRadius: 16,
+          borderWidth: 1,
+          borderColor: "#F0F0F0",
+          marginBottom: 14,
+          overflow: "hidden",
+          shadowColor: "#000",
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.06,
+          shadowRadius: 10,
+          elevation: 3,
+        }}>
+          {/* Card header band */}
+          <View style={{ height: 52, backgroundColor: Colors.primary + "15" }} />
+
+          {/* Avatar — overlapping the band */}
+          <View style={{ alignItems: "center", marginTop: -36 }}>
+            {assignedExpert.photoUrl ? (
+              <Image
+                source={{ uri: assignedExpert.photoUrl }}
+                style={{ width: 72, height: 72, borderRadius: 36, borderWidth: 3, borderColor: "#fff" }}
+              />
+            ) : (
+              <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "#fff" }}>
+                <Text style={{ fontSize: 24, fontFamily: "Inter_700Bold", color: "#fff" }}>
+                  {(assignedExpert.name || "E").charAt(0).toUpperCase()}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          {/* Expert info */}
+          <View style={{ alignItems: "center", paddingHorizontal: 20, paddingTop: 10, paddingBottom: 6 }}>
+            <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: "#1A1A1A", textAlign: "center" }}>
+              {assignedExpert.name || "Your Therapist"}
+            </Text>
+            {!!assignedExpert.specialization && (
+              <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primary, marginTop: 3 }}>
+                {assignedExpert.specialization}
+              </Text>
+            )}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 6 }}>
+              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#22C55E" }} />
+              <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: "#6B7280" }}>Your assigned expert</Text>
+            </View>
+          </View>
+
+          {/* Divider */}
+          <View style={{ height: 1, backgroundColor: "#F3F4F6", marginHorizontal: 20, marginTop: 10 }} />
+
+          {/* Request a Chat button */}
+          <View style={{ padding: 16 }}>
+            <TouchableOpacity
+              onPress={requestChat}
+              disabled={chatLoading}
+              activeOpacity={0.82}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                backgroundColor: Colors.primary,
+                borderRadius: 12,
+                paddingVertical: 13,
+                opacity: chatLoading ? 0.7 : 1,
+              }}
+            >
+              {chatLoading
+                ? <ActivityIndicator size="small" color="#fff" />
+                : <Ionicons name="chatbubble-ellipses-outline" size={18} color="#fff" />
+              }
+              <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: "#fff", letterSpacing: 0.2 }}>
+                {chatLoading ? "Opening…" : "Request a Chat"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
     </ScrollView>
   );
 }
