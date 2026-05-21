@@ -1,4 +1,5 @@
 import { db, type DbOrTx } from "./db";
+import { urlToStorageKey, deleteObjectChecked } from "./lib/objectStorage";
 import { 
   users, moodEntries, journalEntries, musicTracks, favorites, 
   assessments, assessmentSubmissions, adminUsers, doctors, appointments,
@@ -3279,6 +3280,15 @@ export const storage = {
   },
 
   async submitHomework(id: number, userId: string, response: string, fileUrl?: string | null): Promise<HomeworkAssignment | null> {
+    const [existing] = await db.select({ patientFileUrl: homeworkAssignments.patientFileUrl })
+      .from(homeworkAssignments)
+      .where(and(
+        eq(homeworkAssignments.id, id),
+        eq(homeworkAssignments.linkedUserId, userId),
+        eq(homeworkAssignments.status, "pending"),
+      ))
+      .limit(1);
+
     const [hw] = await db.update(homeworkAssignments)
       .set({
         status: "submitted",
@@ -3293,6 +3303,16 @@ export const storage = {
         eq(homeworkAssignments.status, "pending"),
       ))
       .returning();
+
+    if (hw && existing?.patientFileUrl && existing.patientFileUrl !== (fileUrl ?? null)) {
+      const oldKey = urlToStorageKey(existing.patientFileUrl);
+      if (oldKey) {
+        deleteObjectChecked(oldKey).then(result => {
+          if (!result.ok) console.warn("[homework] Failed to delete old submission file:", existing.patientFileUrl, result.error);
+        }).catch(err => console.warn("[homework] Error deleting old submission file:", existing.patientFileUrl, err));
+      }
+    }
+
     return hw ?? null;
   },
 
@@ -3301,6 +3321,13 @@ export const storage = {
       .where(and(eq(homeworkAssignments.id, homeworkId), eq(homeworkAssignments.linkedUserId, userId)))
       .limit(1);
     if (!existing || !existing.allowMultipleSubmissions) return null;
+
+    const [prevSubmission] = await db.select({ fileUrl: homeworkSubmissions.fileUrl })
+      .from(homeworkSubmissions)
+      .where(and(eq(homeworkSubmissions.homeworkId, homeworkId), eq(homeworkSubmissions.userId, userId)))
+      .orderBy(desc(homeworkSubmissions.submittedAt))
+      .limit(1);
+
     const [submission] = await db.insert(homeworkSubmissions).values({
       homeworkId,
       userId,
@@ -3311,6 +3338,16 @@ export const storage = {
       .set({ status: "submitted", updatedAt: new Date() })
       .where(eq(homeworkAssignments.id, homeworkId))
       .returning();
+
+    if (prevSubmission?.fileUrl && prevSubmission.fileUrl !== (fileUrl ?? null)) {
+      const oldKey = urlToStorageKey(prevSubmission.fileUrl);
+      if (oldKey) {
+        deleteObjectChecked(oldKey).then(result => {
+          if (!result.ok) console.warn("[homework] Failed to delete old submission file:", prevSubmission.fileUrl, result.error);
+        }).catch(err => console.warn("[homework] Error deleting old submission file:", prevSubmission.fileUrl, err));
+      }
+    }
+
     return { assignment, submission };
   },
 
