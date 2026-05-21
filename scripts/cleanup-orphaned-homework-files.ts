@@ -1,8 +1,15 @@
 /**
  * cleanup-orphaned-homework-files.ts
  *
- * Scans all homework-related files in storage and cross-references them against
- * the file URLs currently stored in:
+ * NOTE: A comprehensive replacement script now exists:
+ *   scripts/cleanup-orphaned-files.ts
+ *
+ * That script covers ALL file-bearing tables (worksheets, medical records,
+ * patient documents, portal tools, and homework) in a single pass.
+ * Prefer running that script instead of this one.
+ *
+ * This script is kept for backward compatibility and continues to scan only
+ * homework-related files:
  *   - homework_assignments.patient_file_url
  *   - homework_submissions.file_url
  *
@@ -18,14 +25,6 @@
  *
  * Safe to run on production: without --delete nothing is modified.
  * Idempotent: re-running produces the same result.
- *
- * Homework files are stored under the "uploads/homework/" prefix in cloud mode,
- * or under "uploads/homework/" on local disk. The script inspects ALL storage
- * objects matching that prefix (and falls back to any uploads/* object whose key
- * name suggests it is homework-related when no dedicated subfolder exists).
- *
- * If cloud storage is not configured the script works against local disk instead,
- * using the same listAllStorageObjects / deleteObjectChecked helpers.
  */
 
 import { db } from "../server/db";
