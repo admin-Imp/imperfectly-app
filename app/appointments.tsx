@@ -126,7 +126,7 @@ export default function AppointmentsScreen() {
             </View>
             {a.isPackagePhase && (
               <View style={styles.pkgBadge}>
-                <Text style={styles.pkgBadgeText}>📦 Pkg</Text>
+                <Text style={styles.pkgBadgeText}>Package Phase</Text>
               </View>
             )}
           </View>
