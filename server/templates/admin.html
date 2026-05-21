@@ -5772,10 +5772,16 @@ function _baUpdateDots() {
   [1,2,3].forEach(n => {
     const el = document.getElementById('ba-step-dot-'+n);
     if (!el) return;
-    if (n < _BA.step) { el.style.background='#FF6B22'; el.style.color='#fff'; }
-    else if (n === _BA.step) { el.style.background='#1a1a1a'; el.style.color='#fff'; }
-    else { el.style.background='#eee'; el.style.color='#aaa'; }
+    if (n < _BA.step) { el.style.background='#FF6B22'; el.style.color='#fff'; el.innerHTML='✓'; }
+    else if (n === _BA.step) { el.style.background='#111'; el.style.color='#fff'; el.innerHTML=String(n); }
+    else { el.style.background='#E5E7EB'; el.style.color='#9CA3AF'; el.innerHTML=String(n); }
   });
+  const l1 = document.getElementById('ba-line-1');
+  const l2 = document.getElementById('ba-line-2');
+  if (l1) l1.style.background = _BA.step > 1 ? '#FF6B22' : '#E5E7EB';
+  if (l2) l2.style.background = _BA.step > 2 ? '#FF6B22' : '#E5E7EB';
+  const lbl = document.getElementById('ba-step-label');
+  if (lbl) lbl.textContent = _BA.step===1 ? 'Step 1 of 3 — Choose patient & expert' : _BA.step===2 ? 'Step 2 of 3 — Pick a date' : 'Step 3 of 3 — Time & confirm';
 }
 
 async function openBookApptModal() {
@@ -5800,24 +5806,54 @@ function _baRender() {
 
   if (_BA.step === 1) {
     body.innerHTML = `
-      <div style="margin-bottom:16px">
-        <div style="font-size:13px;font-weight:600;color:#6b6b6b;margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px">Patient</div>
-        <input id="ba-psearch" type="text" placeholder="Search by name or email…" oninput="_baFilterP()"
-          style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px;margin-bottom:8px;outline:none"/>
-        <div id="ba-plist" style="max-height:160px;overflow-y:auto;border:2px solid #eee;border-radius:10px"></div>
-        <div id="ba-psel" style="margin-top:8px;padding:10px 14px;background:#FFF0E8;border-radius:10px;font-size:14px;font-weight:600;color:#FF6B22;display:${_BA.patientId?'block':'none'}">${_BA.patientLabel}</div>
+      <div style="margin-bottom:14px">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <div style="width:22px;height:22px;border-radius:50%;background:#FFF0E8;display:flex;align-items:center;justify-content:center;font-size:12px">👤</div>
+          <span style="font-size:13px;font-weight:700;color:#374151">Patient</span>
+        </div>
+        ${_BA.patientId ? `
+          <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#FFF7F3;border:1.5px solid #FFCAAA;border-radius:10px;margin-bottom:8px">
+            <div style="width:30px;height:30px;border-radius:50%;background:#FF6B22;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">${(_BA.patientLabel||'?')[0].toUpperCase()}</div>
+            <div style="flex:1;min-width:0">
+              <div style="font-size:13px;font-weight:600;color:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${_BA.patientLabel.split(' (')[0]}</div>
+              <div style="font-size:11px;color:#FF6B22;margin-top:1px">${(_BA.patientLabel.match(/\(([^)]+)\)/)||['',''])[1]}</div>
+            </div>
+            <button onclick="_BA.patientId=null;_BA.patientLabel='';_baRender()" style="background:none;border:none;cursor:pointer;color:#aaa;font-size:16px;padding:0;line-height:1">×</button>
+          </div>` : ''}
+        <div style="position:relative">
+          <input id="ba-psearch" type="text" placeholder="🔍  Search patient by name or email…" oninput="_baFilterP()"
+            style="width:100%;padding:10px 14px;border:1.5px solid #E5E7EB;border-radius:10px;font-size:13px;outline:none;box-sizing:border-box;transition:border-color .15s"
+            onfocus="this.style.borderColor='#FF6B22'" onblur="this.style.borderColor='#E5E7EB'"/>
+        </div>
+        <div id="ba-plist" style="max-height:150px;overflow-y:auto;border:1.5px solid #E5E7EB;border-top:none;border-radius:0 0 10px 10px;margin-top:-1px"></div>
       </div>
-      <div style="margin-bottom:16px">
-        <div style="font-size:13px;font-weight:600;color:#6b6b6b;margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px">Expert</div>
-        <input id="ba-dsearch" type="text" placeholder="Search expert by name…" oninput="_baFilterD()"
-          style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px;margin-bottom:8px;outline:none"/>
-        <div id="ba-dlist" style="max-height:160px;overflow-y:auto;border:2px solid #eee;border-radius:10px"></div>
-        <div id="ba-dsel" style="margin-top:8px;padding:10px 14px;background:#E8F5E9;border-radius:10px;font-size:14px;font-weight:600;color:#2E7D32;display:${_BA.doctorId?'block':'none'}">${_BA.doctorLabel}</div>
+
+      <div style="margin-bottom:20px">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <div style="width:22px;height:22px;border-radius:50%;background:#E8F5E9;display:flex;align-items:center;justify-content:center;font-size:12px">🩺</div>
+          <span style="font-size:13px;font-weight:700;color:#374151">Expert</span>
+        </div>
+        ${_BA.doctorId ? `
+          <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#F0FFF4;border:1.5px solid #86EFAC;border-radius:10px;margin-bottom:8px">
+            <div style="width:30px;height:30px;border-radius:50%;background:#16A34A;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">${(_BA.doctorLabel||'?')[0].toUpperCase()}</div>
+            <div style="flex:1;min-width:0">
+              <div style="font-size:13px;font-weight:600;color:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${_BA.doctorLabel}</div>
+              <div style="font-size:11px;color:#16A34A;margin-top:1px">${_BA.doctor?.expertType||'Expert'}</div>
+            </div>
+            <button onclick="_BA.doctorId=null;_BA.doctorLabel='';_BA.doctor=null;_baRender()" style="background:none;border:none;cursor:pointer;color:#aaa;font-size:16px;padding:0;line-height:1">×</button>
+          </div>` : ''}
+        <div style="position:relative">
+          <input id="ba-dsearch" type="text" placeholder="🔍  Search expert by name…" oninput="_baFilterD()"
+            style="width:100%;padding:10px 14px;border:1.5px solid #E5E7EB;border-radius:10px;font-size:13px;outline:none;box-sizing:border-box;transition:border-color .15s"
+            onfocus="this.style.borderColor='#16A34A'" onblur="this.style.borderColor='#E5E7EB'"/>
+        </div>
+        <div id="ba-dlist" style="max-height:150px;overflow-y:auto;border:1.5px solid #E5E7EB;border-top:none;border-radius:0 0 10px 10px;margin-top:-1px"></div>
       </div>
-      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap">
-        <button class="btn btn-outline btn-sm" onclick="closeBookApptModal()">Cancel</button>
-        ${_BA.patientId && _BA.doctorId ? `<button onclick="_baBookNextToday()" style="padding:8px 16px;background:#fff;border:2px solid #FF6B22;border-radius:8px;color:#FF6B22;font-weight:600;font-size:13px;cursor:pointer">⚡ Next Available Today</button>` : ''}
-        <button class="btn btn-primary btn-sm" onclick="_baNext1()">Next →</button>
+
+      <div style="display:flex;gap:10px;align-items:center;padding-top:4px">
+        <button onclick="closeBookApptModal()" style="padding:10px 18px;border:1.5px solid #E5E7EB;border-radius:10px;background:#fff;color:#6B7280;font-size:13px;font-weight:600;cursor:pointer;transition:all .15s" onmouseover="this.style.background='#F9FAFB'" onmouseout="this.style.background='#fff'">Cancel</button>
+        ${_BA.patientId && _BA.doctorId ? `<button onclick="_baBookNextToday()" style="flex:1;padding:10px 16px;background:#FFF7F3;border:1.5px solid #FFCAAA;border-radius:10px;color:#FF6B22;font-weight:600;font-size:13px;cursor:pointer;transition:all .15s" onmouseover="this.style.background='#FFF0E8'" onmouseout="this.style.background='#FFF7F3'">⚡ Next Available Today</button>` : `<div style="flex:1"></div>`}
+        <button onclick="_baNext1()" style="padding:10px 22px;background:${_BA.patientId&&_BA.doctorId?'#FF6B22':'#E5E7EB'};color:${_BA.patientId&&_BA.doctorId?'#fff':'#9CA3AF'};border:none;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;transition:all .15s">Next →</button>
       </div>`;
     _baFilterP(); _baFilterD();
 
@@ -5827,35 +5863,49 @@ function _baRender() {
     const todayInfo = _baTodayNextSlot();
     const todayCard = todayInfo
       ? `<button onclick="_baBookNextToday()"
-           style="width:100%;margin-bottom:14px;padding:13px 16px;background:linear-gradient(135deg,#FF6B22 0%,#ff8c42 100%);border:none;border-radius:12px;cursor:pointer;text-align:left;transition:opacity .15s;display:flex;align-items:center;gap:12px"
+           style="width:100%;margin-bottom:16px;padding:14px 16px;background:linear-gradient(135deg,#FF6B22 0%,#ff8c42 100%);border:none;border-radius:12px;cursor:pointer;text-align:left;transition:opacity .15s;display:flex;align-items:center;gap:12px;box-sizing:border-box"
            onmouseover="this.style.opacity='.88'" onmouseout="this.style.opacity='1'">
-           <span style="font-size:24px;line-height:1">⚡</span>
-           <div style="flex:1">
+           <span style="font-size:22px;line-height:1">⚡</span>
+           <div style="flex:1;text-align:left">
              <div style="font-size:14px;font-weight:700;color:#fff">Book Next Available Today</div>
-             <div style="font-size:12px;color:rgba(255,255,255,.85);margin-top:3px">Next slot: <strong>${todayInfo.slot}</strong> &nbsp;·&nbsp; ${todayInfo.label} &nbsp;·&nbsp; ${todayInfo.allFuture.length} slot${todayInfo.allFuture.length===1?'':'s'} remaining</div>
+             <div style="font-size:12px;color:rgba(255,255,255,.85);margin-top:3px">Next: <strong>${todayInfo.slot}</strong> · ${todayInfo.allFuture.length} slot${todayInfo.allFuture.length===1?'':'s'} left today</div>
            </div>
-           <span style="color:rgba(255,255,255,.7);font-size:20px">→</span>
+           <span style="color:rgba(255,255,255,.7);font-size:18px">→</span>
          </button>`
-      : `<div style="width:100%;margin-bottom:14px;padding:12px 16px;background:#f9f9f9;border:2px solid #eee;border-radius:12px;display:flex;align-items:center;gap:10px;color:#aaa;font-size:13px">
-           <span style="font-size:18px">⚡</span>
-           <span>No available slots remaining for this expert today — pick a future date below</span>
+      : `<div style="width:100%;margin-bottom:16px;padding:12px 16px;background:#F9FAFB;border:1.5px solid #E5E7EB;border-radius:12px;display:flex;align-items:center;gap:10px;color:#9CA3AF;font-size:13px">
+           <span style="font-size:16px">⚡</span>
+           <span>No slots remaining today for this expert</span>
          </div>`;
+
     body.innerHTML = `
-      <div style="margin-bottom:12px;font-size:13px;color:#6b6b6b;background:#f9f9f9;padding:10px 14px;border-radius:10px">
-        Patient: <strong style="color:#1a1a1a">${_BA.patientLabel}</strong><br>
-        Expert: <strong style="color:#1a1a1a">${_BA.doctorLabel}</strong>
+      <!-- Summary row -->
+      <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:6px;padding:6px 12px;background:#FFF7F3;border:1.5px solid #FFCAAA;border-radius:20px;font-size:12px;font-weight:600;color:#FF6B22;max-width:200px;overflow:hidden">
+          <span>👤</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${_BA.patientLabel.split(' (')[0]}</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;padding:6px 12px;background:#F0FFF4;border:1.5px solid #86EFAC;border-radius:20px;font-size:12px;font-weight:600;color:#16A34A;max-width:200px;overflow:hidden">
+          <span>🩺</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${_BA.doctorLabel}</span>
+        </div>
       </div>
+
       ${todayCard}
-      <div style="font-size:13px;font-weight:600;color:#6b6b6b;margin-bottom:10px;text-transform:uppercase;letter-spacing:.5px">Or Pick a Future Date</div>
+
+      <div style="font-size:12px;font-weight:700;color:#6B7280;margin-bottom:10px;text-transform:uppercase;letter-spacing:.6px">Pick a Future Date</div>
       ${!dates.length
-        ? `<div style="padding:20px;text-align:center;color:#aaa;background:#f9f9f9;border-radius:10px;font-size:13px">This expert has no upcoming availability configured.</div>`
-        : `<div style="display:flex;flex-wrap:wrap;gap:8px;max-height:220px;overflow-y:auto">
-            ${dates.map(d => `<button onclick="_baPickDate('${d.iso}','${d.wd}','${d.label}',this)"
-              style="padding:10px 14px;border:2px solid ${_BA.dateIso===d.iso?'#FF6B22':'#eee'};border-radius:10px;font-size:13px;cursor:pointer;background:${_BA.dateIso===d.iso?'#FF6B22':'#fff'};color:${_BA.dateIso===d.iso?'#fff':'#1a1a1a'};font-weight:500;transition:all .15s">${d.label}</button>`).join('')}
+        ? `<div style="padding:20px;text-align:center;color:#9CA3AF;background:#F9FAFB;border-radius:10px;font-size:13px">No upcoming availability configured for this expert.</div>`
+        : `<div style="display:flex;flex-wrap:wrap;gap:8px;max-height:200px;overflow-y:auto;padding-right:4px">
+            ${dates.map(d => {
+              const sel = _BA.dateIso===d.iso;
+              return `<button onclick="_baPickDate('${d.iso}','${d.wd}','${d.label}',this)"
+                style="padding:8px 14px;border:1.5px solid ${sel?'#FF6B22':'#E5E7EB'};border-radius:10px;font-size:12px;cursor:pointer;background:${sel?'#FF6B22':'#fff'};color:${sel?'#fff':'#374151'};font-weight:600;transition:all .15s;white-space:nowrap"
+                onmouseover="if(!${sel})this.style.borderColor='#FF6B22',this.style.color='#FF6B22'"
+                onmouseout="if(!${sel})this.style.borderColor='#E5E7EB',this.style.color='#374151'">${d.label}</button>`;
+            }).join('')}
            </div>`}
-      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
-        <button class="btn btn-outline btn-sm" onclick="_baBack()">← Back</button>
-        <button class="btn btn-primary btn-sm" id="ba-next2" onclick="_baNext2()" ${_BA.dateIso?'':'disabled'}>Next →</button>
+
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px">
+        <button onclick="_baBack()" style="padding:10px 18px;border:1.5px solid #E5E7EB;border-radius:10px;background:#fff;color:#6B7280;font-size:13px;font-weight:600;cursor:pointer" onmouseover="this.style.background='#F9FAFB'" onmouseout="this.style.background='#fff'">← Back</button>
+        <button id="ba-next2" onclick="_baNext2()" style="padding:10px 22px;background:${_BA.dateIso?'#FF6B22':'#E5E7EB'};color:${_BA.dateIso?'#fff':'#9CA3AF'};border:none;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;transition:all .15s" ${_BA.dateIso?'':'disabled'}>Next →</button>
       </div>`;
 
   } else if (_BA.step === 3) {
@@ -5863,44 +5913,75 @@ function _baRender() {
     const slots = _BA.dateWeekday ? _baSlotsForDay(av, _BA.dateWeekday) : [];
     const modes = (Array.isArray(_BA.doctor?.consultationModes) && _BA.doctor.consultationModes.length) ? _BA.doctor.consultationModes : ['Online','In-person','Video'];
     body.innerHTML = `
-      <div style="margin-bottom:10px;font-size:13px;color:#6b6b6b;background:#f9f9f9;padding:10px 14px;border-radius:10px">
-        Patient: <strong style="color:#1a1a1a">${_BA.patientLabel}</strong> &nbsp;·&nbsp;
-        Expert: <strong style="color:#1a1a1a">${_BA.doctorLabel}</strong> &nbsp;·&nbsp;
-        Date: <strong style="color:#1a1a1a">${_BA.dateLabel}</strong>
-      </div>
-      <div style="margin-bottom:14px">
-        <div style="font-size:13px;font-weight:600;color:#6b6b6b;margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px">Time Slot</div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;max-height:130px;overflow-y:auto">
-          ${slots.length
-            ? slots.map(s => `<button onclick="_baPickTime('${s}',this)"
-                style="padding:8px 14px;border:2px solid ${_BA.time===s?'#FF6B22':'#eee'};border-radius:8px;font-size:13px;cursor:pointer;background:${_BA.time===s?'#FF6B22':'#fff'};color:${_BA.time===s?'#fff':'#1a1a1a'};transition:all .15s">${s}</button>`).join('')
-            : `<input id="ba-time-manual" type="text" value="${_BA.time||''}" placeholder="e.g. 10:00 AM"
-                style="padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px;width:200px"/>`}
+      <!-- Summary chips -->
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px">
+        <div style="display:flex;align-items:center;gap:5px;padding:5px 11px;background:#FFF7F3;border:1.5px solid #FFCAAA;border-radius:20px;font-size:11px;font-weight:600;color:#FF6B22">
+          👤 ${_BA.patientLabel.split(' (')[0]}
+        </div>
+        <div style="display:flex;align-items:center;gap:5px;padding:5px 11px;background:#F0FFF4;border:1.5px solid #86EFAC;border-radius:20px;font-size:11px;font-weight:600;color:#16A34A">
+          🩺 ${_BA.doctorLabel}
+        </div>
+        <div style="display:flex;align-items:center;gap:5px;padding:5px 11px;background:#EFF6FF;border:1.5px solid #BFDBFE;border-radius:20px;font-size:11px;font-weight:600;color:#1D4ED8">
+          📅 ${_BA.dateLabel}
         </div>
       </div>
-      <div style="margin-bottom:14px">
-        <div style="font-size:13px;font-weight:600;color:#6b6b6b;margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px">Consultation Mode</div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px">
-          ${modes.map(m => `<button onclick="_baPickMode('${m}',this)"
-              style="padding:8px 14px;border:2px solid ${_BA.mode===m?'#1565C0':'#eee'};border-radius:8px;font-size:13px;cursor:pointer;background:${_BA.mode===m?'#1565C0':'#fff'};color:${_BA.mode===m?'#fff':'#1a1a1a'};transition:all .15s">${m}</button>`).join('')}
-        </div>
-      </div>
-      <div style="margin-bottom:14px">
-        <div style="font-size:13px;font-weight:600;color:#6b6b6b;margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px">Status</div>
-        <select id="ba-status" style="padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px;width:100%">
-          <option value="Confirmed">Confirmed</option>
-          <option value="Pending">Pending</option>
-        </select>
-      </div>
+
+      <!-- Time Slot -->
       <div style="margin-bottom:16px">
-        <div style="font-size:13px;font-weight:600;color:#6b6b6b;margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px">Notes (optional)</div>
-        <textarea id="ba-notes" placeholder="Any notes for this appointment…" rows="2"
-          style="width:100%;padding:10px 14px;border:2px solid #eee;border-radius:10px;font-size:14px;resize:vertical;font-family:inherit"></textarea>
+        <div style="font-size:12px;font-weight:700;color:#6B7280;margin-bottom:8px;text-transform:uppercase;letter-spacing:.6px">Time Slot</div>
+        <div style="display:flex;flex-wrap:wrap;gap:7px;max-height:120px;overflow-y:auto;padding-right:4px">
+          ${slots.length
+            ? slots.map(s => {
+                const sel = _BA.time===s;
+                return `<button onclick="_baPickTime('${s}',this)"
+                  style="padding:7px 14px;border:1.5px solid ${sel?'#FF6B22':'#E5E7EB'};border-radius:8px;font-size:13px;cursor:pointer;background:${sel?'#FF6B22':'#fff'};color:${sel?'#fff':'#374151'};font-weight:${sel?'700':'500'};transition:all .15s"
+                  onmouseover="if(!${sel})this.style.borderColor='#FF6B22',this.style.color='#FF6B22'"
+                  onmouseout="if(!${sel})this.style.borderColor='#E5E7EB',this.style.color='#374151'">${s}</button>`;
+              }).join('')
+            : `<input id="ba-time-manual" type="text" value="${_BA.time||''}" placeholder="e.g. 10:00 AM"
+                style="padding:10px 14px;border:1.5px solid #E5E7EB;border-radius:10px;font-size:13px;width:180px;outline:none"
+                onfocus="this.style.borderColor='#FF6B22'" onblur="this.style.borderColor='#E5E7EB'"/>`}
+        </div>
       </div>
-      <div id="ba-err" style="color:#C62828;font-size:13px;margin-bottom:8px;display:none"></div>
-      <div style="display:flex;gap:10px;justify-content:flex-end">
-        <button class="btn btn-outline btn-sm" onclick="_baBack()">← Back</button>
-        <button id="ba-submit-btn" class="btn btn-primary btn-sm" onclick="_baSubmit(this)">Book Appointment</button>
+
+      <!-- Consultation Mode -->
+      <div style="margin-bottom:16px">
+        <div style="font-size:12px;font-weight:700;color:#6B7280;margin-bottom:8px;text-transform:uppercase;letter-spacing:.6px">Consultation Mode</div>
+        <div style="display:flex;flex-wrap:wrap;gap:7px">
+          ${modes.map(m => {
+            const sel = _BA.mode===m;
+            const icons = {Online:'💻',Video:'🎥','In-person':'🏥',Chat:'💬'};
+            return `<button onclick="_baPickMode('${m}',this)"
+              style="display:flex;align-items:center;gap:5px;padding:7px 14px;border:1.5px solid ${sel?'#1D4ED8':'#E5E7EB'};border-radius:8px;font-size:13px;cursor:pointer;background:${sel?'#EFF6FF':'#fff'};color:${sel?'#1D4ED8':'#374151'};font-weight:${sel?'700':'500'};transition:all .15s"
+              onmouseover="if(!${sel})this.style.borderColor='#93C5FD'"
+              onmouseout="if(!${sel})this.style.borderColor='#E5E7EB'">
+              <span>${icons[m]||'📋'}</span>${m}</button>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <!-- Status + Notes side by side -->
+      <div style="display:grid;grid-template-columns:1fr 2fr;gap:12px;margin-bottom:16px">
+        <div>
+          <div style="font-size:12px;font-weight:700;color:#6B7280;margin-bottom:6px;text-transform:uppercase;letter-spacing:.6px">Status</div>
+          <select id="ba-status" style="width:100%;padding:9px 12px;border:1.5px solid #E5E7EB;border-radius:10px;font-size:13px;outline:none;cursor:pointer" onfocus="this.style.borderColor='#FF6B22'" onblur="this.style.borderColor='#E5E7EB'">
+            <option value="Confirmed">✅ Confirmed</option>
+            <option value="Pending">⏳ Pending</option>
+          </select>
+        </div>
+        <div>
+          <div style="font-size:12px;font-weight:700;color:#6B7280;margin-bottom:6px;text-transform:uppercase;letter-spacing:.6px">Notes (optional)</div>
+          <input id="ba-notes" type="text" placeholder="Any notes…"
+            style="width:100%;padding:9px 12px;border:1.5px solid #E5E7EB;border-radius:10px;font-size:13px;outline:none;box-sizing:border-box"
+            onfocus="this.style.borderColor='#FF6B22'" onblur="this.style.borderColor='#E5E7EB'"/>
+        </div>
+      </div>
+
+      <div id="ba-err" style="color:#DC2626;font-size:12px;margin-bottom:10px;padding:8px 12px;background:#FEF2F2;border-radius:8px;display:none"></div>
+
+      <div style="display:flex;gap:10px;align-items:center">
+        <button onclick="_baBack()" style="padding:11px 18px;border:1.5px solid #E5E7EB;border-radius:10px;background:#fff;color:#6B7280;font-size:13px;font-weight:600;cursor:pointer" onmouseover="this.style.background='#F9FAFB'" onmouseout="this.style.background='#fff'">← Back</button>
+        <button id="ba-submit-btn" onclick="_baSubmit(this)" style="flex:1;padding:12px;background:#FF6B22;color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;transition:opacity .15s;letter-spacing:.2px" onmouseover="this.style.opacity='.88'" onmouseout="this.style.opacity='1'">📅 Book Appointment</button>
       </div>`;
   }
 }
@@ -5909,45 +5990,55 @@ function _baFilterP() {
   const q = (document.getElementById('ba-psearch')?.value||'').toLowerCase();
   const list = document.getElementById('ba-plist'); if (!list) return;
   const rows = _BA.users.filter(u => !q || (u.fullName||'').toLowerCase().includes(q)||(u.email||'').toLowerCase().includes(q));
-  list.innerHTML = rows.slice(0,25).map(u => {
+  const html = rows.slice(0,25).map(u => {
     const n = (u.fullName||'—').replace(/'/g,"\\'"), e = (u.email||'').replace(/'/g,"\\'");
-    return `<div onclick="_baSelP('${u.id}','${n}','${e}',this)" data-id="${u.id}"
-      style="padding:10px 14px;cursor:pointer;border-bottom:1px solid #f5f5f5;font-size:14px;background:${_BA.patientId===u.id?'#FFF0E8':''}"
-      onmouseover="this.style.background='#f9f9f9'" onmouseout="this.style.background='${_BA.patientId===u.id?'#FFF0E8':''}'">
-      <strong>${u.fullName||'—'}</strong> <span style="color:#aaa;font-size:12px">${u.email||''}</span>
+    const initials = (u.fullName||'?').split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();
+    const sel = _BA.patientId === u.id;
+    return `<div onclick="_baSelP('${u.id}','${n}','${e}')" data-id="${u.id}"
+      style="display:flex;align-items:center;gap:10px;padding:9px 14px;cursor:pointer;border-bottom:1px solid #F9FAFB;background:${sel?'#FFF7F3':''};transition:background .1s"
+      onmouseover="this.style.background='${sel?'#FFF7F3':'#F9FAFB'}'" onmouseout="this.style.background='${sel?'#FFF7F3':''}'">
+      <div style="width:28px;height:28px;border-radius:50%;background:${sel?'#FF6B22':'#E5E7EB'};color:${sel?'#fff':'#6B7280'};font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">${initials}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:13px;font-weight:600;color:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${u.fullName||'—'}</div>
+        <div style="font-size:11px;color:#9CA3AF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${u.email||''}</div>
+      </div>
+      ${sel ? '<span style="color:#FF6B22;font-size:14px;font-weight:700">✓</span>' : ''}
     </div>`;
-  }).join('') || '<div style="padding:12px 16px;color:#aaa;font-size:13px">No patients found</div>';
+  }).join('') || '<div style="padding:14px 16px;color:#9CA3AF;font-size:13px;text-align:center">No patients found</div>';
+  list.innerHTML = html;
 }
 
-function _baSelP(id, name, email, el) {
+function _baSelP(id, name, email) {
   _BA.patientId = id; _BA.patientLabel = `${name} (${email})`;
-  document.querySelectorAll('#ba-plist div[data-id]').forEach(d => { d.style.background=''; });
-  if (el) el.style.background = '#FFF0E8';
-  const sel = document.getElementById('ba-psel');
-  if (sel) { sel.textContent = _BA.patientLabel; sel.style.display='block'; }
+  _baRender();
 }
 
 function _baFilterD() {
   const q = (document.getElementById('ba-dsearch')?.value||'').toLowerCase();
   const list = document.getElementById('ba-dlist'); if (!list) return;
   const rows = _BA.doctors.filter(d => !q || (d.name||'').toLowerCase().includes(q));
-  list.innerHTML = rows.slice(0,25).map(d => {
+  const html = rows.slice(0,25).map(d => {
     const n = (d.name||'—').replace(/'/g,"\\'");
-    return `<div onclick="_baSelD(${d.id},'${n}',this)" data-id="${d.id}"
-      style="padding:10px 14px;cursor:pointer;border-bottom:1px solid #f5f5f5;font-size:14px;background:${_BA.doctorId===d.id?'#E8F5E9':''}"
-      onmouseover="this.style.background='#f9f9f9'" onmouseout="this.style.background='${_BA.doctorId===d.id?'#E8F5E9':''}'">
-      <strong>${d.name||'—'}</strong> <span style="color:#aaa;font-size:12px">${d.expertType||''}</span>
+    const initials = (d.name||'?').split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();
+    const sel = _BA.doctorId === d.id;
+    return `<div onclick="_baSelD(${d.id},'${n}')" data-id="${d.id}"
+      style="display:flex;align-items:center;gap:10px;padding:9px 14px;cursor:pointer;border-bottom:1px solid #F9FAFB;background:${sel?'#F0FFF4':''};transition:background .1s"
+      onmouseover="this.style.background='${sel?'#F0FFF4':'#F9FAFB'}'" onmouseout="this.style.background='${sel?'#F0FFF4':''}'">
+      <div style="width:28px;height:28px;border-radius:50%;background:${sel?'#16A34A':'#E5E7EB'};color:${sel?'#fff':'#6B7280'};font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">${initials}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:13px;font-weight:600;color:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${d.name||'—'}</div>
+        <div style="font-size:11px;color:#9CA3AF">${d.expertType||'Expert'}</div>
+      </div>
+      ${sel ? '<span style="color:#16A34A;font-size:14px;font-weight:700">✓</span>' : ''}
     </div>`;
-  }).join('') || '<div style="padding:12px 16px;color:#aaa;font-size:13px">No experts found</div>';
+  }).join('') || '<div style="padding:14px 16px;color:#9CA3AF;font-size:13px;text-align:center">No experts found</div>';
+  list.innerHTML = html;
 }
 
-function _baSelD(id, name, el) {
+function _baSelD(id, name) {
   _BA.doctorId = id; _BA.doctorLabel = name;
   _BA.doctor = _BA.doctors.find(d => d.id === id) || null;
-  document.querySelectorAll('#ba-dlist div[data-id]').forEach(d => { d.style.background=''; });
-  if (el) el.style.background = '#E8F5E9';
-  const sel = document.getElementById('ba-dsel');
-  if (sel) { sel.textContent = name; sel.style.display='block'; }
+  _baRender();
 }
 
 function _baNext1() {
@@ -6017,33 +6108,39 @@ async function _baSubmit(btn) {
 </script>
 
 <!-- Book Appointment Modal -->
-<div id="book-appt-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;align-items:center;justify-content:center;padding:16px">
-  <div style="background:#fff;border-radius:20px;width:100%;max-width:520px;max-height:90vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.2)">
-    <div style="padding:20px 24px 0;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #f0f0f0;padding-bottom:16px">
-      <div>
-        <div style="font-size:18px;font-weight:700;color:#1a1a1a">Book Appointment</div>
-        <div id="ba-step-label" style="font-size:13px;color:#aaa;margin-top:2px"></div>
+<div id="book-appt-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;align-items:center;justify-content:center;padding:16px">
+  <div style="background:#fff;border-radius:20px;width:100%;max-width:560px;max-height:92vh;overflow-y:auto;box-shadow:0 24px 64px rgba(0,0,0,.22);display:flex;flex-direction:column">
+    <!-- Header -->
+    <div style="padding:20px 24px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #F3F4F6;flex-shrink:0">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="width:36px;height:36px;border-radius:10px;background:#FFF0E8;display:flex;align-items:center;justify-content:center;font-size:18px">📅</div>
+        <div>
+          <div style="font-size:17px;font-weight:700;color:#111">Book Appointment</div>
+          <div id="ba-step-label" style="font-size:12px;color:#9CA3AF;margin-top:1px"></div>
+        </div>
       </div>
-      <button onclick="closeBookApptModal()" style="background:none;border:none;cursor:pointer;font-size:22px;color:#aaa;line-height:1">×</button>
+      <button onclick="closeBookApptModal()" style="width:32px;height:32px;border-radius:50%;background:#F3F4F6;border:none;cursor:pointer;font-size:18px;color:#6B7280;display:flex;align-items:center;justify-content:center;line-height:1;transition:background .15s" onmouseover="this.style.background='#E5E7EB'" onmouseout="this.style.background='#F3F4F6'">×</button>
     </div>
     <!-- Step indicator -->
-    <div style="display:flex;align-items:flex-start;padding:16px 24px 0">
-      <div style="flex:1;display:flex;flex-direction:column;align-items:center">
-        <div id="ba-step-dot-1" style="width:28px;height:28px;border-radius:50%;background:#eee;color:#aaa;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;transition:all .2s">1</div>
-        <div style="font-size:11px;color:#aaa;margin-top:4px;text-align:center">Patient &amp; Expert</div>
-      </div>
-      <div style="flex:1;height:2px;background:#eee;margin-top:14px"></div>
-      <div style="flex:1;display:flex;flex-direction:column;align-items:center">
-        <div id="ba-step-dot-2" style="width:28px;height:28px;border-radius:50%;background:#eee;color:#aaa;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;transition:all .2s">2</div>
-        <div style="font-size:11px;color:#aaa;margin-top:4px;text-align:center">Date</div>
-      </div>
-      <div style="flex:1;height:2px;background:#eee;margin-top:14px"></div>
-      <div style="flex:1;display:flex;flex-direction:column;align-items:center">
-        <div id="ba-step-dot-3" style="width:28px;height:28px;border-radius:50%;background:#eee;color:#aaa;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;transition:all .2s">3</div>
-        <div style="font-size:11px;color:#aaa;margin-top:4px;text-align:center">Time &amp; Confirm</div>
+    <div style="padding:16px 28px 0;flex-shrink:0">
+      <div style="display:flex;align-items:center">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+          <div id="ba-step-dot-1" style="width:30px;height:30px;border-radius:50%;background:#eee;color:#aaa;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;transition:all .2s;flex-shrink:0">1</div>
+          <div style="font-size:10px;color:#9CA3AF;white-space:nowrap;font-weight:500">Select</div>
+        </div>
+        <div style="flex:1;height:2px;background:#E5E7EB;margin:0 6px;margin-bottom:14px;transition:background .2s" id="ba-line-1"></div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+          <div id="ba-step-dot-2" style="width:30px;height:30px;border-radius:50%;background:#eee;color:#aaa;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;transition:all .2s;flex-shrink:0">2</div>
+          <div style="font-size:10px;color:#9CA3AF;white-space:nowrap;font-weight:500">Date</div>
+        </div>
+        <div style="flex:1;height:2px;background:#E5E7EB;margin:0 6px;margin-bottom:14px;transition:background .2s" id="ba-line-2"></div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+          <div id="ba-step-dot-3" style="width:30px;height:30px;border-radius:50%;background:#eee;color:#aaa;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;transition:all .2s;flex-shrink:0">3</div>
+          <div style="font-size:10px;color:#9CA3AF;white-space:nowrap;font-weight:500">Confirm</div>
+        </div>
       </div>
     </div>
-    <div id="book-appt-body" style="padding:20px 24px 24px"></div>
+    <div id="book-appt-body" style="padding:20px 24px 24px;flex:1"></div>
   </div>
 </div>
 </body>
