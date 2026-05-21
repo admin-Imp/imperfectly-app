@@ -2564,6 +2564,7 @@ function PatientPackagePortalTab({ user }: { user: any }) {
       const res = await apiRequestWithTimeout("GET", "/api/patient/packages", undefined, DEFAULT_TIMEOUT_MS, signal);
       return res.json();
     },
+    refetchInterval: 15000,
   });
 
   if (isLoading) return (
@@ -2609,6 +2610,7 @@ function PatientPackagePortalTab({ user }: { user: any }) {
                 const isActive = ph.is_active !== false && ph.patient_is_active !== false;
                 const sessions: any[] = Array.isArray(ph.sessions) ? ph.sessions : [];
                 const totalSessions = sessions.reduce((s: number, x: any) => s + (x.session_count || x.sessionCount || 0), 0);
+                const totalCompleted = sessions.reduce((s: number, x: any) => s + (x.completed_count || x.completedCount || 0), 0);
                 return (
                   <View key={ph.id ?? pi} style={{
                     borderRadius: 10,
@@ -2639,20 +2641,23 @@ function PatientPackagePortalTab({ user }: { user: any }) {
                       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 12, paddingBottom: 10, paddingLeft: 48 }}>
                         {sessions.map((s: any, si: number) => {
                           const cnt = s.session_count || s.sessionCount || 0;
+                          const done = s.completed_count || s.completedCount || 0;
                           const type = s.session_type || s.sessionType || "Session";
+                          const hasProgress = done > 0;
                           return (
                             <View key={si} style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#fff", borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3 }}>
                               <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.primary }} />
                               <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#374151" }}>{type}</Text>
                               <Text style={{ fontSize: 11, color: "#D1D5DB" }}>·</Text>
-                              <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: Colors.primary }}>{cnt} session{cnt !== 1 ? "s" : ""}</Text>
+                              <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: hasProgress ? "#16A34A" : Colors.primary }}>{done}/{cnt}</Text>
+                              <Text style={{ fontSize: 11, color: "#9CA3AF" }}>session{cnt !== 1 ? "s" : ""}</Text>
                             </View>
                           );
                         })}
                         {totalSessions > 0 && (
                           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#F3F4F6", borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3 }}>
                             <Text style={{ fontSize: 11, color: "#6B7280", fontFamily: "Inter_500Medium" }}>Total</Text>
-                            <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#374151" }}>{totalSessions} sessions</Text>
+                            <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: totalCompleted > 0 ? "#16A34A" : "#374151" }}>{totalCompleted}/{totalSessions} sessions</Text>
                           </View>
                         )}
                       </View>

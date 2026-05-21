@@ -7969,7 +7969,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         `);
         const phasesWithSessions = await Promise.all(phases.rows.map(async (ph: any) => {
           const sessions = await db.execute(drizzleSql`
-            SELECT session_type, session_count FROM admin_phase_session_types WHERE phase_id = ${ph.id}
+            SELECT st.session_type, st.session_count,
+                   COALESCE(sp.completed_count, 0) AS completed_count
+            FROM admin_phase_session_types st
+            LEFT JOIN patient_session_progress sp
+              ON sp.assignment_id = ${a.id} AND sp.phase_id = ${ph.id} AND sp.session_type = st.session_type
+            WHERE st.phase_id = ${ph.id}
           `);
           return { ...ph, sessions: sessions.rows };
         }));
@@ -8010,7 +8015,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         `);
         const phasesWithSessions = await Promise.all(phases.rows.map(async (ph: any) => {
           const sessions = await db.execute(drizzleSql`
-            SELECT session_type, session_count FROM admin_phase_session_types WHERE phase_id = ${ph.id}
+            SELECT st.session_type, st.session_count,
+                   COALESCE(sp.completed_count, 0) AS completed_count
+            FROM admin_phase_session_types st
+            LEFT JOIN patient_session_progress sp
+              ON sp.assignment_id = ${a.id} AND sp.phase_id = ${ph.id} AND sp.session_type = st.session_type
+            WHERE st.phase_id = ${ph.id}
           `);
           return { ...ph, sessions: sessions.rows };
         }));
@@ -8180,7 +8190,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         `);
         const phasesWithSessions = await Promise.all(phases.rows.map(async (ph: any) => {
           const sessions = await db.execute(drizzleSql`
-            SELECT session_type, session_count FROM admin_phase_session_types WHERE phase_id = ${ph.id}
+            SELECT st.session_type, st.session_count,
+                   COALESCE(sp.completed_count, 0) AS completed_count
+            FROM admin_phase_session_types st
+            LEFT JOIN patient_session_progress sp
+              ON sp.assignment_id = ${a.id} AND sp.phase_id = ${ph.id} AND sp.session_type = st.session_type
+            WHERE st.phase_id = ${ph.id}
           `);
           return { ...ph, sessions: sessions.rows };
         }));
