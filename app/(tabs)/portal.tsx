@@ -2592,10 +2592,76 @@ function PatientPackagePortalTab({ user }: { user: any }) {
             {!!a.packageDescription && (
               <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: "#666", marginTop: 4, lineHeight: 20 }}>{a.packageDescription}</Text>
             )}
-            <View style={{ marginTop: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
+              <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20, backgroundColor: "#E8F5E9" }}>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#2E7D32" }}>
+                  {(a.phases || []).length} Phase{(a.phases || []).length !== 1 ? "s" : ""}
+                </Text>
+              </View>
               <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: "#888" }}>Assigned to you</Text>
             </View>
           </View>
+
+          {/* Phases — admin-dashboard style */}
+          {(a.phases || []).length > 0 && (
+            <View style={{ padding: 12, paddingTop: 10 }}>
+              {(a.phases || []).map((ph: any, pi: number) => {
+                const isActive = ph.is_active !== false && ph.patient_is_active !== false;
+                const sessions: any[] = Array.isArray(ph.sessions) ? ph.sessions : [];
+                const totalSessions = sessions.reduce((s: number, x: any) => s + (x.session_count || x.sessionCount || 0), 0);
+                return (
+                  <View key={ph.id ?? pi} style={{
+                    borderRadius: 10,
+                    backgroundColor: isActive ? "#F0FDF4" : "#FAFAFA",
+                    borderWidth: 1,
+                    borderColor: isActive ? "#BBF7D0" : "#EFEFEF",
+                    marginBottom: 8,
+                    overflow: "hidden",
+                  }}>
+                    {/* Phase header row */}
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 10, paddingHorizontal: 12 }}>
+                      {/* Number badge */}
+                      <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: isActive ? "#22C55E" : "#E5E7EB", alignItems: "center", justifyContent: "center" }}>
+                        <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: isActive ? "#fff" : "#9CA3AF" }}>{pi + 1}</Text>
+                      </View>
+                      {/* Name */}
+                      <Text style={{ flex: 1, fontSize: 13, fontFamily: "Inter_700Bold", color: "#1A1A1A" }} numberOfLines={1}>{ph.name || `Phase ${pi + 1}`}</Text>
+                      {/* Active / Inactive badge */}
+                      <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20, backgroundColor: isActive ? "#E8F5E9" : "#FEE2E2" }}>
+                        <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: isActive ? "#16A34A" : "#DC2626" }}>
+                          {isActive ? "Active" : "Inactive"}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Session pills — only for active phases */}
+                    {isActive && sessions.length > 0 && (
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 12, paddingBottom: 10, paddingLeft: 48 }}>
+                        {sessions.map((s: any, si: number) => {
+                          const cnt = s.session_count || s.sessionCount || 0;
+                          const type = s.session_type || s.sessionType || "Session";
+                          return (
+                            <View key={si} style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#fff", borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3 }}>
+                              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.primary }} />
+                              <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#374151" }}>{type}</Text>
+                              <Text style={{ fontSize: 11, color: "#D1D5DB" }}>·</Text>
+                              <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: Colors.primary }}>{cnt} session{cnt !== 1 ? "s" : ""}</Text>
+                            </View>
+                          );
+                        })}
+                        {totalSessions > 0 && (
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#F3F4F6", borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3 }}>
+                            <Text style={{ fontSize: 11, color: "#6B7280", fontFamily: "Inter_500Medium" }}>Total</Text>
+                            <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#374151" }}>{totalSessions} sessions</Text>
+                          </View>
+                        )}
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          )}
         </View>
       ))}
     </ScrollView>
