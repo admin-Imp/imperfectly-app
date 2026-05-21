@@ -32,7 +32,8 @@ import {
   getStorageHistory,
 } from "./lib/objectStorage";
 import { runBackup, listBackups, getBackupPresignedUrl, runRestore, BACKUP_RETENTION_DAYS, BACKUP_INTERVAL_HOURS } from "./lib/dbBackup";
-import { runOrphanPurge, getLastOrphanCleanupTimestamp, getCleanupHistory, appendCleanupHistoryEntry } from "./jobs/orphanCleanup";
+import { runOrphanPurge, getLastOrphanCleanupTimestamp, getCleanupHistory, appendCleanupHistoryEntry, getOrphanCleanupSchedule, setOrphanCleanupSchedule, OrphanCleanupSchedule } from "./jobs/orphanCleanup";
+import { rescheduleOrphanCleanup } from "./email/cron";
 import { getResecureStats } from "./jobs/resecureMedicalRecords";
 import { previewMigration, runMigration, getMigrationHistory, runPreflightCheck } from "./lib/migrationRunner";
 import { tryCreateMeetLink, buildGoogleOAuthUrl, exchangeGoogleAuthCode, hasGoogleCredentials } from "./lib/googleMeet";
@@ -3971,6 +3972,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
         getCleanupHistory(),
       ]);
       res.json({ ranAt, history });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ error: msg });
+    }
+  });
+
+  // GET /api/admin/storage/cleanup-schedule
+  // Returns the currently persisted orphan cleanup schedule.
+  app.get("/api/admin/storage/cleanup-schedule", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const schedule = await getOrphanCleanupSchedule();
+      res.json({ schedule });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ error: msg });
+    }
+  });
+
+  // POST /api/admin/storage/cleanup-schedule
+  // Persists the new schedule and immediately reschedules the cron job.
+  // Body: { schedule: "daily" | "weekly" | "monthly" | "disabled" }
+  app.post("/api/admin/storage/cleanup-schedule", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { schedule } = req.body as { schedule?: string };
+      const valid: OrphanCleanupSchedule[] = ["daily", "weekly", "monthly", "disabled"];
+      if (!schedule || !valid.includes(schedule as OrphanCleanupSchedule)) {
+        return res.status(400).json({ error: `schedule must be one of: ${valid.join(", ")}` });
+      }
+      await setOrphanCleanupSchedule(schedule as OrphanCleanupSchedule);
+      rescheduleOrphanCleanup(schedule as OrphanCleanupSchedule);
+      res.json({ ok: true, schedule });
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
       res.status(500).json({ error: msg });

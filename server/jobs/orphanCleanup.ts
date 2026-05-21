@@ -16,6 +16,37 @@ const AUTO_CLEANUP_KEY = "orphan_cleanup_last_auto_run";
 const CLEANUP_HISTORY_KEY = "orphan_cleanup_history";
 const HISTORY_MAX = 10;
 
+// Admin-configurable schedule stored in system_settings.
+const CLEANUP_SCHEDULE_KEY = "orphan_cleanup_schedule";
+
+export type OrphanCleanupSchedule = "daily" | "weekly" | "monthly" | "disabled";
+
+export async function getOrphanCleanupSchedule(): Promise<OrphanCleanupSchedule> {
+  try {
+    const result = await db.execute(
+      sql`SELECT value FROM system_settings WHERE key = ${CLEANUP_SCHEDULE_KEY} LIMIT 1`,
+    );
+    if (result.rows.length === 0) return "weekly";
+    const val = result.rows[0].value as { schedule: OrphanCleanupSchedule } | null;
+    const s = val?.schedule;
+    if (s === "daily" || s === "weekly" || s === "monthly" || s === "disabled") return s;
+    return "weekly";
+  } catch (e: any) {
+    console.error("[orphan-cleanup] failed to read cleanup schedule:", e?.message ?? e);
+    return "weekly";
+  }
+}
+
+export async function setOrphanCleanupSchedule(schedule: OrphanCleanupSchedule): Promise<void> {
+  await db.execute(sql`
+    INSERT INTO system_settings (key, value, updated_at)
+    VALUES (${CLEANUP_SCHEDULE_KEY}, ${JSON.stringify({ schedule })}::jsonb, CURRENT_TIMESTAMP)
+    ON CONFLICT (key) DO UPDATE
+      SET value      = EXCLUDED.value,
+          updated_at = CURRENT_TIMESTAMP
+  `);
+}
+
 export interface OrphanCleanupResult {
   deletedCount: number;
   deletedBytes: number;

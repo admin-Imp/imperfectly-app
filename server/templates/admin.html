@@ -3035,13 +3035,14 @@ async function loadStorageHealth() {
     <div class="header"><h2>Storage</h2></div>
     <div class="card" style="max-width:900px"><div class="empty-state">Loading storage configuration...</div></div>`;
 
-  const [modeRes, statsRes, cleanupRes, resecureRes, migrateHistory, historyRes] = await Promise.all([
+  const [modeRes, statsRes, cleanupRes, resecureRes, migrateHistory, historyRes, scheduleRes] = await Promise.all([
     apiFetch(API+'/storage/mode'),
     apiFetch(API+'/storage/stats'),
     apiFetch(API+'/storage/last-cleanup'),
     apiFetch(API+'/storage/resecure-stats'),
     apiFetch(API+'/storage/migrate-history'),
     apiFetch(API+'/storage/history'),
+    apiFetch(API+'/storage/cleanup-schedule'),
   ]);
   if (!modeRes) return;
 
@@ -3132,12 +3133,22 @@ async function loadStorageHealth() {
         Scan storage for files that are no longer referenced in the database.
         Use <strong>Find orphans</strong> first to preview what would be removed, then confirm the deletion.
       </p>
-      <p style="font-size:12px;color:#888;margin:0 0 16px">
-        &#128197; Auto-cleanup runs every <strong>Sunday at 02:00 UTC</strong> and emails a summary to the admin team.
-        ${cleanupRes && cleanupRes.ranAt
+      <p style="font-size:12px;color:#888;margin:0 0 10px">
+        &#128197; ${cleanupRes && cleanupRes.ranAt
           ? `Last auto-cleanup: <strong>${new Date(cleanupRes.ranAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</strong> (${escapeHtml(cleanupRes.ranAt)})`
           : '<em>No scheduled run has completed yet.</em>'}
       </p>
+      <div style="display:flex;align-items:center;gap:10px;margin:0 0 16px;flex-wrap:wrap">
+        <label for="cleanup-schedule-select" style="font-size:13px;color:#555;white-space:nowrap;margin:0">Auto-cleanup schedule:</label>
+        <select id="cleanup-schedule-select" style="font-size:13px;padding:5px 10px;border:1px solid #ccc;border-radius:6px;background:#fff;color:#333;cursor:pointer">
+          <option value="daily" ${scheduleRes && scheduleRes.schedule === 'daily' ? 'selected' : ''}>Daily (02:00 UTC)</option>
+          <option value="weekly" ${!scheduleRes || scheduleRes.schedule === 'weekly' || !scheduleRes.schedule ? 'selected' : ''}>Weekly – Sundays (02:00 UTC)</option>
+          <option value="monthly" ${scheduleRes && scheduleRes.schedule === 'monthly' ? 'selected' : ''}>Monthly – 1st (02:00 UTC)</option>
+          <option value="disabled" ${scheduleRes && scheduleRes.schedule === 'disabled' ? 'selected' : ''}>Disabled</option>
+        </select>
+        <button class="btn btn-secondary" id="cleanup-schedule-save-btn" onclick="saveCleanupSchedule()" style="padding:5px 14px;font-size:13px">Save</button>
+        <span id="cleanup-schedule-status" style="font-size:12px;color:#43A047;display:none"></span>
+      </div>
       ${renderCleanupHistoryHtml(cleanupRes && cleanupRes.history ? cleanupRes.history : [])}
       <button class="btn btn-secondary" id="orphan-find-btn" onclick="findOrphans()">Find orphans</button>
       <div id="orphan-result" style="margin-top:16px"></div>
@@ -3458,6 +3469,40 @@ async function refreshStorageStats() {
   } finally {
     btn.disabled = false;
     btn.textContent = '↻ Refresh stats';
+  }
+}
+
+async function saveCleanupSchedule() {
+  const select = document.getElementById('cleanup-schedule-select');
+  const btn = document.getElementById('cleanup-schedule-save-btn');
+  const status = document.getElementById('cleanup-schedule-status');
+  const schedule = select.value;
+  btn.disabled = true;
+  btn.textContent = 'Saving…';
+  status.style.display = 'none';
+  try {
+    const res = await apiFetch(API+'/storage/cleanup-schedule', {
+      method: 'POST',
+      body: JSON.stringify({ schedule }),
+    });
+    if (res && res.ok) {
+      const labels = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', disabled: 'Disabled' };
+      status.textContent = `✓ Saved (${labels[schedule] || schedule})`;
+      status.style.color = '#43A047';
+      status.style.display = 'inline';
+      setTimeout(() => { status.style.display = 'none'; }, 3000);
+    } else {
+      status.textContent = `Error: ${res && res.error ? res.error : 'Unknown error'}`;
+      status.style.color = '#E53935';
+      status.style.display = 'inline';
+    }
+  } catch (err) {
+    status.textContent = `Error: ${escapeHtml(String(err))}`;
+    status.style.color = '#E53935';
+    status.style.display = 'inline';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save';
   }
 }
 

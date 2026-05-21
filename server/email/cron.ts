@@ -10,7 +10,7 @@ import { sendMail, ADMIN_BCC, FROM_ADDRESS, getAppBaseUrl } from "./mailer";
 import { buildDnsHealth } from "./dnsHealth";
 import { dnsHealthAlert, syncStuckAlert } from "./templates";
 import { getStuckEventCounts, getSyncAlertState, setSyncAlertState } from "../sync/dispatcher";
-import { runOrphanPurge, recordAutoCleanupTimestamp, appendCleanupHistoryEntry } from "../jobs/orphanCleanup";
+import { runOrphanPurge, recordAutoCleanupTimestamp, appendCleanupHistoryEntry, getOrphanCleanupSchedule, OrphanCleanupSchedule } from "../jobs/orphanCleanup";
 import { captureStorageSnapshot } from "../lib/objectStorage";
 
 // Parse "9:00 AM" / "14:30" into a Date relative to YYYY-MM-DD.
@@ -564,22 +564,50 @@ export function _resetSyncAlertDebounceForTests(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Weekly orphan-file cleanup
+// Orphan-file cleanup — configurable schedule
 // ---------------------------------------------------------------------------
-// Runs every Sunday at 02:00 UTC. Scans storage for files that are no longer
-// referenced in any DB column (using the same query as the manual admin-panel
-// purge) and deletes them immediately — no dry-run. After completion it logs
-// the results to the console and optionally emails ADMIN_BCC a brief summary.
+// Default: every Sunday at 02:00 UTC (weekly). Admins can change the cadence
+// from the Storage panel without a code deploy. The selected schedule is
+// persisted in system_settings (key: orphan_cleanup_schedule). Supported
+// values: "daily" | "weekly" | "monthly" | "disabled".
 //
 // We deliberately skip a boot tick here: the job is destructive and should
-// only fire on the scheduled cadence so an accidental server restart mid-week
-// doesn't trigger an unexpected purge.
+// only fire on the scheduled cadence so an accidental server restart does
+// not trigger an unexpected purge.
 
 function fmtBytes(bytes: number): string {
   if (bytes >= 1_073_741_824) return (bytes / 1_073_741_824).toFixed(2) + " GB";
   if (bytes >= 1_048_576)     return (bytes / 1_048_576).toFixed(2) + " MB";
   if (bytes >= 1_024)         return (bytes / 1_024).toFixed(1) + " KB";
   return bytes + " B";
+}
+
+function cronExpressionForSchedule(schedule: OrphanCleanupSchedule): string | null {
+  switch (schedule) {
+    case "daily":    return "0 2 * * *";
+    case "weekly":   return "0 2 * * 0";
+    case "monthly":  return "0 2 1 * *";
+    case "disabled": return null;
+  }
+}
+
+// Module-level handle so rescheduleOrphanCleanup() can destroy the old task.
+let orphanCleanupTask: ReturnType<typeof cron.schedule> | null = null;
+
+export function rescheduleOrphanCleanup(schedule: OrphanCleanupSchedule): void {
+  if (orphanCleanupTask) {
+    orphanCleanupTask.destroy();
+    orphanCleanupTask = null;
+  }
+  const expr = cronExpressionForSchedule(schedule);
+  if (!expr) {
+    console.log("[orphan-cleanup] auto-cleanup disabled by admin");
+    return;
+  }
+  orphanCleanupTask = cron.schedule(expr, () => {
+    void runOrphanCleanupTick();
+  }, { timezone: "UTC" });
+  console.log(`[orphan-cleanup] rescheduled to ${schedule} (${expr})`);
 }
 
 async function runOrphanCleanupTick(): Promise<void> {
@@ -724,17 +752,19 @@ export function startReminderCron(): void {
   });
   console.log("[push:prescription-expiry] expiry reminder cron scheduled (daily 08:00 UTC)");
 
-  // Weekly orphan-file cleanup — every Sunday at 02:00 UTC.
-  // Deletes files that exist in storage but are no longer referenced by any
-  // DB record. Results are logged and emailed to ADMIN_BCC. No dry-run:
-  // the scheduled run always deletes immediately. Timestamp of the last run
-  // is persisted in system_settings so the Storage panel can surface it.
+  // Orphan-file cleanup — schedule read from system_settings at startup.
+  // Default is weekly (Sundays 02:00 UTC). Admins can change the cadence
+  // from the Storage panel; changes take effect immediately via
+  // rescheduleOrphanCleanup() without a server restart.
   // Boot tick deliberately skipped — the job is destructive and should only
   // fire on the scheduled cadence, not on every server restart.
-  cron.schedule("0 2 * * 0", () => {
-    void runOrphanCleanupTick();
-  }, { timezone: "UTC" });
-  console.log("[orphan-cleanup] weekly orphan cleanup scheduled (Sundays 02:00 UTC)");
+  getOrphanCleanupSchedule().then((schedule) => {
+    rescheduleOrphanCleanup(schedule);
+  }).catch((err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("[orphan-cleanup] failed to read schedule at startup, defaulting to weekly:", msg);
+    rescheduleOrphanCleanup("weekly");
+  });
 
   // Daily storage snapshot at 03:00 UTC. Captures a point-in-time row of
   // (totalBytes, objectCount, byPrefix) into `storage_snapshots` so the
