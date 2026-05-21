@@ -3092,15 +3092,18 @@ async function loadStorageHealth() {
       <hr style="border:none;border-top:1px solid #eee;margin:24px 0">
       <h3 style="font-size:15px;font-weight:600;margin:0 0 6px">Cloud migration</h3>
       <p style="font-size:13px;color:#6b6b6b;margin:0 0 16px">
-        Move existing locally-stored files to cloud storage. Use <strong>Preview migration</strong> first to
-        see how many files would be moved per table, then confirm with <strong>Run migration</strong>.
+        Move existing locally-stored files to cloud storage. Use <strong>Check files</strong> first to confirm
+        all referenced files are present on disk, then <strong>Preview migration</strong> to see counts per table,
+        and finally <strong>Run migration</strong> to apply.
         The run is safe to repeat — files already pointing to a cloud URL are skipped automatically.
       </p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <button class="btn btn-secondary" id="preflight-btn" onclick="runStoragePreflight()">&#10003; Check files</button>
         <button class="btn btn-secondary" id="migrate-preview-btn" onclick="runMigratePreview()">Preview migration</button>
         <button class="btn" id="migrate-run-btn" style="background:#E53935;color:#fff;border:none" onclick="runMigrateRun()">Run migration</button>
         ${(!migrateHistory || !migrateHistory.history || migrateHistory.history.length === 0) ? `<span style="display:inline-flex;align-items:center;gap:5px;background:#FFF3E0;border:1px solid #FF9800;border-radius:6px;padding:4px 10px;font-size:12px;color:#E65100;font-weight:600">⚠ Never run</span>` : ''}
       </div>
+      <div id="preflight-result" style="margin-top:16px"></div>
       <div id="migrate-result" style="margin-top:16px"></div>
       ${renderMigrateHistoryHtml(migrateHistory)}
       <hr style="border:none;border-top:1px solid #eee;margin:24px 0">
@@ -3450,6 +3453,81 @@ async function runStorageProbe() {
   } finally {
     btn.disabled = false;
     btn.textContent = 'Test connectivity';
+  }
+}
+
+async function runStoragePreflight() {
+  const btn = document.getElementById('preflight-btn');
+  const resultEl = document.getElementById('preflight-result');
+  btn.disabled = true;
+  btn.textContent = 'Checking…';
+  resultEl.innerHTML = '';
+
+  try {
+    const data = await apiFetch(API+'/storage/preflight', { method: 'GET' });
+    if (data === null) {
+      resultEl.innerHTML = `<div style="color:#E53935"><strong>Request failed (session expired).</strong></div>`;
+      return;
+    }
+    if (data.error) {
+      resultEl.innerHTML = `<div style="color:#E53935"><strong>Error:</strong> ${escapeHtml(data.error)}</div>`;
+      return;
+    }
+
+    const allClear = data.allClear;
+    const totalMissing = data.totalMissing ?? 0;
+    const totalRows = data.totalRows ?? 0;
+    const tables = data.tables || [];
+
+    const statusColor = allClear ? '#43A047' : '#E65100';
+    const statusIcon  = allClear ? '✓' : '⚠';
+    const statusMsg   = allClear
+      ? `All ${totalRows.toLocaleString()} candidate file${totalRows !== 1 ? 's' : ''} found on disk — safe to migrate.`
+      : `${totalMissing.toLocaleString()} file${totalMissing !== 1 ? 's' : ''} missing on disk across ${totalRows.toLocaleString()} candidate row${totalRows !== 1 ? 's' : ''}. These will be skipped during migration.`;
+
+    const tablesWithMissing = tables.filter(t => t.missingFiles && t.missingFiles.length > 0);
+    let detailHtml = '';
+    if (tablesWithMissing.length > 0) {
+      const tableRows = tablesWithMissing.map(t => {
+        const fileRows = t.missingFiles.map(f =>
+          `<tr style="border-top:1px solid #f0f0f0">
+            <td style="padding:5px 10px;font-size:12px;color:#888">row id=${escapeHtml(String(f.id))}</td>
+            <td style="padding:5px 10px;font-family:monospace;font-size:11px;color:#555;word-break:break-all">${escapeHtml(f.dbValue)}</td>
+            <td style="padding:5px 10px;font-family:monospace;font-size:11px;color:#E53935;word-break:break-all">${escapeHtml(f.diskPath)}</td>
+          </tr>`
+        ).join('');
+        return `<tr style="background:#FFF8F5;border-top:2px solid #FFD0B0">
+          <td colspan="3" style="padding:6px 10px;font-size:12px;font-weight:600;color:#E65100;font-family:monospace">${escapeHtml(t.table)} — ${t.missingFiles.length} missing</td>
+        </tr>${fileRows}`;
+      }).join('');
+      detailHtml = `
+        <div style="overflow:auto;border:1px solid #FFD0B0;border-radius:6px;background:#fff;margin-top:12px;max-height:260px;overflow-y:auto">
+          <table style="width:100%;border-collapse:collapse">
+            <thead>
+              <tr style="background:#FFF3E0">
+                <th style="padding:6px 10px;font-size:11px;text-align:left;font-weight:600;color:#E65100;border-bottom:1px solid #FFD0B0">Row</th>
+                <th style="padding:6px 10px;font-size:11px;text-align:left;font-weight:600;color:#E65100;border-bottom:1px solid #FFD0B0">DB value</th>
+                <th style="padding:6px 10px;font-size:11px;text-align:left;font-weight:600;color:#E65100;border-bottom:1px solid #FFD0B0">Expected disk path</th>
+              </tr>
+            </thead>
+            <tbody>${tableRows}</tbody>
+          </table>
+        </div>`;
+    }
+
+    resultEl.innerHTML = `
+      <div style="background:#F5F5F5;border-radius:8px;padding:14px 16px">
+        <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:${detailHtml ? '4' : '0'}px">
+          <span style="font-size:18px;line-height:1;color:${statusColor}">${statusIcon}</span>
+          <strong style="font-size:14px;color:${statusColor}">${statusMsg}</strong>
+        </div>
+        ${detailHtml}
+      </div>`;
+  } catch (e) {
+    resultEl.innerHTML = `<div style="color:#E53935"><strong>Request failed:</strong> ${escapeHtml(String(e))}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '✓ Check files';
   }
 }
 

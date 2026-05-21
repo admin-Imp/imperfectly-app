@@ -392,6 +392,129 @@ export async function runMigration(
   return { migrated: totalMigrated, skipped: totalSkipped, failed: totalFailed, remaining };
 }
 
+// ── Preflight check ───────────────────────────────────────────────────────────
+
+export interface PreflightMissingEntry {
+  id: number;
+  column: string;
+  dbValue: string;
+  diskPath: string;
+}
+
+export interface PreflightTableResult {
+  table: string;
+  totalRows: number;
+  missingFiles: PreflightMissingEntry[];
+}
+
+export interface PreflightResult {
+  totalRows: number;
+  totalMissing: number;
+  allClear: boolean;
+  tables: PreflightTableResult[];
+}
+
+/**
+ * Scans all candidate DB rows (same set as the CLI --preflight flag) and
+ * checks whether their local files exist on disk.
+ * Returns a structured summary — no S3 credentials required, no DB writes.
+ */
+export async function runPreflightCheck(): Promise<PreflightResult> {
+  const tables: PreflightTableResult[] = [];
+
+  function checkDiskPath(localUrl: string): string | null {
+    const rel = localUrl.replace(/^\//, "");
+    const diskPath = path.resolve(process.cwd(), rel);
+    return fs.existsSync(diskPath) ? null : diskPath;
+  }
+
+  // 1. patient_documents
+  {
+    const result = await db.execute(sql`
+      SELECT id, file_url FROM patient_documents
+      WHERE file_url IS NOT NULL
+        AND file_url NOT LIKE 's3:%'
+        AND file_url NOT LIKE 'http%'
+    `);
+    const rows = result.rows as { id: number; file_url: string }[];
+    const missing: PreflightMissingEntry[] = [];
+    for (const row of rows) {
+      const diskPath = checkDiskPath(row.file_url);
+      if (diskPath) missing.push({ id: row.id, column: "file_url", dbValue: row.file_url, diskPath });
+    }
+    tables.push({ table: "patient_documents", totalRows: rows.length, missingFiles: missing });
+  }
+
+  // 2. expert_private_patients.profile_photo
+  {
+    const result = await db.execute(sql`
+      SELECT id, profile_photo FROM expert_private_patients
+      WHERE profile_photo IS NOT NULL
+        AND profile_photo NOT LIKE 'http%'
+    `);
+    const rows = result.rows as { id: number; profile_photo: string }[];
+    const missing: PreflightMissingEntry[] = [];
+    for (const row of rows) {
+      const diskPath = checkDiskPath(row.profile_photo);
+      if (diskPath) missing.push({ id: row.id, column: "profile_photo", dbValue: row.profile_photo, diskPath });
+    }
+    tables.push({ table: "expert_private_patients", totalRows: rows.length, missingFiles: missing });
+  }
+
+  // 3. doctors.stamp_url
+  {
+    const result = await db.execute(sql`
+      SELECT id, stamp_url FROM doctors
+      WHERE stamp_url IS NOT NULL
+        AND stamp_url NOT LIKE 'http%'
+    `);
+    const rows = result.rows as { id: number; stamp_url: string }[];
+    const missing: PreflightMissingEntry[] = [];
+    for (const row of rows) {
+      const diskPath = checkDiskPath(row.stamp_url);
+      if (diskPath) missing.push({ id: row.id, column: "stamp_url", dbValue: row.stamp_url, diskPath });
+    }
+    tables.push({ table: "doctors", totalRows: rows.length, missingFiles: missing });
+  }
+
+  // 4a. homework_assignments.patient_file_url
+  {
+    const result = await db.execute(sql`
+      SELECT id, patient_file_url AS file_url FROM homework_assignments
+      WHERE patient_file_url IS NOT NULL
+        AND patient_file_url NOT LIKE 'http%'
+    `);
+    const rows = result.rows as { id: number; file_url: string }[];
+    const missing: PreflightMissingEntry[] = [];
+    for (const row of rows) {
+      const diskPath = checkDiskPath(row.file_url);
+      if (diskPath) missing.push({ id: row.id, column: "patient_file_url", dbValue: row.file_url, diskPath });
+    }
+    tables.push({ table: "homework_assignments", totalRows: rows.length, missingFiles: missing });
+  }
+
+  // 4b. homework_submissions.file_url
+  {
+    const result = await db.execute(sql`
+      SELECT id, file_url FROM homework_submissions
+      WHERE file_url IS NOT NULL
+        AND file_url NOT LIKE 'http%'
+    `);
+    const rows = result.rows as { id: number; file_url: string }[];
+    const missing: PreflightMissingEntry[] = [];
+    for (const row of rows) {
+      const diskPath = checkDiskPath(row.file_url);
+      if (diskPath) missing.push({ id: row.id, column: "file_url", dbValue: row.file_url, diskPath });
+    }
+    tables.push({ table: "homework_submissions", totalRows: rows.length, missingFiles: missing });
+  }
+
+  const totalRows = tables.reduce((s, t) => s + t.totalRows, 0);
+  const totalMissing = tables.reduce((s, t) => s + t.missingFiles.length, 0);
+
+  return { totalRows, totalMissing, allClear: totalMissing === 0, tables };
+}
+
 // ── Migration history ─────────────────────────────────────────────────────────
 
 export interface MigrationLogEntry {

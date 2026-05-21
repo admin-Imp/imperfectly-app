@@ -32,7 +32,7 @@ import {
 import { runBackup, listBackups, getBackupPresignedUrl, runRestore, BACKUP_RETENTION_DAYS, BACKUP_INTERVAL_HOURS } from "./lib/dbBackup";
 import { runOrphanPurge, getLastOrphanCleanupTimestamp } from "./jobs/orphanCleanup";
 import { getResecureStats } from "./jobs/resecureMedicalRecords";
-import { previewMigration, runMigration, getMigrationHistory } from "./lib/migrationRunner";
+import { previewMigration, runMigration, getMigrationHistory, runPreflightCheck } from "./lib/migrationRunner";
 import { tryCreateMeetLink, buildGoogleOAuthUrl, exchangeGoogleAuthCode, hasGoogleCredentials } from "./lib/googleMeet";
 import {
   notifyWelcome,
@@ -3950,6 +3950,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const stats = await getResecureStats();
       res.json(stats ?? null);
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ error: msg });
+    }
+  });
+
+  // GET /api/admin/storage/preflight
+  // Scans all candidate DB rows and checks whether their local files exist on
+  // disk. Returns a JSON summary grouped by table. No S3 credentials required,
+  // no DB writes — safe to call any time.
+  app.get("/api/admin/storage/preflight", adminAuth, async (_req: Request, res: Response) => {
+    try {
+      const result = await runPreflightCheck();
+      res.json(result);
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
       res.status(500).json({ error: msg });
