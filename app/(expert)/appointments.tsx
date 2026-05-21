@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect } from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform, ActivityIndicator, Alert, Modal, KeyboardAvoidingView, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { parseISO, isToday, isTomorrow, format, addDays } from "date-fns";
 import Colors from "@/constants/colors";
@@ -162,6 +162,7 @@ export default function ExpertAppointments() {
 
   const { data: appointments = [], isLoading } = useQuery<any[]>({
     queryKey: ["/api/expert/appointments"],
+    placeholderData: keepPreviousData,
   });
 
   const updateMutation = useMutation({

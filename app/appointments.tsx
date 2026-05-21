@@ -4,7 +4,7 @@ import {
   ActivityIndicator, Linking,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { parseISO, isToday, isTomorrow, format, isAfter, startOfDay } from "date-fns";
@@ -51,6 +51,7 @@ export default function AppointmentsScreen() {
   const { data: appointments = [], isLoading, refetch } = useQuery<any[]>({
     queryKey: ["/api/appointments/user", user?.id],
     enabled: !!user?.id,
+    placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
       if (!user?.id) return [];
       const res = await apiRequestWithTimeout("GET", `/api/appointments/user/${user.id}`, undefined, DEFAULT_TIMEOUT_MS, signal);
