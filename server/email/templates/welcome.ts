@@ -1,6 +1,5 @@
-import fs from "fs";
-import path from "path";
 import { layout, escapeHtml, textWrap, BRAND } from "./layout";
+import { getAppBaseUrl } from "../mailer";
 
 export type WelcomePatientPayload = {
   fullName: string;
@@ -139,12 +138,8 @@ export type WelcomeExpertPayload = {
 export function welcomeExpert(p: WelcomeExpertPayload) {
   const subject = `Welcome to ${BRAND.name} — Your Expert Account Details`;
 
-  // Embed logo as base64 so it renders without a public server URL
-  let logoDataUri = "";
-  try {
-    const buf = fs.readFileSync(path.join(process.cwd(), "assets", "imperfectly-logo.jpg"));
-    logoDataUri = `data:image/jpeg;base64,${buf.toString("base64")}`;
-  } catch { /* logo optional */ }
+  // Serve logo via public URL — base64 data URIs are blocked by Gmail/Outlook
+  const logoUrl = `${getAppBaseUrl()}/assets/imperfectly-logo.jpg`;
 
   const html = `<!doctype html>
 <html lang="en">
@@ -176,12 +171,8 @@ export function welcomeExpert(p: WelcomeExpertPayload) {
                 <tr>
                   <td align="center" style="padding:40px 32px 32px;">
                     <!-- Logo -->
-                    ${logoDataUri
-                      ? `<img src="${logoDataUri}" alt="Imperfectly" width="80" height="80"
-                          style="display:block;border-radius:16px;border:3px solid rgba(255,255,255,0.4);margin:0 auto 20px;"/>`
-                      : `<div style="width:80px;height:80px;border-radius:16px;background:rgba(255,255,255,0.25);margin:0 auto 20px;display:flex;align-items:center;justify-content:center;">
-                          <span style="font-size:32px;">🌿</span>
-                        </div>`}
+                    <img src="${logoUrl}" alt="Imperfectly" width="80" height="80"
+                      style="display:block;border-radius:16px;border:3px solid rgba(255,255,255,0.4);margin:0 auto 20px;"/>
                     <!-- Brand name -->
                     <div style="font-size:13px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:rgba(255,255,255,0.85);margin-bottom:16px;">
                       IMPERFECTLY
@@ -205,7 +196,7 @@ export function welcomeExpert(p: WelcomeExpertPayload) {
 
               <!-- Greeting -->
               <p style="margin:0 0 18px;font-size:16px;font-weight:600;color:#1A1A1A;">
-                Hi ${escapeHtml(p.name.split(" ")[0])},
+                Hi ${escapeHtml(p.name)},
               </p>
               <p style="margin:0 0 16px;font-size:15px;color:#4B5563;line-height:1.75;">
                 We're excited to welcome you to <strong style="color:#FF6B22;">Imperfectly</strong> — where your expertise can truly transform lives and support meaningful mental wellness journeys.
@@ -317,7 +308,7 @@ export function welcomeExpert(p: WelcomeExpertPayload) {
   const text = textWrap([
     `Welcome aboard 🌿`,
     ``,
-    `Hi ${p.name.split(" ")[0]},`,
+    `Hi ${p.name},`,
     ``,
     `We're excited to welcome you to ${BRAND.name} — where your expertise can truly transform lives and support meaningful mental wellness journeys.`,
     ``,
