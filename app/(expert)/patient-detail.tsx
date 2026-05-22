@@ -2661,7 +2661,7 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
   const [approvingId, setApprovingId] = useState<number | null>(null);
   const [submittingId, setSubmittingId] = useState<number | null>(null);
   const [crPdfPreviewUrl, setCrPdfPreviewUrl] = useState<string | null>(null);
-  const unlocked = true; // Case Reports are free for all expert dashboard patients
+  const unlocked = !!patient?.caseReportsUnlocked;
 
   const { data: expertProfile } = useQuery<ExpertProfile>({ queryKey: ["/api/expert/me"] });
 
@@ -2791,12 +2791,40 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
             <Text style={s.toolCardTitle}>Case Reports</Text>
           </View>
 
-            {/* Case Reports are paid for private/my patients */}
-          <View style={[s.unlockedBadge, { backgroundColor: Colors.primary + "18" }]}>
-            <Ionicons name="card-outline" size={12} color={Colors.primary} />
-            <Text style={[s.unlockedBadgeText, { color: Colors.primary }]}>Paid</Text>
-          </View>
+          {unlocked ? (
+            <View style={s.unlockedBadge}>
+              <Ionicons name="checkmark-circle" size={12} color="#2E7D32" />
+              <Text style={s.unlockedBadgeText}>Unlocked</Text>
+            </View>
+          ) : (
+            <View style={[s.unlockedBadge, { backgroundColor: Colors.primary + "18" }]}>
+              <Ionicons name="card-outline" size={12} color={Colors.primary} />
+              <Text style={[s.unlockedBadgeText, { color: Colors.primary }]}>Paid</Text>
+            </View>
+          )}
         </View>
+
+        {/* Unlock button — shown when not yet unlocked */}
+        {!unlocked && !confirming && (
+          <>
+            <View style={s.divider} />
+            <TouchableOpacity
+              style={s.createReportBtn}
+              activeOpacity={0.8}
+              onPress={handleUnlock}
+              disabled={loading}
+            >
+              {loading ? (
+                <ActivityIndicator size="small" color={Colors.primary} />
+              ) : (
+                <>
+                  <Ionicons name="lock-open-outline" size={16} color={Colors.primary} />
+                  <Text style={s.createReportBtnText}>Unlock Case Reports</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </>
+        )}
 
         {/* Inline confirmation panel — no Alert needed */}
         {confirming && !unlocked && (
