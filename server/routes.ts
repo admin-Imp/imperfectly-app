@@ -6455,8 +6455,8 @@ thead{display:table-header-group;}tfoot{display:table-footer-group;}tbody{displa
   </div>
   ${rfItems.length === 0 ? sigFooter : ""}
   <div class="disclaimer">
-    <div class="disc-title">Confidential Clinical Document</div>
     <div class="disc-body">This case report is a confidential clinical document prepared by the treating clinician. It is intended solely for use by authorised healthcare professionals and the patient. Unauthorised disclosure, copying, or distribution is strictly prohibited. This document does not constitute a medico-legal certificate and has not been prepared for use in legal proceedings. The information herein reflects the clinical assessment at the time of consultation and may be subject to revision.</div>
+    <div class="disc-title" style="margin-top:6px;margin-bottom:0;">Confidential Clinical Document</div>
   </div>
   <div class="co-foot">
     <div class="co-name">Imperfectly Tech Pvt. Ltd.</div>
