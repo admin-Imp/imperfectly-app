@@ -6894,6 +6894,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/admin/wallet/expert-recharge", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { doctorId, amount, note } = req.body;
+      if (!doctorId || !amount || typeof amount !== "number" || amount <= 0) {
+        return res.status(400).json({ error: "doctorId and a positive amount (in paise) are required" });
+      }
+      const doctor = await storage.getDoctorById(doctorId);
+      if (!doctor) return res.status(404).json({ error: "Expert not found" });
+      if (!doctor.userId) return res.status(400).json({ error: "This expert has no linked user account" });
+      const desc = note?.trim() ? `Admin top-up: ${note.trim()}` : "Admin wallet top-up";
+      const walletTx = await db.transaction(async (tx) => {
+        const t = await storage.addToWallet(String(doctor.userId), amount, desc, {}, tx);
+        await enqueueEvent("wallet.transaction", "wallet_transaction", String(t?.id ?? `admin-expert-topup-${Date.now()}`), {
+          userId: String(doctor.userId), type: "topup", amount,
+          description: desc, appointmentId: null, status: "completed", balanceAfter: t.newBalance,
+        }, tx);
+        return t;
+      });
+      const wallet = await storage.getOrCreateWallet(String(doctor.userId));
+      res.json({ success: true, balance: wallet.balance, transaction: walletTx, expertName: doctor.name });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/admin/wallet/expert-balance/:doctorId", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const doctor = await storage.getDoctorById(Number(req.params.doctorId));
+      if (!doctor) return res.status(404).json({ error: "Expert not found" });
+      if (!doctor.userId) return res.json({ balance: null });
+      const wallet = await storage.getOrCreateWallet(String(doctor.userId));
+      res.json({ balance: wallet.balance, expertName: doctor.name });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.post("/api/corporate/validate-code", userAuth, async (req: Request, res: Response) => {
     try {
       const { code } = req.body || {};

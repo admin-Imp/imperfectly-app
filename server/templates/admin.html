@@ -5008,19 +5008,21 @@ async function deletePortalTool(id, name) {
 async function loadTransactions() {
   const el = document.getElementById('section-transactions');
   el.innerHTML = `<div class="header"><h2>Wallet & Transactions</h2></div>
-    <div style="display:flex;gap:12px;margin-bottom:16px">
+    <div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap">
       <button class="btn" id="tab-txns" style="width:auto;background:#FF6B2C;color:#fff" onclick="switchWalletTab('txns')">Transactions</button>
       <button class="btn" id="tab-invs" style="width:auto" onclick="switchWalletTab('invs')">Invoices</button>
       <button class="btn" id="tab-portal" style="width:auto" onclick="switchWalletTab('portal')">Portal Purchases</button>
+      <button class="btn" id="tab-expert-recharge" style="width:auto" onclick="switchWalletTab('expert-recharge')">Recharge Expert Wallet</button>
     </div>
     <div id="wallet-tab-txns"></div>
     <div id="wallet-tab-invs" style="display:none"></div>
-    <div id="wallet-tab-portal" style="display:none"></div>`;
+    <div id="wallet-tab-portal" style="display:none"></div>
+    <div id="wallet-tab-expert-recharge" style="display:none"></div>`;
   loadWalletTransactions();
 }
 
 async function switchWalletTab(tab) {
-  ['txns','invs','portal'].forEach(t => {
+  ['txns','invs','portal','expert-recharge'].forEach(t => {
     const btn = document.getElementById('tab-'+t);
     const panel = document.getElementById('wallet-tab-'+t);
     if (btn) btn.style.background = t === tab ? '#FF6B2C' : '';
@@ -5030,6 +5032,77 @@ async function switchWalletTab(tab) {
   if (tab === 'txns') await loadWalletTransactions();
   if (tab === 'invs') await loadWalletInvoices();
   if (tab === 'portal') await loadPortalPurchases();
+  if (tab === 'expert-recharge') await loadExpertRechargeTab();
+}
+
+async function loadExpertRechargeTab() {
+  const el = document.getElementById('wallet-tab-expert-recharge');
+  if (!el) return;
+  el.innerHTML = '<p style="color:#6b6b6b;padding:16px">Loading experts…</p>';
+  const doctors = await apiFetch(API+'/doctors');
+  if (!doctors) return;
+  const active = doctors.filter(d => d.status !== 'inactive');
+  const opts = active.map(d => `<option value="${d.id}">${d.name} — ${d.expertType||'Expert'}</option>`).join('');
+  el.innerHTML = `
+    <div class="card" style="max-width:520px">
+      <h3 style="margin:0 0 20px;font-size:17px;color:#1a1a1a">Recharge an Expert's Wallet</h3>
+      <div class="form-group" style="margin-bottom:16px">
+        <label style="font-size:13px;font-weight:600;color:#444;display:block;margin-bottom:6px">Select Expert</label>
+        <select id="er-doctor" onchange="expertRechargeSelectChanged(this.value)"
+          style="width:100%;padding:12px 14px;border:2px solid #eee;border-radius:10px;font-size:14px;background:#fff">
+          <option value="">— choose an expert —</option>
+          ${opts}
+        </select>
+      </div>
+      <div id="er-balance-row" style="display:none;margin-bottom:16px;padding:12px 14px;background:#FFF5F0;border-radius:10px;border:1.5px solid #FFD6C0">
+        <span style="font-size:13px;color:#888">Current balance:</span>
+        <span id="er-balance-val" style="font-size:15px;font-weight:700;color:#FF6B2C;margin-left:8px">—</span>
+      </div>
+      <div class="form-group" style="margin-bottom:16px">
+        <label style="font-size:13px;font-weight:600;color:#444;display:block;margin-bottom:6px">Amount (₹)</label>
+        <input id="er-amount" type="number" min="1" placeholder="e.g. 500"
+          style="width:100%;padding:12px 14px;border:2px solid #eee;border-radius:10px;font-size:14px;box-sizing:border-box" />
+      </div>
+      <div class="form-group" style="margin-bottom:20px">
+        <label style="font-size:13px;font-weight:600;color:#444;display:block;margin-bottom:6px">Note <span style="font-weight:400;color:#aaa">(optional)</span></label>
+        <input id="er-note" type="text" placeholder="e.g. Monthly credit"
+          style="width:100%;padding:12px 14px;border:2px solid #eee;border-radius:10px;font-size:14px;box-sizing:border-box" />
+      </div>
+      <button class="btn btn-primary" style="width:100%" onclick="submitExpertRecharge()">Add to Wallet</button>
+    </div>`;
+}
+
+async function expertRechargeSelectChanged(doctorId) {
+  const row = document.getElementById('er-balance-row');
+  const val = document.getElementById('er-balance-val');
+  if (!doctorId) { row.style.display = 'none'; return; }
+  val.textContent = '…';
+  row.style.display = 'block';
+  const data = await apiFetch(API+'/wallet/expert-balance/'+doctorId);
+  if (!data) { val.textContent = 'Error'; return; }
+  if (data.balance === null) { val.textContent = 'No wallet linked'; return; }
+  val.textContent = '₹'+(data.balance/100).toLocaleString('en-IN');
+}
+
+async function submitExpertRecharge() {
+  const doctorId = document.getElementById('er-doctor').value;
+  const amountRaw = parseFloat(document.getElementById('er-amount').value);
+  const note = document.getElementById('er-note').value.trim();
+  if (!doctorId) { alert('Please select an expert.'); return; }
+  if (!amountRaw || amountRaw <= 0) { alert('Please enter a valid amount.'); return; }
+  const amountPaise = Math.round(amountRaw * 100);
+  const expertName = document.getElementById('er-doctor').selectedOptions[0]?.text || 'this expert';
+  if (!confirm(`Add ₹${amountRaw.toLocaleString('en-IN')} to ${expertName}'s wallet?`)) return;
+  const res = await apiFetch(API+'/wallet/expert-recharge', {
+    method: 'POST',
+    body: JSON.stringify({ doctorId: parseInt(doctorId), amount: amountPaise, note })
+  });
+  if (!res) return;
+  const newBal = '₹'+(res.balance/100).toLocaleString('en-IN');
+  alert(`Done! ${res.expertName}'s new wallet balance: ${newBal}`);
+  document.getElementById('er-amount').value = '';
+  document.getElementById('er-note').value = '';
+  expertRechargeSelectChanged(doctorId);
 }
 
 async function loadWalletTransactions() {
