@@ -5655,29 +5655,11 @@ function renderPtMedicalHistory() {
     ['Current Medications',  p.currentMedications],
     ['Family History',       p.familyHistory],
   ];
-  const personalFields = [
-    ['Marital Status',       p.maritalStatus],
-    ['Occupation',           p.occupation],
-    ['Address',              p.address],
-    ['City',                 p.city],
-    ['Country',              p.country],
-    ['Pin Code',             p.pinCode],
-    ['Preferred Language',   p.preferredLanguage],
-  ];
-  const ecFields = [
-    ['Emergency Contact',    p.emergencyContactName],
-    ['EC Phone',             p.emergencyContactPhone],
-    ['EC Relation',          p.emergencyContactRelation],
-  ];
-  const allFilled = [...clinicalFields, ...personalFields, ...ecFields].filter(([,v]) => v);
-  if (!allFilled.length) return ptEmpty('No medical history recorded for this patient.');
-  const clinicalFilled  = clinicalFields.filter(([,v]) => v);
-  const personalFilled  = personalFields.filter(([,v]) => v);
-  const ecFilled        = ecFields.filter(([,v]) => v);
-  return `
-    ${clinicalFilled.length ? `<div class="pt-section"><div class="pt-section-title">Clinical</div><div class="pt-info-grid">${clinicalFilled.map(([l,v])=>ptInfoItem(l,v)).join('')}</div></div>` : ''}
-    ${personalFilled.length ? `<div class="pt-section"><div class="pt-section-title">Personal Details</div><div class="pt-info-grid">${personalFilled.map(([l,v])=>ptInfoItem(l,v)).join('')}</div></div>` : ''}
-    ${ecFilled.length ? `<div class="pt-section"><div class="pt-section-title">Emergency Contact</div><div class="pt-info-grid">${ecFilled.map(([l,v])=>ptInfoItem(l,v)).join('')}</div></div>` : ''}`;
+  const clinicalFilled = clinicalFields.filter(([,v]) => v);
+  if (!clinicalFilled.length) return ptEmpty('No medical history recorded for this patient.');
+  return `<div class="pt-section"><div class="pt-section-title">Clinical</div><div class="pt-info-grid">${
+    clinicalFilled.map(([l,v]) => ptInfoItem(l,v)).join('')
+  }</div></div>`;
 }
 
 function renderPtDocuments() {
