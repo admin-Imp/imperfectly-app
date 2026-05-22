@@ -6030,6 +6030,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
           doctorName: row.doctor_name, createdAt: row.created_at,
           linkedUserId: userId,
           registeredBy: row.registered_by || row.doctor_name || "Unknown Expert",
+          address: row.address, city: row.city, country: row.country, pinCode: row.pin_code,
+          maritalStatus: row.marital_status, occupation: row.occupation,
+          preferredLanguage: row.preferred_language,
+          emergencyContactName: row.emergency_contact_name,
+          emergencyContactPhone: row.emergency_contact_phone,
+          emergencyContactRelation: row.emergency_contact_relation,
+          chiefComplaint: row.chief_complaint,
+          historyOfIllness: row.history_of_illness,
+          currentDiagnosis: row.current_diagnosis,
+          treatmentPlan: row.treatment_plan,
+          pastPsychiatricHistory: row.past_psychiatric_history,
+          medicalConditions: row.medical_conditions,
+          allergies: row.allergies,
+          currentMedications: row.current_medications,
+          familyHistory: row.family_history,
+          substanceUseHistory: row.substance_use_history,
+          previousHospitalizations: row.previous_hospitalizations,
+          traumaHistory: row.trauma_history,
+          sleepPatterns: row.sleep_patterns,
+          appetiteChanges: row.appetite_changes,
+          substanceAbuseHistory: row.substance_abuse_history,
+          copingMechanisms: row.coping_mechanisms,
+          supportSystem: row.support_system,
+          currentStressors: row.current_stressors,
+          treatmentGoals: row.treatment_goals,
+          suicidalIdeation: row.suicidal_ideation,
+          selfHarmHistory: row.self_harm_history,
         };
       } else {
         userId = rawId;
@@ -6038,9 +6065,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const { password: _, ...safeUser } = user as any;
         profile = { ...safeUser, source: "self" };
         // Look up a linked expert_private_patients record so package assignment works for self-registered patients
-        const eppRes = await db.execute(drizzleSql`SELECT id FROM expert_private_patients WHERE linked_user_id = ${userId} LIMIT 1`);
+        // and so clinical fields (mental health / medical history) are available
+        const eppRes = await db.execute(
+          drizzleSql`SELECT epp.*, d.name as doctor_name FROM expert_private_patients epp
+            LEFT JOIN doctors d ON d.id = epp.doctor_id
+            WHERE epp.linked_user_id = ${userId} LIMIT 1`
+        );
         const eppRow = (eppRes as any).rows?.[0];
-        if (eppRow) privatePatientId = eppRow.id;
+        if (eppRow) {
+          privatePatientId = eppRow.id;
+          profile.privatePatientId = eppRow.id;
+          if (!profile.doctorName) profile.doctorName = eppRow.doctor_name;
+          profile.address = eppRow.address;
+          profile.maritalStatus = eppRow.marital_status;
+          profile.occupation = eppRow.occupation;
+          profile.preferredLanguage = eppRow.preferred_language;
+          profile.emergencyContactName = eppRow.emergency_contact_name;
+          profile.emergencyContactPhone = eppRow.emergency_contact_phone;
+          profile.emergencyContactRelation = eppRow.emergency_contact_relation;
+          profile.chiefComplaint = eppRow.chief_complaint;
+          profile.historyOfIllness = eppRow.history_of_illness;
+          profile.currentDiagnosis = eppRow.current_diagnosis;
+          profile.treatmentPlan = eppRow.treatment_plan;
+          profile.pastPsychiatricHistory = eppRow.past_psychiatric_history;
+          profile.medicalConditions = eppRow.medical_conditions;
+          profile.allergies = eppRow.allergies;
+          profile.currentMedications = eppRow.current_medications;
+          profile.familyHistory = eppRow.family_history;
+          profile.substanceUseHistory = eppRow.substance_use_history;
+          profile.previousHospitalizations = eppRow.previous_hospitalizations;
+          profile.traumaHistory = eppRow.trauma_history;
+          profile.sleepPatterns = eppRow.sleep_patterns;
+          profile.appetiteChanges = eppRow.appetite_changes;
+          profile.substanceAbuseHistory = eppRow.substance_abuse_history;
+          profile.copingMechanisms = eppRow.coping_mechanisms;
+          profile.supportSystem = eppRow.support_system;
+          profile.currentStressors = eppRow.current_stressors;
+          profile.treatmentGoals = eppRow.treatment_goals;
+          profile.suicidalIdeation = eppRow.suicidal_ideation;
+          profile.selfHarmHistory = eppRow.self_harm_history;
+        }
       }
 
       const [moods, journals, assessments, appointments, homework] = await Promise.all([
@@ -6074,6 +6138,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
         prescriptionRows = (rxResult as any).rows ?? [];
       }
 
+      // Documents — uploaded by experts, linked via expert_private_patients
+      let documentRows: any[] = [];
+      if (privatePatientId) {
+        const docResult = await db.execute(
+          drizzleSql`SELECT pd.id, pd.title, pd.file_name, pd.file_type, pd.file_url, pd.created_at,
+            d.name as doctor_name FROM patient_documents pd
+            LEFT JOIN doctors d ON d.id = pd.doctor_id
+            WHERE pd.private_patient_id = ${privatePatientId}
+            ORDER BY pd.created_at DESC`
+        );
+        documentRows = (docResult as any).rows ?? [];
+      } else if (userId) {
+        const docResult = await db.execute(
+          drizzleSql`SELECT pd.id, pd.title, pd.file_name, pd.file_type, pd.file_url, pd.created_at,
+            d.name as doctor_name FROM patient_documents pd
+            JOIN expert_private_patients epp ON epp.id = pd.private_patient_id
+            LEFT JOIN doctors d ON d.id = pd.doctor_id
+            WHERE epp.linked_user_id = ${userId}
+            ORDER BY pd.created_at DESC`
+        );
+        documentRows = (docResult as any).rows ?? [];
+      }
+
       // Load referral data for any patient that has a linked userId
       let referrals: any[] = [];
       let allDoctors: any[] = [];
@@ -6093,7 +6180,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Always expose privatePatientId in profile so the admin panel can use it for package ops
       if (privatePatientId) (profile as any).privatePatientId = privatePatientId;
 
-      res.json({ profile, moods, journals, assessments, appointments, homework, prescriptions: prescriptionRows, referrals, allDoctors });
+      res.json({ profile, moods, journals, assessments, appointments, homework, prescriptions: prescriptionRows, documents: documentRows, referrals, allDoctors });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
