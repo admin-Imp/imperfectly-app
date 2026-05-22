@@ -794,12 +794,6 @@ export default function ExpertPatients() {
           <Text style={[styles.sectionBtnText, activeSection === "mine" && styles.sectionBtnTextActive]}>
             My Patients ({allPatients.length})
           </Text>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 3, marginTop: 2 }}>
-            <Ionicons name="card-outline" size={10} color={activeSection === "mine" ? Colors.primary : Colors.textLight} />
-            <Text style={{ fontSize: 10, fontFamily: "Inter_500Medium", color: activeSection === "mine" ? Colors.primary : Colors.textLight }}>
-              Paid assessments
-            </Text>
-          </View>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.sectionBtn, activeSection === "referred" && styles.sectionBtnActive]}
@@ -808,12 +802,6 @@ export default function ExpertPatients() {
           <Text style={[styles.sectionBtnText, activeSection === "referred" && styles.sectionBtnTextActive]}>
             Referred {referredPatients.length > 0 ? `(${referredPatients.length})` : ""}
           </Text>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 3, marginTop: 2 }}>
-            <Ionicons name="gift-outline" size={10} color={activeSection === "referred" ? Colors.primary : Colors.textLight} />
-            <Text style={{ fontSize: 10, fontFamily: "Inter_500Medium", color: activeSection === "referred" ? Colors.primary : Colors.textLight }}>
-              Free assessments
-            </Text>
-          </View>
         </TouchableOpacity>
       </View>
 
