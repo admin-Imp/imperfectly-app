@@ -228,15 +228,8 @@ function ReferredAppointmentsTab({ userId, patientName }: { userId: string; pati
 
 function ReferredMoodsJournalTab({ userId }: { userId: string }) {
   const [period, setPeriod] = useState<"week" | "month">("week");
-  const [expandedJournal, setExpandedJournal] = useState<number | null>(null);
-
   const { data: moodData = [], isLoading: moodLoading } = useQuery<any[]>({
     queryKey: [`/api/expert/referred-patients/${userId}/mood`],
-    enabled: !!userId,
-    refetchInterval: 30000,
-  });
-  const { data: journalData = [], isLoading: journalLoading } = useQuery<any[]>({
-    queryKey: [`/api/expert/referred-patients/${userId}/journal`],
     enabled: !!userId,
     refetchInterval: 30000,
   });
@@ -263,7 +256,7 @@ function ReferredMoodsJournalTab({ userId }: { userId: string }) {
     return counts;
   }, [moodData]);
 
-  const notConnected = moodData.length === 0 && journalData.length === 0 && !moodLoading && !journalLoading;
+  const notConnected = moodData.length === 0 && !moodLoading;
 
   return (
     <>
@@ -353,53 +346,6 @@ function ReferredMoodsJournalTab({ userId }: { userId: string }) {
         </View>
       </View>
 
-      <Text style={s.sectionLabel}>Journal Entries</Text>
-      {journalLoading ? (
-        <ActivityIndicator color={Colors.primary} style={{ marginTop: 16 }} />
-      ) : journalData.length === 0 ? (
-        <EmptyCard icon="journal-outline" title="No journal entries"
-          desc="This patient hasn't written any journal entries yet." />
-      ) : (
-        journalData.map((entry: any) => {
-          const isExpanded = expandedJournal === entry.id;
-          const preview = entry.content.length > 120 ? entry.content.slice(0, 120) + "…" : entry.content;
-          const tags: string[] = entry.tags
-            ? entry.tags.split(",").map((t: string) => t.trim()).filter(Boolean) : [];
-          return (
-            <TouchableOpacity key={entry.id} activeOpacity={0.85}
-              onPress={() => setExpandedJournal(isExpanded ? null : entry.id)}
-              style={[s.card, { marginBottom: 10 }]}>
-              <View style={{ padding: 14 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-                  <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
-                    {(() => {
-                      try {
-                        const d = parseISO(entry.createdAt);
-                        if (isToday(d))    return "Today · "    + format(d, "h:mm a");
-                        if (isTomorrow(d)) return "Tomorrow · " + format(d, "h:mm a");
-                        return format(d, "EEE, d MMM · h:mm a");
-                      } catch { return entry.createdAt; }
-                    })()}
-                  </Text>
-                  <Ionicons name={isExpanded ? "chevron-up" : "chevron-down"} size={14} color={Colors.textLight} />
-                </View>
-                {tags.length > 0 && (
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5, marginBottom: 8 }}>
-                    {tags.map((tag: string) => (
-                      <View key={tag} style={{ backgroundColor: Colors.primary + "15", borderRadius: 12, paddingHorizontal: 9, paddingVertical: 3 }}>
-                        <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.primary }}>{tag}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-                <Text style={{ fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 21 }}>
-                  {isExpanded ? entry.content : preview}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          );
-        })
-      )}
     </>
   );
 }

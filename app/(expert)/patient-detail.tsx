@@ -601,15 +601,8 @@ function moodBarColor(avg: number): string {
 
 function MoodsJournalTab({ patientId }: { patientId: number }) {
   const [period, setPeriod] = useState<"week" | "month">("week");
-  const [expandedJournal, setExpandedJournal] = useState<number | null>(null);
-
   const { data: moodData = [], isLoading: moodLoading } = useQuery<any[]>({
     queryKey: ["/api/expert/private-patients", patientId, "mood"],
-    refetchInterval: 30000,
-  });
-
-  const { data: journalData = [], isLoading: journalLoading } = useQuery<any[]>({
-    queryKey: ["/api/expert/private-patients", patientId, "journal"],
     refetchInterval: 30000,
   });
 
@@ -638,7 +631,7 @@ function MoodsJournalTab({ patientId }: { patientId: number }) {
     return counts;
   }, [moodData]);
 
-  const notConnected = moodData.length === 0 && journalData.length === 0 && !moodLoading && !journalLoading;
+  const notConnected = moodData.length === 0 && !moodLoading;
   const labelStep = period === "week" ? 1 : 5;
 
   return (
@@ -747,64 +740,6 @@ function MoodsJournalTab({ patientId }: { patientId: number }) {
         </View>
       </View>
 
-      {/* ── Journal Entries ── */}
-      <Text style={s.sectionLabel}>Journal Entries</Text>
-
-      {journalLoading ? (
-        <ActivityIndicator color={Colors.primary} style={{ marginTop: 16 }} />
-      ) : journalData.length === 0 ? (
-        <View style={s.emptyCard}>
-          <View style={s.emptyIconWrap}>
-            <Ionicons name="journal-outline" size={24} color={Colors.primary} />
-          </View>
-          <Text style={s.emptyTitle}>No journal entries</Text>
-          <Text style={s.emptyDesc}>
-            {notConnected
-              ? "Journal entries will appear once the patient logs into the app."
-              : "This patient hasn't written any journal entries yet."}
-          </Text>
-        </View>
-      ) : (
-        journalData.map((entry: any) => {
-          const isExpanded = expandedJournal === entry.id;
-          const preview = entry.content.length > 120 ? entry.content.slice(0, 120) + "…" : entry.content;
-          const tags: string[] = entry.tags
-            ? entry.tags.split(",").map((t: string) => t.trim()).filter(Boolean)
-            : [];
-          return (
-            <TouchableOpacity
-              key={entry.id}
-              activeOpacity={0.85}
-              onPress={() => setExpandedJournal(isExpanded ? null : entry.id)}
-              style={[s.card, { marginBottom: 10 }]}
-            >
-              <View style={{ padding: 14 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <Ionicons name="calendar-outline" size={12} color={Colors.textLight} />
-                    <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary }}>
-                      {format(new Date(entry.createdAt), "d MMM yyyy, h:mm a")}
-                    </Text>
-                  </View>
-                  <Ionicons name={isExpanded ? "chevron-up-outline" : "chevron-down-outline"} size={16} color={Colors.textLight} />
-                </View>
-                <Text style={{ fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textPrimary, lineHeight: 22 }}>
-                  {isExpanded ? entry.content : preview}
-                </Text>
-                {tags.length > 0 && (
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
-                    {tags.map((tag: string) => (
-                      <View key={tag} style={{ backgroundColor: Colors.primary + "12", borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3 }}>
-                        <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.primary }}>#{tag}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-              </View>
-            </TouchableOpacity>
-          );
-        })
-      )}
     </>
   );
 }
