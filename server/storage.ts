@@ -1867,7 +1867,7 @@ export const storage = {
   },
 
   async getMedicalRecords(userId: string) {
-    return db.select({ id: medicalRecords.id, userId: medicalRecords.userId, title: medicalRecords.title, fileType: medicalRecords.fileType, fileUrl: medicalRecords.fileUrl, createdAt: medicalRecords.createdAt }).from(medicalRecords).where(eq(medicalRecords.userId, userId)).orderBy(desc(medicalRecords.createdAt));
+    return db.select({ id: medicalRecords.id, userId: medicalRecords.userId, title: medicalRecords.title, fileType: medicalRecords.fileType, createdAt: medicalRecords.createdAt }).from(medicalRecords).where(eq(medicalRecords.userId, userId)).orderBy(desc(medicalRecords.createdAt));
   },
 
   async getMedicalRecordById(id: number) {
