@@ -1545,7 +1545,10 @@ export default function ReferredPatientDetail() {
           <ReferredProfileTab userId={userId} section="medical" />
         )}
 
-        {/* Assessments */}
+        {/* Assessments — self-assessment submissions from the mobile app */}
+        {activeTab === "Assessment" && userId && (
+          <ReferredAssessmentsTab userId={userId} />
+        )}
 
         {/* Home Work */}
         {activeTab === "Home Work" && userId && (
