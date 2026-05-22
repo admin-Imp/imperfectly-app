@@ -342,6 +342,7 @@ async function generatePortalPrescriptionPdf(
   const rxDate = new Date(item.createdAt);
   const rxDateStr = format(rxDate, "dd MMMM yyyy");
   const rxTimeStr = format(rxDate, "hh:mm a");
+  const expiryDateStr = item.expiryDate ? format(new Date(item.expiryDate), "dd MMMM yyyy") : null;
 
   const vitalsHtml = vitals
     ? (["height", "weight", "temperature", "pulse", "spo2", "bp"] as const).filter(k => vitals[k])
@@ -372,6 +373,7 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;font-size:10px;colo
 .rx-num{font-size:14px;font-weight:bold;color:#1a1a1a !important;line-height:1.2;}
 .rx-date-line{font-size:9.5px;color:#444;margin-top:4px;font-weight:600;}
 .rx-time-line{font-size:8.5px;color:#777;margin-top:2px;}
+.rx-expiry-line{font-size:8.5px;color:#c0392b;margin-top:3px;font-weight:600;}
 .body{padding:14px 36px 4px;}
 .sec-hdr{display:flex;align-items:center;gap:8px;margin:16px 0 8px;}
 .sec-title{font-size:7.5px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#1a1a1a !important;white-space:nowrap;}
@@ -416,7 +418,7 @@ table.mt tr.alt td{background-color:#f9f9f9 !important;}
       <div><div class="pr"><span class="pk">Prescriber</span><span class="pv">${doctorName}</span></div><div class="pr"><span class="pk">Speciality</span><span class="pv">${specialty}</span></div><div class="pr"><span class="pk">Consultation</span><span class="pv">${item.consultationType || "Tele-Consultation"}</span></div></div>
     </div>
   </div>
-  <div class="rx-badge-wrap"><div class="rx-num">${rxNo}</div><div class="rx-date-line">${rxDateStr}</div><div class="rx-time-line">${rxTimeStr}</div></div>
+  <div class="rx-badge-wrap"><div class="rx-num">${rxNo}</div><div class="rx-date-line">${rxDateStr}</div><div class="rx-time-line">${rxTimeStr}</div>${expiryDateStr ? `<div class="rx-expiry-line">Valid until: ${expiryDateStr}</div>` : ""}</div>
 </div></div>
 <div class="body">
   ${vitalsHtml ? `<div class="sec-hdr"><div class="sec-title">Vitals</div><div class="sec-line"></div></div><div class="vitals-grid">${vitalsHtml}</div>` : ""}
