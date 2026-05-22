@@ -1892,6 +1892,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // DELETE /api/expert/private-patients/:id/session-notes/:noteId — remove
 
   const SESSION_NOTE_FEE_PAISE = 5000; // ₹50
+  const CASE_REPORT_FEE_PAISE  = 5000; // ₹50
 
   app.get("/api/expert/private-patients/:id/session-notes", expertAuth, async (req: Request, res: Response) => {
     try {
@@ -2096,7 +2097,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (isNaN(privatePatientId)) return res.status(400).json({ error: "Invalid id" });
       const { _reportId, title, reportDate, status, chiefComplaint, diagnosis, treatmentPlan, observations, followUpDate, assessmentScores, behavioralObservations, riskScreening, clinicalImpression, psychotherapyPlan } = req.body;
 
-      // If _reportId is provided, this is an update of an existing draft
+      // If _reportId is provided, this is an update of an existing draft — no charge
       if (_reportId) {
         const reportId = parseInt(_reportId, 10);
         if (isNaN(reportId)) return res.status(400).json({ error: "Invalid _reportId" });
@@ -2114,22 +2115,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.json(report);
       }
 
+      // New report — charge ₹50 from expert's wallet
+      const doc = await storage.getDoctorById(doctorId);
+      if (!doc || !doc.userId) return res.status(404).json({ error: "Expert not linked to a user account" });
+      const wallet = await storage.getOrCreateWallet(doc.userId);
+      if (wallet.balance < CASE_REPORT_FEE_PAISE) {
+        return res.status(402).json({
+          error: `Insufficient wallet balance. Creating a case report costs ₹50. Your current balance is ₹${Math.floor(wallet.balance / 100)}.`,
+          balance: wallet.balance,
+        });
+      }
+
       if (!reportDate?.trim()) return res.status(400).json({ error: "Report date is required" });
-      const report = await storage.createCaseReport({
-        privatePatientId, doctorId,
-        status: status || "draft",
-        title: (title || "").trim() || reportDate?.trim() || "Report",
-        reportDate: reportDate.trim(),
-        chiefComplaint: chiefComplaint?.trim() || null,
-        diagnosis: diagnosis?.trim() || null,
-        treatmentPlan: treatmentPlan?.trim() || null,
-        observations: observations?.trim() || null,
-        followUpDate: followUpDate?.trim() || null,
-        assessmentScores: assessmentScores || null,
-        behavioralObservations: behavioralObservations || null,
-        riskScreening: riskScreening || null,
-        clinicalImpression: clinicalImpression || null,
-        psychotherapyPlan: psychotherapyPlan || null,
+      const report = await db.transaction(async (tx) => {
+        const walletTx = await storage.deductFromWallet(doc.userId!, CASE_REPORT_FEE_PAISE, `Case report fee: ${title?.trim() || reportDate?.trim() || "New report"}`, undefined, tx);
+        await enqueueEvent("wallet.transaction", "wallet_transaction", String(walletTx.id), {
+          userId: doc.userId, type: "payment", amount: CASE_REPORT_FEE_PAISE,
+          description: "Case report fee", newBalance: walletTx.newBalance,
+        }, tx);
+        return storage.createCaseReport({
+          privatePatientId, doctorId,
+          status: status || "draft",
+          title: (title || "").trim() || reportDate?.trim() || "Report",
+          reportDate: reportDate.trim(),
+          chiefComplaint: chiefComplaint?.trim() || null,
+          diagnosis: diagnosis?.trim() || null,
+          treatmentPlan: treatmentPlan?.trim() || null,
+          observations: observations?.trim() || null,
+          followUpDate: followUpDate?.trim() || null,
+          assessmentScores: assessmentScores || null,
+          behavioralObservations: behavioralObservations || null,
+          riskScreening: riskScreening || null,
+          clinicalImpression: clinicalImpression || null,
+          psychotherapyPlan: psychotherapyPlan || null,
+        }, tx);
       });
       res.status(201).json(report);
     } catch (error: any) {

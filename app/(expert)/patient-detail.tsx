@@ -2656,6 +2656,9 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
   const [confirming, setConfirming] = useState(false);
   const [walletBalance, setWalletBalance] = useState(0);
   const [unlockError, setUnlockError] = useState("");
+  const [createConfirming, setCreateConfirming] = useState(false);
+  const [createWalletBal, setCreateWalletBal] = useState(0);
+  const [createError, setCreateError] = useState("");
   const [generatingPdfId, setGeneratingPdfId] = useState<number | null>(null);
   const [downloadingPdfId, setDownloadingPdfId] = useState<number | null>(null);
   const [approvingId, setApprovingId] = useState<number | null>(null);
@@ -2779,6 +2782,18 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
     }
   };
 
+  const handleCreateNew = async () => {
+    setCreateError("");
+    setLoading(true);
+    try {
+      const res = await apiRequestWithTimeout("GET", "/api/expert/wallet");
+      const data = await res.json();
+      setCreateWalletBal(data.balance ?? 0);
+    } catch {}
+    setLoading(false);
+    setCreateConfirming(true);
+  };
+
   if (!canAccessCaseReports) return null;
 
   return (
@@ -2876,18 +2891,68 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
           </>
         )}
 
+        {/* Pre-creation confirmation panel */}
+        {createConfirming && unlocked && (
+          <>
+            <View style={s.divider} />
+            <View style={s.confirmPanel}>
+              <Text style={s.confirmTitle}>Create New Case Report?</Text>
+              <View style={s.confirmRow}>
+                <Text style={s.confirmLabel}>Cost per report</Text>
+                <Text style={s.confirmValue}>₹50</Text>
+              </View>
+              <View style={s.confirmRow}>
+                <Text style={s.confirmLabel}>Wallet Balance</Text>
+                <Text style={s.confirmValue}>₹{Math.floor(createWalletBal / 100)}</Text>
+              </View>
+              <View style={s.confirmRow}>
+                <Text style={s.confirmLabel}>Balance After</Text>
+                <Text style={[s.confirmValue, createWalletBal < 5000 && { color: "#C62828" }]}>
+                  ₹{Math.floor(createWalletBal / 100) - 50}
+                </Text>
+              </View>
+              {createError ? <Text style={s.confirmError}>{createError}</Text> : null}
+              {createWalletBal < 5000 ? (
+                <Text style={s.confirmError}>Insufficient balance. Please top up your wallet first.</Text>
+              ) : null}
+              <View style={s.confirmBtns}>
+                <TouchableOpacity
+                  style={s.confirmCancelBtn}
+                  onPress={() => { setCreateConfirming(false); setCreateError(""); }}
+                >
+                  <Text style={s.confirmCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[s.confirmOkBtn, createWalletBal < 5000 && { opacity: 0.5 }]}
+                  onPress={() => { setCreateConfirming(false); setEditReport(null); setFormVisible(true); }}
+                  disabled={createWalletBal < 5000}
+                >
+                  <Text style={s.confirmOkText}>Confirm & Create</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </>
+        )}
+
         {/* Create New Report button — shown when unlocked, only for Psychologist/Counselor */}
         {unlocked && (
           <>
             <View style={s.divider} />
-            {(expertProfile?.expertType === "Psychologist" || expertProfile?.expertType === "Counselor") && (
+            {(expertProfile?.expertType === "Psychologist" || expertProfile?.expertType === "Counselor") && !createConfirming && (
               <TouchableOpacity
                 style={s.createReportBtn}
                 activeOpacity={0.8}
-                onPress={() => { setEditReport(null); setFormVisible(true); }}
+                onPress={handleCreateNew}
+                disabled={loading}
               >
-                <Ionicons name="add-circle-outline" size={16} color={Colors.primary} />
-                <Text style={s.createReportBtnText}>Create New Report</Text>
+                {loading ? (
+                  <ActivityIndicator size="small" color={Colors.primary} />
+                ) : (
+                  <>
+                    <Ionicons name="add-circle-outline" size={16} color={Colors.primary} />
+                    <Text style={s.createReportBtnText}>Create New Report</Text>
+                  </>
+                )}
               </TouchableOpacity>
             )}
 

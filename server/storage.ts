@@ -3112,8 +3112,9 @@ export const storage = {
     privatePatientId: number; doctorId: number; status?: string; title: string; reportDate: string;
     chiefComplaint?: string; diagnosis?: string; treatmentPlan?: string;
     observations?: string; followUpDate?: string; assessmentScores?: string | null; behavioralObservations?: string | null; riskScreening?: string | null; clinicalImpression?: string | null; psychotherapyPlan?: string | null;
-  }) {
-    const [row] = await db.insert(caseReports).values(data).returning();
+  }, tx?: DbOrTx) {
+    const runner = tx ?? db;
+    const [row] = await runner.insert(caseReports).values(data).returning();
     return row;
   },
 
