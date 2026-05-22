@@ -411,10 +411,15 @@ if (document.readyState === 'loading') {
 }
 
 async function apiFetch(url, opts = {}) {
-  const res = await fetch(url, { ...opts, headers: { ...opts.headers, 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' } });
-  if (res.status === 401) { adminLogout(); return null; }
-  if (res.status === 204) return null;
-  return res.json();
+  try {
+    const res = await fetch(url, { ...opts, headers: { ...opts.headers, 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' } });
+    if (res.status === 401) { adminLogout(); return null; }
+    if (res.status === 204) return null;
+    return await res.json();
+  } catch(e) {
+    console.error('[apiFetch] error for', url, e);
+    return null;
+  }
 }
 
 async function adminLogin() {
@@ -1423,8 +1428,15 @@ function _dfApplyAndClose() {
 }
 
 async function loadDoctors() {
+  document.getElementById('section-doctors').innerHTML =
+    '<div style="padding:40px;text-align:center;color:#888"><div style="font-size:32px;margin-bottom:12px">⏳</div><div style="font-size:15px">Loading experts…</div></div>';
+  try {
   const data = await apiFetch(API+'/doctors');
-  if (!data) return;
+  if (!data) {
+    document.getElementById('section-doctors').innerHTML =
+      '<div style="padding:40px;text-align:center;color:#E53935"><div style="font-size:32px;margin-bottom:12px">⚠️</div><div style="font-size:15px">Could not load experts. Please refresh and try again.</div></div>';
+    return;
+  }
   _allDoctors = data;
 
   const saved = _saveDoctorFilters();
@@ -1514,6 +1526,11 @@ async function loadDoctors() {
 
   _restoreDoctorFilters(saved);
   applyDoctorFilters();
+  } catch(err) {
+    console.error('[loadDoctors] error:', err);
+    document.getElementById('section-doctors').innerHTML =
+      '<div style="padding:40px;text-align:center;color:#E53935"><div style="font-size:32px;margin-bottom:12px">⚠️</div><div style="font-size:15px">Error loading experts: ' + (err && err.message ? err.message : String(err)) + '</div><button class="btn btn-primary btn-sm" onclick="loadDoctors()" style="margin-top:16px">Retry</button></div>';
+  }
 }
 
 let doctorsList = [];
