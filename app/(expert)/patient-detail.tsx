@@ -3343,9 +3343,12 @@ async function generateAndShareCaseReportPdf(
         </div>
       </div>`).join("")}
     </div>
-    <div class="rf-disclaimer">These recommendations are based on a brief screening and may be refined as more information emerges during the course of therapy.</div>
   </div>
   ${sigFooter}
+  <div style="padding:0 36px 16px;border-top:1px solid #ddd;margin-top:0;">
+    <div style="font-size:8px;font-weight:bold;color:#1a1a1a;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;margin-top:12px;">Disclaimer</div>
+    <div style="font-size:8px;color:#888;line-height:1.75;font-style:italic;">These recommendations are based on a brief screening and may be refined as more information emerges during the course of therapy.</div>
+  </div>
 </div>`
     : "";
 

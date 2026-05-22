@@ -6349,8 +6349,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         <div class="rf-body">
           <div class="rf-sec-bar"><div class="rf-sec-accent"></div><div class="rf-sec-title">Recommendations &amp; Follow-up</div></div>
           <div class="rf-list">${rfItems.map((item, i) => `<div class="rf-item"><div class="rf-item-num">${i+1}.</div><div class="rf-item-content"><div class="rf-item-title">${item.title}</div><div class="rf-item-body">${item.body}</div></div></div>`).join("")}</div>
-          <div class="rf-disclaimer">These recommendations are based on a brief screening and may be refined as more information emerges during the course of therapy.</div>
-        </div>${sigFooter}</div>` : "";
+        </div>${sigFooter}
+        <div style="padding:0 36px 16px;border-top:1px solid #ddd;margin-top:0;">
+          <div style="font-size:8px;font-weight:bold;color:#1a1a1a;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;margin-top:12px;">Disclaimer</div>
+          <div style="font-size:8px;color:#888;line-height:1.75;font-style:italic;">These recommendations are based on a brief screening and may be refined as more information emerges during the course of therapy.</div>
+        </div></div>` : "";
 
       const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
