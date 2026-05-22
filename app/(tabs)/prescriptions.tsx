@@ -398,11 +398,32 @@ function NotificationHistory({ history }: { history: NotificationRecord[] }) {
 
 function buildViewerHtml(html: string): string {
   return html
-    .replace('<meta charset="utf-8"/>', '<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>')
+    .replace('<meta charset="utf-8"/>', '<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0,minimum-scale=0.3,maximum-scale=5.0"/>')
     .replace("</head>", `<style>
 html,body{margin:0!important;padding:0!important;background:#525659!important;overflow-x:hidden!important;overflow-y:auto!important;}
 .page{width:794px!important;max-width:794px!important;background:#fff!important;box-shadow:0 6px 32px rgba(0,0,0,.5)!important;border-radius:2px!important;}
-</style><script>(function(){function fit(){var p=document.querySelector('.page');if(!p)return;var vw=window.innerWidth;var s=Math.min(1,(vw-16)/794);p.style.transform='scale('+s+')';p.style.transformOrigin='top left';p.style.marginLeft=Math.round((vw-794*s)/2)+'px';p.style.marginBottom=Math.round(p.scrollHeight*(s-1))+'px';p.style.marginTop='20px';}window.addEventListener('DOMContentLoaded',fit);window.addEventListener('load',fit);window.addEventListener('resize',fit);})();</script></head>`);
+#rx-zoom-bar{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px;background:rgba(20,20,20,0.82);border-radius:40px;padding:6px 12px;z-index:9999;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 4px 20px rgba(0,0,0,0.45);user-select:none;}
+#rx-zoom-bar button{background:none;border:none;color:#fff;font-size:22px;line-height:1;cursor:pointer;padding:3px 10px;border-radius:20px;transition:background 0.15s;}
+#rx-zoom-bar button:hover,#rx-zoom-bar button:active{background:rgba(255,255,255,0.18);}
+#rx-zoom-pct{color:#fff;font-size:13px;font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;min-width:46px;text-align:center;font-weight:600;letter-spacing:0.2px;}
+#rx-zoom-reset{font-size:12px!important;padding:3px 9px!important;opacity:0.75;}
+</style><script>(function(){var BASE=1,CUR=1;
+function calcBase(){var vw=window.innerWidth;return Math.min(1,(vw-16)/794);}
+function applyScale(){var p=document.querySelector('.page');if(!p)return;p.style.transform='scale('+CUR+')';p.style.transformOrigin='top left';p.style.marginLeft=Math.round((window.innerWidth-794*CUR)/2)+'px';p.style.marginBottom=Math.round(p.scrollHeight*(CUR-1))+'px';p.style.marginTop='20px';var el=document.getElementById('rx-zoom-pct');if(el)el.textContent=Math.round(CUR*100)+'%';}
+function fit(){BASE=calcBase();CUR=BASE;applyScale();}
+window.rxZoomIn=function(){CUR=Math.min(3,parseFloat((CUR+0.15).toFixed(2)));applyScale();};
+window.rxZoomOut=function(){CUR=Math.max(0.2,parseFloat((CUR-0.15).toFixed(2)));applyScale();};
+window.rxZoomReset=function(){CUR=BASE;applyScale();};
+window.addEventListener('DOMContentLoaded',function(){
+  fit();
+  var bar=document.createElement('div');bar.id='rx-zoom-bar';
+  bar.innerHTML='<button onclick="rxZoomOut()" title="Zoom out">&#8722;</button><span id="rx-zoom-pct"></span><button onclick="rxZoomIn()" title="Zoom in">+</button><button id="rx-zoom-reset" onclick="rxZoomReset()" title="Reset zoom">Reset</button>';
+  document.body.appendChild(bar);
+  applyScale();
+});
+window.addEventListener('load',fit);
+window.addEventListener('resize',fit);
+})();</script></head>`);
 }
 
 function ShareByEmailModal({
