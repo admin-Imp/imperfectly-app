@@ -138,11 +138,19 @@ export async function registerDeviceForPush(): Promise<void> {
 // token under doctors.userId so the DM push lookup finds it.
 // Safe to call unconditionally — silently no-ops on web, simulators, or
 // when permission is denied.
+//
+// Returns { ok: true } on success, { ok: false, blocked: true } when the
+// server returns 422 (expert not linked to a user profile), or
+// { ok: false, blocked: false } on other errors / no token available.
 const EXPERT_PUSH_TOKEN_STORAGE_KEY = "expertPushToken";
 
-export async function registerDeviceForPushAsExpert(): Promise<void> {
+export type ExpertPushResult =
+  | { ok: true }
+  | { ok: false; blocked: boolean };
+
+export async function registerDeviceForPushAsExpert(): Promise<ExpertPushResult> {
   const token = await getExpoPushTokenSafe();
-  if (!token) return;
+  if (!token) return { ok: false, blocked: false };
   try {
     const authHeader = getAuthToken();
     const baseUrl = getApiUrl();
@@ -162,15 +170,17 @@ export async function registerDeviceForPushAsExpert(): Promise<void> {
       // without the link we cannot deliver notifications. The admin panel
       // flags these experts with a "⚠ no push" badge.
       console.warn("[push] expert account not linked to a user profile — push notifications unavailable until paired");
-      return;
+      return { ok: false, blocked: true };
     }
     if (!res.ok) {
       console.warn(`[push] expert push token registration returned ${res.status}`);
-      return;
+      return { ok: false, blocked: false };
     }
     await AsyncStorage.setItem(EXPERT_PUSH_TOKEN_STORAGE_KEY, token);
+    return { ok: true };
   } catch (err) {
     console.warn("[push] failed to register expert token with server:", err);
+    return { ok: false, blocked: false };
   }
 }
 

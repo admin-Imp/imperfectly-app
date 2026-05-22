@@ -54,6 +54,10 @@ interface AuthContextType {
   // mode-switch chip is rendered only in this case.
   isDualRole: boolean;
   loading: boolean;
+  // True when the last expert push-token registration attempt returned 422
+  // (expert account exists but doctors.userId is null — not yet paired with
+  // a user profile). Cleared automatically if a subsequent attempt succeeds.
+  expertPushBlocked: boolean;
   login: (email: string, password: string) => Promise<void>;
   loginExpert: (email: string, password: string) => Promise<void>;
   loginUnified: (email: string, password: string) => Promise<"user" | "expert">;
@@ -77,6 +81,7 @@ const AuthContext = createContext<AuthContextType>({
   role: null,
   isDualRole: false,
   loading: true,
+  expertPushBlocked: false,
   login: async () => {},
   loginExpert: async () => {},
   loginUnified: async () => "user",
@@ -115,6 +120,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [role, setRole] = useState<Role>(null);
   const [loading, setLoading] = useState(true);
   const [pendingSwitchHint, setPendingSwitchHint] = useState<"user" | "expert" | null>(null);
+  // Tracks whether the last expert push registration returned HTTP 422
+  // (doctors.userId is null — account not paired). Cleared on success.
+  const [expertPushBlocked, setExpertPushBlocked] = useState(false);
 
   // Hydrate from AsyncStorage on cold-boot. Handles three shapes:
   //   1. Brand-new install — nothing stored, stays logged out.
@@ -183,7 +191,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               const fresh = await res.json();
               setExpert(fresh);
               await AsyncStorage.setItem(KEY_EXPERT, JSON.stringify(fresh));
-              void registerDeviceForPushAsExpert();
+              registerDeviceForPushAsExpert().then(r => {
+                if (r.ok) setExpertPushBlocked(false);
+                else if (r.blocked) setExpertPushBlocked(true);
+                // Other failures (network, permission denied, etc.) leave
+                // the existing flag in place — account-link status is unknown.
+              }).catch(() => {});
             } else if (res.status === 401 || res.status === 403) {
               setAuthToken(null);
               setExpert(null);
@@ -304,7 +317,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setRole("expert");
       setAuthToken(primaryToken);
-      void registerDeviceForPushAsExpert();
+      registerDeviceForPushAsExpert().then(r => {
+        if (r.ok) setExpertPushBlocked(false);
+        else if (r.blocked) setExpertPushBlocked(true);
+        // Other failures leave the existing flag in place.
+      }).catch(() => {});
     }
   }, []);
 
@@ -375,9 +392,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUserTokenState(null);
     setExpertTokenState(null);
     setRole(null);
-    // Drop any unacknowledged onboarding hint so it doesn't carry over
-    // into the next account that signs in on this device.
+    // Drop any unacknowledged onboarding hint and push-blocked flag so
+    // they don't carry over into the next account that signs in on this device.
     setPendingSwitchHint(null);
+    setExpertPushBlocked(false);
     await AsyncStorage.multiRemove([
       KEY_USER_TOKEN, KEY_EXPERT_TOKEN, KEY_USER, KEY_EXPERT, KEY_ACTIVE_ROLE,
       // Sweep the legacy keys too in case a stale install still carries them.
@@ -422,7 +440,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Register push token for the newly active role so this device
     // receives DM push notifications under the correct identity.
     if (target === "expert") {
-      void registerDeviceForPushAsExpert();
+      registerDeviceForPushAsExpert().then(r => {
+        if (r.ok) setExpertPushBlocked(false);
+        else if (r.blocked) setExpertPushBlocked(true);
+        // Other failures leave the existing flag in place.
+      }).catch(() => {});
     } else {
       void registerDeviceForPush();
     }
@@ -462,6 +484,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return (
     <AuthContext.Provider value={{
       user, expert, role, isDualRole, loading,
+      expertPushBlocked,
       login, loginExpert, loginUnified, register, logout,
       updateProfile, updateExpert, switchRole,
       pendingSwitchHint, dismissSwitchHint,

@@ -485,7 +485,7 @@ function SectionEditModal({
 
 // ── Main screen ──────────────────────────────────────────────────────────────
 export default function ExpertProfile() {
-  const { expert, logout, updateExpert } = useAuth();
+  const { expert, logout, updateExpert, expertPushBlocked } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const topInset = Platform.OS === "web" ? 67 : insets.top;
@@ -621,6 +621,18 @@ export default function ExpertProfile() {
             </View>
             <Ionicons name="chevron-forward" size={18} color="#8A4B00" />
           </TouchableOpacity>
+        ) : null}
+
+        {expertPushBlocked ? (
+          <View style={styles.pushBlockedBanner} testID="expert-push-blocked-banner">
+            <Ionicons name="notifications-off-outline" size={18} color="#5A3E00" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.pushBlockedTitle}>Push notifications unavailable</Text>
+              <Text style={styles.pushBlockedBody}>
+                Your expert account hasn{"'"}t been linked to a user profile yet. Contact your administrator to complete account pairing.
+              </Text>
+            </View>
+          </View>
         ) : null}
 
         {/* Wallet */}
@@ -1099,6 +1111,9 @@ const styles = StyleSheet.create({
   emailWarning: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#FFF4E5", borderWidth: 1, borderColor: "#FFB74D", borderRadius: 12, padding: 14, marginBottom: 12 },
   emailWarningTitle: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#8A4B00" },
   emailWarningBody: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#8A4B00", marginTop: 2, lineHeight: 16 },
+  pushBlockedBanner: { flexDirection: "row", alignItems: "flex-start", gap: 10, backgroundColor: "#FFF8E1", borderWidth: 1, borderColor: "#FFD54F", borderRadius: 12, padding: 14, marginBottom: 12 },
+  pushBlockedTitle: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#5A3E00" },
+  pushBlockedBody: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#5A3E00", marginTop: 2, lineHeight: 16 },
   walletBtn: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16, marginBottom: 10, shadowColor: Colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 4 },
   walletBtnLeft: { flexDirection: "row", alignItems: "center", gap: 12 },
   walletBtnIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" },
