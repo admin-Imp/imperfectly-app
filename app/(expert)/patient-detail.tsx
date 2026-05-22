@@ -4991,6 +4991,23 @@ function PrescriptionDetailModal({ visible, prescription: rxItem, patient, onClo
             </View>
           ) : null}
 
+          {rxItem.expiryDate ? (
+            <View style={rx.sectionCard}>
+              <Text style={rx.sectionCardTitle}>Prescription Expiry</Text>
+              <Text style={rx.detailText}>
+                {new Date() > new Date(rxItem.expiryDate) ? "Expired" : "Expires"}: {format(new Date(rxItem.expiryDate), "dd MMM yyyy")}
+              </Text>
+              {rxItem.expiryReminderSentAt ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 }}>
+                  <Ionicons name="alarm-outline" size={14} color="#22A45D" />
+                  <Text style={[rx.detailText, { color: "#22A45D" }]}>
+                    Expiry reminder sent on {format(new Date(rxItem.expiryReminderSentAt), "dd MMM yyyy, hh:mm a")}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
           <View style={rx.sectionCard} onLayout={(e) => setNotifSectionY(e.nativeEvent.layout.y)}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
               <Ionicons name="mail-outline" size={15} color={Colors.primary} />
