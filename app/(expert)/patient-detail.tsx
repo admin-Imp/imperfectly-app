@@ -3423,7 +3423,7 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
   .disclaimer{page-break-inside:avoid;}
   .co-foot{page-break-inside:avoid;}
 }
-.rf-page{page-break-before:always;width:100%;max-width:794px;margin:0 auto;}
+.rf-page{page-break-inside:avoid;width:100%;max-width:794px;margin:0 auto;}
 .rf-body{padding:20px 36px 4px;}
 .rf-sec-bar{display:flex;align-items:center;gap:10px;margin:0 0 22px;padding-bottom:10px;border-bottom:1px solid #eee !important;}
 .rf-sec-accent{width:4px;height:20px;background-color:#FF6B22 !important;border-radius:2px;flex-shrink:0;}

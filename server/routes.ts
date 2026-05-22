@@ -6402,7 +6402,7 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;font-size:10px;colo
 @media print{html,body{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;background:#fff!important;}
 @page{margin:0;size:A4 portrait;}
 #doc-wrap{width:100%!important;transform:none!important;margin:0!important;}
-.pt{box-shadow:none!important;}.rf-page{box-shadow:none!important;margin-top:0!important;page-break-before:always;}
+.pt{box-shadow:none!important;}.rf-page{box-shadow:none!important;margin-top:0!important;page-break-inside:avoid;}
 thead{display:table-header-group;}tfoot{display:table-footer-group;}tbody{display:table-row-group;}
 .top-bar{margin-top:14mm;}.sec-hdr{page-break-after:avoid;}.sec-body{page-break-before:avoid;page-break-inside:avoid;}.patient-strip{page-break-inside:avoid;}.rf-item{page-break-inside:avoid;}.disclaimer{page-break-inside:avoid;}.co-foot{page-break-inside:avoid;}}
 </style>
