@@ -24,7 +24,7 @@ import ManualSessionNoteModal, { type ManualSessionNote } from "./ManualSessionN
 import { getAuthToken, getAuthTokenAsync } from "@/lib/auth-token";
 import DocumentViewer, { type ViewerDoc } from "@/components/DocumentViewer";
 
-const TABS = ["Personal Details", "Appointments", "MH History", "Medical History", "Assessments", "Home Work", "Moods/Journal", "eRx", "Documents", "Package"] as const;
+const TABS = ["Personal Details", "Appointments", "MH History", "Medical History", "Assessments", "Home Work", "Mood", "eRx", "Documents", "Package"] as const;
 type Tab = typeof TABS[number];
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -1832,8 +1832,8 @@ export default function PatientDetail() {
           <HomeworkTab patient={patient} />
         )}
 
-        {/* Moods/Journal */}
-        {activeTab === "Moods/Journal" && (
+        {/* Mood */}
+        {activeTab === "Mood" && (
           <MoodsJournalTab patientId={patientId} />
         )}
 
