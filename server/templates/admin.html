@@ -5644,12 +5644,22 @@ function renderPtPrescriptions() {
   if (!rxs.length) return ptEmpty('No prescriptions found.');
   return rxs.map(rx => {
     const meds = (() => { try { return JSON.parse(rx.medications||rx.medicine||'[]'); } catch { return []; } })();
+    const rxId = rx.id;
+    const rxLabel = rx.title || rx.diagnosis || 'Prescription';
     return `
-    <div class="pt-rx-item">
-      <div class="pt-rx-name">${rx.title||rx.diagnosis||'Prescription'} <span style="font-size:11px;color:#aaa;font-weight:400">· ${ptFmt(rx.createdAt||rx.created_at)}</span></div>
-      ${rx.doctor_name||rx.doctorName ? `<div class="pt-rx-detail">By: <strong>${rx.doctor_name||rx.doctorName}</strong></div>` : ''}
-      ${rx.diagnosis||rx.notes ? `<div class="pt-rx-detail">${rx.diagnosis||rx.notes}</div>` : ''}
-      ${meds.length ? `<div class="pt-rx-detail" style="margin-top:6px"><strong>Medications:</strong><br>${meds.map(m=>`• ${m.name||m} ${m.dosage?'('+m.dosage+')':''} ${m.frequency||''}`).join('<br>')}</div>` : ''}
+    <div class="pt-rx-item" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+      <div style="flex:1;min-width:0">
+        <div class="pt-rx-name">${ptEsc(rxLabel)} <span style="font-size:11px;color:#aaa;font-weight:400">· ${ptFmt(rx.createdAt||rx.created_at)}</span></div>
+        ${rx.doctor_name||rx.doctorName ? `<div class="pt-rx-detail">By: <strong>${ptEsc(rx.doctor_name||rx.doctorName)}</strong></div>` : ''}
+        ${rx.diagnosis||rx.notes ? `<div class="pt-rx-detail">${ptEsc(rx.diagnosis||rx.notes)}</div>` : ''}
+        ${meds.length ? `<div class="pt-rx-detail" style="margin-top:6px"><strong>Medications:</strong><br>${meds.map(m=>`• ${ptEsc(m.name||m)} ${m.dosage?'('+ptEsc(m.dosage)+')':''} ${ptEsc(m.frequency||'')}`).join('<br>')}</div>` : ''}
+      </div>
+      <button onclick="openCrViewer(${rxId}, 'Prescription · ${new Date().getFullYear()}', 'rx')"
+        style="flex-shrink:0;display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border:1.5px solid #FF6B22;border-radius:7px;color:#FF6B22;font-size:12px;font-weight:600;background:transparent;cursor:pointer;white-space:nowrap;transition:background .15s"
+        onmouseover="this.style.background='#FFF3ED'" onmouseout="this.style.background='transparent'">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        View
+      </button>
     </div>`;
   }).join('');
 }
@@ -6608,9 +6618,12 @@ async function _baSubmit(btn) {
 </div>
 
 <script>
-function openCrViewer(reportId, title) {
+function openCrViewer(reportId, title, type) {
   const token = encodeURIComponent(localStorage.getItem('admin_token') || '');
-  const url = '/api/admin/case-reports/' + reportId + '/view?token=' + token;
+  const base = type === 'rx'
+    ? '/api/admin/prescriptions/' + reportId + '/view'
+    : '/api/admin/case-reports/' + reportId + '/view';
+  const url = base + '?token=' + token;
   document.getElementById('cr-viewer-title').textContent = title || 'Case Report';
   document.getElementById('cr-viewer-iframe').src = url;
   document.getElementById('cr-viewer-overlay').classList.add('show');

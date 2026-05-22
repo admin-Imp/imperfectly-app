@@ -7538,6 +7538,196 @@ ${rfPageHtml}
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
+  // ── Prescription (eRx) viewer — returns full HTML page ───────────────────────
+  app.get("/api/admin/prescriptions/:id/view", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).send("Invalid ID");
+
+      const result = await db.execute(drizzleSql`
+        SELECT p.*, d.name as doctor_name, d.expert_type as doctor_specialty,
+          d.qualifications as doctor_qualifications, d.registration_number as doctor_reg_no,
+          d.stamp_url as doctor_stamp,
+          epp.name as patient_name, epp.age as patient_age, epp.gender as patient_gender
+        FROM prescriptions p
+        JOIN expert_private_patients epp ON epp.id = p.private_patient_id
+        LEFT JOIN doctors d ON d.id = p.doctor_id
+        WHERE p.id = ${id} LIMIT 1`);
+      const row = (result as any).rows?.[0];
+      if (!row) return res.status(404).send("Prescription not found");
+
+      const safe = (v: any) => String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const parseJson = (v: any) => { try { return v ? JSON.parse(v) : null; } catch { return null; } };
+
+      // Logo
+      let logoSrc = "";
+      try { const b = fs.readFileSync(path.join(process.cwd(), "assets", "imperfectly-logo.jpg")); logoSrc = `data:image/jpeg;base64,${b.toString("base64")}`; } catch { /**/ }
+
+      // Stamp
+      let stampSrc = "";
+      if (row.doctor_stamp) {
+        try {
+          const sp = row.doctor_stamp as string;
+          if (sp.startsWith("/uploads/")) {
+            const lf = path.join(process.cwd(), sp.slice(1));
+            if (fs.existsSync(lf)) { const mime = lf.endsWith(".png") ? "image/png" : "image/jpeg"; stampSrc = `data:${mime};base64,${fs.readFileSync(lf).toString("base64")}`; }
+          }
+        } catch { /**/ }
+      }
+
+      const rxYear = new Date(row.created_at).getFullYear();
+      const rxNo = `IMP-${rxYear}-${String(id).padStart(4, "0")}`;
+      const rxDate = new Date(row.created_at);
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const months = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+      const rxDateStr = `${pad(rxDate.getDate())} ${months[rxDate.getMonth()]} ${rxDate.getFullYear()}`;
+      const h = rxDate.getHours(), m = rxDate.getMinutes();
+      const rxTimeStr = `${pad(h > 12 ? h - 12 : h || 12)}:${pad(m)} ${h >= 12 ? "PM" : "AM"}`;
+
+      const doctorName = safe(row.doctor_name || "—");
+      const specialty = safe(row.doctor_specialty || "Consultant");
+      let quals = "";
+      try { const q = JSON.parse(row.doctor_qualifications || "[]"); quals = Array.isArray(q) ? q.join(", ") : ""; } catch { quals = row.doctor_qualifications || ""; }
+      const regNo = safe(row.doctor_reg_no || "");
+      const consultShort = safe(row.consultation_type || "Tele-Consultation");
+
+      const vitals = parseJson(row.vitals);
+      const comorbData = parseJson(row.comorbidities);
+      const medsData: any[] = parseJson(row.medications) ?? [];
+      const invData = parseJson(row.investigations_advised);
+      const therapyData = parseJson(row.therapy_advised);
+
+      const vitalsLabels: Record<string,string> = { height:"Height", weight:"Weight", temperature:"Temp.", pulse:"Pulse", spo2:"SpO2", bp:"B.P." };
+      const vitalsHtml = vitals ? ["height","weight","temperature","pulse","spo2","bp"].filter(k => vitals[k]).map(k => `<div class="vital-chip"><span class="vk">${vitalsLabels[k]}</span><span class="vv">${safe(vitals[k])}</span></div>`).join("") : "";
+
+      const medsRows = medsData.length > 0
+        ? medsData.map((med: any, i: number) => `<tr class="${i%2===1?"alt":""}"><td class="med-name">${safe(med.name||"—")}</td><td>${safe(med.strength||"—")}</td><td>${safe(med.dose||"—")}</td><td>${safe(med.frequency||"—")}</td><td>${safe(med.duration||"—")}</td><td>${safe(med.instructions||"—")}</td></tr>`).join("")
+        : `<tr><td colspan="6" class="no-data">No medications recorded</td></tr>`;
+
+      const joinList = (d: any) => d ? [...(d.selected||[]).filter((s:string)=>s!=="Other"), d.other].filter(Boolean).join(", ") || "—" : null;
+
+      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Prescription ${rxNo}</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important;}
+body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;font-size:10px;color:#1a1a1a;background:#525659;}
+#doc-wrap{width:794px;transform-origin:top left;margin:0 auto;}
+.page{width:794px;background:#fff;box-shadow:0 6px 32px rgba(0,0,0,.45);border-radius:2px;}
+.top-bar{height:3px;background-color:#1a1a1a!important;width:100%;}
+.hdr{display:flex;justify-content:center;align-items:center;padding:20px 36px 16px;}
+.logo-img{width:80px;height:auto;display:block;}.logo-fallback{font-size:17px;font-weight:bold;color:#1a1a1a;letter-spacing:1px;line-height:1.2;}
+.hdr-divider{height:1px;background-color:#ccc!important;margin:0 36px;}
+.patient-strip{background-color:#f5f5f5!important;padding:14px 36px;border-top:1.5px solid #1a1a1a!important;border-bottom:1.5px solid #1a1a1a!important;}
+.strip-inner{display:flex;justify-content:space-between;align-items:flex-start;}
+.strip-section-lbl{font-size:7px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#1a1a1a!important;margin-bottom:8px;}
+.patient-cols{display:flex;gap:36px;}.pr{display:flex;margin-bottom:4px;}.pk{width:86px;font-size:9px;color:#666;flex-shrink:0;}.pv{font-size:9px;font-weight:700;color:#1a1a1a;}
+.rx-badge-wrap{text-align:right;flex-shrink:0;}.rx-num{font-size:14px;font-weight:bold;color:#1a1a1a!important;line-height:1.2;}
+.rx-date-line{font-size:9.5px;color:#444;margin-top:4px;font-weight:600;}.rx-time-line{font-size:8.5px;color:#777;margin-top:2px;}
+.body{padding:14px 36px 4px;}
+.sec-hdr{display:flex;align-items:center;gap:8px;margin:16px 0 8px;}
+.sec-title{font-size:7.5px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#1a1a1a!important;white-space:nowrap;}
+.sec-line{flex:1;height:1px;background-color:#ccc!important;}.sec-body{font-size:10px;line-height:1.7;color:#333;margin-bottom:4px;}.sec-lbl{font-weight:700;color:#1a1a1a;}
+.vitals-grid{display:flex;flex-wrap:wrap;gap:6px 16px;}
+.vital-chip{display:flex;align-items:center;gap:6px;border:1px solid #bbb!important;border-radius:5px;padding:4px 10px;background-color:#fff!important;}
+.vk{font-size:8.5px;color:#777;min-width:46px;}.vv{font-size:9.5px;font-weight:700;color:#1a1a1a;}
+.two-col{display:flex;gap:28px;}.col{flex:1;}
+.rx-sym{font-size:28px;font-style:italic;font-family:Georgia,serif;color:#1a1a1a!important;line-height:1;margin:16px 0 8px;}
+table.mt{width:100%;border-collapse:collapse;font-size:9px;margin-top:0;border:1px solid #ccc!important;}
+table.mt thead tr{background-color:#1a1a1a!important;}
+table.mt th{font-size:8px;font-weight:bold;text-transform:uppercase;letter-spacing:.6px;padding:8px 9px;color:#fff!important;text-align:left;background-color:#1a1a1a!important;}
+table.mt td{padding:7px 9px;border-bottom:1px solid #eee!important;vertical-align:top;}
+table.mt tr.alt td{background-color:#f9f9f9!important;}.med-name{font-weight:700;color:#1a1a1a;}.no-data{text-align:center;color:#bbb;padding:16px 0!important;}
+.footer-bar{height:3px;background-color:#1a1a1a!important;margin-top:22px;}
+.footer{padding:16px 36px 10px;display:flex;justify-content:flex-end;}
+.sig-box{text-align:center;min-width:185px;}
+.sig-img{max-width:155px;height:68px;object-fit:contain;display:block;margin:0 auto 6px;}
+.sig-underline{border-top:1.5px solid #1a1a1a!important;padding-top:6px;margin-top:2px;}
+.sig-name{font-size:11.5px;font-weight:bold;color:#1a1a1a;}.sig-qual{font-size:8.5px;color:#555;margin-top:3px;line-height:1.6;}.sig-reg{font-size:8px;color:#888;margin-top:3px;}
+.disclaimer{padding:10px 36px;border-top:1px solid #ddd!important;}
+.disc-title{font-size:7.5px;font-weight:bold;color:#1a1a1a!important;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;}
+.disc-body{font-size:7.5px;color:#888;line-height:1.75;}
+.co-foot{text-align:center;padding:8px 36px 16px;border-top:1px solid #ddd!important;}
+.co-name{font-size:10px;font-weight:bold;color:#1a1a1a!important;}.co-sub{font-size:8px;color:#aaa;margin-top:3px;}
+@media print{html,body{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;background:#fff!important;}
+@page{margin:10mm;size:A4;}
+#doc-wrap{width:100%!important;transform:none!important;margin:0!important;}
+.page{box-shadow:none!important;}}
+</style>
+<script>(function(){function fit(){var w=document.getElementById('doc-wrap');if(!w)return;var vw=window.innerWidth;var s=Math.min(1,(vw-32)/794);w.style.transform='scale('+s+')';w.style.marginLeft=Math.round((vw-794*s)/2)+'px';document.body.style.minHeight=Math.round(794*(w.scrollHeight/794)*s+40)+'px';w.style.marginTop='20px';w.style.marginBottom='20px';}window.addEventListener('DOMContentLoaded',fit);window.addEventListener('load',fit);window.addEventListener('resize',fit);})();</script>
+</head><body>
+<div id="doc-wrap"><div class="page">
+<div class="top-bar"></div>
+<div class="hdr">${logoSrc?`<img src="${logoSrc}" class="logo-img" alt="Imperfectly"/>`:`<div class="logo-fallback">IMPERFECTLY</div>`}</div>
+<div class="hdr-divider"></div>
+<div class="patient-strip"><div class="strip-inner">
+  <div>
+    <div class="strip-section-lbl">Patient &amp; Consultation Details</div>
+    <div class="patient-cols">
+      <div class="patient-col">
+        <div class="pr"><span class="pk">Patient Name</span><span class="pv">${safe(row.patient_name||"—")}</span></div>
+        <div class="pr"><span class="pk">Age</span><span class="pv">${row.patient_age?row.patient_age+" yrs":"—"}</span></div>
+        <div class="pr"><span class="pk">Gender</span><span class="pv">${safe(row.patient_gender||"—")}</span></div>
+      </div>
+      <div class="patient-col">
+        <div class="pr"><span class="pk">Prescriber</span><span class="pv">${doctorName}</span></div>
+        <div class="pr"><span class="pk">Speciality</span><span class="pv">${specialty}</span></div>
+        <div class="pr"><span class="pk">Consultation</span><span class="pv">${consultShort}</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="rx-badge-wrap"><div class="rx-num">${rxNo}</div><div class="rx-date-line">${rxDateStr}</div><div class="rx-time-line">${rxTimeStr}</div></div>
+</div></div>
+<div class="body">
+  ${vitalsHtml?`<div class="sec-hdr"><div class="sec-title">Vitals</div><div class="sec-line"></div></div><div class="vitals-grid">${vitalsHtml}</div>`:""}
+  ${row.chief_complaint?`<div class="sec-hdr"><div class="sec-title">Chief Complaint</div><div class="sec-line"></div></div><div class="sec-body">${safe(row.chief_complaint)}</div>`:""}
+  ${(comorbData||row.past_treatment_history||row.provisional_diagnosis)?`
+  <div class="sec-hdr"><div class="sec-title">Clinical Assessment</div><div class="sec-line"></div></div>
+  <div class="two-col">
+    <div class="col">
+      ${comorbData?`<div class="sec-body"><span class="sec-lbl">Physical Comorbidities:</span> ${joinList(comorbData)||"—"}</div>`:""}
+      ${row.past_treatment_history?`<div class="sec-body" style="margin-top:5px"><span class="sec-lbl">Past Treatment History:</span> ${safe(row.past_treatment_history)}</div>`:""}
+    </div>
+    <div class="col">${row.provisional_diagnosis?`<div class="sec-body"><span class="sec-lbl">Provisional Diagnosis:</span> ${safe(row.provisional_diagnosis)}</div>`:""}</div>
+  </div>`:""}
+  <div class="rx-sym">&#x211E;</div>
+  <table class="mt"><thead><tr><th>Medicine</th><th>Strength</th><th>Dose</th><th>Frequency</th><th>Duration</th><th>Instructions</th></tr></thead><tbody>${medsRows}</tbody></table>
+  ${(invData||therapyData)?`
+  <div class="sec-hdr" style="margin-top:16px"><div class="sec-title">Advice &amp; Investigations</div><div class="sec-line"></div></div>
+  <div class="two-col">
+    ${invData?`<div class="col"><div class="sec-body"><span class="sec-lbl">Investigations Advised:</span> ${joinList(invData)}</div></div>`:"<div class='col'></div>"}
+    ${therapyData?`<div class="col"><div class="sec-body"><span class="sec-lbl">Therapy Advised:</span> ${joinList(therapyData)}</div></div>`:"<div class='col'></div>"}
+  </div>`:""}
+  ${row.next_follow_up?`<div class="sec-hdr" style="margin-top:16px"><div class="sec-title">Follow-Up</div><div class="sec-line"></div></div><div class="sec-body">Next follow-up: <strong>${safe(row.next_follow_up)}</strong></div>`:""}
+</div>
+<div class="footer-bar"></div>
+<div class="footer"><div class="sig-box">
+  ${stampSrc?`<img src="${stampSrc}" class="sig-img" alt="Signature"/>`:`<div style="height:64px;"></div>`}
+  <div class="sig-underline">
+    <div class="sig-name">${doctorName}</div>
+    ${quals?`<div class="sig-qual">${safe(quals)}</div>`:""}
+    <div class="sig-qual">${specialty}</div>
+    ${regNo?`<div class="sig-reg">Reg. No.: ${regNo}</div>`:""}
+  </div>
+</div></div>
+<div class="disclaimer">
+  <div class="disc-title">Important Notice — Not Valid for Medico-Legal Cases (Identity Not Verified)</div>
+  <div class="disc-body">Psycho education has been provided regarding the nature of the illness and its outcome. The patient has been counselled on possible side effects of medicines and necessary precautions. Attendants are advised to closely observe the patient at all times and not leave them alone due to the risk of self-harm or aggression. Medicines are prescribed only for the mentioned period or until the next visit, whichever is earlier, and should be kept away from the patient and given under proper supervision. In case of any side effects, deterioration or adverse reactions, the patient should be taken to the nearest hospital immediately. Kindly inform your doctor if pregnant, breastfeeding or having any known illness or allergies. Do not drive or operate heavy machinery.</div>
+</div>
+<div class="co-foot">
+  <div class="co-name">Imperfectly Tech Pvt. Ltd.</div>
+  <div class="co-sub">C-140, Sector 2, Palam Vihar, Gurugram, Haryana 122017 &nbsp;&middot;&nbsp; +91 8448073838 &nbsp;&middot;&nbsp; hello@imperfectly.co &nbsp;&middot;&nbsp; www.imperfectly.co</div>
+</div>
+</div></div>
+</body></html>`;
+
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.send(html);
+    } catch (error: any) {
+      res.status(500).send("Error generating prescription: " + error.message);
+    }
+  });
+
   // Inline viewer — streams file through the server so private cloud objects are accessible.
   app.get("/api/worksheets/:id/view", async (req: Request, res: Response) => {
     try {
