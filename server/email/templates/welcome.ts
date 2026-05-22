@@ -139,12 +139,17 @@ export function welcomeExpert(p: WelcomeExpertPayload) {
 
   const html = layout(
     `
-    <h1 style="margin:0 0 12px;font-size:24px;font-weight:700;color:${BRAND.text};">
-      Welcome, ${escapeHtml(p.name.split(" ")[0])}! 🎉
+    <h1 style="margin:0 0 16px;font-size:24px;font-weight:700;color:${BRAND.text};">
+      Welcome aboard 🌿
     </h1>
-    <p style="margin:0 0 20px;color:${BRAND.muted};font-size:15px;line-height:1.6;">
-      Your expert account on <strong style="color:${BRAND.text};">${BRAND.name}</strong> is ready.
-      Here are your login credentials — please keep them safe and change your password after your first login.
+    <p style="margin:0 0 14px;color:${BRAND.muted};font-size:15px;line-height:1.7;">
+      We're excited to welcome you to <strong style="color:${BRAND.text};">${BRAND.name}</strong> — where your expertise can truly transform lives and support meaningful mental wellness journeys.
+    </p>
+    <p style="margin:0 0 14px;color:${BRAND.muted};font-size:15px;line-height:1.7;">
+      Manage appointments, connect with patients, provide care, maintain patient records, and access ready-to-use built-in tools. Deep dive into holistic patient care with an integrated system designed to connect mental health professionals for enhanced patient outcomes. Create customized packages, streamline your workflow, and grow your practice — all in one seamless platform.
+    </p>
+    <p style="margin:0 0 28px;color:${BRAND.text};font-size:15px;font-weight:600;line-height:1.6;">
+      Set up your profile, update your availability, and start creating impact from day one 💙
     </p>
 
     <h3 style="margin:0 0 8px;font-size:15px;font-weight:600;color:${BRAND.text};">Your Login Details</h3>
@@ -182,19 +187,32 @@ export function welcomeExpert(p: WelcomeExpertPayload) {
       </tr>
     </table>
 
-    <p style="margin:0;color:${BRAND.muted};font-size:13px;line-height:1.6;">
+    <p style="margin:0 0 24px;color:${BRAND.muted};font-size:13px;line-height:1.6;">
       Log in with your email and password above. We recommend updating your password from the Profile screen after your first login.
+    </p>
+
+    <p style="margin:0 0 4px;color:${BRAND.text};font-size:14px;font-weight:600;line-height:1.6;">
+      Welcome to the Imperfectly expert community!
+    </p>
+    <p style="margin:0;color:${BRAND.muted};font-size:14px;line-height:1.6;">
+      Team Imperfectly
     </p>
     `,
     {
-      preheader: `Your Imperfectly expert account is ready. Here are your login credentials.`,
+      preheader: `Welcome aboard — your Imperfectly expert account is ready. Start creating impact from day one.`,
     },
   );
 
   const text = textWrap([
-    `Welcome to ${BRAND.name}, ${p.name}!`,
+    `Welcome aboard 🌿`,
     ``,
-    `Your expert account is ready. Here are your login credentials:`,
+    `We're excited to welcome you to ${BRAND.name} — where your expertise can truly transform lives and support meaningful mental wellness journeys.`,
+    ``,
+    `Manage appointments, connect with patients, provide care, maintain patient records, and access ready-to-use built-in tools. Deep dive into holistic patient care with an integrated system designed to connect mental health professionals for enhanced patient outcomes. Create customized packages, streamline your workflow, and grow your practice — all in one seamless platform.`,
+    ``,
+    `Set up your profile, update your availability, and start creating impact from day one 💙`,
+    ``,
+    `── Your Login Details ──`,
     ``,
     `Expert Name  : ${p.name}`,
     `User ID      : ${p.email}`,
@@ -206,7 +224,8 @@ export function welcomeExpert(p: WelcomeExpertPayload) {
     ``,
     `We recommend changing your password after your first login.`,
     ``,
-    `— The Imperfectly Team`,
+    `Welcome to the Imperfectly expert community!`,
+    `Team Imperfectly`,
   ]);
 
   return { subject, html, text };
