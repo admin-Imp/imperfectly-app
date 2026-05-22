@@ -94,7 +94,10 @@ export default function DmChatScreen() {
         queryClient.invalidateQueries({ queryKey: ["/api/dm/unread"] });
       }
     });
-    socket.on("messages_read", () => {
+    socket.on("messages_read", ({ role: readerRole }: { role?: string }) => {
+      // Only mark MY sent messages as "seen" when the OTHER party reads them.
+      // Ignore events triggered by my own read action so we don't show false receipts.
+      if (readerRole && readerRole === myRole) return;
       setMessages(prev =>
         prev.map(m => m.senderRole === myRole && !m.readAt ? { ...m, readAt: new Date().toISOString() } : m)
       );
