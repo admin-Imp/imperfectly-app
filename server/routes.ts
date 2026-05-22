@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import { storage, hashPassword, isSyntheticDoctorEmail } from "./storage";
 import { db } from "./db";
 import { sql as drizzleSql, eq, desc, and, inArray } from "drizzle-orm";
-import { users, assessmentSubmissions, adminPackages, adminPackagePhases, adminPhaseSessionTypes, patientReferrals, expertPrivatePatients, homeworkAssignments, homeworkSubmissions, prescriptions, patientDocuments, doctors as doctorsTable } from "@shared/schema";
+import { users, assessmentSubmissions, caseReports, adminPackages, adminPackagePhases, adminPhaseSessionTypes, patientReferrals, expertPrivatePatients, homeworkAssignments, homeworkSubmissions, prescriptions, patientDocuments, doctors as doctorsTable } from "@shared/schema";
 import { createHash, createHmac, randomBytes } from "crypto";
 import {
   enqueueEvent,
@@ -6122,7 +6122,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      const [moods, journals, assessments, appointments, homework] = await Promise.all([
+      const [moods, journals, assessments, appointments, homework, caseReportRows] = await Promise.all([
         userId ? storage.getMoodEntries(userId) : Promise.resolve([]),
         userId ? storage.getJournalEntries(userId) : Promise.resolve([]),
         userId ? db.select().from(assessmentSubmissions)
@@ -6130,6 +6130,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
             .orderBy(desc(assessmentSubmissions.createdAt)) : Promise.resolve([]),
         userId ? storage.getAppointmentsByUser(userId) : Promise.resolve([]),
         userId ? storage.getHomeworkByUser(userId) : Promise.resolve([]),
+        // Case reports — linked via expert_private_patients (by privatePatientId or via userId)
+        privatePatientId
+          ? db.execute(drizzleSql`SELECT cr.*, d.name as doctor_name FROM case_reports cr
+              LEFT JOIN doctors d ON d.id = cr.doctor_id
+              WHERE cr.private_patient_id = ${privatePatientId}
+              ORDER BY cr.created_at DESC`)
+              .then((r: any) => r.rows ?? [])
+          : userId
+            ? db.execute(drizzleSql`SELECT cr.*, d.name as doctor_name FROM case_reports cr
+                JOIN expert_private_patients epp ON epp.id = cr.private_patient_id
+                LEFT JOIN doctors d ON d.id = cr.doctor_id
+                WHERE epp.linked_user_id = ${userId}
+                ORDER BY cr.created_at DESC`)
+                .then((r: any) => r.rows ?? [])
+            : Promise.resolve([]),
       ]);
 
       // Prescriptions — linked via expert_private_patients
@@ -6203,7 +6218,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Always expose privatePatientId in profile so the admin panel can use it for package ops
       if (privatePatientId) (profile as any).privatePatientId = privatePatientId;
 
-      res.json({ profile, moods, journals, assessments, appointments, homework, prescriptions: prescriptionRows, documents: documentRows, referrals, allDoctors });
+      res.json({ profile, moods, journals, assessments, caseReports: caseReportRows, appointments, homework, prescriptions: prescriptionRows, documents: documentRows, referrals, allDoctors });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

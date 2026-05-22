@@ -5554,16 +5554,36 @@ function renderPtJournals() {
 }
 
 function renderPtAssessments() {
-  const assessments = _ptData.assessments;
-  if (!assessments.length) return ptEmpty('No assessments completed yet.');
-  return assessments.map(a => `
-    <div class="pt-entry">
-      <div class="pt-entry-meta">${a.assessmentType||'Assessment'} · ${ptFmtTime(a.createdAt)}</div>
-      <div class="pt-entry-text">
-        ${a.score != null ? `<strong>Score:</strong> ${a.score} &nbsp;` : ''}
-        ${a.result ? `<strong>Result:</strong> ${a.result}` : ''}
-      </div>
-    </div>`).join('');
+  const selfAssessments = _ptData.assessments || [];
+  const caseReports = _ptData.caseReports || [];
+  if (!selfAssessments.length && !caseReports.length) return ptEmpty('No assessments completed yet.');
+  const statusColor = { draft:'#E65100', submitted:'#1565C0', approved:'#2E7D32' };
+  const crHtml = caseReports.length ? `
+    <div class="pt-section"><div class="pt-section-title">Case Reports</div>
+    ${caseReports.map(r => `
+      <div class="pt-entry">
+        <div class="pt-entry-meta">
+          <span style="display:inline-block;background:${statusColor[r.status]||'#555'};color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;text-transform:uppercase;letter-spacing:.5px">${ptEsc(r.status||'draft')}</span>
+          &nbsp;${ptFmt(r.report_date||r.created_at)}
+          ${r.doctor_name ? ` · <span style="color:#888">by ${ptEsc(r.doctor_name)}</span>` : ''}
+        </div>
+        <div style="font-weight:600;color:#1a1a1a;font-size:14px;margin:4px 0 2px">${ptEsc(r.title||'Case Report')}</div>
+        ${r.diagnosis ? `<div class="pt-entry-text"><strong>Diagnosis:</strong> ${ptEsc(r.diagnosis)}</div>` : ''}
+        ${r.chief_complaint ? `<div class="pt-entry-text"><strong>Chief Complaint:</strong> ${ptEsc(r.chief_complaint)}</div>` : ''}
+      </div>`).join('')}
+    </div>` : '';
+  const saHtml = selfAssessments.length ? `
+    <div class="pt-section"><div class="pt-section-title">Self Assessments</div>
+    ${selfAssessments.map(a => `
+      <div class="pt-entry">
+        <div class="pt-entry-meta">${ptEsc(a.assessmentType||'Assessment')} · ${ptFmtTime(a.createdAt)}</div>
+        <div class="pt-entry-text">
+          ${a.score != null ? `<strong>Score:</strong> ${a.score} &nbsp;` : ''}
+          ${a.result ? `<strong>Result:</strong> ${ptEsc(a.result)}` : ''}
+        </div>
+      </div>`).join('')}
+    </div>` : '';
+  return crHtml + saHtml;
 }
 
 function renderPtAppointments() {
