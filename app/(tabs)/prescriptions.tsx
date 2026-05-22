@@ -421,7 +421,6 @@ function ShareByEmailModal({
   const [sending, setSending] = useState(false);
   const [recentEmails, setRecentEmails] = useState<string[]>([]);
   const [previewVisible, setPreviewVisible] = useState(false);
-  const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
   const [previewHtml, setPreviewHtml] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
 
@@ -449,7 +448,7 @@ function ShareByEmailModal({
       await apiRequest("POST", `/api/patient/prescriptions/${rx.id}/share-email`, { recipientEmail: trimmed });
       if (userId) await saveRecentEmail(userId, trimmed);
       setPreviewVisible(false);
-      if (previewBlobUrl) { URL.revokeObjectURL(previewBlobUrl); setPreviewBlobUrl(null); }
+      setPreviewHtml(null);
       Alert.alert("Sent!", `Prescription has been emailed to ${trimmed}.`);
       onSent();
       onClose();
@@ -467,17 +466,8 @@ function ShareByEmailModal({
     setPreviewLoading(true);
     try {
       await generatePrescriptionPdf(rx, "view", async (html) => {
-        if (Platform.OS === "web") {
-          const viewerHtml = buildViewerHtml(html);
-          const blob = new Blob([viewerHtml], { type: "text/html" });
-          const url = URL.createObjectURL(blob);
-          if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
-          setPreviewBlobUrl(url);
-          setPreviewVisible(true);
-        } else {
-          setPreviewHtml(buildViewerHtml(html));
-          setPreviewVisible(true);
-        }
+        setPreviewHtml(buildViewerHtml(html));
+        setPreviewVisible(true);
       });
     } catch (e: any) {
       if (!String(e?.message).toLowerCase().includes("cancel")) Alert.alert("Error", "Could not generate preview.");
@@ -487,7 +477,6 @@ function ShareByEmailModal({
   };
 
   const closePreview = () => {
-    if (previewBlobUrl) { URL.revokeObjectURL(previewBlobUrl); setPreviewBlobUrl(null); }
     setPreviewHtml(null);
     setPreviewVisible(false);
   };
@@ -631,9 +620,9 @@ function ShareByEmailModal({
                   </>}
             </TouchableOpacity>
           </View>
-          {Platform.OS === "web" && previewBlobUrl
+          {previewHtml && Platform.OS === "web"
             // @ts-ignore
-            ? <iframe src={previewBlobUrl} style={{ flex: 1, border: "none", width: "100%", height: "100%" }} title="Prescription Preview" />
+            ? <iframe srcDoc={previewHtml} style={{ flex: 1, border: "none", width: "100%", height: "100%" }} title="Prescription Preview" />
             : Platform.OS !== "web" && previewHtml
               ? <WebView
                   source={{ html: previewHtml }}
@@ -762,7 +751,7 @@ export default function PrescriptionsScreen() {
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [sharingId, setSharingId] = useState<number | null>(null);
   const [emailShareRx, setEmailShareRx] = useState<RxItem | null>(null);
-  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+  const [pdfPreviewHtml, setPdfPreviewHtml] = useState<string | null>(null);
 
   const { data: rxList = [], isLoading, isError, refetch } = useQuery<RxItem[]>({
     queryKey: ["/api/patient/prescriptions"],
@@ -779,8 +768,7 @@ export default function PrescriptionsScreen() {
     try {
       if (Platform.OS === "web") {
         await generatePrescriptionPdf(item, "view", (html) => {
-          const blob = new Blob([buildViewerHtml(html)], { type: "text/html" });
-          setPdfPreviewUrl(URL.createObjectURL(blob));
+          setPdfPreviewHtml(buildViewerHtml(html));
         });
       } else {
         await generatePrescriptionPdf(item, "view");
@@ -839,8 +827,7 @@ export default function PrescriptionsScreen() {
   };
 
   const closePdfPreview = () => {
-    if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
-    setPdfPreviewUrl(null);
+    setPdfPreviewHtml(null);
   };
 
   return (
@@ -1002,7 +989,7 @@ export default function PrescriptionsScreen() {
       ) : null}
 
       {/* PDF Preview Modal */}
-      <Modal visible={!!pdfPreviewUrl} animationType="slide" transparent={false} onRequestClose={closePdfPreview} statusBarTranslucent>
+      <Modal visible={!!pdfPreviewHtml} animationType="slide" transparent={false} onRequestClose={closePdfPreview} statusBarTranslucent>
         <View style={styles.pdfContainer}>
           <View style={[styles.pdfHeader, { paddingTop: Platform.OS === "web" ? 67 : insets.top + 14 }]}>
             <Text style={styles.pdfTitle}>Prescription Preview</Text>
@@ -1010,9 +997,9 @@ export default function PrescriptionsScreen() {
               <Ionicons name="close" size={20} color="#fff" />
             </TouchableOpacity>
           </View>
-          {pdfPreviewUrl && Platform.OS === "web" ? (
+          {pdfPreviewHtml && Platform.OS === "web" ? (
             // @ts-ignore
-            <iframe src={pdfPreviewUrl} style={{ flex: 1, border: "none", width: "100%", height: "100%" }} title="Prescription Preview" />
+            <iframe srcDoc={pdfPreviewHtml} style={{ flex: 1, border: "none", width: "100%", height: "100%" }} title="Prescription Preview" />
           ) : null}
         </View>
       </Modal>
