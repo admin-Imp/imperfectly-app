@@ -55,6 +55,7 @@ import { buildDnsHealth, type DnsHealth } from "./email/dnsHealth";
 import {
   welcomePatient,
   welcomeAdminNotice,
+  welcomeExpert,
   bookingPatient,
   bookingExpert,
   bookingAdmin,
