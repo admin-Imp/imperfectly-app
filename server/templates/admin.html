@@ -5561,15 +5561,23 @@ function renderPtAssessments() {
   const crHtml = caseReports.length ? `
     <div class="pt-section"><div class="pt-section-title">Case Reports</div>
     ${caseReports.map(r => `
-      <div class="pt-entry">
-        <div class="pt-entry-meta">
-          <span style="display:inline-block;background:${statusColor[r.status]||'#555'};color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;text-transform:uppercase;letter-spacing:.5px">${ptEsc(r.status||'draft')}</span>
-          &nbsp;${ptFmt(r.report_date||r.created_at)}
-          ${r.doctor_name ? ` · <span style="color:#888">by ${ptEsc(r.doctor_name)}</span>` : ''}
+      <div class="pt-entry" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+        <div style="flex:1;min-width:0">
+          <div class="pt-entry-meta">
+            <span style="display:inline-block;background:${statusColor[r.status]||'#555'};color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;text-transform:uppercase;letter-spacing:.5px">${ptEsc(r.status||'draft')}</span>
+            &nbsp;${ptFmt(r.report_date||r.created_at)}
+            ${r.doctor_name ? ` · <span style="color:#888">by ${ptEsc(r.doctor_name)}</span>` : ''}
+          </div>
+          <div style="font-weight:600;color:#1a1a1a;font-size:14px;margin:4px 0 2px">${ptEsc(r.title||'Case Report')}</div>
+          ${r.diagnosis ? `<div class="pt-entry-text"><strong>Diagnosis:</strong> ${ptEsc(r.diagnosis)}</div>` : ''}
+          ${r.chief_complaint ? `<div class="pt-entry-text"><strong>Chief Complaint:</strong> ${ptEsc(r.chief_complaint)}</div>` : ''}
         </div>
-        <div style="font-weight:600;color:#1a1a1a;font-size:14px;margin:4px 0 2px">${ptEsc(r.title||'Case Report')}</div>
-        ${r.diagnosis ? `<div class="pt-entry-text"><strong>Diagnosis:</strong> ${ptEsc(r.diagnosis)}</div>` : ''}
-        ${r.chief_complaint ? `<div class="pt-entry-text"><strong>Chief Complaint:</strong> ${ptEsc(r.chief_complaint)}</div>` : ''}
+        <a href="/api/admin/case-reports/${r.id}/view?token=${encodeURIComponent(localStorage.getItem('adminToken')||'')}" target="_blank"
+           style="flex-shrink:0;display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border:1.5px solid #FF6B22;border-radius:7px;color:#FF6B22;font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap;transition:background .15s"
+           onmouseover="this.style.background='#FFF3ED'" onmouseout="this.style.background='transparent'">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          View
+        </a>
       </div>`).join('')}
     </div>` : '';
   const saHtml = selfAssessments.length ? `
