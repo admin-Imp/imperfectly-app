@@ -56,8 +56,8 @@ function initials(name: string) {
 // ── Tabs (same order as patient-detail) ──────────────────────────────────────
 
 const TABS = [
-  "Personal Details", "Appointments", "MH History", "Medical History", "Assessment",
-  "Home Work", "Mood", "eRx", "Documents", "Package",
+  "Personal Details", "Appointment", "MH History", "Medical History", "Assessments",
+  "Home Work", "Mood", "Journals", "ERX", "Document", "Package",
 ] as const;
 type Tab = typeof TABS[number];
 
@@ -347,6 +347,48 @@ function ReferredMoodsJournalTab({ userId }: { userId: string }) {
       </View>
 
     </>
+  );
+}
+
+// ── Journals Tab ─────────────────────────────────────────────────────────────
+
+function ReferredJournalsTab({ userId }: { userId: string }) {
+  const { data: entries = [], isLoading } = useQuery<any[]>({
+    queryKey: [`/api/expert/referred-patients/${userId}/journal`],
+    enabled: !!userId,
+  });
+
+  if (isLoading) return <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />;
+  if (entries.length === 0) {
+    return <EmptyCard icon="book-outline" title="No journal entries" desc="This patient hasn't written any journal entries yet." />;
+  }
+
+  return (
+    <View style={{ gap: 10 }}>
+      {entries.map((e: any) => (
+        <View key={e.id} style={[s.card, { paddingHorizontal: 0 }]}>
+          <View style={{ padding: 14 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
+              <Ionicons name="calendar-outline" size={12} color={Colors.textLight} />
+              <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
+                {(() => { try { return format(parseISO(e.createdAt), "d MMM yyyy, h:mm a"); } catch { return "—"; } })()}
+              </Text>
+              {e.mood ? (
+                <View style={{ marginLeft: "auto" as any, backgroundColor: Colors.primary + "15", borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 }}>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.primary }}>{e.mood}</Text>
+                </View>
+              ) : null}
+            </View>
+            {e.title ? (
+              <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.textPrimary, marginBottom: 4 }}>{e.title}</Text>
+            ) : null}
+            <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 20 }} numberOfLines={6}>
+              {e.content || "—"}
+            </Text>
+          </View>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -1530,8 +1572,8 @@ export default function ReferredPatientDetail() {
           </>
         )}
 
-        {/* Appointments */}
-        {activeTab === "Appointments" && userId && (
+        {/* Appointment */}
+        {activeTab === "Appointment" && userId && (
           <ReferredAppointmentsTab userId={userId} patientName={name} />
         )}
 
@@ -1545,9 +1587,12 @@ export default function ReferredPatientDetail() {
           <ReferredProfileTab userId={userId} section="medical" />
         )}
 
-        {/* Assessments — self-assessment submissions from the mobile app */}
-        {activeTab === "Assessment" && userId && (
+        {/* Assessments — self-assessments + case reports */}
+        {activeTab === "Assessments" && userId && (
           <ReferredAssessmentsTab userId={userId} />
+        )}
+        {activeTab === "Assessments" && userId && (
+          <ReferredCaseReportsTab userId={userId} />
         )}
 
         {/* Home Work */}
@@ -1560,24 +1605,24 @@ export default function ReferredPatientDetail() {
           <ReferredMoodsJournalTab userId={userId} />
         )}
 
-        {/* eRx */}
-        {activeTab === "eRx" && userId && (
+        {/* Journals */}
+        {activeTab === "Journals" && userId && (
+          <ReferredJournalsTab userId={userId} />
+        )}
+
+        {/* ERX */}
+        {activeTab === "ERX" && userId && (
           <ReferredPrescriptionsTab userId={userId} patientName={name} patientAge={age} />
         )}
 
-        {/* Documents */}
-        {activeTab === "Documents" && userId && (
+        {/* Document */}
+        {activeTab === "Document" && userId && (
           <ReferredDocumentsTab userId={userId} />
         )}
 
         {/* Package */}
         {activeTab === "Package" && userId && (
           <ReferredPackagesTab userId={userId} />
-        )}
-
-        {/* Assessment (Case Report) */}
-        {activeTab === "Assessment" && userId && (
-          <ReferredCaseReportsTab userId={userId} />
         )}
 
         <View style={{ height: 48 }} />
