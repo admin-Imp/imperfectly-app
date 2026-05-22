@@ -1192,9 +1192,7 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;font-size:10px;colo
       </div>
     </td></tr>
   </thead>
-  <tfoot>
-    <tr><td class="pt-f">${sigFooter}</td></tr>
-  </tfoot>
+  <tfoot><tr><td></td></tr></tfoot>
   <tbody>
     <tr><td class="pt-b">
       <div class="body">
@@ -1209,6 +1207,7 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;font-size:10px;colo
         ${r.observations ? sec("Additional Observations", safe(r.observations)) : ""}
         ${r.followUpDate ? sec("Follow-Up", `Next follow-up: <strong>${safe(r.followUpDate)}</strong>`) : ""}
       </div>
+      ${rfItems.length === 0 ? sigFooter : ""}
       <div class="disclaimer">
         <div class="disc-title">Confidential Clinical Document</div>
         <div class="disc-body">This case report is a confidential clinical document prepared by the treating clinician. It is intended solely for use by authorised healthcare professionals and the patient. Unauthorised disclosure, copying, or distribution is strictly prohibited. This document does not constitute a medico-legal certificate and has not been prepared for use in legal proceedings. The information herein reflects the clinical assessment at the time of consultation and may be subject to revision.</div>

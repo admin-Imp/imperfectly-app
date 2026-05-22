@@ -3477,10 +3477,8 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
     </td></tr>
   </thead>
 
-  <!-- FOOTER — same on every print page via tfoot -->
-  <tfoot>
-    <tr><td class="pt-f">${sigFooter}</td></tr>
-  </tfoot>
+  <!-- FOOTER — empty tfoot keeps print table structure intact -->
+  <tfoot><tr><td></td></tr></tfoot>
 
   <!-- CONTENT — all sections flow here across pages -->
   <tbody>
@@ -3508,6 +3506,8 @@ body{font-family:'Helvetica Neue',Arial,Helvetica,sans-serif;
         ${r.followUpDate ? sec("Follow-Up", `Next follow-up: <strong>${safe(r.followUpDate)}</strong>`) : ""}
 
       </div>
+
+      ${rfItems.length === 0 ? sigFooter : ""}
 
       <div class="disclaimer">
         <div class="disc-title">Confidential Clinical Document</div>
