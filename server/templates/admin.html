@@ -67,6 +67,16 @@ table tr:hover{background:#fafafa}
 .modal h3{font-size:20px;margin-bottom:24px}
 .patient-panel-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:200}
 .patient-panel-overlay.show{display:block}
+.cr-viewer-overlay{display:none;position:fixed;inset:0;background:#525659;z-index:500;flex-direction:column;}
+.cr-viewer-overlay.show{display:flex;}
+.cr-viewer-bar{display:flex;align-items:center;justify-content:space-between;background:#1a1a1a;color:#fff;padding:10px 20px;flex-shrink:0;gap:12px;}
+.cr-viewer-bar-title{font-size:14px;font-weight:600;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cr-viewer-bar-actions{display:flex;align-items:center;gap:10px;flex-shrink:0;}
+.cr-viewer-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;border:none;transition:opacity .15s;}
+.cr-viewer-btn-print{background:#FF6B22;color:#fff;}
+.cr-viewer-btn-close{background:rgba(255,255,255,0.15);color:#fff;}
+.cr-viewer-btn:hover{opacity:.85;}
+.cr-viewer-iframe{flex:1;border:none;width:100%;background:#525659;}
 .patient-panel{position:fixed;top:0;right:-780px;width:760px;max-width:100vw;height:100vh;background:#fff;box-shadow:-6px 0 30px rgba(0,0,0,0.12);z-index:201;display:flex;flex-direction:column;transition:right .3s ease}
 .patient-panel.open{right:0}
 .patient-panel-header{padding:20px 28px;border-bottom:1px solid #f0f0f0;display:flex;align-items:center;gap:14px;flex-shrink:0;background:#fff}
@@ -5572,12 +5582,12 @@ function renderPtAssessments() {
           ${r.diagnosis ? `<div class="pt-entry-text"><strong>Diagnosis:</strong> ${ptEsc(r.diagnosis)}</div>` : ''}
           ${r.chief_complaint ? `<div class="pt-entry-text"><strong>Chief Complaint:</strong> ${ptEsc(r.chief_complaint)}</div>` : ''}
         </div>
-        <a href="/api/admin/case-reports/${r.id}/view?token=${encodeURIComponent(localStorage.getItem('adminToken')||'')}" target="_blank"
-           style="flex-shrink:0;display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border:1.5px solid #FF6B22;border-radius:7px;color:#FF6B22;font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap;transition:background .15s"
+        <button onclick="openCrViewer(${r.id}, '${(r.title||'Case Report').replace(/'/g,"\\'")}')"
+           style="flex-shrink:0;display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border:1.5px solid #FF6B22;border-radius:7px;color:#FF6B22;font-size:12px;font-weight:600;background:transparent;cursor:pointer;white-space:nowrap;transition:background .15s"
            onmouseover="this.style.background='#FFF3ED'" onmouseout="this.style.background='transparent'">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
           View
-        </a>
+        </button>
       </div>`).join('')}
     </div>` : '';
   const saHtml = selfAssessments.length ? `
@@ -6580,5 +6590,47 @@ async function _baSubmit(btn) {
     <div id="book-appt-body" style="padding:20px 24px 24px;flex:1"></div>
   </div>
 </div>
+<div id="cr-viewer-overlay" class="cr-viewer-overlay">
+  <div class="cr-viewer-bar">
+    <div class="cr-viewer-bar-title" id="cr-viewer-title">Case Report</div>
+    <div class="cr-viewer-bar-actions">
+      <button class="cr-viewer-btn cr-viewer-btn-print" onclick="printCrViewer()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        Print / Save PDF
+      </button>
+      <button class="cr-viewer-btn cr-viewer-btn-close" onclick="closeCrViewer()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        Close
+      </button>
+    </div>
+  </div>
+  <iframe id="cr-viewer-iframe" class="cr-viewer-iframe" src="about:blank"></iframe>
+</div>
+
+<script>
+function openCrViewer(reportId, title) {
+  const token = encodeURIComponent(localStorage.getItem('adminToken') || '');
+  const url = '/api/admin/case-reports/' + reportId + '/view?token=' + token;
+  document.getElementById('cr-viewer-title').textContent = title || 'Case Report';
+  document.getElementById('cr-viewer-iframe').src = url;
+  document.getElementById('cr-viewer-overlay').classList.add('show');
+  document.body.style.overflow = 'hidden';
+}
+function closeCrViewer() {
+  document.getElementById('cr-viewer-overlay').classList.remove('show');
+  document.getElementById('cr-viewer-iframe').src = 'about:blank';
+  document.body.style.overflow = '';
+}
+function printCrViewer() {
+  const frame = document.getElementById('cr-viewer-iframe');
+  if (frame && frame.contentWindow) {
+    frame.contentWindow.focus();
+    frame.contentWindow.print();
+  }
+}
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') closeCrViewer();
+});
+</script>
 </body>
 </html>
