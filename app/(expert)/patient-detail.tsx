@@ -2791,10 +2791,10 @@ function CaseReportsCard({ patient, reports, onUnlocked, onReportSaved }: {
             <Text style={s.toolCardTitle}>Case Reports</Text>
           </View>
 
-            {/* Case Reports are free for all expert dashboard patients */}
-          <View style={s.unlockedBadge}>
-            <Ionicons name="checkmark-circle" size={12} color="#2E7D32" />
-            <Text style={s.unlockedBadgeText}>Free</Text>
+            {/* Case Reports are paid for private/my patients */}
+          <View style={[s.unlockedBadge, { backgroundColor: Colors.primary + "18" }]}>
+            <Ionicons name="card-outline" size={12} color={Colors.primary} />
+            <Text style={[s.unlockedBadgeText, { color: Colors.primary }]}>Paid</Text>
           </View>
         </View>
 

@@ -910,7 +910,13 @@ function ReferredCaseReportsTab({ userId }: { userId: string }) {
     <>
       {/* Header */}
       <View style={rxStyles.tabHeader}>
-        <Text style={rxStyles.tabTitle}>Case Reports</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text style={rxStyles.tabTitle}>Case Reports</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#E8F5E9", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4 }}>
+            <Ionicons name="checkmark-circle" size={12} color="#2E7D32" />
+            <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: "#2E7D32" }}>Free</Text>
+          </View>
+        </View>
         <TouchableOpacity style={rxStyles.addBtn} onPress={openNew} activeOpacity={0.8}>
           <Ionicons name="add" size={16} color="#fff" />
           <Text style={rxStyles.addBtnText}>Add New</Text>
