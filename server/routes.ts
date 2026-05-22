@@ -6141,28 +6141,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
         prescriptionRows = (rxResult as any).rows ?? [];
       }
 
-      // Documents — uploaded by experts, linked via expert_private_patients
+      // Documents — aggregate ALL documents for this patient across every expert.
+      // When a linked userId is available, query via the join so documents from all
+      // expert_private_patients rows (multiple experts/referrals) are included.
+      // Only fall back to the direct privatePatientId lookup for unlinked expert-only patients.
       let documentRows: any[] = [];
       const mapDoc = (r: any) => ({
         id: r.id, title: r.title, fileName: r.file_name, fileType: r.file_type,
         fileUrl: r.file_url, createdAt: r.created_at, doctorName: r.doctor_name,
       });
-      if (privatePatientId) {
-        const docResult = await db.execute(
-          drizzleSql`SELECT pd.id, pd.title, pd.file_name, pd.file_type, pd.file_url, pd.created_at,
-            d.name as doctor_name FROM patient_documents pd
-            LEFT JOIN doctors d ON d.id = pd.doctor_id
-            WHERE pd.private_patient_id = ${privatePatientId}
-            ORDER BY pd.created_at DESC`
-        );
-        documentRows = ((docResult as any).rows ?? []).map(mapDoc);
-      } else if (userId) {
+      if (userId) {
         const docResult = await db.execute(
           drizzleSql`SELECT pd.id, pd.title, pd.file_name, pd.file_type, pd.file_url, pd.created_at,
             d.name as doctor_name FROM patient_documents pd
             JOIN expert_private_patients epp ON epp.id = pd.private_patient_id
             LEFT JOIN doctors d ON d.id = pd.doctor_id
             WHERE epp.linked_user_id = ${userId}
+            ORDER BY pd.created_at DESC`
+        );
+        documentRows = ((docResult as any).rows ?? []).map(mapDoc);
+      } else if (privatePatientId) {
+        // Unlinked expert-only patient — no linked_user_id, use direct privatePatientId
+        const docResult = await db.execute(
+          drizzleSql`SELECT pd.id, pd.title, pd.file_name, pd.file_type, pd.file_url, pd.created_at,
+            d.name as doctor_name FROM patient_documents pd
+            LEFT JOIN doctors d ON d.id = pd.doctor_id
+            WHERE pd.private_patient_id = ${privatePatientId}
             ORDER BY pd.created_at DESC`
         );
         documentRows = ((docResult as any).rows ?? []).map(mapDoc);
