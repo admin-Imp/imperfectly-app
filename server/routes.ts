@@ -3796,6 +3796,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             expiresInMinutes: 30,
           });
           break;
+        case "welcome-expert":
+          rendered = welcomeExpert({ name: "Dr. Sarah Patel", email: to, password: "Test@1234" });
+          break;
         default:
           return res.status(400).json({ error: `Unknown template "${template}"` });
       }
