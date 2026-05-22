@@ -1,3 +1,5 @@
+import fs from "fs";
+import path from "path";
 import { layout, escapeHtml, textWrap, BRAND } from "./layout";
 
 export type WelcomePatientPayload = {
@@ -137,74 +139,185 @@ export type WelcomeExpertPayload = {
 export function welcomeExpert(p: WelcomeExpertPayload) {
   const subject = `Welcome to ${BRAND.name} — Your Expert Account Details`;
 
-  const html = layout(
-    `
-    <h1 style="margin:0 0 16px;font-size:24px;font-weight:700;color:${BRAND.text};">
-      Welcome aboard 🌿
-    </h1>
-    <p style="margin:0 0 14px;color:${BRAND.muted};font-size:15px;line-height:1.7;">
-      We're excited to welcome you to <strong style="color:${BRAND.text};">${BRAND.name}</strong> — where your expertise can truly transform lives and support meaningful mental wellness journeys.
-    </p>
-    <p style="margin:0 0 14px;color:${BRAND.muted};font-size:15px;line-height:1.7;">
-      Manage appointments, connect with patients, provide care, maintain patient records, and access ready-to-use built-in tools. Deep dive into holistic patient care with an integrated system designed to connect mental health professionals for enhanced patient outcomes. Create customized packages, streamline your workflow, and grow your practice — all in one seamless platform.
-    </p>
-    <p style="margin:0 0 28px;color:${BRAND.text};font-size:15px;font-weight:600;line-height:1.6;">
-      Set up your profile, update your availability, and start creating impact from day one 💙
-    </p>
+  // Embed logo as base64 so it renders without a public server URL
+  let logoDataUri = "";
+  try {
+    const buf = fs.readFileSync(path.join(process.cwd(), "assets", "imperfectly-logo.jpg"));
+    logoDataUri = `data:image/jpeg;base64,${buf.toString("base64")}`;
+  } catch { /* logo optional */ }
 
-    <h3 style="margin:0 0 8px;font-size:15px;font-weight:600;color:${BRAND.text};">Your Login Details</h3>
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
-      style="border:1px solid ${BRAND.border};border-radius:12px;border-collapse:separate;overflow:hidden;margin:0 0 24px;">
-      <tr>
-        <td style="padding:12px 16px;background:#FAFAFA;font-size:13px;color:${BRAND.muted};width:38%;border-bottom:1px solid ${BRAND.border};">Expert Name</td>
-        <td style="padding:12px 16px;background:#FAFAFA;font-size:14px;font-weight:600;color:${BRAND.text};border-bottom:1px solid ${BRAND.border};">${escapeHtml(p.name)}</td>
-      </tr>
-      <tr>
-        <td style="padding:12px 16px;font-size:13px;color:${BRAND.muted};border-bottom:1px solid ${BRAND.border};">User ID (Email)</td>
-        <td style="padding:12px 16px;font-size:14px;color:${BRAND.text};border-bottom:1px solid ${BRAND.border};">${escapeHtml(p.email)}</td>
-      </tr>
-      <tr>
-        <td style="padding:12px 16px;background:#FAFAFA;font-size:13px;color:${BRAND.muted};">Password</td>
-        <td style="padding:12px 16px;background:#FAFAFA;font-size:15px;font-weight:700;color:${BRAND.primary};font-family:monospace,monospace;letter-spacing:1px;">${escapeHtml(p.password)}</td>
-      </tr>
-    </table>
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <meta name="x-apple-disable-message-reformatting"/>
+  <title>Welcome to Imperfectly</title>
+</head>
+<body style="margin:0;padding:0;background:#F4F4F7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1A1A1A;-webkit-text-size-adjust:100%;">
 
-    <h3 style="margin:0 0 12px;font-size:15px;font-weight:600;color:${BRAND.text};">Download the App</h3>
-    <table role="presentation" border="0" cellspacing="0" cellpadding="0" style="margin:0 0 24px;">
-      <tr>
-        <td style="padding-right:12px;">
-          <a href="https://apps.apple.com/in/app/imperfectly/id6761806990"
-            style="display:inline-block;background:${BRAND.text};color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;padding:10px 18px;border-radius:8px;">
-            🍎 Download on App Store
-          </a>
-        </td>
-        <td>
-          <a href="https://play.google.com/store/apps/details?id=com.imperfectly.app&pcampaignid=web_share"
-            style="display:inline-block;background:${BRAND.text};color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;padding:10px 18px;border-radius:8px;">
-            🤖 Download on Google Play
-          </a>
-        </td>
-      </tr>
-    </table>
+  <!-- Preheader -->
+  <div style="display:none;max-height:0;overflow:hidden;color:transparent;opacity:0;">
+    Welcome aboard — your Imperfectly expert account is ready. Start creating impact from day one.
+  </div>
 
-    <p style="margin:0 0 24px;color:${BRAND.muted};font-size:13px;line-height:1.6;">
-      Log in with your email and password above. We recommend updating your password from the Profile screen after your first login.
-    </p>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#F4F4F7;">
+    <tr>
+      <td align="center" style="padding:32px 12px;">
 
-    <p style="margin:0 0 4px;color:${BRAND.text};font-size:14px;font-weight:600;line-height:1.6;">
-      Welcome to the Imperfectly expert community!
-    </p>
-    <p style="margin:0;color:${BRAND.muted};font-size:14px;line-height:1.6;">
-      Team Imperfectly
-    </p>
-    `,
-    {
-      preheader: `Welcome aboard — your Imperfectly expert account is ready. Start creating impact from day one.`,
-    },
-  );
+        <!-- Outer card -->
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0"
+          style="max-width:600px;width:100%;background:#ffffff;border-radius:20px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
+
+          <!-- ── HERO HEADER ── -->
+          <tr>
+            <td style="background:linear-gradient(135deg,#FF6B22 0%,#FF8C42 50%,#FFB347 100%);padding:0;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td align="center" style="padding:40px 32px 32px;">
+                    <!-- Logo -->
+                    ${logoDataUri
+                      ? `<img src="${logoDataUri}" alt="Imperfectly" width="80" height="80"
+                          style="display:block;border-radius:16px;border:3px solid rgba(255,255,255,0.4);margin:0 auto 20px;"/>`
+                      : `<div style="width:80px;height:80px;border-radius:16px;background:rgba(255,255,255,0.25);margin:0 auto 20px;display:flex;align-items:center;justify-content:center;">
+                          <span style="font-size:32px;">🌿</span>
+                        </div>`}
+                    <!-- Brand name -->
+                    <div style="font-size:13px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:rgba(255,255,255,0.85);margin-bottom:16px;">
+                      IMPERFECTLY
+                    </div>
+                    <!-- Headline -->
+                    <h1 style="margin:0;font-size:30px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;line-height:1.25;">
+                      Welcome aboard 🌿
+                    </h1>
+                    <p style="margin:12px 0 0;font-size:15px;color:rgba(255,255,255,0.88);line-height:1.5;">
+                      Your expert account is ready
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- ── BODY ── -->
+          <tr>
+            <td style="padding:36px 36px 0;">
+
+              <!-- Greeting -->
+              <p style="margin:0 0 18px;font-size:16px;font-weight:600;color:#1A1A1A;">
+                Hi ${escapeHtml(p.name.split(" ")[0])},
+              </p>
+              <p style="margin:0 0 16px;font-size:15px;color:#4B5563;line-height:1.75;">
+                We're excited to welcome you to <strong style="color:#FF6B22;">Imperfectly</strong> — where your expertise can truly transform lives and support meaningful mental wellness journeys.
+              </p>
+              <p style="margin:0 0 24px;font-size:15px;color:#4B5563;line-height:1.75;">
+                Manage appointments, connect with patients, provide care, maintain patient records, and access ready-to-use built-in tools. Deep dive into holistic patient care with an integrated system designed to connect mental health professionals for enhanced patient outcomes. Create customized packages, streamline your workflow, and grow your practice — all in one seamless platform.
+              </p>
+
+              <!-- CTA highlight box -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 32px;">
+                <tr>
+                  <td style="background:linear-gradient(135deg,#FFF7F3 0%,#FFF3EC 100%);border-left:4px solid #FF6B22;border-radius:0 10px 10px 0;padding:16px 20px;">
+                    <p style="margin:0;font-size:15px;font-weight:600;color:#FF6B22;line-height:1.6;">
+                      Set up your profile, update your availability, and start creating impact from day one 💙
+                    </p>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Credentials heading -->
+              <p style="margin:0 0 10px;font-size:13px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#9CA3AF;">
+                Your Login Details
+              </p>
+
+              <!-- Credentials table -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
+                style="border:1px solid #E5E7EB;border-radius:12px;border-collapse:separate;overflow:hidden;margin:0 0 28px;">
+                <tr>
+                  <td style="padding:13px 18px;background:#F9FAFB;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:#9CA3AF;width:36%;border-bottom:1px solid #E5E7EB;">Expert Name</td>
+                  <td style="padding:13px 18px;background:#F9FAFB;font-size:14px;font-weight:600;color:#1A1A1A;border-bottom:1px solid #E5E7EB;">${escapeHtml(p.name)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:13px 18px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:#9CA3AF;border-bottom:1px solid #E5E7EB;">Email (Login ID)</td>
+                  <td style="padding:13px 18px;font-size:14px;color:#1A1A1A;border-bottom:1px solid #E5E7EB;">${escapeHtml(p.email)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:13px 18px;background:#F9FAFB;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:#9CA3AF;">Password</td>
+                  <td style="padding:13px 18px;background:#F9FAFB;font-size:15px;font-weight:700;color:#FF6B22;font-family:'Courier New',Courier,monospace;letter-spacing:1.5px;">${escapeHtml(p.password)}</td>
+                </tr>
+              </table>
+
+              <!-- Password tip -->
+              <p style="margin:0 0 32px;font-size:13px;color:#9CA3AF;line-height:1.6;">
+                🔒 We recommend updating your password from the Profile screen after your first login.
+              </p>
+
+              <!-- Download heading -->
+              <p style="margin:0 0 12px;font-size:13px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#9CA3AF;">
+                Download the App
+              </p>
+
+              <!-- App store buttons -->
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 36px;">
+                <tr>
+                  <td style="padding-right:10px;padding-bottom:8px;">
+                    <a href="https://apps.apple.com/in/app/imperfectly/id6761806990"
+                      style="display:inline-block;background:#1A1A1A;color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;padding:11px 20px;border-radius:10px;letter-spacing:0.2px;">
+                      🍎 App Store
+                    </a>
+                  </td>
+                  <td style="padding-bottom:8px;">
+                    <a href="https://play.google.com/store/apps/details?id=com.imperfectly.app&pcampaignid=web_share"
+                      style="display:inline-block;background:#1A1A1A;color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;padding:11px 20px;border-radius:10px;letter-spacing:0.2px;">
+                      🤖 Google Play
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+            </td>
+          </tr>
+
+          <!-- ── SIGN-OFF ── -->
+          <tr>
+            <td style="padding:28px 36px;background:linear-gradient(135deg,#FFF7F3 0%,#FFFAF7 100%);border-top:1px solid #FFE8D9;">
+              <p style="margin:0 0 4px;font-size:15px;font-weight:700;color:#FF6B22;">
+                Welcome to the Imperfectly expert community!
+              </p>
+              <p style="margin:0;font-size:14px;color:#6B7280;">
+                Team Imperfectly
+              </p>
+            </td>
+          </tr>
+
+          <!-- ── FOOTER ── -->
+          <tr>
+            <td style="padding:20px 36px;background:#F9FAFB;border-top:1px solid #E5E7EB;" align="center">
+              <p style="margin:0 0 4px;font-size:12px;font-weight:600;color:#1A1A1A;">Imperfectly Tech Pvt. Ltd.</p>
+              <p style="margin:0 0 8px;font-size:11px;color:#9CA3AF;">Imperfectly • Mental Wellness Platform</p>
+              <p style="margin:0 0 10px;font-size:11px;color:#9CA3AF;">
+                <a href="mailto:admin@imperfectly.co" style="color:#FF6B22;text-decoration:none;">admin@imperfectly.co</a>
+                &nbsp;·&nbsp;
+                <a href="https://imperfectly.co" style="color:#FF6B22;text-decoration:none;">imperfectly.co</a>
+              </p>
+              <p style="margin:0;font-size:10px;color:#D1D5DB;line-height:1.6;">
+                You are receiving this email because an expert account was created for you on Imperfectly.<br/>
+                To stop receiving these emails, please reply with "unsubscribe".
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
 
   const text = textWrap([
     `Welcome aboard 🌿`,
+    ``,
+    `Hi ${p.name.split(" ")[0]},`,
     ``,
     `We're excited to welcome you to ${BRAND.name} — where your expertise can truly transform lives and support meaningful mental wellness journeys.`,
     ``,
@@ -215,14 +328,15 @@ export function welcomeExpert(p: WelcomeExpertPayload) {
     `── Your Login Details ──`,
     ``,
     `Expert Name  : ${p.name}`,
-    `User ID      : ${p.email}`,
+    `Email        : ${p.email}`,
     `Password     : ${p.password}`,
     ``,
-    `Download the app:`,
+    `🔒 We recommend changing your password after your first login.`,
+    ``,
+    `── Download the App ──`,
+    ``,
     `iOS     → https://apps.apple.com/in/app/imperfectly/id6761806990`,
     `Android → https://play.google.com/store/apps/details?id=com.imperfectly.app`,
-    ``,
-    `We recommend changing your password after your first login.`,
     ``,
     `Welcome to the Imperfectly expert community!`,
     `Team Imperfectly`,
