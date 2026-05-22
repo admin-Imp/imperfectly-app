@@ -4641,8 +4641,8 @@ async function fetchEmailWarningBadge() {
     const data = await apiFetch(API+'/email/dns-health');
     if (!data) return;
     const smtpMissing = !data.smtpConfigured;
-    const dnsFailingInProd = data.isProduction && data.checks && !data.checks.every(c => c.ok);
-    const warn = smtpMissing || dnsFailingInProd;
+    const dnsFailing = data.checks && !data.checks.every(c => c.ok);
+    const warn = smtpMissing || dnsFailing;
     const badge = document.getElementById('email-warn-badge');
     const banner = document.getElementById('email-warn-banner');
     const bannerText = document.getElementById('email-warn-banner-text');
