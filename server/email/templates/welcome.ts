@@ -1,5 +1,6 @@
+import fs from "fs";
+import path from "path";
 import { layout, escapeHtml, textWrap, BRAND } from "./layout";
-import { getAppBaseUrl } from "../mailer";
 
 export type WelcomePatientPayload = {
   fullName: string;
@@ -138,8 +139,9 @@ export type WelcomeExpertPayload = {
 export function welcomeExpert(p: WelcomeExpertPayload) {
   const subject = `Welcome to ${BRAND.name} — Your Expert Account Details`;
 
-  // Serve logo via public URL — base64 data URIs are blocked by Gmail/Outlook
-  const logoUrl = `${getAppBaseUrl()}/assets/imperfectly-logo.jpg`;
+  // CID inline attachment — most reliable cross-client approach (Gmail, Outlook, Apple Mail)
+  let logoBuf: Buffer | null = null;
+  try { logoBuf = fs.readFileSync(path.join(process.cwd(), "assets", "imperfectly-logo.jpg")); } catch { /* optional */ }
 
   const html = `<!doctype html>
 <html lang="en">
@@ -171,8 +173,10 @@ export function welcomeExpert(p: WelcomeExpertPayload) {
                 <tr>
                   <td align="center" style="padding:40px 32px 32px;">
                     <!-- Logo -->
-                    <img src="${logoUrl}" alt="Imperfectly" width="80" height="80"
-                      style="display:block;border-radius:16px;border:3px solid rgba(255,255,255,0.4);margin:0 auto 20px;"/>
+                    ${logoBuf
+                      ? `<img src="cid:imperfectly-logo" alt="Imperfectly" width="80" height="80"
+                          style="display:block;border-radius:16px;border:3px solid rgba(255,255,255,0.4);margin:0 auto 20px;background:#fff;"/>`
+                      : `<div style="width:80px;height:80px;border-radius:16px;background:rgba(255,255,255,0.25);margin:0 auto 20px;font-size:32px;text-align:center;line-height:80px;">🌿</div>`}
                     <!-- Brand name -->
                     <div style="font-size:13px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:rgba(255,255,255,0.85);margin-bottom:16px;">
                       IMPERFECTLY
@@ -210,7 +214,7 @@ export function welcomeExpert(p: WelcomeExpertPayload) {
                 <tr>
                   <td style="background:linear-gradient(135deg,#FFF7F3 0%,#FFF3EC 100%);border-left:4px solid #FF6B22;border-radius:0 10px 10px 0;padding:16px 20px;">
                     <p style="margin:0;font-size:15px;font-weight:600;color:#FF6B22;line-height:1.6;">
-                      Set up your profile, update your availability, and start creating impact from day one 💙
+                      Set up your profile, update your availability, and start creating impact from day one 🧡
                     </p>
                   </td>
                 </tr>
@@ -314,7 +318,7 @@ export function welcomeExpert(p: WelcomeExpertPayload) {
     ``,
     `Manage appointments, connect with patients, provide care, maintain patient records, and access ready-to-use built-in tools. Deep dive into holistic patient care with an integrated system designed to connect mental health professionals for enhanced patient outcomes. Create customized packages, streamline your workflow, and grow your practice — all in one seamless platform.`,
     ``,
-    `Set up your profile, update your availability, and start creating impact from day one 💙`,
+    `Set up your profile, update your availability, and start creating impact from day one 🧡`,
     ``,
     `── Your Login Details ──`,
     ``,
@@ -333,7 +337,11 @@ export function welcomeExpert(p: WelcomeExpertPayload) {
     `Team Imperfectly`,
   ]);
 
-  return { subject, html, text };
+  const attachments = logoBuf
+    ? [{ filename: "imperfectly-logo.jpg", content: logoBuf, contentType: "image/jpeg", cid: "imperfectly-logo" }]
+    : [];
+
+  return { subject, html, text, attachments };
 }
 
 export function welcomeAdminNotice(p: WelcomePatientPayload & { phone?: string; city?: string }) {

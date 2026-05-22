@@ -7,6 +7,7 @@ export type EmailAttachment = {
   filename: string;
   content: string | Buffer;
   contentType?: string;
+  cid?: string;
 };
 
 // Represents an iCalendar invite (.ics) that should be attached to the
@@ -123,6 +124,7 @@ export async function sendMail(args: SendArgs): Promise<SendResult> {
         filename: a.filename,
         content: a.content,
         contentType: a.contentType,
+        cid: a.cid,
       })),
       // nodemailer renders this as both a multipart/alternative calendar
       // part (so clients show inline "Add to Calendar") AND as a downloadable

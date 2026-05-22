@@ -3804,7 +3804,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(400).json({ error: `Unknown template "${template}"` });
       }
 
-      const result = await sendMail({ to, subject: `[TEST] ${rendered.subject}`, html: rendered.html, text: rendered.text });
+      const result = await sendMail({ to, subject: `[TEST] ${rendered.subject}`, html: rendered.html, text: rendered.text, attachments: (rendered as any).attachments });
       res.json(result);
     } catch (error: any) {
       res.status(500).json({ error: error.message });

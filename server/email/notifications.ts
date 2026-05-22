@@ -242,7 +242,7 @@ export function notifyWelcomeExpert(expert: {
   fireAndForget(
     (async () => {
       const w = welcomeExpert({ name: expert.name, email: expert.email, password: expert.password });
-      await sendMail({ to: expert.email, subject: w.subject, html: w.html, text: w.text });
+      await sendMail({ to: expert.email, subject: w.subject, html: w.html, text: w.text, attachments: w.attachments });
       return { ok: true } as const;
     })(),
     "email:welcome-expert",
