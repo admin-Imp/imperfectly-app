@@ -7538,28 +7538,23 @@ ${rfPageHtml}
     } catch (error: any) { res.status(500).json({ error: error.message }); }
   });
 
-  // Inline viewer endpoint — redirects directly to the stored file URL.
-  // Works for both public S3 URLs and local uploads without going through
-  // streamPrivateObject (which has an SSRF allowlist that blocks cross-region S3 URLs).
+  // Inline viewer — streams file through the server so private cloud objects are accessible.
   app.get("/api/worksheets/:id/view", async (req: Request, res: Response) => {
     try {
       const id = parseInt(req.params.id, 10);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
       const ws = await storage.getWorksheetById(id);
       if (!ws) return res.status(404).json({ error: "Worksheet not found" });
-      const fileUrl = ws.fileUrl;
-      // For local paths, serve directly; for full URLs, redirect.
-      if (fileUrl.startsWith("http://") || fileUrl.startsWith("https://")) {
-        return res.redirect(302, fileUrl);
-      }
-      // Local disk (e.g. /uploads/... or private-docs/...)
-      const localPath = fileUrl.startsWith("/") ? fileUrl : `/${fileUrl}`;
-      const abs = require("path").resolve(process.cwd(), localPath.replace(/^\//, ""));
-      const { createReadStream, existsSync } = require("fs");
-      if (!existsSync(abs)) return res.status(404).json({ error: "File not found" });
       res.set("Content-Type", ws.fileType || "application/octet-stream");
       res.set("Content-Disposition", `inline; filename="${ws.fileName}"`);
-      createReadStream(abs).pipe(res);
+      const { stream: wsStream, contentType: wsCT } = await streamPrivateObject(ws.fileUrl);
+      if (wsCT && !ws.fileType) res.set("Content-Type", wsCT);
+      wsStream.on("error", (streamErr: Error) => {
+        console.error("[worksheets] view stream error:", streamErr.message);
+        if (!res.headersSent) res.status(500).json({ error: "File read error" });
+        else res.destroy();
+      });
+      wsStream.pipe(res);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
