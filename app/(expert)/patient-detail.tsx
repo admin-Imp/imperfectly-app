@@ -4337,6 +4337,22 @@ html,body{margin:0!important;padding:0!important;background:#525659!important;ov
 
             {/* Meta info */}
             <Text style={rx.rxCardDate}>{format(new Date(item.createdAt), "dd MMM yyyy, hh:mm a")}</Text>
+            {item.expiryDate ? (() => {
+              const isExpired = new Date() > new Date(item.expiryDate!);
+              return (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 }}>
+                  <Ionicons name="time-outline" size={12} color={isExpired ? "#C62828" : Colors.textSecondary} />
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: isExpired ? "#C62828" : Colors.textSecondary }}>
+                    {isExpired ? "Expired" : "Expires"}: {format(new Date(item.expiryDate!), "dd MMM yyyy")}
+                  </Text>
+                  {isExpired && (
+                    <View style={{ backgroundColor: "#FFEBEE", borderWidth: 1, borderColor: "#EF9A9A", borderRadius: 20, paddingHorizontal: 8, paddingVertical: 2, marginLeft: 2 }}>
+                      <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#C62828" }}>Expired</Text>
+                    </View>
+                  )}
+                </View>
+              );
+            })() : null}
             {item.chiefComplaint ? <Text style={rx.rxCardCC} numberOfLines={1}>C/O: {item.chiefComplaint}</Text> : null}
             {item.nextFollowUp ? <Text style={rx.rxCardFollowUp}>Follow-up: {item.nextFollowUp}</Text> : null}
 

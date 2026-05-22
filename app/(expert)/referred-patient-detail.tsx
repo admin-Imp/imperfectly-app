@@ -741,6 +741,22 @@ function ReferredPrescriptionsTab({ userId, patientName, patientAge }: {
                 <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textLight }}>
                   {(() => { try { return format(parseISO(rx.createdAt), "d MMM yyyy, h:mm a"); } catch { return ""; } })()}
                 </Text>
+                {rx.expiryDate ? (() => {
+                  const isExpired = new Date() > new Date(rx.expiryDate!);
+                  return (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3 }}>
+                      <Ionicons name="time-outline" size={12} color={isExpired ? "#C62828" : Colors.textSecondary} />
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: isExpired ? "#C62828" : Colors.textSecondary }}>
+                        {isExpired ? "Expired" : "Expires"}: {format(new Date(rx.expiryDate!), "dd MMM yyyy")}
+                      </Text>
+                      {isExpired && (
+                        <View style={{ backgroundColor: "#FFEBEE", borderWidth: 1, borderColor: "#EF9A9A", borderRadius: 20, paddingHorizontal: 8, paddingVertical: 2 }}>
+                          <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#C62828" }}>Expired</Text>
+                        </View>
+                      )}
+                    </View>
+                  );
+                })() : null}
                 {rx.chiefComplaint ? (
                   <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginTop: 3 }} numberOfLines={1}>
                     {rx.chiefComplaint}
