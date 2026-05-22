@@ -6609,7 +6609,7 @@ async function _baSubmit(btn) {
 
 <script>
 function openCrViewer(reportId, title) {
-  const token = encodeURIComponent(localStorage.getItem('adminToken') || '');
+  const token = encodeURIComponent(localStorage.getItem('admin_token') || '');
   const url = '/api/admin/case-reports/' + reportId + '/view?token=' + token;
   document.getElementById('cr-viewer-title').textContent = title || 'Case Report';
   document.getElementById('cr-viewer-iframe').src = url;
