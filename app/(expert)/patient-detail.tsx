@@ -3553,7 +3553,7 @@ div.rf-page{background:#fff!important;box-shadow:0 6px 32px rgba(0,0,0,.45)!impo
       if (win) { win.document.write(html); win.document.close(); }
     }
   } else {
-    const { uri } = await Print.printToFileAsync({ html, base64: false });
+    const { uri } = await Print.printToFileAsync({ html, base64: false, width: 595, height: 842 });
     await Sharing.shareAsync(uri, {
       mimeType: "application/pdf",
       dialogTitle: "Case Report",

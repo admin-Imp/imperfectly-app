@@ -1253,7 +1253,7 @@ function AssessmentTab() {
         const blob = new Blob([html], { type: "text/html" });
         setPdfPreviewUrl(URL.createObjectURL(blob));
       } else {
-        const { uri } = await Print.printToFileAsync({ html });
+        const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 });
         if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: "application/pdf" });
         else Alert.alert("Saved", "Report saved to device.");
       }
@@ -1276,7 +1276,7 @@ function AssessmentTab() {
         a.href = url; a.download = `case-report-${r.reportDate || r.id}.html`;
         a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
       } else {
-        const { uri } = await Print.printToFileAsync({ html });
+        const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 });
         if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: "Save Report" });
         else Alert.alert("Saved", "Report saved to device.");
       }
