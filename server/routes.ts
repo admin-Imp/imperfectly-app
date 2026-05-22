@@ -6083,6 +6083,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           profile.emergencyContactName = eppRow.emergency_contact_name;
           profile.emergencyContactPhone = eppRow.emergency_contact_phone;
           profile.emergencyContactRelation = eppRow.emergency_contact_relation;
+          profile.city = eppRow.city;
+          profile.country = eppRow.country;
+          profile.pinCode = eppRow.pin_code;
           profile.chiefComplaint = eppRow.chief_complaint;
           profile.historyOfIllness = eppRow.history_of_illness;
           profile.currentDiagnosis = eppRow.current_diagnosis;
@@ -6140,6 +6143,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Documents — uploaded by experts, linked via expert_private_patients
       let documentRows: any[] = [];
+      const mapDoc = (r: any) => ({
+        id: r.id, title: r.title, fileName: r.file_name, fileType: r.file_type,
+        fileUrl: r.file_url, createdAt: r.created_at, doctorName: r.doctor_name,
+      });
       if (privatePatientId) {
         const docResult = await db.execute(
           drizzleSql`SELECT pd.id, pd.title, pd.file_name, pd.file_type, pd.file_url, pd.created_at,
@@ -6148,7 +6155,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             WHERE pd.private_patient_id = ${privatePatientId}
             ORDER BY pd.created_at DESC`
         );
-        documentRows = (docResult as any).rows ?? [];
+        documentRows = ((docResult as any).rows ?? []).map(mapDoc);
       } else if (userId) {
         const docResult = await db.execute(
           drizzleSql`SELECT pd.id, pd.title, pd.file_name, pd.file_type, pd.file_url, pd.created_at,
@@ -6158,7 +6165,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             WHERE epp.linked_user_id = ${userId}
             ORDER BY pd.created_at DESC`
         );
-        documentRows = (docResult as any).rows ?? [];
+        documentRows = ((docResult as any).rows ?? []).map(mapDoc);
       }
 
       // Load referral data for any patient that has a linked userId
