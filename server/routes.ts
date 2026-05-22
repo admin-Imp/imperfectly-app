@@ -6023,6 +6023,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const row = (ppResult as any).rows?.[0] ?? null;
         if (!row) return res.status(404).json({ error: "Patient not found" });
         userId = row.linked_user_id ?? null;
+        // If the EPP row has no linked_user_id but does have an email, fall back to
+        // looking up the user by email. This covers the case where a patient was
+        // registered by an expert AND also self-registered (or vice versa) without
+        // the two records being explicitly linked — their app data (assessments, moods,
+        // journals, etc.) should still be visible in the admin panel.
+        if (!userId && row.email) {
+          const emailLookup = await db.execute(
+            drizzleSql`SELECT id FROM users WHERE LOWER(email) = LOWER(${row.email}) LIMIT 1`
+          );
+          const emailRow = (emailLookup as any).rows?.[0];
+          if (emailRow?.id) userId = emailRow.id as string;
+        }
         profile = {
           id: row.id, source: "expert",
           name: row.name, email: row.email, phone: row.phone,
